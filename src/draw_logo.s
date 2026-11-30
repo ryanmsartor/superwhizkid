@@ -15,7 +15,7 @@ init_lcd:
     sta $5005   ; y pos
     jmp rows_0_and_1
 
-outer_loop:
+outer_loop_1:
     ldy #$00
     sty $5005           ; y -> 0
     inx
@@ -47,11 +47,8 @@ rows_2_and_3:
 rows_4_and_5:
     jsr pad_3_bytes     ; x -> 3
     jsr draw_1100       ; x -> 4
-    lda #%00001100
-    sta $5007           ; x -> 5
-    jsr draw_0110       ; x -> 6
-    jsr draw_0011       ; x -> 7
-    sta $5007           ; x -> 8
+    jsr draw_0010       ; x -> 5
+    jsr draw_mid_u_and_p_segment ; x -> 8
     jsr draw_1111       ; x -> 9
     jsr draw_0011       ; x -> 10
     jsr draw_1111       ; x -> 11
@@ -65,9 +62,7 @@ rows_6_and_7:
     jsr pad_3_bytes     ; x -> 3
     jsr draw_1100       ; x -> 4
     jsr draw_0000       ; x -> 5
-    jsr draw_0110       ; x -> 6
-    jsr draw_0011       ; x -> 7
-    sta $5007           ; x -> 8
+    jsr draw_mid_u_and_p_segment ; x -> 8
     sta $5007           ; x -> 9
     jsr draw_1011       ; x -> 10
     jsr draw_0001       ; x -> 11
@@ -81,8 +76,7 @@ swap_to_plane_1:
     lda #$80
     sta $5004           ; x -> 0, swap to plane 1
     cpx #$00
-    beq outer_loop
-
+    beq outer_loop_1
 
 ; rows 8-15 are plane 1 only
 
@@ -90,9 +84,7 @@ rows_8_and_9:
     jsr pad_3_bytes     ; x -> 3
     jsr draw_1110       ; x -> 4
     jsr draw_0000       ; x -> 5
-    jsr draw_0110       ; x -> 6
-    jsr draw_0011       ; x -> 7
-    sta $5007           ; x -> 8
+    jsr draw_mid_u_and_p_segment ; x -> 8
     jsr draw_0001       ; x -> 9
     jsr draw_1011       ; x -> 10
     jsr draw_0000       ; x -> 11
@@ -106,9 +98,7 @@ rows_10_and_11:
     jsr pad_3_bytes     ; x -> 3
     jsr draw_0111       ; x -> 4
     jsr draw_1000       ; x -> 5
-    jsr draw_0110       ; x -> 6
-    jsr draw_0011       ; x -> 7
-    sta $5007           ; x -> 8
+    jsr draw_mid_u_and_p_segment ; x -> 8
     jsr draw_0001       ; x -> 9
     jsr draw_1011       ; x -> 10
     jsr draw_1100       ; x -> 11
@@ -122,9 +112,7 @@ rows_12_and_13:
     jsr pad_3_bytes     ; x -> 3
     jsr draw_0011       ; x -> 4
     jsr draw_1100       ; x -> 5
-    jsr draw_0110       ; x -> 6
-    jsr draw_0011       ; x -> 7
-    sta $5007           ; x -> 8
+    jsr draw_mid_u_and_p_segment ; x -> 8
     jsr draw_1111       ; x -> 9
     jsr draw_1011       ; x -> 10
     jsr draw_1100       ; x -> 11
@@ -138,13 +126,10 @@ rows_14_and_15:
     jsr pad_3_bytes     ; x -> 3
     sta $5007           ; x -> 4 (a was already #$00)
     jsr draw_1110       ; x -> 5
-    jsr draw_0110       ; x -> 6
-    jsr draw_0011       ; x -> 7
-    sta $5007           ; x -> 8
+    jsr draw_mid_u_and_p_segment ; x -> 8
     jsr draw_1111       ; x -> 9
     jsr draw_0011       ; x -> 10
-    lda #%00110000
-    sta $5007           ; x -> 11
+    jsr draw_0100       ; x -> 11
     jsr draw_0111       ; x -> 12
     jsr draw_1110       ; x -> 13
     jsr next_row        ; x -> 0, y -> 15 or 16
@@ -221,10 +206,96 @@ rows_22_and_23:
     jsr next_row        ; x -> 0, y -> 23 or 24
     cpy #$17
     beq rows_22_and_23  ; if y == 23, repeat rows 22 and 23
+    jmp move_to_row_30
+
+; rows 24-29 are blank
+; we ares still on plane 0 till we loop around
+
+outer_loop_2:
+    inx
+
+move_to_row_30:
+    ldy #$1D        ; set y to 29; next_row will increment to 30
+    jsr next_row
+
+rows_30_and_31:
+    jsr draw_top_w_segment ; x -> 3
+    jsr pad_3_bytes     ; x -> 6
+    jsr pad_3_bytes     ; x -> 9
+    jsr draw_0011       ; x -> 10
+    jsr draw_0000       ; x -> 11
+    jsr draw_1100       ; x -> 12
+    jsr next_row        ; x -> 0, y -> 31 or 32
+    cpy #$1F
+    beq rows_30_and_31  ; if y == 31, repeat rows 30 and 31
+
+rows_32_and_33:
+    jsr draw_top_w_segment ; x -> 3
+    jsr draw_1100       ; x -> 4
+    jsr draw_0110       ; x -> 5
+    jsr draw_1111       ; x -> 6
+    sta $5007           ; x -> 7
+    jsr draw_0111       ; x -> 8
+    jsr draw_1111       ; x -> 9
+    jsr draw_1011       ; x -> 10
+    jsr draw_0000       ; x -> 11
+    jsr draw_1101       ; x -> 12
+    jsr draw_1111       ; x -> 13
+    jsr draw_1110       ; x -> 14
+    jsr draw_1111       ; x -> 15
+    jsr draw_1000       ; x -> 16
+    jsr next_row        ; x -> 0, y -> 33 or 34
+    cpy #$21
+    beq rows_32_and_33  ; if y == 33, repeat rows 32 and 33
+
+rows_34_and_35:
+    jsr draw_top_w_segment ; x -> 3
+    jsr draw_1100       ; x -> 4
+    jsr draw_0110       ; x -> 5
+    jsr draw_0111       ; x -> 6
+    jsr draw_1110       ; x -> 7
+    jsr draw_0111       ; x -> 8
+    jsr draw_1111       ; x -> 9
+    jsr draw_1011       ; x -> 10
+    jsr draw_0001       ; x -> 11
+    jsr draw_1000       ; x -> 12
+    jsr draw_1111       ; x -> 13
+    jsr draw_1100       ; x -> 14
+    jsr draw_1111       ; x -> 15
+    jsr draw_1100       ; x -> 16
+    jsr next_row        ; x -> 0, y -> 35 or 36
+    cpy #$23
+    beq rows_34_and_35  ; if y == 35, repeat rows 34 and 35
+
+rows_36_and_37:
+    jsr draw_top_w_segment ; x -> 3
+    jsr draw_1100       ; x -> 4
+    jsr draw_0110       ; x -> 5
+    jsr draw_0001       ; x -> 6
+    jsr draw_1000       ; x -> 7
+    jsr draw_0000       ; x -> 8
+    jsr draw_0011       ; x -> 9
+    jsr draw_1011       ; x -> 10
+    jsr draw_0011       ; x -> 11
+    jsr draw_1000       ; x -> 12
+    jsr draw_0011       ; x -> 13
+    jsr draw_0000       ; x -> 14
+    jsr draw_1100       ; x -> 15
+    jsr draw_1110       ; x -> 16
+    jsr next_row        ; x -> 0, y -> 37 or 38
+    cpy #$25
+    beq rows_36_and_37  ; if y == 37, repeat rows 36 and 37
+
+back_to_plane_1:
+    lda #$80
+    sta $5004           ; x -> 0, swap to plane 1
+    cpx #$00
+    beq outer_loop_2
 
 
 prevent_fallthrough:
     jmp prevent_fallthrough
+
 
 next_row:
     iny
@@ -238,12 +309,26 @@ next_row_continued:
     sty $5005   ; y goes to next row
     rts
 
+
 pad_3_bytes:
     lda #$00
     sta $5007
     sta $5007
     sta $5007
     rts
+
+draw_mid_u_and_p_segment:
+    jsr draw_0110
+    jsr draw_0011
+    sta $5007
+    rts
+
+draw_top_w_segment:
+    jsr draw_1100
+    jsr draw_0000
+    jsr draw_0110
+    rts
+
 
 draw_0000:
     lda #%00000000
@@ -255,7 +340,6 @@ draw_0001:
     sta $5007
     rts
 
-; consider removing?
 draw_0010:
     lda #%00001100
     sta $5007
@@ -286,7 +370,6 @@ draw_0111:
     sta $5007
     rts
 
-; consider removing?
 draw_1000:
     lda #%11000000
     sta $5007
