@@ -23,8 +23,7 @@ outer_loop:
 rows_0_and_1:
     jsr pad_3_bytes     ; x -> 3
     jsr draw_0011       ; x -> 4
-    eor #$FF
-    sta $5007           ; x -> 5
+    jsr draw_1100       ; x -> 5
     jsr next_row        ; x -> 0, y -> 1 or 2
     cpy #$01
     beq rows_0_and_1    ; if y == 1, repeat rows 0 and 1
@@ -32,8 +31,7 @@ rows_0_and_1:
 rows_2_and_3:
     jsr pad_3_bytes     ; x -> 3    
     jsr draw_0111       ; x -> 4
-    eor #$FF
-    sta $5007           ; x -> 5
+    jsr draw_1110       ; x -> 5
     sta $5007           ; x -> 6
     jsr draw_0011       ; x -> 7
     jsr draw_1011       ; x -> 8
@@ -41,8 +39,7 @@ rows_2_and_3:
     jsr draw_0111       ; x -> 10
     jsr draw_1111       ; x -> 11
     jsr draw_0111       ; x -> 12
-    eor #$FF
-    sta $5007           ; x -> 13
+    jsr draw_1000       ; x -> 13
     jsr next_row        ; x -> 0, y -> 3 or 4
     cpy #$03
     beq rows_2_and_3    ; if y == 3, repeat rows 2 and 3
@@ -55,11 +52,11 @@ rows_4_and_5:
     jsr draw_0110       ; x -> 6
     jsr draw_0011       ; x -> 7
     sta $5007           ; x -> 8
-    sta $5007           ; x -> 9
-    jsr draw_1011       ; x -> 10
-    jsr draw_0011       ; x -> 11
-    jsr draw_0110       ; x -> 12
-    jsr draw_0111       ; x -> 13
+    jsr draw_1111       ; x -> 9
+    jsr draw_0011       ; x -> 10
+    jsr draw_1111       ; x -> 11
+    jsr draw_0111       ; x -> 12
+    jsr draw_1110       ; x -> 13
     jsr next_row        ; x -> 0, y -> 5 or 6
     cpy #$05
     beq rows_4_and_5    ; if y == 5, repeat rows 4 and 5
@@ -73,7 +70,7 @@ rows_6_and_7:
     sta $5007           ; x -> 8
     sta $5007           ; x -> 9
     jsr draw_1011       ; x -> 10
-    jsr draw_0011       ; x -> 11
+    jsr draw_0001       ; x -> 11
     jsr draw_0110       ; x -> 12
     jsr draw_0111       ; x -> 13
     jsr next_row        ; x -> 0, y -> 7 or 8
@@ -96,7 +93,7 @@ rows_8_and_9:
     jsr draw_0110       ; x -> 6
     jsr draw_0011       ; x -> 7
     sta $5007           ; x -> 8
-    jsr draw_0011       ; x -> 9
+    jsr draw_0001       ; x -> 9
     jsr draw_1011       ; x -> 10
     jsr draw_0000       ; x -> 11
     jsr draw_0110       ; x -> 12
@@ -107,13 +104,12 @@ rows_8_and_9:
 
 rows_10_and_11:
     jsr pad_3_bytes     ; x -> 3
-    jsr draw_1110       ; x -> 4
-    eor #$FF
-    sta $5007           ; x -> 5
+    jsr draw_0111       ; x -> 4
+    jsr draw_1000       ; x -> 5
     jsr draw_0110       ; x -> 6
     jsr draw_0011       ; x -> 7
     sta $5007           ; x -> 8
-    jsr draw_0011       ; x -> 9
+    jsr draw_0001       ; x -> 9
     jsr draw_1011       ; x -> 10
     jsr draw_1100       ; x -> 11
     jsr draw_0110       ; x -> 12
@@ -180,15 +176,14 @@ rows_16_and_17:
 
 rows_18_and_19:
     jsr pad_3_bytes     ; x -> 3
-    lda #%11000000
-    sta $5007           ; x -> 4
+    jsr draw_1000       ; x -> 4
     jsr draw_0110       ; x -> 5
     jsr draw_0111       ; x -> 6
     sta $5007           ; x -> 7
     jsr draw_0011       ; x -> 8
     jsr draw_0000       ; x -> 9
     jsr draw_0011       ; x -> 10
-    jsr draw_0011       ; x -> 11
+    jsr draw_0001       ; x -> 11
     jsr draw_0110       ; x -> 12
     sta $5007           ; x -> 13
     jsr next_row        ; x -> 0, y -> 19 or 20
@@ -197,17 +192,14 @@ rows_18_and_19:
     
 rows_20_and_21:
     jsr pad_3_bytes     ; x -> 3
-    lda #$FF
-    sta $5007           ; x -> 4
+    jsr draw_1111       ; x -> 4
     jsr draw_1100       ; x -> 5
-    eor #$FF
-    sta $5007           ; x -> 6
+    jsr draw_0011       ; x -> 6
     jsr draw_1110       ; x -> 7
     jsr draw_0011       ; x -> 8
     jsr draw_0000       ; x -> 9
     jsr draw_0011       ; x -> 10
-    lda #$FF
-    sta $5007           ; x -> 11
+    jsr draw_1111       ; x -> 11
     jsr draw_0110       ; x -> 12
     jsr draw_0111       ; x -> 13
     jsr next_row        ; x -> 0, y -> 21 or 22
@@ -217,16 +209,13 @@ rows_20_and_21:
 rows_22_and_23:
     jsr pad_3_bytes     ; x -> 3
     jsr draw_0111       ; x -> 4
-    eor #$FF
-    sta $5007           ; x -> 5
-    jsr draw_0011       ; x -> 6
+    jsr draw_1000       ; x -> 5
+    jsr draw_0001       ; x -> 6
     jsr draw_1100       ; x -> 7
-    eor #$FF
-    sta $5007           ; x -> 8
+    jsr draw_0011       ; x -> 8
     jsr draw_0000       ; x -> 9
     jsr draw_0111       ; x -> 10
-    lda #$FF
-    sta $5007           ; x -> 11
+    jsr draw_1111       ; x -> 11
     jsr draw_0110       ; x -> 12
     jsr draw_0011       ; x -> 13
     jsr next_row        ; x -> 0, y -> 23 or 24
