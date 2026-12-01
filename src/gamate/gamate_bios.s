@@ -266,8 +266,24 @@ clear_plane:
 	bne @byte
 	rts
 
-; Keep the calibrated service addresses unchanged when the IRQ wrapper grows.
-	.res $24, $EA
+; Use the reserved gaps without moving calibrated service addresses.
+f018_column_middle:
+	lda ($02),y
+	sta LCD_VRAM_WRITE
+	iny
+	nop
+	lda ($02),y
+	cmp $1B
+	sta LCD_VRAM_WRITE
+	iny
+	nop
+	cmp $1B
+	lda ($02),y
+	sta LCD_VRAM_WRITE
+	iny
+	nop
+	jmp f018_column_tail
+	.res $24 - (* - f018_column_middle), $EA
 
 nmi:
 	pha
@@ -807,7 +823,17 @@ draw_glyph_run:
 	.res $F3 - (* - draw_glyph_run), $EA
 tile_stream_start:
 	; Place the first-pass marker branch across a page for its measured per-row cost.
-	.res 15, $EA
+f018_add_four:
+	nop
+	nop
+	ldx $03
+	inx
+	inx
+	inx
+	inx
+	stx $03
+	jmp f018_bit7_done
+	.res 15 - (* - f018_add_four), $EA
 draw_tile_stream:
 	lda LCD_CONTROL_BASE
 	ora #$40
@@ -1025,14 +1051,31 @@ f018_repeat:
 	asl a
 	sta LCD_VRAM_ADDR_HI
 	ldy $1A
-	ldx #$08
-@column_byte:
-	; Sixteen CPU cycles per byte reproduce the authentic 32-master-clock write spacing.
+	ldx #$00
+	; Advance the fifth row's fetch, retaining all eight LCD write phases and the other fetch phases.
 	lda ($02),y
 	sta LCD_VRAM_WRITE
 	iny
-	dex
-	bne @column_byte
+	.repeat 2
+	nop
+	cmp $1B
+	lda ($02),y
+	sta LCD_VRAM_WRITE
+	iny
+	.endrepeat
+	nop
+	jmp f018_column_middle
+f018_column_tail:
+	lda ($02),y
+	sta LCD_VRAM_WRITE
+	iny
+	nop
+	cmp $1B
+	lda ($02),y
+	sta LCD_VRAM_WRITE
+	iny
+	nop
+	nop
 	inc $18
 	dec $1B
 	bne f018_repeat
@@ -1042,7 +1085,7 @@ f018_repeat:
 	ldx $1F
 	jmp f018_pair
 	; Preserve the placement of following services.
-	.repeat 39
+	.repeat 3
 	nop
 	.endrepeat
 
@@ -2173,15 +2216,12 @@ f018_point_tile:
 	sta $03
 	lda $1A
 	asl a
-	bcc @bit7_clear
-	inc $03
-	inc $03
-	inc $03
-	inc $03
-	; Carry is set on this path. An always-taken branch supplies the odd cycle needed by bit 7.
+	bcc f018_bit7_clear
+	jmp f018_add_four
+f018_bit7_done = *
 	bcs @bit7_delay_done
 @bit7_delay_done:
-	.repeat 21
+	.repeat 19
 	nop
 	.endrepeat
 @bit7_high:
@@ -2219,7 +2259,7 @@ f018_point_tile:
 	clv
 	cpx $1A
 	jmp f018_opaque_tile_ready
-@bit7_clear:
+f018_bit7_clear:
 	asl a
 	bcc :+
 	inc $03
@@ -2241,6 +2281,7 @@ f018_point_tile:
 @low_bit5_clear:
 	clv
 	jmp f018_opaque_tile_ready
+	.res $B3 - (* - f018_tile_low), $EA
 
 overflow_flag:
 	.byte $40

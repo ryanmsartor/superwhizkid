@@ -10,7 +10,6 @@
 - Explore adjustable audio distortion
 - auto palette mode
 - auto flicker reduce mode
-- make all ghosting settings darker/longer
 - standalone emulator / debugger / dev tool - needs a UI next
 - explore "widescreen hacks":
 ```

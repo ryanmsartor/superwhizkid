@@ -1035,6 +1035,53 @@ This log contains the project’s development history, provenance, validation, d
       These are emulator observations, not physical hardware measurements. BIOS research is recorded
       here rather than in the emulator source/reference record.
 
+- `$F018` IRQ acceptance follow-up (local experiment; UMC black-box execution, Brick Blaster):
+
+    - Equal total duration was hiding two instruction-boundary errors in the first pair-stream
+      call. At call clock 44,932, four consecutive five-CPU-cycle pointer increments delayed
+      acceptance by four master clocks. At 143,246, a six-CPU-cycle source read delayed the fifth
+      IRQ by six clocks. The LCD writes themselves were already 52 clocks late at the latter
+      edge; this pass does not claim to correct their absolute phase.
+    - A linear high-selector group loop was explored and rejected: restoring its complete
+      duration did not restore its interrupt-visible phases. The retained pointer update uses
+      register increments and a single store, redistributing the existing fixed timing budget
+      without adding stack depth. The fifth row's source fetch moves three CPU cycles ahead of
+      its padding. Other fetches, all eight LCD write clocks, 32/34-clock write spacing, complete
+      column/call durations and later service placements remain unchanged. Previously reserved
+      firmware gaps hold the split column reader and pointer helper. No emulator CPU, IRQ timer,
+      wait-loop or game-specific delay is changed.
+    - From an identical UMC entry, the call-relative acceptance vector changes from
+      `12160,44932,77702,110470,143246` to UMC's
+      `12160,44928,77702,110470,143240`. The complete call remains 152,264 clocks.
+      Three purpose-written synthetic cases check selector-128/224 pointer edges and a
+      four-row, source-page-crossing read edge, with exact acceptance clocks, complete durations,
+      final VRAM, retained registers/status and IRQ counter updates. They pass UMC/current SWK
+      and reject the preceding SWK image.
+    - Wider deadline probes remain explicitly partial. Four selectors (128/160/192/224),
+      deadlines 160-600 every two clocks, improve exact acceptance counts from
+      `101/77/73/70` to `105/81/77/74`, or 321 to 337 of 884. A four-row/two-plane selector-1
+      stream, first source base `$62F9`, second `$6A00`, deadlines 400-5,500 every two clocks,
+      regresses from 733 to 729 exact matches out of 2,551. These probes are not evidence of a
+      universal IRQ phase correction. An initially broader fetch rescheduling was narrowed to
+      the fifth row rather than retaining unrelated source-read phase changes.
+    - In a fresh no-input, 1,000-post-entry-frame UMC/SWK comparison, first IRQ divergence advances
+      from IRQ 249/frame 113 to IRQ 254/frame 115: 8,323,762 UMC versus 8,323,764 SWK.
+      The next root is `$F015`, not the shared IRQ wrapper. Its second post-stream call enters
+      identically at 8,319,950; the IRQ deadline is 3,810 call clocks, UMC accepts at 3,812,
+      and SWK at 3,814, after its taken byte-loop branch at 3,808. Both complete in 19,734 clocks.
+    - **No frame-389 or audio improvement is claimed:** entry remains 30,239,372 in both BIOSes,
+      with IRQ age 218; both runs take 2,222 post-entry IRQs and generate 788,716 stereo samples.
+      First audio difference stays at sample 97,595, frame 125; byte-FNV hashes remain
+      `A5A77276` UMC / `E7ABF401` SWK. Logo-neutralized video first differs at frame 389,
+      VRAM at 236; frames 116-1,000 retain 874/885 video and 881/885 VRAM matches.
+      The relevant compositor entries remain 58,357,636 UMC / 58,357,476 SWK, 160 clocks apart.
+    - Validation: all four CTest tests and all 1,373 boundary/layout, 1,280 live-status and
+      131,072 decimal/flag F018 cases pass. This is a focused BIOS timing pass, not a new
+      collection-wide, controller-cycle, NMI or physical-hardware validation campaign.
+      Provenance is local read-only UMC/Brick Blaster execution, derived IRQ/LCD timestamps and
+      independently authored synthetic streams in this emulator. No authentic implementation was
+      disassembled, translated or copied; no commercial bytes or media were retained.
+
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
   was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic

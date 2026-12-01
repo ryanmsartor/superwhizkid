@@ -976,6 +976,65 @@ static void testPairStream(struct Gamate* g) {
 	assert(g->ram[0x1E] == 0x55 && g->ram[0x1F] == 2);
 }
 
+static void testPairStreamIrqPhase(struct Gamate* g) {
+	static const struct {
+		unsigned selector, rows, deadline, accepted;
+	} cases[] = {
+		{ 128, 1, 324, 324 },
+		{ 224, 1, 328, 328 },
+		{ 1, 4, 3432, 3434 },
+	};
+	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		unsigned selector = cases[i].selector, rows = cases[i].rows;
+		unsigned low = rows == 4 ? 0xF9 : 0;
+		uint8_t expected[0x4000];
+		memset(expected, 0xA5, sizeof(expected));
+		memset(g->vram, 0xA5, sizeof(g->vram));
+		g->ram[0] = 0;
+		g->ram[1] = 3;
+		g->ram[6] = low;
+		g->ram[7] = 0x62;
+		g->ram[8] = 0;
+		g->ram[9] = 0x6A;
+		g->ram[0x15] = 0;
+		g->ram[0x0B] = g->ram[0x0C] = 0;
+		memset(g->ram + 0x0E, 0, 4);
+		unsigned crossings = 0;
+		for (unsigned row = 0; row < rows; row++) {
+			g->ram[0x300 + 4 * row] = 3 + row;
+			g->ram[0x301 + 4 * row] = selector;
+			g->ram[0x302 + 4 * row] = 1;
+			g->ram[0x303 + 4 * row] = 0xFF;
+			for (unsigned plane = 0; plane < 2; plane++) {
+				unsigned base = plane ? 0x6A00 : 0x6200 + low;
+				for (unsigned byte = 0; byte < 8; byte++) {
+					unsigned offset = (uint8_t) (selector << 3) + byte;
+					crossings += (base & 0xFF) + offset > 255;
+					putExpected(expected, 0x80 * plane, 8 * (3 + row) + byte,
+						g->rom[base + 8 * selector + byte - 0x6000]);
+				}
+			}
+		}
+		g->ram[0x300 + 4 * rows] = 0xFE;
+		prepareCall(g, 0xF018, 0, 0x55, 0, 0x20);
+		g->irqClocks = 32768 - cases[i].deadline;
+		uint64_t start = g->masterClocks, irqs = g->diagnostics.irqsTaken, accepted = 0;
+		for (unsigned instruction = 0; instruction < 10000 && g->cpu.pc != RETURN;
+				instruction++) {
+			uint64_t before = g->masterClocks;
+			step(g);
+			if (g->diagnostics.irqsTaken != irqs && !accepted) accepted = before - start;
+		}
+		assert(g->cpu.pc == RETURN && g->cpu.s == 0xFF);
+		assert(accepted == cases[i].accepted && g->diagnostics.irqsTaken == irqs + 1);
+		assert(g->masterClocks - start ==
+			144 + rows * (1392 + 64 * (selector >> 5)) + 2 * crossings + 142);
+		assert(!memcmp(g->vram, expected, sizeof(expected)));
+		assert(g->cpu.x == 0xFF && g->cpu.y == 4 * rows && (g->cpu.p & 0x7C) == 0x20);
+		assert(g->ram[0x0B] == 1 && g->ram[0x11] == 1);
+	}
+}
+
 static void putLinear(uint8_t* vram, unsigned address, uint8_t value) {
 	vram[(address & 0x1FFF) << 1] = value;
 }
@@ -1456,6 +1515,7 @@ int main(int argc, char** argv) {
 	testRandom(&g);
 	testDigits(&g);
 	testPairStream(&g);
+	testPairStreamIrqPhase(&g);
 	testRowRuns(&g);
 	testRowLiterals(&g);
 	testCompositor(&g);
