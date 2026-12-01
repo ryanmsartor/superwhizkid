@@ -1082,6 +1082,62 @@ This log contains the project’s development history, provenance, validation, d
       independently authored synthetic streams in this emulator. No authentic implementation was
       disassembled, translated or copied; no commercial bytes or media were retained.
 
+- `$F015` IRQ acceptance correction (local experiment; UMC black-box execution, Brick Blaster):
+
+    - After the F018 correction, the first remaining drift was IRQ 254 in the second post-stream
+      bitmap copy. Both entered at post-entry clock 8,319,950. The IRQ became pending 3,810 clocks
+      into the call; UMC accepted at 3,812, SWK after its taken byte-loop branch at 3,814.
+      Both calls already took 19,734 clocks live and 19,426 with IRQs masked.
+    - LCD-port measurements identified a broader fixed-work distribution error, not an incorrect
+      complete duration: in four authentic calls SWK's masked port writes were 14-46 clocks early.
+      Moving four CPU cycles from return padding to the common entry reduces that lead to 6-38
+      clocks and matches the captured acceptance edge. Ordinary return padding loses two NOPs;
+      the encoded-256-row return loses its two NOPs as well. This preserves both duration contracts
+      and the source-read sequence, geometry, X/Y/V/I/D and stack behavior. CPU/IRQ emulation,
+      wait loops and other service placement are unchanged.
+    - A smaller two-CPU-cycle redistribution also matched the single authentic IRQ, but regressed
+      the wider probe from 1,252 to 1,057 exact deadline matches and was rejected. The retained
+      four-cycle redistribution improves the same matrix to 1,549/5,839; it is not justified by
+      the Brick Blaster edge alone. The table records the remaining shape-specific regressions.
+
+    | Synthetic geometry | Source bases | Deadlines tested | Previous exact | Current exact |
+    | --- | --- | ---: | ---: | ---: |
+    | 1x16 | `$6200` / `$6A00` | 771 | 140 | 187 |
+    | 14x16 | `$6280` / `$6A60` | 1,401 | 205 | 419 |
+    | 2x16, crossing | `$62F9` / `$6A7F` | 1,121 | 272 | 239 |
+    | 1x256, crossing | `$62F9` / `$6A7F` | 1,401 | 350 | 423 |
+    | 4x8, crossing | `$62FE` / `$6AFF` | 1,145 | 285 | 281 |
+    | Total | | 5,839 | 1,252 | 1,549 |
+
+    - The deadline grid uses every two clocks from two, ending more than 16 clocks before the uninterrupted
+      UMC return, selecting the first 1,024 clocks, a +/-256-clock window around 3,810, a
+      +/-512-clock window around the call midpoint, and the final 256 clocks. Callback dispatch
+      is disabled and the tested initial X/Y are 24/40. All five uninterrupted durations remain
+      equal among UMC, previous SWK and current SWK. Broad IRQ acceptance remains partial:
+      two shapes regress despite the aggregate gain.
+    - Two new purpose-written geometries check the 14x16 edge at deadline 3,810 and a crossing
+      encoded-256-row edge at deadline 10,000, each with D/V clear and set. UMC/current SWK
+      accept at 3,812 and 10,002; previous SWK accepts at 3,814 and 10,004. The regressions also
+      require exact complete duration, one IRQ/counter update, expected VRAM, X/Y/V/I/D,
+      the second source pointer and balanced stack. They pass UMC/current SWK and reject the
+      previous firmware. All four CTest tests pass.
+    - Four authentic Brick Blaster calls were replayed with IRQs masked, live, and with six-
+      and 24-clock SWK entry lags: all 16 retain matching complete durations, ordered LCD
+      values, final VRAM and captured frames. This does not claim matching port timestamps or
+      the older F027-oriented comparator's out-of-contract A/status/scratch fields.
+    - A fresh no-input, 1,000-post-entry-frame UMC/SWK comparison moves first IRQ divergence
+      to IRQ 255/frame 116, inside F027: 8,356,530 UMC / 8,356,536 SWK. Entry remains
+      30,239,372 in both; both take 2,222 IRQs and generate 788,716 stereo samples. Audio
+      still first differs at sample 97,595/frame 125, with byte-FNV hashes
+      `A5A77276` UMC / `E7ABF401` SWK. Logo-neutralized video/VRAM first differ at
+      frames 389/236, and matching counts stay 874/881 of 885 frames from 116-1,000.
+      The frame-387 compositor entries remain 58,357,636 UMC / 58,357,476 SWK.
+    - Provenance: local read-only UMC BIOS and Brick Blaster execution in this emulator, derived
+      IRQ/LCD timestamps, and independently authored synthetic cartridge/geometry probes.
+      No authentic implementation was disassembled, translated or copied; no commercial bytes or
+      media were retained. This is emulator evidence, not physical measurement, complete
+      gameplay, arbitrary callback mutation, NMI or collection-wide validation.
+
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
   was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic

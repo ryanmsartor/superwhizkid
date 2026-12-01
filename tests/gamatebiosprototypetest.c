@@ -845,6 +845,63 @@ static void testBitmapCopy(struct Gamate* g) {
 	}
 }
 
+static void testBitmapIrqPhase(struct Gamate* g) {
+	static const struct {
+		unsigned columns, rows, low0, low1, deadline, accepted;
+	} cases[] = {
+		{ 14, 16, 0x80, 0x60, 3810, 3812 },
+		{ 1, 0, 0xF9, 0x7F, 10000, 10002 },
+	};
+	static const uint8_t flags[] = { 0x20, 0x68 };
+	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		for (unsigned p = 0; p < sizeof(flags); p++) {
+			unsigned columns = cases[i].columns, rows = cases[i].rows ? cases[i].rows : 256;
+			unsigned bases[] = { 0x6200 + cases[i].low0, 0x6A00 + cases[i].low1 };
+			uint8_t expected[0x4000];
+			memset(expected, 0xA5, sizeof(expected));
+			memset(g->vram, 0xA5, sizeof(g->vram));
+			for (unsigned plane = 0; plane < 2; plane++) {
+				g->ram[2 * plane] = (uint8_t) bases[plane];
+				g->ram[2 * plane + 1] = (uint8_t) (bases[plane] >> 8);
+			}
+			g->ram[0x15] = 0;
+			g->ram[0x1C] = 8 * columns;
+			g->ram[0x1D] = cases[i].rows;
+			g->ram[0x0B] = g->ram[0x0C] = 0;
+			memset(g->ram + 0x0E, 0, 4);
+			unsigned crossings = 0;
+			for (unsigned column = 0; column < columns; column++) {
+				for (unsigned row = 0; row < rows; row++) {
+					unsigned index = column * rows + row;
+					for (unsigned plane = 0; plane < 2; plane++) {
+						crossings += (bases[plane] & 0xFF) + (index & 0xFF) > 255;
+						putExpected(expected, 0x80 * plane + 3 + column, 40 + row,
+							g->rom[bases[plane] + index - 0x6000]);
+					}
+				}
+			}
+			prepareCall(g, 0xF015, 0xA5, 24, 40, flags[p]);
+			g->irqClocks = 32768 - cases[i].deadline;
+			uint64_t start = g->masterClocks, irqs = g->diagnostics.irqsTaken, accepted = 0;
+			for (unsigned instruction = 0; instruction < 100000 && g->cpu.pc != RETURN;
+					instruction++) {
+				uint64_t before = g->masterClocks;
+				step(g);
+				if (g->diagnostics.irqsTaken != irqs && !accepted) accepted = before - start;
+			}
+			assert(g->cpu.pc == RETURN && g->cpu.s == 0xFF);
+			assert(accepted == cases[i].accepted && g->diagnostics.irqsTaken == irqs + 1);
+			assert(g->masterClocks - start ==
+				234 + columns * (132 + 76 * rows) + 2 * crossings + 142);
+			assert(!memcmp(g->vram, expected, sizeof(expected)));
+			assert(g->cpu.x == 24 && g->cpu.y == (columns * rows & 0xFF));
+			assert((g->cpu.p & 0x4C) == (flags[p] & 0x4C));
+			assert(g->ram[2] == cases[i].low1 && g->ram[3] == 0x6A);
+			assert(g->ram[0x0B] == 1 && g->ram[0x11] == 1);
+		}
+	}
+}
+
 static void testFixedRectangle(struct Gamate* g) {
 	static const uint8_t controls[] = { 0, 0x40, 0x80, 0xFF };
 	static const uint8_t ps[] = { 0x24, 0x28, 0x64, 0x68 };
@@ -1511,6 +1568,7 @@ int main(int argc, char** argv) {
 	testTileStream(&g);
 	testRectangle(&g);
 	testBitmapCopy(&g);
+	testBitmapIrqPhase(&g);
 	testFixedRectangle(&g);
 	testRandom(&g);
 	testDigits(&g);

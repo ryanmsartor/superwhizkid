@@ -510,6 +510,8 @@ clear_display_plane:
 ; reads and returns Y = columns*rows modulo 256. Bit 7 of `$18` (the running destination column)
 ; is clear after the first pass (at most 62) and set after the second.
 copy_bitmap:
+	nop
+	nop
 	stx $01E
 	txa
 	lsr a
@@ -562,8 +564,8 @@ copy_bitmap:
 	ldy #$00
 	jmp @column
 @finish:
-	; The measured fixed term is 19 cycles longer than the minimal sequence above.
-	.repeat 8
+	; The fixed timing budget is split between entry and return to preserve IRQ acceptance.
+	.repeat 6
 	nop
 	.endrepeat
 	cmp $000
@@ -1279,9 +1281,6 @@ copy_bitmap_256_count:
 	dex
 	bne copy_bitmap_256
 copy_bitmap_256_finish:
-	.repeat 2
-	nop
-	.endrepeat
 	lda $003
 	sta $001
 	ldx a:$001E
