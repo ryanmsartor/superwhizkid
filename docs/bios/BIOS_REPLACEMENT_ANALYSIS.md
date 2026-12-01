@@ -217,7 +217,7 @@ stay under temporary local storage.
 | `$F01E` two-pass tile stream | Matching tested timing shape; fixed overhead | 34 clocks long in 838 boundary, 1,280 entry-status, 1,024 transparent/flag cases and 78 masked calls across four titles; event phase and callback mutation remain open |
 | `$F021` literal row stream | Exact model scope | 406 authentic corpus calls and 450 synthetic cases match ports/return/RAM/peripherals |
 | `$F024` record initialization | Exact controlled | 824 clocks and 32 `$FF` writes in D-clear synthetic calls; D-set/interrupt spans remain open |
-| `$F027` compositor | Exact measured masked matrices | Exact synthetic shift/selector/redraw/object matrices; 142 no-input, 195 controller-cycle Brick Blaster and 141 Cube Up masked calls match |
+| `$F027` compositor | Exact measured masked durations; partial write phase | Small-redraw second-plane timing fixes Brick Blaster frame 337 without changing call duration; remaining per-tile/selector phase differences are open |
 | `$F02A` plane-0 fill | Exact controlled | `126 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 202/350/19,582/4,792 |
 | `$F02D` plane-1 fill | Partial | Ordinary formula and 256×1/1×256 19,574/4,784; 1×1 remains 194 SWK versus 196 authentic |
 | `$F030` pseudorandom step | Exact uninterrupted | 174 clocks for nonzero input, 188 for zero |
@@ -244,11 +244,11 @@ stay under temporary local storage.
 | --- | --- | --- |
 | `$F015` 256-row | Exact at 19,822/39,410/58,998/78,586 clocks for 1-4 columns | Nonzero-row repeated short-row wraps not classified by a fresh corpus |
 | `$F018` | Exact 1,373 boundary, 1,280 live-status and 131,072 flag matrices | Callback mutation, NMI, aliased streams and live event timestamps |
-| `$F027` masked replay | Exact 142 no-input, 195 controller-cycle Brick Blaster and 141 Cube Up calls per BIOS | Event order, stack/scratch, callback/NMI, alias and decimal edges |
+| `$F027` masked replay | Exact 142 no-input and 195 controller-cycle UMC Brick Blaster snapshots rechecked after the small-redraw phase fix; earlier 141-call Cube Up result retained, not rerun | Remaining write phase/order, stack footprint, callback/NMI, alias and decimal edges |
 | `$F01E` | Constant +34 clocks in the tested synthetic and 78-call corpus scopes | Remove fixed overhead without adding unverified caller-RAM clobbers; test event phase, aliases and live mutations |
 | `$F02D` 1x1 | 2 clocks short: 194 SWK versus 196 authentic | Broader interrupt combinations |
 | Reset/entry | Brick Blaster SWK and UMC at 30,239,372 master clocks with matching sample/tone/noise phase; Bit at 30,239,430 | Entry envelope differs; startup artwork and physical phase remain open |
-| Brick Blaster excluding artwork | First IRQ acceptance drift at frame 113 (+4 clocks) during `$F018`; first continuous audio mismatch at frame 125; first logo-neutralized video mismatch at frame 337 (2 pixels), VRAM at frame 236 (1 byte) | Live `$F018`/IRQ phase, accumulated callback sound timing and `$F027` entry phase |
+| Brick Blaster excluding artwork | First IRQ acceptance drift remains frame 113 (+4 clocks) during `$F018`; continuous audio mismatch remains frame 125; first logo-neutralized video mismatch moves to frame 389 (5 pixels), VRAM to frame 615 (2 bytes) | Next visual mismatch unisolated; live `$F018`/IRQ phase, callback sound timing and remaining `$F027` write phase are open |
 
 ### Validation matrix
 

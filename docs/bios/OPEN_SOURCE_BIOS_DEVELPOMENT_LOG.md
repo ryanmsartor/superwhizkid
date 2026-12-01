@@ -913,6 +913,64 @@ This log contains the project’s development history, provenance, validation, d
     local emulator experiment, not complete gameplay or physical hardware validation. Inputs were
     read-only; no firmware bytes, cartridge bytes, artwork or audio samples were retained.
 
+- `$F027` small-redraw second-plane phase correction (UMC black-box comparison; Brick Blaster,
+    no input, 1,000 post-entry frames):
+
+    - The frame-337 difference was two pixels at `(49,105)` and `(50,105)`, with equal final VRAM.
+      SWK entered the compositor 96 master clocks before UMC. Substituting UMC's compositor at
+      SWK's existing entry removed the difference; substituting SWK at UMC's entry also matched.
+      Thus the early entry exposed an intrinsic write-phase difference; adding an entry delay would
+      hide it rather than correct the responsible service work.
+    - At SWK's captured entry, the critical plane-1 write to byte column 6, row 105 occurred at
+      call clock 39,590. UMC replayed from that same entry wrote at 39,628. The LCD's final pass over
+      row 105 latched at 39,600: the old replacement exposed the new bits ten clocks before the
+      latch, whereas UMC wrote after it.
+    - The specialized 2x2 redraw batched 33 CPU cycles of fixed traversal cost at return. Moving
+      19 of those cycles before the second-plane traversal, leaving 14 at return, shifts that
+      plane's writes by 38 master clocks without changing total duration, access order or final
+      output. This is a bounded phase correction, not an exact model of all small-redraw events:
+      low-selector synthetic first/second tile writes in the first plane remain 16-28 clocks late;
+      second-plane tile starts now range from 36 clocks late to 30 early. Higher-selector timing
+      distribution also remains open.
+    - A purpose-written synthetic redraw places the relevant byte write at clock 3,896, matching
+      UMC, versus 3,858 before the fix. Two panel phases latch at 3,880 and 3,910 and verify opposite
+      pixel results despite identical final VRAM. The regression passes UMC and current SWK and
+      fails the old replacement; the complete synthetic call remains 10,596 clocks.
+
+    | 1,000-frame no-input comparison with UMC | Before | After |
+    | --- | ---: | ---: |
+    | First logo-neutralized video difference | Frame 337, 2 pixels | Frame 389, 5 pixels |
+    | First logo-neutralized frame-boundary VRAM difference | Frame 236, 1 byte | Frame 615, 2 bytes |
+    | Matching video frames after artwork neutralization, frames 116-1,000 | 873/885 | 875/885 |
+    | Matching VRAM frames in the same interval | 881/885 | 882/885 |
+    | First post-entry IRQ-acceptance difference | Frame 113, IRQ 249 | Unchanged |
+    | First continuous 48 kHz stereo difference | Sample 97,595, frame 125 | Unchanged |
+
+    - The full 340-completed-call reports before and after are identical, including entry/return
+      clocks, IRQ phases/counts and LCD/VRAM activity. Continuous audio streams are also identical
+      before and after (788,716 stereo samples); Brick Blaster's entry remains 30,239,372 master
+      clocks with IRQ age 218. The independent `$F000` artwork still differs normally; neutralization
+      zeroes only differing post-call VRAM positions in both in-memory machines.
+    - From identical UMC snapshots, all 142 no-input and 195 controller-cycle calls retain exact
+      masked and live durations, ordered LCD values, final VRAM and checked non-stack state.
+      In the 142-call isolated replay, differing captured-frame results remain 9 with IRQs masked
+      and change from 8 to 9 with live IRQs; full-run improvement does not imply every isolated
+      frame phase improves. A new Cube Up no-input run reached no compositor calls; the earlier
+      141-call Start-and-A result was not rerun.
+    - All four CTest tests pass. Nine uniform-selector synthetic phase probes retain their exact
+      total durations. Before/after 1,000-frame SWK runs of Brick Blaster, Baseball, Fantasy Travel,
+      Basketball, Bao Qing Tian and the 4-in-1 cartridge retain entry clocks/phases, endpoint PCs,
+      final VRAM hashes and reported activity counts. Raw RAM hashes differ; Brick Blaster differs
+      only in one stack byte after resident-code relocation.
+    - Validation caveat: the older strict `gamatebiosf027` synthetic diagnostic fails identically
+      before and after this change, including 64 sprite, 32 first-event, 516 stack, 256 combined and
+      1,156 selector cases. Its SWK Brick Blaster corpus also rejects final RAM while matching
+      duration, ports, pixels and other reported state. These are not new passing results; the
+      snapshot comparisons and new targeted LCD-edge regression establish the narrower claims above.
+      This is local emulator evidence, not physical hardware measurement. UMC was executed as a
+      black box; authentic code was not disassembled, translated or copied. Commercial inputs remained
+      read-only, and no commercial bytes, artwork or audio samples were retained.
+
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
   was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic

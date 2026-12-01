@@ -1100,6 +1100,53 @@ static void modelObject(const struct Gamate* g, uint8_t* vram, const uint8_t* re
 	}
 }
 
+static void testSmallRedrawPhase(struct Gamate* g) {
+	/* Final row-105 latches at clocks 3880 and 3910 straddle the plane-1 write at 3896. */
+	static const struct {
+		unsigned row, clock;
+		uint16_t pixel;
+	} phases[] = {
+		{ 294, 8, 0 },
+		{ 293, 140, 1 },
+	};
+	for (unsigned phase = 0; phase < sizeof(phases) / sizeof(phases[0]); phase++) {
+		memset(g->ram + 0x21, 0xFF, 0x80);
+		g->ram[0x66] = 40;
+		g->ram[0x67] = 104;
+		g->ram[0x68] = 0;
+		g->ram[6] = 0;
+		g->ram[7] = 2;
+		g->ram[8] = 0x40;
+		g->ram[9] = 2;
+		g->ram[0x15] = 0;
+		memset(g->ram + 0x200, 0, 0x80);
+		memset(g->ram + 0x240, 0x60, 8);
+		memset(g->vram, 0, sizeof(g->vram));
+		memset(g->frameBuffer, 0, sizeof(g->frameBuffer));
+		memset(g->lcdAccum, 0, sizeof(g->lcdAccum));
+		g->scrollX = g->scrollY = 0;
+		g->displayBlank = g->displayStopped = g->swapPlanes = g->window = false;
+		g->lcdRowEvent = phases[phase].row;
+		g->lcdClock = phases[phase].clock;
+		prepareCall(g, 0xF027, 0xA5, 0x35, 0x68, 0x24);
+		uint64_t start = g->masterClocks;
+		unsigned address = 2 * (105 * 32 + 6) + 1;
+		uint64_t byteClock = 0;
+		for (unsigned instruction = 0; instruction < 100000 && g->cpu.pc != RETURN;
+				instruction++) {
+			uint64_t before = g->masterClocks;
+			step(g);
+			if (g->vram[address] == 0x60 && !byteClock)
+				byteClock = before - start;
+		}
+		assert(g->cpu.pc == RETURN && g->masterClocks - start == 10596);
+		assert(byteClock == 3896);
+		assert(g->vram[address] == 0x60);
+		assert(g->frameBuffer[105 * GAMATE_WIDTH + 49] == phases[phase].pixel);
+		assert(g->frameBuffer[105 * GAMATE_WIDTH + 50] == phases[phase].pixel);
+	}
+}
+
 static void testCompositor(struct Gamate* g) {
 	g->ram[6] = 0xF9;
 	g->ram[7] = 0x62;
@@ -1367,6 +1414,7 @@ int main(int argc, char** argv) {
 	testRowRuns(&g);
 	testRowLiterals(&g);
 	testCompositor(&g);
+	testSmallRedrawPhase(&g);
 	gamateFree(&g);
 	puts("experimental firmware synthetic tests passed");
 	return 0;

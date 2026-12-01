@@ -1569,6 +1569,13 @@ redraw_small_record:
 	bne @column
 	lda $1D
 	bne :+
+	; Move 19 of the 33 fixed traversal cycles ahead of the second-plane writes.
+	ldx #$03
+@plane_timing:
+	dex
+	bne @plane_timing
+	beq @plane_ready
+@plane_ready:
 	lda #$02
 	sta $1D
 	jmp @plane
@@ -1576,12 +1583,13 @@ redraw_small_record:
 	lda $1E
 	ora #$80
 	sta $18
-	; The fixed-bound traversal is 33 CPU cycles shorter than the authentic small-redraw path.
-	ldx #$06
+	; Split the fixed traversal cost around the plane boundary rather than batching it at return.
+	ldx #$02
 @fixed_timing:
 	dex
 	bne @fixed_timing
-	nop
+	beq @timing_done
+@timing_done:
 	lda #$00
 	sta $1B
 	sta $1C
