@@ -1064,11 +1064,11 @@ static void testCompositor(struct Gamate* g) {
 	writes = g->diagnostics.vramWrites;
 	clocks = g->masterClocks;
 	call(g, 0xF027, 0x0C, 0x47, 0x19, 0x65, 1000000);
-	if (g->masterClocks - clocks != expectedClocks + 2)
+	if (g->masterClocks - clocks != expectedClocks)
 		fprintf(stderr, "F027 combined clocks=%llu target=%u residual=%lld\n",
 			(unsigned long long) (g->masterClocks - clocks), expectedClocks,
 			(long long) (g->masterClocks - clocks) - expectedClocks);
-	assert(g->masterClocks - clocks == expectedClocks + 2);
+	assert(g->masterClocks - clocks == expectedClocks);
 	assert(!memcmp(g->vram, expected, sizeof(expected)));
 	assert(g->diagnostics.vramWrites - writes == 144 + 64 + 96 + 32);
 	assert(g->cpu.a == 0x0C && g->cpu.x == 0x47 && g->cpu.y == 0x19 && g->cpu.p == 0x25);
@@ -1122,15 +1122,11 @@ static void testCompositor(struct Gamate* g) {
 			}
 			clocks = g->masterClocks;
 			call(g, 0xF027, 0, 0, 0, 0x24, 1000000);
-			static const int largeResiduals[8] = { 0, 4, 4, 4, 4, 4, 4, 4 };
-			static const int smallResiduals[8] = { 0, -2, -2, -2, -2, -2, -2, -2 };
-			int residual = isolated[i].redraw ? 0 :
-				isolated[i].large ? largeResiduals[shift] : smallResiduals[shift];
-			if ((int64_t) (g->masterClocks - clocks) != (int64_t) target + residual)
+			if (g->masterClocks - clocks != target)
 				fprintf(stderr, "F027 isolated=%zu shift=%u clocks=%llu target=%u residual=%lld\n",
 					i, shift, (unsigned long long) (g->masterClocks - clocks), target,
 					(long long) (g->masterClocks - clocks) - target);
-			assert((int64_t) (g->masterClocks - clocks) == (int64_t) target + residual);
+			assert(g->masterClocks - clocks == target);
 		}
 	}
 
@@ -1160,9 +1156,12 @@ static void testCompositor(struct Gamate* g) {
 		0, 0x1F, 0x20, 0x3F, 0x40, 0x5F, 0x60, 0x7D, 0x7E, 0x7F,
 		0x80, 0x9F, 0xA0, 0xBF, 0xC0, 0xDF, 0xE0, 0xFD, 0xFE,
 	};
+	static const uint8_t sourceLows[] = { 0, 1, 0x7F, 0xF8, 0xFF };
 	for (unsigned large = 0; large < 2; large++) {
 		for (size_t i = 0; i < sizeof(objectSelectors); i++) {
 			for (unsigned shift = 0; shift < 8; shift++) {
+				g->ram[6] = sourceLows[(i + shift) % 5];
+				g->ram[8] = sourceLows[(2 * i + shift) % 5];
 				uint8_t record[8] = {
 					(uint8_t) ((i & 1 ? 0xF8 : 0x40) | shift), 0xF9,
 					objectSelectors[i], 0, 0, 0, 0, 0xFF
@@ -1177,14 +1176,13 @@ static void testCompositor(struct Gamate* g) {
 					7556 + 540 * shift);
 				for (unsigned tile = 0; tile < (large ? 4u : 1u); tile++)
 					target += compositorTileClocks(g, (uint8_t) (record[2] + tile));
-				int residual = shift ? (large ? 4 : -2) : 0;
 				clocks = g->masterClocks;
 				call(g, 0xF027, 0, 0, 0, 0x24, 1000000);
-				if ((int64_t) (g->masterClocks - clocks) != (int64_t) target + residual)
+				if (g->masterClocks - clocks != target)
 					fprintf(stderr, "F027 object size=%u selector=%02X shift=%u residual=%lld\n",
 						large ? 16 : 8, record[2], shift,
 						(long long) (g->masterClocks - clocks) - target);
-				assert((int64_t) (g->masterClocks - clocks) == (int64_t) target + residual);
+				assert(g->masterClocks - clocks == target);
 				assert(!memcmp(g->vram, expected, sizeof(expected)));
 			}
 		}
@@ -1214,7 +1212,6 @@ static void testCompositor(struct Gamate* g) {
 		assert(!memcmp(g->vram, expected, sizeof(expected)));
 	}
 
-	static const uint8_t sourceLows[] = { 0, 1, 0x7F, 0xF8, 0xFF };
 	for (unsigned seed = 0; seed < 272; seed++) {
 		uint8_t record[8];
 		memcpy(record, largeRedraw, sizeof(record));

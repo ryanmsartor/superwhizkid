@@ -819,11 +819,44 @@ This log contains the project’s development history, provenance, validation, d
   comparisons, not a full compatibility sweep or evidence of a general gameplay improvement.
   The full build and four CTest tests passed.
 
-- `$F027` object event-order trial (local experiment; UMC as a black box): in the first
-  Brick Blaster call, SWK fetched object graphics before reading the LCD background, while UMC
-  read the background first and issued the large-object intermediate control write before
-  fetching graphics. A temporary independent reordering aligned the observed ROM/LCD
-  interleaving and reduced the first large-object control-write offset from +18,996 to +34
+- `$F027` nonzero-shift duration correction (local experiment; both authentic BIOS revisions
+  as black boxes): the replacement's isolated nonzero-shift large objects were four master clocks
+  slow and small objects two clocks fast. The nonzero-shift dispatch now spends one additional CPU
+  cycle, and the large-only fixed delay spends three fewer. The zero-shift large delay is
+  rebalanced without changing its duration, and unexecuted padding keeps the composite loop's
+  branch crossing a page. An initial layout without that padding moved the loop onto one page
+  and made the combined synthetic case 124 master clocks fast; it was not retained.
+
+  The synthetic compositor suite now requires exact model duration for the combined case and all
+  eight shifts of both object sizes. Its 304 object cases cover 19 selectors around bit and wrap
+  boundaries, wrapped positions, five source low bytes and modeled pixels. Existing redraw and
+  selector matrices also pass. In authentic-entry replay, all 142 no-input and 195 controller-cycle
+  Brick Blaster calls per BIOS are exact with IRQs masked; their previous absolute residual sums
+  were 352 and 266 master clocks respectively. The 141 Cube Up Start-and-A calls per BIOS remained
+  exact. This does not prove the formula for unvisited inputs or interrupt contexts.
+
+  With live IRQs on the same no-input Brick Blaster snapshots, UMC captured-frame differences
+  remained 8 and LCD-accumulation differences fell from 10 to 7; against Bit the corresponding
+  counts remained 9 and fell from 9 to 8. In the controller-cycle replays, UMC frame differences
+  remained 17 and accumulation differences fell from 19 to 17; Bit counts remained 14 and 14.
+  Final VRAM, compared non-stack state, and IRQ counts matched in these replays. The 141 Cube Up
+  live replays retained 18 UMC and 19 Bit frame differences. Event phase and arbitrary callback
+  mutations or NMI remain outside this duration result.
+
+  Ordinary 1,000-frame three-BIOS comparisons left the six no-input cartridges' video/VRAM
+  matching-frame counts unchanged, spanning 32-512 KiB and the 4-in-1 mapper. Brick Blaster's
+  controller-cycle counts changed from 721/725 to 722/724. At the final no-input frame, those
+  six cartridges' video and VRAM hashes and activity counts were unchanged; Brick Blaster's audio
+  hash, PC, and RAM hash differed, while the other five retained those sampled values too. This
+  is a bounded sample, not a full sweep or proof of a gameplay improvement. Full build and all
+  four CTest tests passed. These are emulator observations, not physical measurements; the local
+  inputs were read-only and no authentic firmware code or graphics were copied.
+
+- `$F027` object event-order trial before the nonzero-shift correction above (local experiment;
+  UMC as a black box): in the first Brick Blaster call, SWK fetched object graphics before reading
+  the LCD background, while UMC read the background first and issued the large-object intermediate
+  control write before fetching graphics. A temporary independent reordering aligned the observed
+  ROM/LCD interleaving and reduced the first large-object control-write offset from +18,996 to +34
   clocks; sampled event offsets in the masked call ranged approximately -1,276 to +742 clocks
   instead of reaching +22,594. Its synthetic selector/shift pixel matrix passed. However, the
   142 masked-call absolute residual sum rose from 352 to 778, and bitmap-neutralized

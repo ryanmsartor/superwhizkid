@@ -1664,16 +1664,17 @@ draw_object:
 @large_zero_shift:
 	; The paired-row loop below removes 32 CPU cycles per large-object shift. A zero-shift
 	; large object bypasses it, so retain its separately measured fixed cost here.
-	ldx #$06
+	ldx #$07
 @large_zero_timing:
 	dex
 	bne @large_zero_timing
-	.repeat 4
-	nop
-	.endrepeat
-	jmp @shifted
-@shift_nonzero:
 	lda $1C
+	jmp @shifted
+	; Keep the composite loop's page-crossing timing unchanged.
+	nop
+@shift_nonzero:
+	; The nonzero-shift paths need one extra cycle without changing the shift slope.
+	lda a:$001C
 	cmp #$10
 	beq @shift_large
 @shift_small:
@@ -1721,10 +1722,11 @@ draw_object:
 	.endrepeat
 	dey
 	bne @shift_large
-	ldx #$08
+	ldx #$07
 @large_shift_timing:
 	dex
 	bne @large_shift_timing
+	nop
 	nop
 @shifted:
 	lda LCD_CONTROL_BASE
