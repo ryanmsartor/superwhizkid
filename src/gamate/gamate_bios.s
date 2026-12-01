@@ -1940,7 +1940,9 @@ point_object_tile:
 @selector_bit7_timing:
 	dex
 	bne @selector_bit7_timing
-	nop
+	; ASL set carry on this path; the taken branch adds one cycle without changing state.
+	bcs @selector_bit7_delay_done
+@selector_bit7_delay_done:
 	nop
 :
 	asl a

@@ -777,6 +777,65 @@ This log contains the project’s development history, provenance, validation, d
   read-only. Remaining selector and object residuals, stack footprint, write phase, and physical
   hardware timing remain open.
 
+- Brick Blaster first-frame divergence isolation (local experiment; authentic BIOSes as black
+  boxes): before the first `$F000` call, the UMC and SWK runs had equal VRAM, captured frame,
+  and LCD accumulation. Both calls took 3,278 clocks with interrupts masked; afterward 62 VRAM
+  bytes differed because SWK deliberately uses independently authored bitmap artwork. This
+  explains the persistent first ordinary no-input frame difference at frame 116; matching the
+  authentic artwork is not a timing correction and is not a goal of this experiment.
+
+  As a diagnostic counterfactual, the differing VRAM bytes were set to zero in both running
+  machines without copying or retaining authentic artwork. Over frames 116-1,000, the first
+  UMC-versus-SWK no-input video difference moved from frame 116 to frame 337 before the selector
+  correction below, and frame 319 afterward. Matching video/VRAM frame counts changed from
+  874/881 to 872/881; under the controller-cycle schedule they changed from 871/875 to 868/878.
+  These modified runs do not establish normal gameplay equivalence. Four observed `$F015` calls
+  replayed from identical entry snapshots, with live and masked IRQs and with synthetic entry
+  lags of 6 or 24 clocks, showed no resulting frame differences; individual LCD event times
+  still differed. This bounded evidence does not justify prioritizing `$F015` write phase.
+
+- `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
+  black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
+  was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic
+  suite now checks exact timing and modeled pixels for all 255 callable small-object selectors,
+  all 256 uniform selectors for each redraw size, 16 mixed large-redraw blocks, and 304 object
+  size/selector/shift combinations including wrapped coordinates and selector boundaries. The
+  remaining isolated nonzero-shift object residuals are +4 master clocks for large objects and
+  -2 for small objects; zero-shift objects and the checked redraws are exact.
+
+  In 142 masked Brick Blaster call replays per authentic BIOS, timing residuals improved from
+  -30 through -22 to -6 through +2 clocks, and the sum of absolute residuals fell from 3,688
+  to 352. In live UMC replays, captured-frame differences stayed at 8 and LCD-accumulation
+  differences fell from 22 to 10; against Bit the corresponding counts changed from 10 to 9
+  and 16 to 9. Final VRAM, compared non-stack state, IRQ counts and ordered LCD event values
+  matched in all cases. With the Cube Up Start-and-A schedule, all 141 masked calls remained
+  exact and the UMC live captured-frame difference count remained 18. These isolated calls do
+  not cover arbitrary interrupt callbacks or NMI.
+
+  In ordinary 1,000-frame three-BIOS comparisons, Brick Blaster no-input video/VRAM
+  matching-frame counts stayed 114/111; controller-cycle counts changed from 723/723 to
+  721/725. Five further no-input cartridges across 64-512 KiB and the 4-in-1 mapper kept their
+  matching counts except Baseball, whose video count changed from 189 to 190. These are bounded
+  comparisons, not a full compatibility sweep or evidence of a general gameplay improvement.
+  The full build and four CTest tests passed.
+
+- `$F027` object event-order trial (local experiment; UMC as a black box): in the first
+  Brick Blaster call, SWK fetched object graphics before reading the LCD background, while UMC
+  read the background first and issued the large-object intermediate control write before
+  fetching graphics. A temporary independent reordering aligned the observed ROM/LCD
+  interleaving and reduced the first large-object control-write offset from +18,996 to +34
+  clocks; sampled event offsets in the masked call ranged approximately -1,276 to +742 clocks
+  instead of reaching +22,594. Its synthetic selector/shift pixel matrix passed. However, the
+  142 masked-call absolute residual sum rose from 352 to 778, and bitmap-neutralized
+  controller-cycle matching video/VRAM counts fell from 868/878 to 847/860. The no-input
+  normalized count improved from 872/881 to 877/882, illustrating that ordering alone does not
+  guarantee better displayed frames. The trial was not retained: further phase work needs to
+  account for per-row timing and live callback behavior, not merely reorder the accesses.
+
+  These results are emulator observations, not physical measurements. Local inputs remained
+  read-only; only derived counts and timing differences are recorded. Authentic BIOS source
+  code and artwork were not copied.
+
 - Local origin: all 62 user-supplied cartridges and both recognized BIOS revisions, read in place.
   The unattended baseline covers 1,000 post-entry frames; deterministic controller schedules add
   input-driven coverage. Local trace reports are not distributed.
