@@ -1512,8 +1512,8 @@ redraw_record:
 	sta $1C
 	sta $1D
 	rts
-	; Preserve the addresses of the independently timed object paths.
-	.res $CC - (* - redraw_record), $EA
+	; Reserve the reader's seven control-flow bytes without moving the composite loop.
+	.res $C5 - (* - redraw_record), $EA
 
 .segment "SMALL_REDRAW"
 
@@ -1657,6 +1657,8 @@ draw_object:
 	lda $0300
 	and #$07
 	sta $1B
+	; Background capture precedes object-source fetches and horizontal shifts.
+	jsr @read_background
 	lda $1C
 	cmp #$08
 	bne @generic_source
@@ -1733,7 +1735,7 @@ draw_object:
 @large_zero_shift:
 	; The paired-row loop below removes 32 CPU cycles per large-object shift. A zero-shift
 	; large object bypasses it, so retain its separately measured fixed cost here.
-	ldx #$07
+	ldx #$04
 @large_zero_timing:
 	dex
 	bne @large_zero_timing
@@ -1766,6 +1768,7 @@ draw_object:
 	bne @shift_small
 	beq @shifted
 @shift_large:
+	nop
 	ldx #$10
 @shift_large_row:
 	dex
@@ -1784,20 +1787,22 @@ draw_object:
 	ror $03B8,x
 	txa
 	bne @shift_large_row
-	; Pairing rows saves 40 CPU cycles per shift; four NOPs retain the measured net 32-cycle
+	; Pairing rows saves 40 CPU cycles per shift; four split NOPs retain the net 32-cycle
 	; reduction. The remaining loop supplies the measured fixed nonzero-shift cost.
-	.repeat 4
+	.repeat 3
 	nop
 	.endrepeat
 	dey
 	bne @shift_large
-	ldx #$07
+	ldx #$04
 @large_shift_timing:
 	dex
 	bne @large_shift_timing
 	nop
 	nop
 @shifted:
+	jmp @composite_object
+@read_background:
 	lda LCD_CONTROL_BASE
 	ora #$40
 	sta LCD_CONTROL
@@ -1844,6 +1849,8 @@ draw_object:
 	ldx #$30
 	bne @read_plane
 :
+	rts
+@composite_object:
 	lda #$30
 	ldy $1C
 	cpy #$10
@@ -2021,7 +2028,7 @@ prepare_small_object_source:
 	cpx #$08
 	bne @plane1_row
 	; Keep the fixed work ahead of the progressively sampled output.
-	ldx #$36
+	ldx #$33
 @small_fixed_timing:
 	dex
 	bne @small_fixed_timing

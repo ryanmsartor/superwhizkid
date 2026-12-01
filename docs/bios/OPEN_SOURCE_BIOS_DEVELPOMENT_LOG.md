@@ -1208,6 +1208,84 @@ This log contains the project’s development history, provenance, validation, d
       commercial bytes or media were retained. No physical, arbitrary callback-mutation,
       NMI, D-set or complete-gameplay validation claim is added.
 
+- `$F027` IRQ-256 background/source ordering correction (local experiment; UMC black-box
+  execution, Brick Blaster):
+
+    - After IRQ 255 matched, the first remaining difference was IRQ 256/frame 116, at post-entry
+      clocks 8,389,302 UMC / 8,389,304 SWK. Both were executing seven-cycle instructions;
+      SWK's paired large-object shift loop was two clocks behind UMC's acceptance boundary.
+      The same call still took 121,284 clocks live / 120,052 masked in both.
+    - LCD/ROM timing exposed a broader ordering error: UMC starts capturing background at call
+      clock 14,486 with 208 object/redraw source reads completed; previous SWK waits until
+      33,518, after 272 reads and the horizontal shifts. Background capture now precedes source
+      preparation and shifts for both object sizes. It starts at 14,572 with 208 reads, reducing
+      the initial control-write lag from 19,032 to 86 clocks. Source buffers and captured
+      background buffers are separate; ordinary output values and returned state are preserved.
+    - Directly moving the reader changed branch-page costs: the first call became 244 clocks
+      long and the combined synthetic contract 120 clocks long. That layout was rejected.
+      A local reader subroutine instead preserves the calibrated composite/writer and subsequent
+      service addresses. Its JSR/RTS/skip-JMP cost is 15 CPU cycles; three fewer five-cycle delay
+      iterations in each large-zero, large-shifted and small-source path retain complete durations.
+      Seven bytes of reserved large-redraw padding accommodate the new control flow. This adds
+      one temporary two-byte stack frame; no exact stack-footprint or alias contract is claimed.
+    - Background-first ordering alone accepted IRQ 256 four clocks early, at 33,610. Moving one
+      of the four existing per-shift NOPs ahead of the paired row loop sets the captured boundary
+      to UMC's 33,614 without changing the shift slope, complete duration or output-write phase.
+      IRQs 255/256 now match at 842/33,614; IRQs 257/258 remain 66,388/99,162 versus UMC's
+      66,382/99,152. CPU, IRQ timer, wait services and frontend behavior are unchanged.
+    - Four new synthetic cases use selector `$80`, large records 0/6, shifts 1/7, ordinary and
+      crossing source bases, C/V clear or set, and D clear. UMC/current SWK accept deadlines
+      15,604/20,432 exactly; previous SWK accepts at 15,606/20,434. The regressions require
+      background-buffer capture before the first source-buffer update, expected VRAM, exact
+      whole-call duration, one IRQ/counter update, balanced stack and retained registers/status.
+      A booted independent wrapper passes UMC/current SWK and rejects previous SWK on ordering.
+
+    | Object shape | Record | Selector | Source bases | Deadlines | Previous exact | Current exact |
+    | --- | ---: | --- | --- | ---: | ---: | ---: |
+    | Large, shift 0 | 0 | `$00` | `$7000` / `$7800` | 1,154 | 393 | 375 |
+    | Large, shift 1 | 0 | `$80` | `$7000` / `$7800` | 1,154 | 377 | 399 |
+    | Large, shift 7 | 0 | `$80` | `$7000` / `$7800` | 1,154 | 351 | 392 |
+    | Large, shift 7, crossing | 6 | `$80` | `$70F9` / `$787F` | 1,153 | 357 | 325 |
+    | Small, shift 0 | 8 | `$80` | `$7000` / `$7800` | 1,153 | 414 | 374 |
+    | Small, shift 4, crossing | 15 | `$7F` | `$70F9` / `$787F` | 1,153 | 427 | 437 |
+    | Total | | | | 6,921 | 2,319 | 2,302 |
+
+    - This grid uses every two-clock deadline in the first 1,024 clocks, within +/-512 of the
+      uninterrupted call midpoint, and in the final 256 clocks of the deadline range. That
+      range ends at the earlier of return-minus-32 and 32,752 clocks. Coordinates are
+      `40 + shift` / 104, callbacks disabled, D clear. Every result is an executed first-IRQ
+      comparison, not a predicted instruction-boundary proxy. Three shapes regress; aggregate
+      matches lose 17. The correction is supported by measured event ordering and the captured
+      IRQ, not a claim of general deadline improvement.
+    - A broader record-position probe also exposed a pre-existing, independent record-7 size
+      boundary error. With shift 7, selector `$80`, coordinates 47/104 and crossing bases,
+      UMC takes 41,338 masked clocks and writes 96 VRAM bytes; previous/current SWK both take
+      17,920 and write 32. The post-copy index is already `$40` when size dispatch tests it,
+      selecting the small path. This task does not change it; record 6 is used in the ordinary
+      large-object deadline matrix. Record 7 is inactive in the captured first Brick Blaster call.
+    - All four CTest tests pass. Across 142 no-input and 195 controller-cycle snapshots,
+      all 674 masked/live replays retain matching durations, ordered LCD values, final VRAM
+      and checked non-stack state. Captured-frame differences remain one masked/two live
+      without input and zero/zero with controller-cycle input. The frame-387 call remains
+      161,792 clocks live / 160,560 masked and produces identical captured frames at UMC entry.
+    - Fresh no-input, 1,000-post-entry-frame runs move the first IRQ difference to IRQ 257/frame
+      117: 8,422,070 UMC / 8,422,076 SWK. Both still enter at 30,239,372, take 2,222 IRQs
+      and produce 788,716 stereo samples. First audio difference remains sample 97,595/frame
+      125; byte-FNV hashes are now `A5A77276` UMC / `100C57CA` SWK, versus `E7ABF401` SWK.
+      Logo-neutralized video still first differs at 389, but by one pixel rather than five.
+      Frame-387 entry improves from 160 clocks early to 32: 58,357,604 SWK / 58,357,636 UMC.
+      Video/VRAM matching counts improve from 874/881 to 875/883 of 885 frames (116-1,000).
+      First frame-boundary VRAM difference remains frame 236 but grows from one byte to three.
+    - Remaining event-order deficiency: the large object's later control write, first-call
+      event 449, still follows source/composite work in SWK rather than preceding the source
+      reads. It remains at 45,306 versus 22,676 masked clocks. Background row/address cadence,
+      general IRQ phase, arbitrary callback mutation, NMI, D-set and stack aliases remain open.
+    - Provenance: local read-only UMC/Brick Blaster execution, derived IRQ/LCD/source-read
+      timestamps, and independently authored synthetic cartridge/geometry probes in this
+      emulator. No authentic implementation was disassembled, translated or copied; no
+      commercial bytes or media were retained. No physical measurement, complete gameplay,
+      fresh Cube Up or collection-wide campaign is claimed.
+
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
   was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic

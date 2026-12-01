@@ -1271,6 +1271,63 @@ static void testLargeRedrawIrqPhase(struct Gamate* g) {
 	}
 }
 
+static void testObjectIrqPhase(struct Gamate* g) {
+	static const struct {
+		unsigned record, shift, low0, low1, deadline, accepted;
+	} cases[] = {
+		{ 0, 1, 0, 0, 15604, 15604 },
+		{ 6, 7, 0xF9, 0x7F, 20432, 20432 },
+	};
+	static const uint8_t flags[] = { 0x20, 0x61 };
+	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		for (unsigned p = 0; p < sizeof(flags); p++) {
+			uint8_t record[8] = { 40 + cases[i].shift, 104, 0x80, 0, 0, 0, 0, 0xFF };
+			memset(g->ram + 0x21, 0xFF, 0x80);
+			memcpy(g->ram + 0x21 + 8 * cases[i].record, record, sizeof(record));
+			g->ram[6] = cases[i].low0;
+			g->ram[7] = 0x70;
+			g->ram[8] = cases[i].low1;
+			g->ram[9] = 0x78;
+			g->ram[0x15] = 0;
+			g->ram[0x0B] = g->ram[0x0C] = 0;
+			memset(g->ram + 0x0E, 0, 4);
+			uint8_t expected[0x4000];
+			memset(expected, 0xA5, sizeof(expected));
+			memcpy(g->vram, expected, sizeof(expected));
+			modelObject(g, expected, record, true);
+			unsigned clocks = 6326 + 23326 + 1516 * cases[i].shift + 142;
+			for (unsigned tile = 0; tile < 4; tile++)
+				clocks += compositorTileClocks(g, record[2] + tile);
+			uint8_t sourceSentinel = (uint8_t) ~sourceRow(g, 0, record[2], 0);
+			g->ram[0x308] = 0x5A;
+			g->ram[0x368] = sourceSentinel;
+			prepareCall(g, 0xF027, 0xA5, 0x35, 0x68, flags[p]);
+			g->irqClocks = 32768 - cases[i].deadline;
+			uint64_t start = g->masterClocks, irqs = g->diagnostics.irqsTaken, accepted = 0;
+			bool backgroundRead = false, sourceWritten = false;
+			for (unsigned instruction = 0; instruction < 100000 && g->cpu.pc != RETURN;
+					instruction++) {
+				uint64_t before = g->masterClocks;
+				step(g);
+				if (g->ram[0x308] != 0x5A) backgroundRead = true;
+				if (g->ram[0x368] != sourceSentinel) {
+					assert(backgroundRead);
+					sourceWritten = true;
+				}
+				if (g->diagnostics.irqsTaken != irqs && !accepted) accepted = before - start;
+			}
+			assert(g->cpu.pc == RETURN && g->cpu.s == 0xFF);
+			assert(backgroundRead && sourceWritten);
+			assert(accepted == cases[i].accepted && g->diagnostics.irqsTaken == irqs + 1);
+			assert(g->masterClocks - start == clocks);
+			assert(!memcmp(g->vram, expected, sizeof(expected)));
+			assert(g->cpu.a == 0xA5 && g->cpu.x == 0x35 && g->cpu.y == 0x68);
+			assert(g->cpu.p == 0xA1);
+			assert(g->ram[0x0B] == 1 && g->ram[0x11] == 1);
+		}
+	}
+}
+
 static void testSmallRedrawPhase(struct Gamate* g) {
 	/* Final row-105 latches at clocks 3880 and 3910 straddle the plane-1 write at 3896. */
 	static const struct {
@@ -1633,6 +1690,7 @@ int main(int argc, char** argv) {
 	testRowLiterals(&g);
 	testCompositor(&g);
 	testLargeRedrawIrqPhase(&g);
+	testObjectIrqPhase(&g);
 	testSmallRedrawPhase(&g);
 	testSmallObjectPhase(&g);
 	gamateFree(&g);
