@@ -15,7 +15,7 @@ cycle is two master clocks.
 | [`BIOS_DIFFERENCE_ANALYSIS.md`](BIOS_DIFFERENCE_ANALYSIS.md) | Structural and behavioral differences between the authentic revisions. |
 | [`BIOS_ENTRY_RAM_ANALYSIS.md`](BIOS_ENTRY_RAM_ANALYSIS.md) | Low-RAM entry fields, derivation, perturbations, and cartridge consumers. |
 | [`BIOS_REPLACEMENT_ANALYSIS.md`](BIOS_REPLACEMENT_ANALYSIS.md) | Complete `$6020` machine boundary and replacement/skip policy. |
-| [`EXPERIMENTAL_BIOS.md`](EXPERIMENTAL_BIOS.md) | SWK prototype scope, build/use instructions, and current deficiencies. |
+| [`BIOS_REPLACEMENT_ANALYSIS.md`](BIOS_REPLACEMENT_ANALYSIS.md) | SWK replacement strategy, build/use instructions, implementation status and current deficiencies. |
 | [`../../src/gamate/SOURCES.md`](../../src/gamate/SOURCES.md) | Provenance, corpus coverage, validation history, uncertainty, and decision rationale. |
 
 ## Contract conventions

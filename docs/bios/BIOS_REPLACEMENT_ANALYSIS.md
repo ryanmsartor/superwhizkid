@@ -97,10 +97,9 @@ A clean-room replacement now appears technically feasible. It can implement the 
 protection, header/checksum validation, entry point, callback ABI, and machine initialization from
 behavioral requirements rather than reproduce authentic instruction sequences.
 
-A separately built, limited resident prototype targeting standalone Cube Up is described in
-[`EXPERIMENTAL_BIOS.md`](EXPERIMENTAL_BIOS.md). The libretro core accepts it as
-`gamate_bios_swk.bin`, through explicit SWK priority or fallback when neither authentic BIOS is
-available; this does not establish compatibility beyond the prototype's tested scope.
+A separately built, limited resident prototype targets standalone Cube Up. The libretro core accepts
+it as `gamate_bios_swk.bin`, through explicit SWK priority or fallback when neither authentic BIOS
+is available; this does not establish compatibility beyond the prototype's tested scope.
 
 It does not need a separate boot recipe for each cartridge. Cartridge-dependent entry RAM is limited
 to the header checksum, which the replacement can calculate or copy from the public header fields.
@@ -130,6 +129,131 @@ CPU vectors and any direct cartridge-to-BIOS calls need an independently impleme
 boundary. Options include a small clean-room resident firmware or explicit high-level vector/helper
 interception. A resident replacement is easier to reason about with ordinary 6502 execution and less
 likely to create special CPU paths.
+
+## Experimental replacement implementation
+
+The independent SWK firmware is a 4 KiB resident experiment, not a drop-in BIOS replacement.
+It targets the 18 observed service slots, preserving ordinary cartridge-facing ABI behavior rather
+than authentic instruction sequences or assets. The libretro core accepts `gamate_bios_swk.bin`
+through explicit SWK priority or fallback only when neither authentic BIOS is available.
+
+The build and test interface are:
+
+```sh
+cmake -S . -B build-bios -DSUPERWHIZKID_EXPERIMENTAL_BIOS=ON
+cmake --build build-bios --parallel --target superwhizkid_libretro gamateboot gamatebiosprototypetest
+ctest --test-dir build-bios --output-on-failure -R '^gamate-bios-prototype$'
+GAMATEBOOT_EXPERIMENTAL_BIOS=1 build-bios/gamateboot \
+  build-bios/gamate_bios_swk.bin path/to/cartridge.bin 1000
+```
+
+`GAMATEBOOT_EXPERIMENTAL_BIOS=1` enables diagnostic traps for unsupported services and NMI paths.
+Each candidate BIOS must remain exactly 4 KiB. SWK's loading policy is frontend-only; reset retains
+the loaded BIOS and content reload applies the selected priority.
+
+Modern and legacy core options use UMC priority as the default. UMC priority tries UMC, Bit, then
+SWK; Bit priority tries Bit, UMC, then SWK; SWK priority tries SWK, UMC, then Bit. Invalid values
+fall back to UMC priority. Reset retains the BIOS loaded with the content. Loading SWK displays an
+experimental-firmware notice and unsupported prototype service/NMI traps remain firmware halts
+rather than frontend notifications.
+
+For unattended three-BIOS comparisons:
+
+```sh
+build/gamatebioscompare path/to/cartridge.bin \
+  path/to/gamate_bios_umc.bin path/to/gamate_bios_bit.bin \
+  build/gamate_bios_swk.bin no_input 1000
+
+build/gamatebioscompare path/to/cartridge.bin \
+  path/to/gamate_bios_umc.bin path/to/gamate_bios_bit.bin \
+  build/gamate_bios_swk.bin controller_cycle 1000
+```
+
+`gamatebioscalls` reports completed-service clocks relative to `$6020`, entry wait/timer state,
+and boot IRQ boundaries. Temporary BOOT_IRQ_REPORT output contains derived metadata only.
+`gamate-three-bios-diff.py` provides isolated UMC, Bit and SWK RetroArch sessions with paired
+screenshots, replay input, and summary reports under `/tmp`.
+
+The differential tool runs the same core, cartridge, geometry and replay/input schedule in isolated
+system directories. Its terminal interface broadcasts directional and action keys, pause/resume,
+frame advance, reset, screenshot and paused save-state capture. Replay-Event `.bsv` input can
+replace live key broadcasting. ROM/BIOS inputs remain read-only and generated session artifacts
+stay under temporary local storage.
+
+### Implementation phases
+
+| Phase | Status | Required result |
+| --- | --- | --- |
+| Reset and entry state | Implemented | Serial protection, identity/checksum, low-RAM policy, cleared VRAM, silent AY entry, LCD state and `$6020` entry |
+| Resident IRQ wrapper | Implemented | Periodic IRQ, `$00B/$00E-$011` counters, callback gating and `$6026` dispatch |
+| Resident NMI wrapper | Implemented | `$4800` receive-byte copy, `$00A` result, `$6023` dispatch and in-flight receive-state save/resume |
+| BRK/unsupported traps | Implemented | BRK and unsupported direct/absolute-JMP callback behavior with explicit `$F036/$F039/$F03C/$F03F` traps |
+| Service ABI | Implemented subset | The 18 observed service slots below; no new slot is claimed outside this surface |
+| Startup presentation | Open | Independently authored, nonblank presentation without authentic pixel reconstruction |
+| Broad cartridge coverage | In progress | Long schedules, 4-in-1 selection, link/NMI activity, save-state and complete-playthrough validation |
+| Canonical replacement phase | Open | Choose and validate a canonical boot/IRQ/LCD/AY/audio phase against both authentic revisions |
+
+### Implemented function status
+
+| Function | Status | Current implementation boundary |
+| --- | --- | --- |
+| `$F000` fixed bitmap | Partial | Independently authored 4-column/8-row/plane geometry; blank placeholder; 3,278-master-clock uninterrupted duration; authentic asset, event timestamp and interrupt interference remain open |
+| `$F003` wait 8 IRQ | Exact | 42-clock ready path, 8-n IRQ wait, returned RAM/status and no direct LCD/VRAM effect |
+| `$F006` counter wait | Exact | 42-clock ready path, 5-n IRQ wait and zeroed `$00B` |
+| `$F009` long wait | Exact isolated; live phase partial | 42-clock ready path, 24-n IRQ wait and callback-modified X preserved; later Brick Blaster polling can remain 6 clocks late |
+| `$F00C` plane clear | Exact controlled/lived scope | 247,326-master-clock uninterrupted duration, 12,800 VRAM writes and 13,602 LCD writes; Brick Blaster 7/8-IRQ calls match |
+| `$F00F` fixed clear | Exact controlled | 775 VRAM writes, 829 LCD writes and 15,930 master clocks |
+| `$F012` glyph run | Exact tested duration; phase partial | Exact tested selector, crossing, width and first Brick Blaster live call; LCD-write timestamps and wider callback contexts remain open |
+| `$F015` bitmap copy | Exact ordinary and encoded 256-row shapes; broader wraps partial | 1x256-4x256 durations 19,822/39,410/58,998/78,586; crossing/page/output contract exact; Brick Blaster calls exact; nonzero-height source wraps remain an open class |
+| `$F018` pair stream | Exact controlled formula/replay scope | Exact in 1,373 boundary/layout, 1,280 live-status and 131,072 decimal/flag cases; Brick Blaster replay is 18 rows, 83 pairs, 125 opaque columns and 944 crossings |
+| `$F01B` row stream | Exact tested | Brick Blaster LCD timestamps, duration, ports, registers and peripherals match; 1,200 synthetic cases pass |
+| `$F01E` two-pass tile stream | Partial | One sampled context remains 10,222 clocks short: 314,334 SWK versus 324,556 authentic |
+| `$F021` literal row stream | Exact model scope | 406 authentic corpus calls and 450 synthetic cases match ports/return/RAM/peripherals |
+| `$F024` record initialization | Exact controlled | 824 clocks and 32 `$FF` writes in D-clear synthetic calls; D-set/interrupt spans remain open |
+| `$F027` compositor | Exact measured masked matrices | Exact synthetic shift/selector/redraw/object matrices; 142 no-input, 195 controller-cycle Brick Blaster and 141 Cube Up masked calls match |
+| `$F02A` plane-0 fill | Exact controlled | `126 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 202/350/19,582/4,792 |
+| `$F02D` plane-1 fill | Partial | Ordinary formula and 256×1/1×256 19,574/4,784; 1×1 remains 194 SWK versus 196 authentic |
+| `$F030` pseudorandom step | Exact uninterrupted | 174 clocks for nonzero input, 188 for zero |
+| `$F033` packed formatter | Exact documented matrix | 526,848 input combinations match |
+
+### Deficiency and callback status
+
+| Area | Status | Numerical/functional boundary |
+| --- | --- | --- |
+| UART receive NMI and `$6023` | Cleared for synthetic scope | Disabled/direct/absolute-JMP synthetic calls take 66/110/116 clocks; all 64 P combinations and 256 stack pointers pass |
+| BRK and `$6026` | Cleared for synthetic scope | 65,536 private-cartridge cases pass for P/S/callback/enabled form combinations |
+| IRQ callback wrapper | Exact in observed cost | 308 master clocks per enabled `$6026` callback IRQ in Brick Blaster clear/wait paths |
+| IRQ/NMI aliasing | Open | Arbitrary callback RAM/LCD/stream/scratch mutation, nested IRQ/NMI and physical timing are not modeled |
+| Save/reset/UART lifecycle | Cleared emulator scope | Exact-size loads, failed-load immutability, reset clearing and paused `$6023` callback resume pass |
+| Decimal/aliased sources | Open | D-set behavior and mutable I/O, scratch and stack aliases remain outside ordinary contracts |
+| Startup presentation | Open | Independently authored blank VRAM; authentic asset/pixels are not copied |
+| Startup boot timing/audio | Open | Canonical replacement phase, AY/noise/envelope/sample phase and broad cartridge timing remain separate |
+| Broad cartridge validation | In progress | 62-cartridge 100-frame sweep: 59 nonblank, all reached `$6020`, no unsupported trap |
+| Complete gameplay/link | Open | Cube Up qualitative gameplay run; no complete playthrough or live link/network validation |
+
+### Numerical timing residuals
+
+| Target | Current result | Remaining |
+| --- | --- | --- |
+| `$F015` 256-row | Exact at 19,822/39,410/58,998/78,586 clocks for 1-4 columns | Nonzero-row repeated short-row wraps not classified by a fresh corpus |
+| `$F018` | Exact 1,373 boundary, 1,280 live-status and 131,072 flag matrices | Callback mutation, NMI, aliased streams and live event timestamps |
+| `$F027` masked replay | Exact 142 no-input, 195 controller-cycle Brick Blaster and 141 Cube Up calls per BIOS | Event order, stack/scratch, callback/NMI, alias and decimal edges |
+| `$F01E` sampled context | 10,222 clocks short: 314,334 SWK versus 324,556 authentic | Exact broad stream formula |
+| `$F02D` 1x1 | 2 clocks short: 194 SWK versus 196 authentic | Broader interrupt combinations |
+| Reset/entry | Brick Blaster SWK and UMC at 30,239,372 master clocks; Bit at 30,239,430 | Startup artwork, AY/audio and physical phase |
+
+### Validation matrix
+
+| Area | Synthetic/corpus scope | Result |
+| --- | --- | --- |
+| Reset/protection/IRQ/NMI | Boot, rejected boot, counter carry, gated callbacks, unsupported traps | Pass within purpose-written synthetic boundary |
+| Glyph, stream and fill services | 256 selectors, ordered pairs, 256-tile/column/row, wrapped stack/stream and plane shapes | Pass where listed in the function table |
+| `$F018` | 1,373 boundary/layout, 1,280 live-status, 131,072 flag cases | All matched non-timing behavior and duration |
+| `$F027` | Synthetic selector/redraw/object matrix plus authentic-snapshot replays | Masked replay duration exact in the listed scopes |
+| Three-BIOS campaigns | Cube Up no-input, Start, menu and controller-cycle 1,000-frame runs | Same per-slot calls; input-driven frame-1,000 video/VRAM endpoint hashes matched |
+| Cartridge sweep | 62 titles, 100 post-entry frames, no input | 59 nonblank, all reached entry, no unsupported trap |
+| Interactive Cube Up | Qualitative rebuilt-core RetroArch run | Gameplay began; 12-minute 36-second session showed plausible score/piece behavior with no reported halt; no complete-playthrough or intermediate-frame claim |
+| Physical/link/playthrough | Not covered | Open |
 
 ## Entry-VRAM perturbation result
 
@@ -248,4 +372,9 @@ boundary. It is not a physical hardware trace, does not prove that every invaria
 does not establish exact within-instruction bus timing. The publication boundary follows
 [`BIOS_BOOT_BEHAVIOR.md`](BIOS_BOOT_BEHAVIOR.md) and
 [`BIOS_DIFFERENCE_ANALYSIS.md`](BIOS_DIFFERENCE_ANALYSIS.md).
+
+Historical implementation attempts, rejected timings, frame matrices and trial-specific numerical
+data are recorded in
+[`OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md). Per-service runtime
+contracts and evidence remain in [`BIOS_RUNTIME_API_ANALYSIS.md`](BIOS_RUNTIME_API_ANALYSIS.md).
 

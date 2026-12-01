@@ -161,7 +161,7 @@ This log contains the project’s development history, provenance, validation, d
   Only derived metadata and hashes were compared; local commercial inputs remained read-only.
   This does not establish physical behavior, full gameplay, link NMI, interrupt interference,
   arbitrary inputs or compatibility with other cartridges. See
-  [`EXPERIMENTAL_BIOS.md`](EXPERIMENTAL_BIOS.md) for build instructions and scope.
+  [`BIOS_REPLACEMENT_ANALYSIS.md`](BIOS_REPLACEMENT_ANALYSIS.md) for build instructions and scope.
 
 - Broad SWK startup-retention sweep: all 62 catalogued local cartridges were run read-only for 100
   post-entry frames under the independently authored firmware. All reached `$6020` and ran without
