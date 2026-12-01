@@ -57,6 +57,10 @@ a compatibility policy that establishes a known silent entry state without assum
 power-on contents. It is not intended to reproduce authentic boot bus activity. Exact oscillator,
 noise, envelope, and output-sample phase remains a separate boot-timing concern, and differing phase
 can change diagnostic audio hashes even while the register state and cartridge sound program agree.
+In the current Brick Blaster boot, SWK and UMC have the same entry sample phase, tone and noise
+state, but not the same envelope state: SWK's register-13 clear restarts the envelope.
+Compare continuous, sample-aligned audio streams as well as frame hashes; instruction-boundary
+overshoot can split identical samples across different frames.
 
 ## Revision-dependent phase
 
@@ -77,9 +81,12 @@ sample phase even though all AY registers are zero. It does not change IRQ phase
 Both phases boot the complete cartridge set. Exact phase therefore does not appear to be a general
 compatibility requirement, but it remains observable: progressive LCD and audio hashes can differ,
 and Mini Golf and Money Maze previously demonstrated BIOS-dependent sampling at fixed diagnostic
-frame numbers. A replacement that claims to reproduce a particular BIOS should preserve its phase;
-a compatibility-oriented replacement may choose a canonical phase but must not call it identical to
-either authentic boot.
+frame numbers.
+
+**Replacement policy:** UMC is the canonical reference for exact entry and subsequent timing phase.
+Future replacement comparisons may use SWK and UMC alone; the previous Bit results remain historical
+evidence, not a proof that every untested behavior is identical. Matching entry master clocks alone
+does not establish matching LCD, AY, or audio-sample state.
 
 ## What the sweep makes feasible
 
@@ -191,7 +198,7 @@ stay under temporary local storage.
 | Service ABI | Implemented subset | The 18 observed service slots below; no new slot is claimed outside this surface |
 | Startup presentation | Open | Independently authored, nonblank presentation without authentic pixel reconstruction |
 | Broad cartridge coverage | In progress | Long schedules, 4-in-1 selection, link/NMI activity, save-state and complete-playthrough validation |
-| Canonical replacement phase | Open | Choose and validate a canonical boot/IRQ/LCD/AY/audio phase against both authentic revisions |
+| Canonical replacement phase | UMC selected; validation open | Match UMC boot/IRQ/LCD/AY/audio state and phase; future replacement comparisons may use UMC alone |
 
 ### Implemented function status
 
@@ -227,7 +234,7 @@ stay under temporary local storage.
 | Save/reset/UART lifecycle | Cleared emulator scope | Exact-size loads, failed-load immutability, reset clearing and paused `$6023` callback resume pass |
 | Decimal/aliased sources | Open | D-set behavior and mutable I/O, scratch and stack aliases remain outside ordinary contracts |
 | Startup presentation | Open | Independently authored blank VRAM; authentic asset/pixels are not copied |
-| Startup boot timing/audio | Open | Canonical replacement phase, AY/noise/envelope/sample phase and broad cartridge timing remain separate |
+| Startup boot timing/audio | Open | Brick Blaster entry sample/tone/noise phase matches UMC, but envelope state differs; first continuous audio mismatch occurs at frame 138 |
 | Broad cartridge validation | In progress | 62-cartridge 100-frame sweep: 59 nonblank, all reached `$6020`, no unsupported trap |
 | Complete gameplay/link | Open | Cube Up qualitative gameplay run; no complete playthrough or live link/network validation |
 
@@ -240,7 +247,8 @@ stay under temporary local storage.
 | `$F027` masked replay | Exact 142 no-input, 195 controller-cycle Brick Blaster and 141 Cube Up calls per BIOS | Event order, stack/scratch, callback/NMI, alias and decimal edges |
 | `$F01E` | Constant +34 clocks in the tested synthetic and 78-call corpus scopes | Remove fixed overhead without adding unverified caller-RAM clobbers; test event phase, aliases and live mutations |
 | `$F02D` 1x1 | 2 clocks short: 194 SWK versus 196 authentic | Broader interrupt combinations |
-| Reset/entry | Brick Blaster SWK and UMC at 30,239,372 master clocks; Bit at 30,239,430 | Startup artwork, AY/audio and physical phase |
+| Reset/entry | Brick Blaster SWK and UMC at 30,239,372 master clocks with matching sample/tone/noise phase; Bit at 30,239,430 | Entry envelope differs; startup artwork and physical phase remain open |
+| Brick Blaster excluding artwork | First IRQ acceptance drift at frame 50 (+2 clocks); first continuous audio mismatch at frame 138; first logo-neutralized video mismatch at frame 337 (2 pixels) | `$F009` polling/IRQ boundaries, callback sound timing and earlier `$F027` entry phase |
 
 ### Validation matrix
 
@@ -353,7 +361,8 @@ The following work remains necessary:
 5. ~~Test clearing or independently drawing VRAM instead of inheriting authentic startup graphics.~~
    Complete: cleared VRAM matches the measured execution signature and final video/VRAM hashes
    across the unattended and automated-input matrices; arbitrary nonzero contents are unsafe.
-6. Compare both authentic entry phases with a canonical replacement phase across the complete corpus.
+6. Validate the replacement against the selected UMC entry phase across the complete corpus,
+   including LCD, AY and audio-sample state.
 7. Verify reset, save-state, NMI, IRQ, UART, and frontend intro-skip behavior under replacement boot.
 8. Keep replacement-firmware tests purpose-written and free of authentic byte sequences or assets.
 

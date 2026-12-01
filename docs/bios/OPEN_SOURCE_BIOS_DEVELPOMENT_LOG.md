@@ -827,6 +827,49 @@ This log contains the project’s development history, provenance, validation, d
   lags of 6 or 24 clocks, showed no resulting frame differences; individual LCD event times
   still differed. This bounded evidence does not justify prioritizing `$F015` write phase.
 
+- Current Brick Blaster UMC-reference follow-up (no input, 1,000 post-entry frames; independent
+  firmware at `17398de`): UMC is now the selected exact entry-phase reference for the replacement.
+  Future replacement comparisons may use UMC alone; this is a project policy, not proof that
+  Bit and UMC are identical on untested paths. UMC was used as a black box, and no commercial
+  firmware or cartridge bytes, artwork, or audio samples were retained.
+
+  - At `$6020`, both runs have 30,239,372 master clocks, frame phase 58,772, IRQ phase 218, LCD
+    row/clock 362/128, and 48 kHz sample phase 1,532,000. Tone counters/levels, noise counter,
+    LFSR and level, and the audio filter history also match. Envelope state does not: UMC has
+    counter 652, step 5 and is not holding; SWK has counter 992, step 0 and is holding. SWK's
+    intentional register-13 initialization restarts the envelope, so equal entry clocks alone do
+    not establish complete AY-phase equality.
+  - First audible output is at frame 115. A frame-bounded audio comparison first differs in sample
+    count at frame 122 (789 versus 790): CPU instruction overshoot puts a sample on opposite sides
+    of the frame boundary. Comparing the uninterrupted 48 kHz stereo streams instead, the first
+    differing sample is zero-based sample 108,014, at 9,975,604 clocks after entry, in frame 138.
+  - The first 108 post-entry IRQ acceptances have matching clocks. IRQ 109, in frame 50 during
+    `$F009`, is accepted at 3,571,886 clocks after entry under UMC and 3,571,888 under SWK.
+    Both had accepted IRQ 108 at 3,539,118; their distinct wait-loop instruction boundaries
+    therefore accept the next pending IRQ at different times. This is the earliest IRQ-acceptance
+    divergence in this run, not a claim that every internal event matched before it.
+  - In the preceding `$F009` wait, UMC accepts the relevant IRQ at relative clock 9,011,932 and
+    SWK at 9,011,960. Their respective callback-dispatch instructions start 96 and 66 clocks later.
+    The cartridge consequently writes each channel A/B tone-period byte two clocks earlier under
+    SWK. At the first differing sample, the channel A tone counter is two clocks ahead under SWK:
+    its edge has occurred while UMC's has not. A temporary counterfactual delaying the effects of
+    those four tone-period writes by two clocks, without changing CPU or IRQ execution, aligns both
+    tone counters and moves the first audio-stream mismatch to frame 156. Separately aligning only
+    channel A immediately before the sample moves it to frame 142. These interventions isolate the
+    cause of the first sample, not all later audio differences.
+  - As in the earlier experiment, `$F000` was allowed to run normally, then only its differing
+    VRAM positions were zeroed in both machines in memory. In this counterfactual the first video
+    mismatch is frame 337, with two differing pixels and equal VRAM; the first frame-boundary VRAM
+    difference is frame 615. At frame 337 SWK enters `$F027` 94 clocks before UMC. An in-memory
+    94-clock delay at that SWK entry removes the two-pixel mismatch in this replay. The delay also
+    changes the interrupt phase, so it is evidence of timing sensitivity, not a proposed fix.
+  - Replaying that `$F027` call from the same authentic entry snapshot gives identical live
+    durations (162,028 clocks), final VRAM, checked state and frame results, despite 1,890 of
+    1,891 LCD event timestamps differing. The two-pixel difference is therefore not established as
+    an intrinsic call-duration or isolated-call visual mismatch; accumulated live entry phase is
+    the immediate target. These are emulator observations under one input schedule, not physical
+    measurements, a complete gameplay test, or a claim that the independent logo is equivalent.
+
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
   was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic
