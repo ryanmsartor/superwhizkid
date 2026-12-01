@@ -1496,6 +1496,86 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       no BIOS/cartridge bytes, graphics or audio samples were retained. No emulator CPU,
       IRQ timer, wait-service, frontend, physical-measurement or complete-gameplay change/claim.
 
+- `$F027` IRQ-260 background address-pair correction (local experiment; UMC black-box
+  execution, Brick Blaster):
+
+    - IRQ 260 becomes pending at second-call clock 42,786. Previous SWK accepts at 42,796,
+      UMC at 42,790. SWK is capturing a large object's background: its high-address write is
+      at 42,774, then a six-clock scratch load separates it from the low-address write at
+      42,788. UMC's observed high/low pairs are eight clocks apart; SWK's are 14 apart.
+      The mismatch is in the reader's work placement, not total duration or IRQ emulation.
+    - The independent reader retains the computed column in A while initializing its row
+      counter through Y. It writes high then low consecutively, reloads the column after
+      storing the captured byte and advancing the cursors, then decrements the row counter.
+      The low write moves to 42,782 and IRQ acceptance to 42,790. High-address timestamps,
+      row/column traversal order, row budget, uninterrupted source/composite/writer phase,
+      complete duration and code size remain unchanged. No delay instructions or game-specific
+      conditions are added.
+    - Two purpose-written masked cases exercise a large object in record 0 at 40/104 and a
+      small object in record 15 at wrapped coordinates 249/255. All 128 background high/low
+      pairs must be eight master clocks apart; modeled VRAM, complete duration, registers/status
+      and balanced stack must also match. A third object IRQ case makes pending deadline 1,382
+      accept at 1,386 under both P=`$20/$61`; previous SWK accepts at 1,384. Independently
+      booted UMC/current SWK pass; previous SWK fails the spacing test at its first pair, 14 clocks.
+
+    | Object shape, selector `$80`, callbacks disabled, D clear | Pending-clock window | Deadlines | Previous exact | Current exact | Gained / lost |
+    | --- | --- | ---: | ---: | ---: | ---: |
+    | Large record 0, x/y 40/104, sources `$7000/$7800` | 1,196-9,206 | 4,006 | 931 | 1,013 | 472 / 390 |
+    | Large record 6, x/y 249/255, sources `$70F9/$787F` | 3,236-11,246 | 4,006 | 941 | 1,023 | 472 / 390 |
+    | Small record 8, x/y 40/104, sources `$7000/$7800` | 3,960-6,454 | 1,248 | 297 | 297 | 141 / 141 |
+    | Small record 15, x/y 249/255, sources `$70F9/$787F` | 6,340-8,834 | 1,248 | 297 | 297 | 141 / 141 |
+    | Total | | 10,508 | 2,466 | 2,630 | 1,226 / 1,062 |
+
+    - Each window spans the union of UMC/previous/current capture activity: 32 clocks before
+      the earliest first high-address write through 48 clocks after the latest final low write.
+      Every even pending deadline is executed independently against all three booted synthetic
+      machines. These are actual first-IRQ acceptances, not predicted boundaries. The aggregate
+      gains 164 exact matches, but loses 1,062 previously matched cases while gaining 1,226;
+      the small-object totals are unchanged. This is a new capture-focused grid, not a rerun
+      or numerical continuation of the earlier six-shape object-window grid.
+    - Full background timing remains partial. In the second live call, uninterrupted large-object
+      row spacing remains 64 SWK / 82 UMC clocks and column transitions 170 / 102. The address-pair
+      correction does not make absolute row phases, capture duration or all interrupt boundaries
+      equal. Exact transient registers, scratch/dummy-read footprints, arbitrary callback mutation,
+      NMI, D-set and aliases remain outside the checked contract.
+    - All four CTest tests pass. All 674 masked/live replays of 142 no-input and 195
+      controller-cycle UMC snapshots retain complete durations, IRQ counts, ordered LCD values,
+      final VRAM and checked non-stack state. Captured-frame differences remain one masked/two
+      live without input and zero/zero with the explicit controller-cycle schedule. First and
+      second complete live calls remain 121,284 and 172,228 clocks; their masked contracts
+      remain exact. The image is 4 KiB and all segment boundaries are unchanged.
+    - Fresh no-input, 1,000-post-entry-frame execution matches IRQs 255-260. IRQ 260 now
+      accepts at post-entry 8,520,380 / second-call 42,790. The next drift is IRQ 261/frame
+      119: 8,553,152 SWK / 8,553,148 UMC, second-call 75,562 / 75,558. Both still enter at
+      30,239,372, IRQ age 218 and sample phase 1,532,000, take 2,222 IRQs and produce
+      788,716 stereo samples. First continuous audio mismatch remains sample 106,420/frame
+      136; SWK byte-FNV changes from `61C2B4FD` to `1FC431F0`, versus UMC `A5A77276`.
+    - Logo-neutralized video still first differs at frame 389, but worsens from one pixel to
+      five. First frame-boundary VRAM difference remains frame 236 and falls from two bytes
+      to one; matching video/VRAM frame counts remain 875/883 of 885 (116-1,000).
+      Frame-387 compositor entry worsens from 64 to 96 clocks early: 58,357,540 SWK versus
+      58,357,636 UMC. Its live duration remains 161,792. Matching this IRQ and address-pair
+      spacing is not a continuous audio/video fix.
+    - Baseline/current SWK runs for 1,000 post-entry frames without input cover Brick Blaster
+      (32 KiB), Baseball (64 KiB), Fantasy Travel (128 KiB), Basketball (256 KiB),
+      Bao Qing Tian (512 KiB) and the fingerprint-selected 4-in-1 mapper. All reach entry
+      without traps and preserve entry metadata, final video/RAM/VRAM, PCs and reported
+      IRQ/AY-write/LCD/VRAM/UART/bank counts. Brick Blaster's audio hash, peak and AY-active
+      sample counts change. Baseball's A/C active-sample counts each increase by one; its
+      other reported metadata is unchanged. The other four reports are identical. These
+      are bounded before/after results, not UMC accuracy, collection-wide or gameplay claims.
+      Bit was not rerun under the UMC-reference policy.
+    - Methodological limit: the first divergent IRQ is useful for locating a service defect,
+      not a sufficient optimization objective. This change is supported by measured bus-pair
+      spacing across object sizes and a wider capture-window probe. Subsequent work should
+      establish complete capture scheduling and validate several caller shapes rather than
+      adding padding solely to align the next Brick Blaster IRQ.
+    - Provenance: local read-only UMC/Brick Blaster execution, derived IRQ/LCD timestamps,
+      and independently authored synthetic cartridge/geometry/deadline probes in this emulator.
+      No authentic implementation was disassembled, translated or copied; no BIOS/cartridge
+      bytes, graphics or audio samples were retained. No emulator CPU, IRQ timer, wait-service,
+      frontend, physical-measurement or complete-gameplay change/claim.
+
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
   was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic

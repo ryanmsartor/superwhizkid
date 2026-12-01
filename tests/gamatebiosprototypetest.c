@@ -1277,12 +1277,64 @@ static void testLargeRedrawIrqPhase(struct Gamate* g) {
 	}
 }
 
+static void testObjectBackgroundPhase(struct Gamate* g) {
+	static const struct {
+		unsigned record, x, y;
+	} cases[] = { { 0, 40, 104 }, { 15, 249, 255 } };
+	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		bool large = cases[i].record < 8;
+		uint8_t record[8] = { cases[i].x, cases[i].y, 0x80, 0, 0, 0, 0, 0xFF };
+		memset(g->ram + 0x21, 0xFF, 0x80);
+		memcpy(g->ram + 0x21 + 8 * cases[i].record, record, sizeof(record));
+		g->ram[6] = 0;
+		g->ram[7] = 0x70;
+		g->ram[8] = 0;
+		g->ram[9] = 0x78;
+		g->ram[0x15] = 0;
+		g->ram[0x0B] = g->ram[0x0C] = 0;
+		uint8_t expected[0x4000];
+		memset(expected, 0xA5, sizeof(expected));
+		memcpy(g->vram, expected, sizeof(expected));
+		modelObject(g, expected, record, large);
+		unsigned clocks = 6326 + (large ? 23326 + 1516 * (record[0] & 7) :
+			7556 + 540 * (record[0] & 7));
+		for (unsigned tile = 0; tile < (large ? 4 : 1); tile++)
+			clocks += compositorTileClocks(g, record[2] + tile);
+		prepareCall(g, 0xF027, 0xA5, 0x35, 0x68, 0x24);
+		uint64_t start = g->masterClocks, writes = g->diagnostics.lcdWrites, high = 0;
+		unsigned pairs = 0, capturedRows = large ? 96 : 32;
+		for (unsigned instruction = 0; instruction < 100000 && g->cpu.pc != RETURN;
+				instruction++) {
+			uint64_t before = g->masterClocks, previous = g->diagnostics.lcdWrites;
+			step(g);
+			uint64_t event = g->diagnostics.lcdWrites - writes;
+			/* Object-only calls start with control, then high/low pairs for each captured row. */
+			if (previous == g->diagnostics.lcdWrites || event < 2 || event > 2 * capturedRows + 1)
+				continue;
+			if (!(event & 1)) high = before;
+			else {
+				if (before - high != 8)
+					fprintf(stderr, "F027 background case=%u pair=%u address spacing=%llu\n",
+						i, pairs, (unsigned long long) (before - high));
+				assert(before - high == 8);
+				pairs++;
+			}
+		}
+		assert(g->cpu.pc == RETURN && g->cpu.s == 0xFF && pairs == capturedRows);
+		assert(g->masterClocks - start == clocks);
+		assert(!memcmp(g->vram, expected, sizeof(expected)));
+		assert(g->cpu.a == 0xA5 && g->cpu.x == 0x35 && g->cpu.y == 0x68);
+		assert(g->cpu.p == 0xA5);
+	}
+}
+
 static void testObjectIrqPhase(struct Gamate* g) {
 	static const struct {
 		unsigned record, shift, low0, low1, deadline, accepted;
 	} cases[] = {
 		{ 0, 1, 0, 0, 15604, 15604 },
 		{ 6, 7, 0xF9, 0x7F, 20432, 20432 },
+		{ 0, 0, 0, 0, 1382, 1386 },
 	};
 	static const uint8_t flags[] = { 0x20, 0x61 };
 	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
@@ -1750,6 +1802,7 @@ int main(int argc, char** argv) {
 	testRowLiterals(&g);
 	testCompositor(&g);
 	testLargeRedrawIrqPhase(&g);
+	testObjectBackgroundPhase(&g);
 	testObjectIrqPhase(&g);
 	testObjectCompositePhase(&g);
 	testSmallRedrawPhase(&g);

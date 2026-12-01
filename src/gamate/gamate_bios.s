@@ -1817,17 +1817,18 @@ draw_object:
 	adc $01
 	ora $00
 	sta $02
+	; Preserve the measured eight-master-clock spacing between address writes.
+	ldy $1C
+	sty $18
 	ldy $19
-	lda $1C
-	sta $18
 @read_row:
 	sty LCD_VRAM_ADDR_HI
-	lda $02
 	sta LCD_VRAM_ADDR_LO
 	lda LCD_VRAM_READ
 	sta $0308,x
 	inx
 	iny
+	lda $02
 	dec $18
 	bne @read_row
 	inc $01
