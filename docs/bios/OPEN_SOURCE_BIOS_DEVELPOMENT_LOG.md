@@ -1189,6 +1189,18 @@ counts in both a chronology and a contract section.
     `322 + columns * (176 + 76 * 256)` timing term. The explicit pointer-carry surcharge remains
     unresolved. These are independently authored dataflow optimizations based on the existing
     behavioral model; no authentic implementation code was consulted.
+    - **`$F015` 256-row wrap-path correction.** Isolated synthetic calls under UMC and Bit
+      show that an encoded row count of zero performs exactly 256 rows without an additional
+      source-index-wrap surcharge. SWK now dispatches this shape to a page-indexed copy path in
+      the otherwise-unused gap before the page-aligned compositor. It preserves the continuous
+      two-plane source sequence, destination order and final second-source pointer while matching
+      the ordinary 76-master-clock row coefficient. Controlled 1x256 through 4x256 cases matched
+      both BIOS revisions exactly, including the plane-1 low-byte source crossing case in the
+      prototype matrix. The zero-row call is now asserted at 19,822, 39,410, 58,998 and 78,586
+      master clocks for one through four columns, and synthetic output, Y, C/N/Z, V/I/D, final
+      source pointer and VRAM/LCD counts match; the 256-row path additionally reproduces the
+      C/N/Z return shape. Nonzero-row dimensions that reach a wrap through multiple short rows
+      remain separate.
   - **Remaining-service timing ranking.** A local replacement-firmware run measured the existing
     purpose-written `$F018` mixed stream at 3,848 master clocks against 4,172 from the independently
     derived authentic timing formula, and its transparent-only stream at 958 against 876. These

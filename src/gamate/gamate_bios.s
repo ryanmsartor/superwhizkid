@@ -543,10 +543,9 @@ copy_bitmap:
 	sta LCD_VRAM_ADDR_LO
 	lda $019
 	sta LCD_VRAM_ADDR_HI
-	; The measured per-column setup is four cycles longer than this minimal sequence.
-	nop
 	nop
 	ldx $01D
+	beq @copy_bitmap_256
 @row:
 	lda ($00),y
 	sta LCD_VRAM_WRITE
@@ -580,8 +579,10 @@ copy_bitmap:
 	cmp $000
 	ldx $01E
 	rts
+@copy_bitmap_256:
+	jmp copy_bitmap_256
 	; Unexecuted padding preserves the following service addresses.
-	.repeat 23
+	.repeat 20
 	nop
 	.endrepeat
 
@@ -1217,6 +1218,54 @@ draw_row_literals:
 	tax
 	ldx #$00
 	plp
+	rts
+
+.segment "BITMAP_256"
+
+; The zero row count copies one complete 256-byte source page per destination byte column.
+copy_bitmap_256:
+	lda ($00),y
+	sta LCD_VRAM_WRITE
+	iny
+	bne copy_bitmap_256_count
+	inc $001
+copy_bitmap_256_tail:
+	inc $018
+	dec $01A
+	bne copy_bitmap_256_column
+	lda $018
+	bmi copy_bitmap_256_finish
+	lda $002
+	sta $000
+	lda $003
+	sta $001
+	lda $01F
+	ora #$80
+	sta $018
+	lda $01C
+	sta $01A
+	ldy #$00
+	jmp copy_bitmap_256_column
+copy_bitmap_256_column:
+	lda $018
+	sta LCD_VRAM_ADDR_LO
+	lda $019
+	sta LCD_VRAM_ADDR_HI
+	ldx #$00
+	ldy #$00
+	jmp copy_bitmap_256
+copy_bitmap_256_count:
+	dex
+	bne copy_bitmap_256
+copy_bitmap_256_finish:
+	.repeat 2
+	nop
+	.endrepeat
+	lda $003
+	sta $001
+	ldx a:$001E
+	lda #$00
+	clc
 	rts
 
 .segment "COMPOSITOR"

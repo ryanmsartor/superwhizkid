@@ -711,6 +711,7 @@ static void testBitmapCopy(struct Gamate* g) {
 		{ 32, 8, 0x6000, 0x6100 },
 		{ 24, 8, 0x6000, 0x60FE },
 		{ 8, 0, 0x6000, 0x6100 },
+		{ 24, 0, 0x6000, 0x60FE },
 	};
 	for (size_t s = 0; s < sizeof(shapes) / sizeof(shapes[0]); s++) {
 		for (unsigned i = 0; i < 0x4000; i++)
@@ -730,7 +731,6 @@ static void testBitmapCopy(struct Gamate* g) {
 		unsigned plane0Offset = shapes[s].plane0 - 0x6000;
 		unsigned plane1Offset = shapes[s].plane1 - 0x6000;
 		unsigned crossingReads = 0;
-		unsigned wraps = 2 * ((columns * rows) >> 8);
 		for (unsigned column = 0; column < columns; column++) {
 			for (unsigned row = 0; row < rows; row++) {
 				unsigned index = (column * rows + row) & 0xFF;
@@ -746,11 +746,9 @@ static void testBitmapCopy(struct Gamate* g) {
 		uint64_t lcd = g->diagnostics.lcdWrites;
 		uint64_t clocks = g->masterClocks;
 		call(g, 0xF015, 0xA5, 0x13, 0xF8, 0x64, 100000);
-		// The authentic 234 + columns * (132 + 76 * rows) plus 2 clocks per indexed page crossing.
-		// Each 256-byte wrap of the running source index costs 8 clocks that authentic firmware
-		// is not known to spend.
-		assert(g->masterClocks - clocks == 234u + columns * (132u + 76u * rows) +
-			2u * crossingReads + 8u * wraps);
+		// A 256-byte source-index wrap retains the ordinary per-row timing.
+		assert(g->masterClocks - clocks ==
+			234u + columns * (132u + 76u * rows) + 2u * crossingReads);
 		assert(!memcmp(g->vram, expected, sizeof(g->vram)));
 		assert(g->diagnostics.vramWrites - writes == 2 * columns * rows);
 		assert(g->diagnostics.lcdWrites - lcd == 1 + 2 * columns * (2 + rows));
@@ -760,6 +758,11 @@ static void testBitmapCopy(struct Gamate* g) {
 		assert((g->cpu.p & 0x4C) == 0x44);
 		assert(g->ram[0x002] == (uint8_t) shapes[s].plane1);
 		assert(g->ram[0x003] == (uint8_t) (shapes[s].plane1 >> 8));
+		if (!rows) {
+			assert(g->ram[0x000] == (uint8_t) shapes[s].plane1);
+			assert(g->ram[0x001] == (uint8_t) (shapes[s].plane1 >> 8));
+			assert((g->cpu.p & 0x83) == 0x02);
+		}
 	}
 }
 
