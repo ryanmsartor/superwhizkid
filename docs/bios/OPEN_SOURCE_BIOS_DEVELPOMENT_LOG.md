@@ -614,6 +614,36 @@ This log contains the project’s development history, provenance, validation, d
   untested game paths. Only derived pass/fail counts were retained; the temporary probe lived under
   `/tmp` and was deleted.
 
+- `$F018` fixed-shape rewrite (local experiment; UMC and Bit as black boxes): the prior
+  implementation's outer residual was +18 master clocks, while selector group 3 was four clocks
+  fast and group 4 four clocks slow. The two-pass wrapper now has explicit first- and second-pass
+  entry and return paths. Transparent setup, row dispatch, opaque source selection, selector-group
+  delay and the pass epilogue are timed as separate shapes instead of using one stack marker and
+  fixed padding. The common row and pair coefficients and LCD-port order are unchanged.
+
+  The diagnostic matrix contains 1,373 synthetic boundary and layout cases. All returned with
+  matching output, ordered ROM/LCD accesses, registers, tolerated scratch, peripherals and a zero
+  clock delta. It covers every selector, empty rows and streams, transparent and opaque pairs,
+  256-byte stream and column counters, RAM/ROM bases, indexed crossings, wraps, and observed
+  source-page boundaries. The 131,072-case binary/decimal transparent matrix and 1,280 cases with
+  live entry status also passed. The prototype regression now asserts 4,172 clocks for its combined
+  stream and 876 for its transparent-only stream.
+
+  Brick Blaster's authentic 1,000-frame no-input call replay matched the independent model on
+  masked and live execution: 18 rows, 83 pairs, 21 transparent pairs, 125 opaque columns, 944
+  indexed tile crossings and one interrupt-spanning replay, with zero ordered-access, final-state
+  or clock mismatch. The first calls also paired against UMC and Bit without diagnostic failure.
+  Full build and all four CTest tests passed. Five other no-input cartridges spanning 64-512 KiB
+  and the 4-in-1 mapper retained their video/VRAM matching counts; Brick Blaster changed from
+  114/111 to 114/110. Its controller-cycle counts changed from 721/725 to 722/723. This is a
+  bounded sample, not a full gameplay improvement claim.
+
+  The rewrite uses `$1E` for the retained X result (`entry X` or `$FF` after opaque output) and
+  `$1F` as its pass marker. They are replacement scratch outside the existing `$18-$1B`
+  post-return audit, not a claim to reproduce authentic final scratch values. A finite
+  `$1E/$1F` liveness audit and arbitrary live-mutation/NMI behavior remain open. These are emulator
+  observations, not physical measurements; no authentic source code or payload was copied.
+
 - `$F018` page-as-marker trial and downstream call comparison (local experiments; UMC as a black
   box): using the saved stream page as the first pass marker failed every functional check,
   because the marker also indexes the plane base pointers and must be 0 or 2. Counted

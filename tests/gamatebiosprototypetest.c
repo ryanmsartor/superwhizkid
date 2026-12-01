@@ -873,19 +873,25 @@ static void testPairStream(struct Gamate* g) {
 		}
 	}
 	uint64_t writes = g->diagnostics.vramWrites;
+	uint64_t clocks = g->masterClocks;
 	call(g, 0xF018, 0x42, 0x55, 0x71, 0x74, 100000);
+	assert(g->masterClocks - clocks == 4172);
 	assert(!memcmp(g->vram, expected, sizeof(expected)));
 	assert(g->diagnostics.vramWrites - writes == 48);
-	// A, N, Z, C and the $18-$1B scratch bytes are not part of the retained return contract.
+	// A, N, Z, C and the $18-$1D scratch bytes are not part of the retained return contract.
 	assert(g->cpu.x == 0xFF && g->cpu.y == 10 && (g->cpu.p & 0x7C) == 0x34);
 	assert(g->ram[0] == 0 && g->ram[1] == 3 && g->ram[2] == 0x7F && g->ram[3] == 0x6B);
+	assert(g->ram[0x1E] == 0xFF && g->ram[0x1F] == 2);
 
 	static const uint8_t transparent[] = { 1, 0, 0x80, 0xFF, 0xFE };
 	memcpy(g->ram + 0x300, transparent, sizeof(transparent));
 	writes = g->diagnostics.vramWrites;
+	clocks = g->masterClocks;
 	call(g, 0xF018, 0x42, 0x55, 0x71, 0x24, 100000);
+	assert(g->masterClocks - clocks == 876);
 	assert(g->diagnostics.vramWrites == writes);
 	assert(g->cpu.x == 0x55 && g->cpu.y == 4 && (g->cpu.p & 0x7C) == 0x64);
+	assert(g->ram[0x1E] == 0x55 && g->ram[0x1F] == 2);
 }
 
 static void putLinear(uint8_t* vram, unsigned address, uint8_t value) {

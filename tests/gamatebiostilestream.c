@@ -351,7 +351,8 @@ static struct Result check(struct Gamate* g, struct Capture* capture, struct Mod
 			if ((!writeOptional && written != (expected->written[i] != 0)) ||
 					g->ram[i] != expected->ram[i])
 				r.ram = false;
-		} else if (written) {
+		} else if (written && (LITERAL || (i != 0x1E && i != 0x1F))) {
+			// The $F018 rewrite uses the final two bytes as pass/output scratch.
 			r.ram = false;
 		}
 	}

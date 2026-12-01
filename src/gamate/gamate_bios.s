@@ -953,43 +953,45 @@ tile_stream_pass:
 	.endrepeat
 f018_end:
 	pla
-	beq @second_pass
-	rts
-@second_pass:
-	pla
 	sta $01
-	lda #$02
-	jmp pair_stream_pass
+	ldx #$02
+	ldy #$00
+	jmp f018_row_second
+f018_return:
+	ldx $1E
+	rts
 draw_pair_stream:
 	lda LCD_CONTROL_BASE
 	ora #$40
 	sta LCD_CONTROL
+	stx $1E
 	lda $01
 	pha
-	lda #$00
-pair_stream_pass:
-	pha
+	ldx #$00
 	ldy #$00
-f018_row:
+	.repeat 2
+	nop
+	.endrepeat
+f018_row_first:
 	lda ($00),y
 	cmp #$FE
 	beq f018_end
+	cmp $00
+	jmp f018_row_body
+f018_row_second:
+	lda ($00),y
+	cmp #$FE
+	beq f018_return
+f018_row_body:
 	sta $19
 	txa
-	pha
-	tsx
-	lda $0102,x
-	; The authentic row term is seven CPU cycles across the two plane passes.
-	bne :+
-	nop
-	nop
-:
-	beq :+
-	lda #$80
-:
+	.repeat 6
+	asl a
+	.endrepeat
 	sta $18
-	pla
-	tax
+	.repeat 4
+	nop
+	.endrepeat
 f018_pair:
 	iny
 	bne :+
@@ -1002,10 +1004,9 @@ f018_pair:
 	bne :+
 	inc $01
 :
-	; CMP #$FF leaves carry set; retain the authentic row term after inlining this handler.
-	bcs :+
-:
-	jmp f018_row
+	txa
+	beq f018_row_first
+	jmp f018_row_second
 @pair_body:
 	sta $1A
 	iny
@@ -1016,19 +1017,11 @@ f018_pair:
 	sta $1B
 	lda $1A
 	bne f018_opaque_pointer
-	txa
-	pha
-	tsx
-	lda $0102,x
-	tax
-	; $1A is already zero and CMP #$FF left carry clear. Skip the helper's redundant store while
-	; retaining five setup cycles, for a net one-cycle correction in each plane.
-	nop
-	bcc :+
-:
 	jsr point_tile_ready
-	pla
-	tax
+	.repeat 10
+	nop
+	.endrepeat
+	cmp a:$001B
 	lda $18
 	clc
 	adc $1B
@@ -1067,7 +1060,7 @@ f018_repeat:
 	stx $1B
 	pla
 	tay
-	ldx #$FF
+	ldx $1F
 	jmp f018_pair
 	; Preserve the placement of following services.
 	.repeat 39
@@ -2074,21 +2067,31 @@ f01b_pair_delay:
 	nop
 	nop
 
+f018_tile_low:
+	asl a
+	asl a
+	asl a
+	sta a:$001A
+	lda $06,x
+	sta a:$0002
+	lda $07,x
+	sta a:$0003
+	lda a:$001A
+	bcs :+
+:
+	jmp f018_opaque_tile_ready
+
 f018_opaque_setup:
 	; Opaque pairs return X=$FF, so the caller's X need not take the transparent preservation path.
-	; Fall through to the specialized pointer helper to avoid a JSR/RTS pair.
+	stx $1F
+	lda #$FF
+	sta $1E
+	lda a:$001A
 	cmp #$20
-	bcc :+
-	clv
-:
-	tsx
-	lda $0101,x
-	tax
-	lda $1A
+	bcc f018_tile_low
 f018_point_tile:
 	; Equivalent pointer arithmetic for the opaque path, with the measured 32-master-clock cost per
 	; high tile-index group restored by bit-weighted delays.
-	sta $1A
 	lda $06,x
 	sta $02
 	lda $07,x
@@ -2106,6 +2109,41 @@ f018_point_tile:
 	.repeat 21
 	nop
 	.endrepeat
+@bit7_high:
+	asl a
+	bcc @bit6_clear_high
+	inc $03
+	inc $03
+	.repeat 11
+	nop
+	.endrepeat
+	asl a
+	bcc @bit5_clear
+	inc $03
+	bit $1A
+	bvs :+
+:
+	cmp $1A
+	clv
+	cpx $1A
+	jmp f018_opaque_tile_ready
+@bit5_clear:
+	clv
+	jmp f018_opaque_tile_ready
+@bit6_clear_high:
+	asl a
+	bcs @bit5_set_high
+	clv
+	jmp f018_opaque_tile_ready
+@bit5_set_high:
+	inc $03
+	bit $1A
+	bvs :+
+:
+	nop
+	clv
+	cpx $1A
+	jmp f018_opaque_tile_ready
 @bit7_clear:
 	asl a
 	bcc :+
@@ -2116,18 +2154,17 @@ f018_point_tile:
 	.endrepeat
 :
 	asl a
-	bcc @bit5_clear
+	bcc @low_bit5_clear
 	inc $03
-	; X is dead after pointer selection. Classifying the saved tile gives group 7 one extra cycle
-	; while retaining the existing tail cost for groups 1, 3 and 5.
-	bcs :+
+	bit $1A
+	bvs :+
 :
-	ldx $1A
-	cpx #$E0
-	bcc @bit5_done
-	nop
-@bit5_clear:
-@bit5_done:
+	cmp $1A
+	clv
+	cpx $1A
+	jmp f018_opaque_tile_ready
+@low_bit5_clear:
+	clv
 	jmp f018_opaque_tile_ready
 
 overflow_flag:
