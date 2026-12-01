@@ -1576,6 +1576,113 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       bytes, graphics or audio samples were retained. No emulator CPU, IRQ timer, wait-service,
       frontend, physical-measurement or complete-gameplay change/claim.
 
+- `$F027` complete background-capture schedule (local experiment; UMC black-box execution,
+  synthetic objects and Brick Blaster):
+
+    - The objective is the complete hardware-visible capture contract, not another isolated
+      Brick Blaster IRQ boundary. Four synthetic shapes cover large record 0 at 40/104, large
+      record 6 at wrapped 249/255, small record 8 at 40/104, and small record 15 at 249/255.
+      Sources are `$7000/$7800` for ordinary shapes and `$70F9/$787F` for wrapped shapes;
+      selector is `$80`, callbacks are disabled, and P is `$24`.
+    - UMC's first control occurs at `1132 + 340*record + (small ? 44 : 0)` clocks. The first
+      high-address write is 96 clocks later. Every captured row then performs high, low,
+      VRAM read and buffer store at successive eight-clock intervals. Large-object rows are
+      82 clocks apart; the two column transitions are 102 and 96 clocks. Small-object rows
+      are 74 clocks apart and their column transition is 94 clocks. Both plane transitions
+      are 146 clocks. These timings survive the tested Y wrap and source-base changes.
+      Large objects issue the next control 148 clocks after the final captured buffer store,
+      before source fetches. Small objects have no corresponding pre-source control.
+
+    | Synthetic shape | First control | First high address | Final captured store | Complete masked duration |
+    | --- | ---: | ---: | ---: | ---: |
+    | Large record 0 | 1,132 | 1,228 | 9,174 | 30,676 |
+    | Large record 6, wrapped | 3,172 | 3,268 | 11,214 | 32,242 |
+    | Small record 8 | 3,896 | 3,992 | 6,422 | 14,138 |
+    | Small record 15, wrapped | 6,276 | 6,372 | 8,802 | 14,680 |
+
+    - The independent reader uses separate cycle-counted large/small column loops with an
+      explicit final row and unrolled column calls. The final row comparison supplies carry
+      for column and plane arithmetic. Record copying is unrolled into existing reserved
+      gaps; inactive records retain their 340-clock cost, while active-record fixed work is
+      placed after capture. Large source traversal derives tile-row and column completion
+      from its buffer index rather than a separate row counter. Fixed-budget work is
+      rebalanced rather than increasing complete service durations.
+    - Early candidates matched capture but moved the small-object output 108 clocks early,
+      or placed the descending composite loop across a page boundary. Neither is retained.
+      The final candidate preserves the existing small-object write/pixel-phase regressions,
+      all six focused redraw/object IRQ cases under both statuses, complete selector/shift
+      matrices, and the large-object 90-clock/30-clock composite cadence. A link-time
+      assertion now prevents that composite branch from crossing a page.
+    - The image remains 4 KiB. CODE, bitmap, compositor, small-redraw, IRQ and small-object
+      segment start addresses remain unchanged. Space comes from replacing `$F00F`'s
+      206-NOP ready delay with an equal 412-CPU-cycle Y loop. Y is preserved by the IRQ
+      wrapper; the loop does not disturb V. The masked duration remains 15,930 clocks and
+      hardware writes remain before the changed delay. Four late pending deadlines under
+      P=`$20/$60` preserve its 16,072-clock one-IRQ duration, balanced stack and return ABI
+      in independently booted UMC/current machines. This does **not** preserve its instruction
+      boundaries: a separate tail grid regresses from 153 to 142 exact matches out of 465,
+      with 67 gains and 78 losses. The layout dependency is an explicit limitation, not an
+      unrelated accuracy improvement.
+    - The permanent background regression checks all 256 captured rows across these four
+      shapes: absolute high/low writes, VRAM-read timing through address advancement, and
+      sentinel-observed RAM stores, plus control order, full duration, modeled VRAM,
+      registers/status and stack balance. Independently booted UMC and current SWK pass;
+      the prior firmware fails the first capture-control timestamp. Existing IRQ and
+      output-phase expectations were retained, not changed to accept the candidate.
+
+    | Capture pending window | Deadlines | Previous exact | Current exact | Gained / lost |
+    | --- | ---: | ---: | ---: | ---: |
+    | Large record 0: 1,196-9,206 | 4,006 | 1,013 | 2,128 | 1,577 / 462 |
+    | Large record 6: 3,236-11,246 | 4,006 | 1,023 | 2,128 | 1,568 / 463 |
+    | Small record 8: 3,960-6,454 | 1,248 | 297 | 690 | 501 / 108 |
+    | Small record 15: 6,340-8,834 | 1,248 | 297 | 690 | 501 / 108 |
+    | Total | 10,508 | 2,630 | 5,636 | 4,147 / 1,141 |
+
+    - The capture grid retains the prior windows and executes every even pending deadline
+      independently against booted UMC, previous SWK and current SWK. Bus cadence is exact
+      in the tested shapes, but intervening IRQ acceptance is only 5,636/10,508 exact.
+      In particular, continuous no-input execution no longer retains several previously
+      aligned IRQs: the first difference moves from IRQ 261 to IRQ 256, frame 116, at
+      post-entry 8,389,306 SWK / 8,389,302 UMC. First-call IRQs 255-258 are now
+      842/33,618/66,388/99,160 SWK versus 842/33,614/66,382/99,152 UMC. Second-call
+      IRQs 259/260 are 10,026/42,796 SWK versus 10,022/42,790 UMC. These regressions
+      are not hidden by game-specific padding.
+    - All four CTest tests pass. All 674 authentic masked/live replays of 142 no-input and
+      195 explicit controller-cycle UMC snapshots retain complete durations, IRQ counts,
+      ordered LCD values/counts, final VRAM and checked non-stack state. Captured-frame
+      differences remain one masked/two live without input and zero/zero with controller
+      input; final LCD accumulators match throughout. In the first masked authentic call,
+      capture control at 14,486 and post-capture control at 22,676 now match UMC, with 208
+      source reads completed at each boundary. Source/composite/writer timing is not thereby
+      exact.
+    - Continuous 1,000-frame no-input execution retains first/second live-call durations
+      121,284/172,228, entry at 30,239,372, IRQ age 218, sample phase 1,532,000, 2,222
+      IRQs and 788,716 stereo samples. First audio difference remains sample 106,420/frame
+      136; current byte-FNV is `4B9E4FDA` versus previous `1FC431F0` and UMC `A5A77276`.
+      First logo-neutralized video difference remains frame 389/five pixels. The first
+      frame-boundary VRAM difference moves from frame 236/one byte to frame 615/two bytes;
+      matching video/VRAM frames remain 875/883 of 885, frames 116-1,000. Frame-387 compositor
+      entry worsens from 96 to 112 clocks early: 58,357,524 SWK / 58,357,636 UMC. No
+      overall audio/video alignment fix is claimed. Its final small-object first-column
+      plane-0 row-105 / plane-1 row-106 writes retain matching call-relative timestamps
+      159,372/160,086 despite the differing absolute entry phase.
+    - Baseline/current 1,000-frame no-input runs cover Brick Blaster (32 KiB), Baseball
+      (64 KiB), Fantasy Travel (128 KiB), Basketball (256 KiB), Bao Qing Tian (512 KiB)
+      and the fingerprint-selected 4-in-1. All reach entry without traps, preserving entry
+      metadata, endpoint video/VRAM/PC, non-stack RAM and reported IRQ/AY-write/LCD/VRAM/UART/bank
+      counts. Brick Blaster/Baseball differ in 11/four stack bytes and audio metadata;
+      the other four reports are identical. This is six cartridges, not a full collection or
+      gameplay campaign. Bit was not rerun under the UMC-reference policy.
+    - Remaining priority: characterize the whole source-fetch/composite schedule and small
+      composite cadence, preserving the capture contract rather than flattening individual
+      IRQs. Reassess the `$F00F` layout tradeoff, record-7 size dispatch, arbitrary callback/NMI
+      mutation, decimal behavior and mutable aliases before claiming broader equivalence.
+    - Provenance: local read-only UMC/Brick Blaster black-box execution and independently
+      authored synthetic cartridge, geometry, bus-event and pending-deadline experiments
+      in this emulator. No authentic implementation was disassembled, translated or copied;
+      no firmware/cartridge bytes or assets are retained in these findings. No CPU/IRQ-timer,
+      frontend, physical-measurement or full-gameplay change/claim.
+
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
   was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic

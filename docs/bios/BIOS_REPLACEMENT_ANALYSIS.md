@@ -216,7 +216,7 @@ stay under temporary local storage.
 | UART receive NMI and `$6023` | Cleared for synthetic scope | Disabled/direct/absolute-JMP synthetic calls take 66/110/116 clocks; all 64 P combinations and 256 stack pointers pass |
 | BRK and `$6026` | Cleared for synthetic scope | 65,536 private-cartridge cases pass for P/S/callback/enabled form combinations |
 | IRQ callback wrapper | Exact in measured synthetic carry/dispatch scope | Disabled durations 142/182/222/262/268 clocks across 0-3 carries and full wrap; enabled callback entry at 108/148/188/228/234 clocks |
-| Runtime IRQ acceptance | Partial | First `$F018` matches all five IRQs, `$F015` IRQ 254 and `$F027` IRQs 255-260 match; first remaining drift is IRQ 261, frame 119: 8,553,148 UMC / 8,553,152 SWK post-entry clocks |
+| Runtime IRQ acceptance | Partial | First `$F018` matches all five IRQs, `$F015` IRQ 254 and `$F027` IRQ 255 match; first drift is IRQ 256, frame 116: 8,389,302 UMC / 8,389,306 SWK post-entry clocks |
 | `$F027` object record 7 | Open | Controlled shifted-object case: UMC 96 writes / 41,338 masked clocks; SWK 32 writes / 17,920 clocks. Object-size dispatch selects the small path |
 | IRQ/NMI aliasing | Open | Arbitrary callback RAM/LCD/stream/scratch mutation, nested IRQ/NMI and physical timing are not modeled |
 | Save/reset/UART lifecycle | Cleared emulator scope | Exact-size loads, failed-load immutability, reset clearing and paused `$6023` callback resume pass |
@@ -234,13 +234,13 @@ stay under temporary local storage.
 | `$F015` IRQ phase | Captured call accepts at 3,812 UMC/SWK; 19,734/19,426-clock live/masked duration; 1,549/5,839 deadline matches | Absolute LCD writes 6-38 clocks early in masked Brick Blaster replays; general IRQ phase is not exact |
 | `$F018` | Exact 1,373 boundary, 1,280 live-status and 131,072 flag matrices; first Brick Blaster call's five IRQs and 152,264-clock duration match | General IRQ/event phase is not exact; wider deadline probes retain mismatches and some regressions |
 | `$F027` replay | 142 no-input and 195 controller-cycle UMC Brick Blaster snapshots match masked/live durations, ordered LCD values, VRAM and checked non-stack state; captured-frame mismatches: 1 masked/2 live no-input, 0/0 controller-cycle | Event phase/order, stack footprint, callback/NMI, alias, decimal and record-7 size edges; Cube Up validation is not current |
-| `$F027` IRQ phase | First-call IRQs 255-258 accept at 842/33,614/66,382/99,152 UMC/SWK; 121,284/120,052-clock live/masked duration; second-call IRQs 259/260 match at 10,022/42,790 | IRQ 261 is four clocks late; capture-window probe matches 2,630/10,508 deadlines, with per-shape gains/losses documented in the development log |
-| `$F027` background capture | Eight-clock high-to-low address-write spacing in large/small synthetic calls | Measured large-object row / column-transition spacing remains 64/170 SWK versus 82/102 UMC clocks; complete capture scheduling is not matched |
+| `$F027` IRQ phase | 121,284/120,052-clock live/masked first-call duration; capture-window probe matches 5,636/10,508 deadlines | IRQ 256 is four clocks late; exact capture bus cadence does not establish exact intervening instruction/IRQ boundaries |
+| `$F027` background capture | Four ordinary/wrapped large/small shapes match every high/low write, VRAM read and buffer-store timestamp; first masked Brick Blaster capture and following control also match | IRQ boundaries and subsequent source/composite scheduling remain partial; arbitrary callbacks, NMI and aliases remain open |
 | `$F027` composite phase | Descending buffer order and 30-clock plane-pair separation; large-object pair cadence matches UMC at 90 clocks | Small-object pair cadence is 90 SWK / 92 UMC; general callback, alias and stack behavior remains open |
 | `$F01E` | Constant +34 clocks in the tested synthetic and 78-call corpus scopes | Remove fixed overhead without adding unverified caller-RAM clobbers; test event phase, aliases and live mutations |
 | `$F02D` 1x1 | 2 clocks short: 194 SWK versus 196 authentic | Broader interrupt combinations |
 | Reset/entry | Brick Blaster SWK and UMC at 30,239,372 master clocks with matching sample/tone/noise phase; Bit at 30,239,430 | Entry envelope differs; startup artwork and physical phase remain open |
-| Brick Blaster excluding artwork | First IRQ drift: IRQ 261 in frame 119 (+4 clocks); first audio/video/VRAM differences: frames 136/389/236 (video 5 pixels, VRAM 1 byte) | Complete capture scheduling; frame 389's compositor starts 96 clocks early |
+| Brick Blaster excluding artwork | First IRQ drift: IRQ 256 in frame 116 (+4 clocks); first audio/video/VRAM differences: frames 136/389/615 (video 5 pixels, VRAM 2 bytes) | Source/composite scheduling and general IRQ acceptance; frame 387's compositor starts 112 clocks early |
 
 ### Current Brick Blaster timing
 
@@ -251,23 +251,23 @@ the differing `$F000` artwork positions in both in-memory machines.
 | --- | ---: | ---: |
 | First `$F018` call-relative IRQ acceptances | 12,160 / 44,928 / 77,702 / 110,470 / 143,240 | Same |
 | Complete live first `$F018` duration | 152,264 | 152,264 |
-| First `$F027` call-relative IRQ acceptances | 842 / 33,614 / 66,382 / 99,152 | Same |
+| First `$F027` call-relative IRQ acceptances | 842 / 33,618 / 66,388 / 99,160 | 842 / 33,614 / 66,382 / 99,152 |
 | Complete live / masked first `$F027` duration | 121,284 / 120,052 | Same |
-| Second `$F027` IRQ-259 acceptance, call-relative / post-entry | 10,022 / 8,487,612 | Same |
-| Second `$F027` IRQ-260 acceptance, call-relative / post-entry | 42,790 / 8,520,380 | Same |
-| First continuous IRQ difference | IRQ 261, frame 119 | Reference |
-| First differing IRQ, post-entry clock | 8,553,152 | 8,553,148 |
+| Second `$F027` IRQ-259 acceptance, call-relative / post-entry | 10,026 / 8,487,616 | 10,022 / 8,487,612 |
+| Second `$F027` IRQ-260 acceptance, call-relative / post-entry | 42,796 / 8,520,386 | 42,790 / 8,520,380 |
+| First continuous IRQ difference | IRQ 256, frame 116 | Reference |
+| First differing IRQ, post-entry clock | 8,389,306 | 8,389,302 |
 | First continuous stereo difference | Sample 106,420, frame 136 | Reference |
-| Continuous byte-FNV audio hash, 788,716 stereo samples | `1FC431F0` | `A5A77276` |
-| First logo-neutralized video / frame-boundary VRAM differences | Frame 389, 5 pixels / frame 236, 1 byte | Reference |
+| Continuous byte-FNV audio hash, 788,716 stereo samples | `4B9E4FDA` | `A5A77276` |
+| First logo-neutralized video / frame-boundary VRAM differences | Frame 389, 5 pixels / frame 615, 2 bytes | Reference |
 | Matching video / VRAM frames, frames 116-1,000 | 875 / 883 of 885 | Reference |
-| Frame-387 compositor absolute entry | 58,357,540 | 58,357,636 |
+| Frame-387 compositor absolute entry | 58,357,524 | 58,357,636 |
 | Complete live frame-387 compositor duration | 161,792 | 161,792 |
 | Small-object row-write spacing | 38 | 38 |
-| Plane-0 row-105 / plane-1 row-106 writes, relative to that entry | 159,372 / 160,086 | Same |
+| Plane-0 row-105 / plane-1 row-106 writes, byte column 5, relative to that entry | 159,372 / 160,086 | Same |
 
 - Same-entry UMC-snapshot replay produces the same frame 389; the uninterrupted SWK compositor
-  enters 96 clocks early. Equal complete durations do not establish equal internal event phase.
+  enters 112 clocks early. Equal complete durations do not establish equal internal event phase.
 - `$F003`, `$F006` and `$F009` controlled counter reads match at `6 + 16*n` clocks. Do not change
   their polling loops or add a game-specific delay to hide upstream IRQ drift.
 - Audio entry envelope state and runtime IRQ/callback phase remain separate deficiencies.
@@ -283,31 +283,36 @@ First-call measurements below use masked IRQs and call-relative master clocks, e
 | Final selector low-address write | 1,016 | 694 |
 | Selector row spacing | 84 | 50 |
 | First redraw VRAM-data write | 1,328 | 934 |
-| First object background-capture control write | 14,572 | 14,486 |
+| First object background-capture control write | 14,486 | 14,486 |
 | Source reads completed at that control write | 208 | 208 |
 | Object-background high-to-low address spacing | 8 | 8 |
-| Large-object background row / column-transition spacing, second live call | 64 / 170 | 82 / 102 |
-| Later large-object control write, event 449 | 45,306 | 22,676 |
+| Large-object background row / first and second column-transition spacing, uninterrupted | 82 / 102 / 96 | Same |
+| Small-object background row / column-transition spacing, uninterrupted | 74 / 94 | Same |
+| Object-background plane transition | 146 | 146 |
+| Post-capture large-object control write, event 449 | 22,676 | 22,676 |
 | Large-object composite pair spacing | 90 | 90 |
 | Small-object composite pair spacing | 90 | 92 |
 
-- Background capture precedes object-source fetches/shifts. The later large-object control write
-  still follows source/composite work rather than preceding the source reads.
+- Background capture precedes object-source fetches/shifts. Large objects rewrite control 148 clocks
+  after the final captured buffer store, before source reads; the next control precedes output.
 - The background reader and fixed-budget timing helper use temporary two-byte stack frames.
   Exact stack footprint, arbitrary callback mutation, NMI, D-set behavior and aliases remain outside
   the checked contract.
 - Wider IRQ phase remains partial: `$F018` probes match 337/884 and 729/2,551 deadlines;
-  the F027 capture-window probe matches 2,630/10,508. The separate redraw grid remains
-  1,412/4,800; earlier object-window results are historical, not a fresh validation of this change.
+  the F027 capture-window probe matches 5,636/10,508. Earlier redraw/object-window results are
+  historical, not a fresh validation of this change.
   Shape definitions, regressions, before/after data and rejected variants are in the development log.
+- Space for the reader is reclaimed from `$F00F`'s fixed ready delay. Its 15,930-clock masked duration,
+  hardware-write phase and checked IRQ-return ABI are preserved, but its IRQ acceptance is not:
+  the tail-window probe matches 142/465 UMC deadlines. This is a documented layout tradeoff, not a
+  claim of improved `$F00F` interrupt phase.
 
 ### Next steps
 
-1. Establish and correct the complete F027 background-capture schedule across object sizes and
-   wrapped coordinates, preserving complete durations and measured output cadence. Use IRQ 261's
-   four-clock delay as an integration symptom, not an isolated padding target.
-2. Resolve remaining F027 control/source ordering, capture cadence and small-object composite
-   cadence against UMC.
+1. Establish the complete F027 source-fetch/composite schedule across both object sizes and wrapped
+   source bases. Preserve the measured capture contract, output cadence and complete durations.
+   Treat IRQ 256's delay as an integration symptom, not an isolated padding target.
+2. Resolve the small-object composite cadence and assess the `$F00F` ready-delay IRQ tradeoff.
 3. Correct the record-7 object-size boundary using a focused synthetic regression.
 4. Recheck continuous audio/video and frame-389 entry phase after timing changes; diagnose the
    AY-envelope entry mismatch independently of runtime IRQ drift.
@@ -322,9 +327,10 @@ First-call measurements below use masked IRQs and call-relative master clocks, e
 | `$F015` IRQ timing | Two synthetic geometries x two D/V statuses; five-shape/5,839-deadline probe; four authentic calls in 16 masked/live/entry-lag replays | Focused regressions pass UMC/SWK; replay durations, ordered LCD values and final VRAM match; broader phase remains partial |
 | `$F018` | 1,373 boundary/layout, 1,280 live-status, 131,072 flag cases | All matched non-timing behavior and duration |
 | `$F027` | Synthetic selector/redraw/object matrix plus authentic-snapshot replays | Masked replay duration exact in the listed scopes |
-| `$F027` IRQ/event timing | Three redraw and three object IRQ deadlines with two entry statuses; 128 background address pairs across large/small calls; three composite-order cases; four-shape/10,508-deadline capture-window probe; 674 authentic replays | Focused regressions pass UMC/SWK; IRQs 255-260 match, IRQ 261 remains +4 clocks; general phase partial |
+| `$F027` IRQ/event timing | Three redraw and three object IRQ deadlines with two entry statuses; 256 complete captured-row sequences across four shapes; three composite-order cases; four-shape/10,508-deadline capture-window probe; 674 authentic replays | Focused regressions pass UMC/SWK; capture bus schedule exact in tested scope; first continuous IRQ difference is IRQ 256 (+4 clocks); general phase partial |
+| `$F00F` layout dependency | Masked control/status matrix; four late IRQ deadlines with two entry statuses; 465-deadline tail grid | Duration, hardware phase and checked return ABI preserved; IRQ acceptance partial |
 | Cube Up campaigns | Not current for the latest timing changes | Scripted/qualitative gameplay evidence is in the development log; complete gameplay remains unvalidated |
-| Representative cartridges | Six titles, 1,000 post-entry frames each, baseline/current SWK, no input | All reach entry without traps; entry, endpoint video/RAM/VRAM, PCs and IRQ/AY-write/LCD/VRAM/UART/bank counts preserved. Brick Blaster audio and Baseball active-sample metadata differ; details in the development log |
+| Representative cartridges | Six titles, 1,000 post-entry frames each, baseline/current SWK, no input | All reach entry without traps; entry, endpoint video/non-stack RAM/VRAM, PCs and IRQ/AY-write/LCD/VRAM/UART/bank counts preserved. Brick Blaster/Baseball stack and audio metadata differ; four reports are identical. Details in the development log |
 | Physical/link/playthrough | Not covered | Open |
 
 ## Entry-memory policy

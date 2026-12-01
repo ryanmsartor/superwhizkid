@@ -944,6 +944,26 @@ static void testFixedRectangle(struct Gamate* g) {
 	}
 }
 
+static void testFixedRectangleIrqPhase(struct Gamate* g) {
+	static const unsigned deadlines[] = { 15000, 15250, 15500, 15750 };
+	for (unsigned p = 0x20; p <= 0x60; p += 0x40) {
+		for (unsigned i = 0; i < sizeof(deadlines) / sizeof(deadlines[0]); i++) {
+			g->ram[0x0B] = g->ram[0x0C] = 0;
+			memset(g->ram + 0x0E, 0, 4);
+			prepareCall(g, 0xF00F, 0xA5, 0x35, 0x68, (uint8_t) p);
+			g->irqClocks = 32768 - deadlines[i];
+			uint64_t clocks = g->masterClocks, irqs = g->diagnostics.irqsTaken;
+			for (unsigned instruction = 0; instruction < 20000 && g->cpu.pc != RETURN; instruction++)
+				step(g);
+			assert(g->cpu.pc == RETURN && g->cpu.s == 0xFF);
+			assert(g->masterClocks - clocks == 16072);
+			assert(g->diagnostics.irqsTaken == irqs + 1 && g->ram[0x0B] == 1);
+			assert(g->cpu.a == 0 && g->cpu.x == 0 && g->cpu.y == 0);
+			assert(g->cpu.p == (uint8_t) (p | 3));
+		}
+	}
+}
+
 static void testRandom(struct Gamate* g) {
 	for (uint32_t input = 0; input <= UINT16_MAX; input++) {
 		for (unsigned p = 0x24; p <= 0x6C; p += 0x48) {
@@ -1280,15 +1300,15 @@ static void testLargeRedrawIrqPhase(struct Gamate* g) {
 static void testObjectBackgroundPhase(struct Gamate* g) {
 	static const struct {
 		unsigned record, x, y;
-	} cases[] = { { 0, 40, 104 }, { 15, 249, 255 } };
+	} cases[] = { { 0, 40, 104 }, { 6, 249, 255 }, { 8, 40, 104 }, { 15, 249, 255 } };
 	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
 		bool large = cases[i].record < 8;
 		uint8_t record[8] = { cases[i].x, cases[i].y, 0x80, 0, 0, 0, 0, 0xFF };
 		memset(g->ram + 0x21, 0xFF, 0x80);
 		memcpy(g->ram + 0x21 + 8 * cases[i].record, record, sizeof(record));
-		g->ram[6] = 0;
+		g->ram[6] = i & 1 ? 0xF9 : 0;
 		g->ram[7] = 0x70;
-		g->ram[8] = 0;
+		g->ram[8] = i & 1 ? 0x7F : 0;
 		g->ram[9] = 0x78;
 		g->ram[0x15] = 0;
 		g->ram[0x0B] = g->ram[0x0C] = 0;
@@ -1296,23 +1316,60 @@ static void testObjectBackgroundPhase(struct Gamate* g) {
 		memset(expected, 0xA5, sizeof(expected));
 		memcpy(g->vram, expected, sizeof(expected));
 		modelObject(g, expected, record, large);
+		memset(g->ram + 0x308, 0x5A, 0x60);
 		unsigned clocks = 6326 + (large ? 23326 + 1516 * (record[0] & 7) :
 			7556 + 540 * (record[0] & 7));
 		for (unsigned tile = 0; tile < (large ? 4 : 1); tile++)
 			clocks += compositorTileClocks(g, record[2] + tile);
 		prepareCall(g, 0xF027, 0xA5, 0x35, 0x68, 0x24);
 		uint64_t start = g->masterClocks, writes = g->diagnostics.lcdWrites, high = 0;
-		unsigned pairs = 0, capturedRows = large ? 96 : 32;
+		unsigned control = 1132 + 340 * cases[i].record + (large ? 0 : 44);
+		unsigned height = large ? 16 : 8, columns = large ? 3 : 2;
+		unsigned rowClocks = large ? 82 : 74;
+		unsigned planeClocks = large ? 4034 : 1276;
+		unsigned pairs = 0, reads = 0, stores = 0, capturedRows = large ? 96 : 32;
 		for (unsigned instruction = 0; instruction < 100000 && g->cpu.pc != RETURN;
 				instruction++) {
 			uint64_t before = g->masterClocks, previous = g->diagnostics.lcdWrites;
+			uint16_t address = g->vramAddress;
 			step(g);
 			uint64_t event = g->diagnostics.lcdWrites - writes;
-			/* Object-only calls start with control, then high/low pairs for each captured row. */
-			if (previous == g->diagnostics.lcdWrites || event < 2 || event > 2 * capturedRows + 1)
+			if (pairs && reads < capturedRows && previous == g->diagnostics.lcdWrites &&
+					address != g->vramAddress) {
+				assert(before - high == 16);
+				reads++;
+			}
+			if (stores < capturedRows) {
+				unsigned plane = stores / (height * columns);
+				unsigned index = 0x308 + 48 * plane + stores % (height * columns);
+				if (g->ram[index] == 0xA5) {
+					assert(before - high == 24);
+					stores++;
+				}
+			}
+			if (previous == g->diagnostics.lcdWrites)
 				continue;
-			if (!(event & 1)) high = before;
-			else {
+			if (event == 1) {
+				assert(before - start == control);
+				continue;
+			}
+			if (large && event == 2 * capturedRows + 2)
+				assert(before - start == control + 8190);
+			if (event > 2 * capturedRows + 1) continue;
+			if (!(event & 1)) {
+				unsigned row = pairs % height, column = pairs / height % columns;
+				unsigned plane = pairs / (height * columns);
+				unsigned columnClocks = large ? (column ? 1332 + 1326 * (column - 1) : 0) :
+					612 * column;
+				uint64_t target = control + 96 + planeClocks * plane + columnClocks +
+					rowClocks * row;
+				high = before;
+				if (before - start != target)
+					fprintf(stderr, "F027 background case=%u pair=%u high=%llu target=%llu\n",
+						i, pairs, (unsigned long long) (before - start),
+						(unsigned long long) target);
+				assert(before - start == target);
+			} else {
 				if (before - high != 8)
 					fprintf(stderr, "F027 background case=%u pair=%u address spacing=%llu\n",
 						i, pairs, (unsigned long long) (before - high));
@@ -1321,6 +1378,7 @@ static void testObjectBackgroundPhase(struct Gamate* g) {
 			}
 		}
 		assert(g->cpu.pc == RETURN && g->cpu.s == 0xFF && pairs == capturedRows);
+		assert(reads == capturedRows && stores == capturedRows);
 		assert(g->masterClocks - start == clocks);
 		assert(!memcmp(g->vram, expected, sizeof(expected)));
 		assert(g->cpu.a == 0xA5 && g->cpu.x == 0x35 && g->cpu.y == 0x68);
@@ -1376,6 +1434,10 @@ static void testObjectIrqPhase(struct Gamate* g) {
 			}
 			assert(g->cpu.pc == RETURN && g->cpu.s == 0xFF);
 			assert(backgroundRead && sourceWritten);
+			if (accepted != cases[i].accepted || g->diagnostics.irqsTaken != irqs + 1)
+				fprintf(stderr, "F027 object case=%u flags=%02X IRQ=%llu target=%u count=%llu\n",
+					i, flags[p], (unsigned long long) accepted, cases[i].accepted,
+					(unsigned long long) (g->diagnostics.irqsTaken - irqs));
 			assert(accepted == cases[i].accepted && g->diagnostics.irqsTaken == irqs + 1);
 			assert(g->masterClocks - start == clocks);
 			assert(!memcmp(g->vram, expected, sizeof(expected)));
@@ -1524,8 +1586,12 @@ static void testSmallObjectPhase(struct Gamate* g) {
 				}
 			}
 			assert(g->cpu.pc == RETURN && g->masterClocks - start == 17662);
-			for (unsigned byte = 0; byte < 4; byte++)
+			for (unsigned byte = 0; byte < 4; byte++) {
+				if (actual[byte] != writeClocks[byte] - remaining)
+					fprintf(stderr, "F027 small record=%u byte=%u tick=%llu target=%u\n",
+						record, byte, (unsigned long long) actual[byte], writeClocks[byte] - remaining);
 				assert(actual[byte] == writeClocks[byte] - remaining);
+			}
 			assert(g->frameBuffer[105 * GAMATE_WIDTH + 48] == phase);
 			assert(g->frameBuffer[106 * GAMATE_WIDTH + 48] == 2);
 		}
@@ -1794,6 +1860,7 @@ int main(int argc, char** argv) {
 	testBitmapCopy(&g);
 	testBitmapIrqPhase(&g);
 	testFixedRectangle(&g);
+	testFixedRectangleIrqPhase(&g);
 	testRandom(&g);
 	testDigits(&g);
 	testPairStream(&g);

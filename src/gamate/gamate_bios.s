@@ -283,6 +283,11 @@ f018_column_middle:
 	iny
 	nop
 	jmp f018_column_tail
+copy_object_record_last:
+	lda a:$0021,x
+	sta $0307
+	inx
+	rts
 	.res $24 - (* - f018_column_middle), $EA
 
 nmi:
@@ -573,20 +578,20 @@ copy_bitmap:
 	rts
 @copy_bitmap_256:
 	jmp copy_bitmap_256
-copy_object_record:
-	; Wrapped Y replaces the per-byte compare; each empty object record now costs 340 clocks.
-	ldy #$F8
-@byte:
-	lda a:$0021,x
-	sta $0208,y
-	inx
-	iny
-	bne @byte
-	.repeat 6
-	nop
-	.endrepeat
+object_record_delay:
+	; Called cost: 49 CPU cycles; active records spend this fixed work after capture.
+	ldy #$06
+@loop:
+	dey
+	bne @loop
+	bit $00
+	bit $00
 	rts
-	.res 20 - (* - copy_object_record), $EA
+small_source_entry:
+	jsr object_record_delay
+	nop
+	jmp prepare_small_object_source
+	.res 20 - (* - object_record_delay), $EA
 
 clear_fixed_rectangle:
 	lda LCD_CONTROL_BASE
@@ -625,15 +630,125 @@ clear_fixed_rectangle:
 	sta LCD_VRAM_ADDR_LO
 	lda #$FF
 	sta LCD_VRAM_ADDR_HI
-	; Neutral cycle padding for the measured fixed-rectangle ready path.
-.repeat 206
+fixed_rectangle_space:
+	; 412 CPU cycles, preserving V and the hardware-write phase; IRQ boundaries differ.
+	ldy #$51
+@delay:
+	dey
+	bne @delay
+	.repeat 3
 	nop
-.endrepeat
+	.endrepeat
 	lda #$00
 	tax
 	tay
 	sec
 	rts
+
+copy_object_record:
+	; Split the unrolled copy across reserved gaps without moving calibrated services.
+	bit $00
+	.repeat 4, byte
+	lda a:$0021,x
+	sta $0300 + byte
+	inx
+	.endrepeat
+	jmp copy_object_record_middle
+object_scan_delay:
+	pha
+	pla
+	nop
+	rts
+	.res 37 - (* - copy_object_record), $EA
+
+.macro BACKGROUND_COLUMN name, large
+.proc name
+; The final-row comparison leaves carry set for column and plane arithmetic.
+row:
+	sty LCD_VRAM_ADDR_HI
+	sta LCD_VRAM_ADDR_LO
+	lda LCD_VRAM_READ
+	sta $0308,x
+	inx
+	iny
+	.if large
+	pha
+	pla
+	.else
+	bit $00
+	.endif
+	nop
+	cpy $18
+	beq last
+	lda $02
+	jmp row
+last:
+	lda $02
+	nop
+	sty LCD_VRAM_ADDR_HI
+	sta LCD_VRAM_ADDR_LO
+	lda LCD_VRAM_READ
+	sta $0308,x
+	inx
+	iny
+	.if large
+	nop
+	nop
+	.endif
+	lda $02
+	rts
+.endproc
+.endmacro
+
+BACKGROUND_COLUMN capture_large_column, 1
+BACKGROUND_COLUMN capture_small_column, 0
+
+capture_small_plane:
+	jsr capture_small_column
+	inc $02
+	ldy $19
+	lda $02
+	jsr capture_small_column
+	lda $00
+	bne @done
+	inc $00
+	lda $02
+	sbc #$01
+	ora #$80
+	sta $02
+	ldx #$30
+	ldy $19
+	pha
+	pla
+	nop
+	jmp capture_small_plane
+@done:
+	rts
+
+finish_composite_timing:
+	ldx #$27
+	lda $1C
+	cmp #$10
+	bne @small
+	pha
+	pla
+	nop
+	nop
+	nop
+	lda $1B
+	beq @delay
+	ldx #$20
+	bne @delay
+@small:
+	ldx #$0D
+@delay:
+	nop
+	nop
+@loop:
+	dex
+	bne @loop
+	rts
+	.res 212 - (* - fixed_rectangle_space), $EA
 
 draw_placeholder:
 	lda LCD_CONTROL_BASE
@@ -822,6 +937,13 @@ draw_glyph_run:
 	rts
 
 	; Keep later services at their calibrated addresses, including their branch-page timing.
+copy_object_record_middle:
+	.repeat 2, byte
+	lda a:$0021,x
+	sta $0304 + byte
+	inx
+	.endrepeat
+	jmp copy_object_record_penultimate
 	.res $F3 - (* - draw_glyph_run), $EA
 tile_stream_start:
 	; Place the first-pass marker branch across a page for its measured per-row cost.
@@ -957,6 +1079,11 @@ tile_stream_row = @row
 
 ; Two-pass row stream of (tile, count) pairs; tile zero advances the column by count.
 	; Preserve the calibrated addresses of the following services.
+copy_object_record_penultimate:
+	lda a:$0021,x
+	sta $0306
+	inx
+	jmp copy_object_record_last
 	.res $C4 - (* - tile_stream_start), $EA
 f018_end:
 	pla
@@ -1354,12 +1481,13 @@ composite_objects:
 	tax
 	cpx #$80
 	bne @redraw
-	jsr initialize_object_scan
+	jsr object_scan_delay
+	ldx #$00
 @object:
-	jsr copy_record
+	jsr copy_object_record
 	lda $0302
 	cmp #$FF
-	beq @object_next
+	beq @inactive_object
 	txa
 	pha
 	ldy #$10
@@ -1388,18 +1516,11 @@ composite_objects:
 	pla
 	rts
 
-	; Preserve the calibrated redraw and source-loop addresses.
-	.res 1, $EA
-copy_record:
-	jmp copy_object_record
-initialize_object_scan:
-	; Together with the 17-cycle tail, retain the 6,326-clock empty-table path.
-	pha
-	pla
-	nop
-	ldx #$00
-	rts
-	.res 5, $EA
+@inactive_object:
+	jsr object_record_delay
+	jmp @object_next
+	; Retain the calibrated redraw address and its branch-page timing.
+	.res 7, $EA
 
 ; Redraws a 3x3 tile area from selectors captured in the plane-0 map rows.
 redraw_record:
@@ -1654,36 +1775,45 @@ redraw_small_record:
 ; Draws a $1C-row object whose source is shifted right by X & 7 and composited over VRAM.
 ; Pre-draw bytes go to $308 + 48*plane + $1C*column + row; composited bytes go to $368 + ...
 draw_object:
+	bcc @capture_start
+	jsr small_object_delay
+@capture_start:
+	dey
+	tya
+	clc
+	adc $0301
+	sta $18
 	lda $0301
 	sta $19
+	ldx #$00
+	stx $00
+	bit $00
+	lda LCD_CONTROL_BASE
+	ora #$40
+	sta LCD_CONTROL
+	jsr @read_background
 	lda $0300
 	and #$07
 	sta $1B
-	; Background capture precedes object-source fetches and horizontal shifts.
-	jsr @read_background
-	lda $1C
-	cmp #$08
+	bit $00
+	cpx #$40
 	bne @generic_source
-	jsr prepare_small_object_source
+	jsr small_source_entry
 	jmp @source_ready
 @generic_source:
-	ldx #$00
-	stx $00
+	jsr begin_large_source
 @source_plane:
 	lda #$00
 	sta $01
 @source_column:
-	lda #$00
-	sta $18
 @source_row:
-	lda $18
+	txa
 	and #$07
 	bne @source_pointer_ready
-	lda $18
+	txa
+	and #$08
 	lsr a
 	lsr a
-	lsr a
-	asl a
 	clc
 	adc $01
 	clc
@@ -1699,20 +1829,17 @@ draw_object:
 	tax
 @source_pointer_ready:
 	lda ($02),y
-	sta $0368,x
 	iny
+	sta $0368,x
 	inx
-	inc $18
-	lda $18
-	cmp $1C
+	txa
+	and #$0F
 	bne @source_row
 	inc $01
-	lda $1C
+	lda $01
+	; There are exactly two source columns.
 	lsr a
-	lsr a
-	lsr a
-	cmp $01
-	bne @source_column
+	bcs @source_column
 	ldy $1C
 	lda #$00
 @zero_column:
@@ -1739,7 +1866,6 @@ draw_object:
 	nop
 	nop
 	jmp @composite
-	.res 4, $EA
 @shift_nonzero:
 	; The nonzero-shift paths need one extra cycle without changing the shift slope.
 	lda a:$001C
@@ -1765,7 +1891,7 @@ draw_object:
 	bne @shift_small
 	beq @shifted
 @shift_large:
-	nop
+	bit $00
 	ldx #$10
 @shift_large_row:
 	dex
@@ -1784,70 +1910,64 @@ draw_object:
 	ror $03B8,x
 	txa
 	bne @shift_large_row
-	; Pairing rows saves 40 CPU cycles per shift; four split NOPs retain the net 32-cycle
-	; reduction. The remaining loop supplies the measured fixed nonzero-shift cost.
-	.repeat 3
+	; Pairing rows retains the measured shift slope; fixed work follows the paired loop.
+	bit $00
 	nop
-	.endrepeat
 	dey
 	bne @shift_large
-	ldx #$04
+	ldx #$03
 @large_shift_timing:
 	dex
 	bne @large_shift_timing
 	nop
 	nop
+	nop
+	nop
 @shifted:
 	jmp @composite_object
 @read_background:
-	lda LCD_CONTROL_BASE
-	ora #$40
-	sta LCD_CONTROL
-	ldx #$00
-	stx $00
-@read_plane:
-	lda #$00
-	sta $01
-@read_column:
 	lda $0300
 	lsr a
 	lsr a
 	lsr a
-	clc
-	adc $01
-	ora $00
 	sta $02
-	; Preserve the measured eight-master-clock spacing between address writes.
-	ldy $1C
-	sty $18
+	cpy #$07
+	beq @small_background
+	pha
+	pla
+	nop
 	ldy $19
-@read_row:
-	sty LCD_VRAM_ADDR_HI
-	sta LCD_VRAM_ADDR_LO
-	lda LCD_VRAM_READ
-	sta $0308,x
-	inx
-	iny
 	lda $02
-	dec $18
-	bne @read_row
-	inc $01
-	lda $1C
-	lsr a
-	lsr a
-	lsr a
-	sec
+@large_background_plane:
+	jsr capture_large_column
+	inc $02
+	ldy $19
+	lda $02
+	jsr capture_large_column
 	adc #$00
-	cmp $01
-	bne @read_column
+	sta $02
+	ldy $19
+	jsr capture_large_column
 	lda $00
-	bne :+
-	lda #$80
-	sta $00
+	bne @background_done
+	inc $00
+	lda $02
+	sbc #$02
+	ora #$80
+	sta $02
 	ldx #$30
-	bne @read_plane
-:
+	ldy $19
+	bit $00
+	nop
+	jmp @large_background_plane
+@background_done:
 	rts
+@small_background:
+	nop
+	nop
+	ldy a:$0019
+	lda $02
+	jmp capture_small_plane
 @composite_object:
 	ldx #$2F
 	ldy $1C
@@ -1855,10 +1975,6 @@ draw_object:
 	beq :+
 	ldx #$0F
 :
-	; Keep the descending loop within one page for the measured large-object 90-clock cadence.
-	.repeat 5
-	nop
-	.endrepeat
 @composite:
 	lda $0368,x
 	ora $0398,x
@@ -1873,6 +1989,7 @@ draw_object:
 	sta $0398,x
 	dex
 	bpl @composite
+	.assert .hibyte(@composite) = .hibyte(*), lderror, "F027 composite loop must stay within one page"
 	jsr finish_composite_timing
 	lda LCD_CONTROL_BASE
 	ora #$40
@@ -1881,11 +1998,10 @@ draw_object:
 	cmp #$10
 	beq :+
 	jmp write_small_object
-	nop
 :
 	lda LCD_CONTROL_BASE
 	ora #$40
-	sta LCD_CONTROL
+	bit a:$0000
 	ldx #$00
 	stx $00
 @write_plane:
@@ -2028,13 +2144,12 @@ prepare_small_object_source:
 	cpx #$08
 	bne @plane1_row
 	; Keep the fixed work ahead of the progressively sampled output.
-	ldx #$33
+	ldx #$2A
 @small_fixed_timing:
 	dex
 	bne @small_fixed_timing
-	nop
+	bit $00
 	rts
-	.res 1, $EA
 
 ; Object and redraw fetches apply selector-dependent timing once across the two planes.
 point_object_tile:
@@ -2084,6 +2199,7 @@ point_object_tile:
 	.endrepeat
 :
 	rts
+	.res 1, $EA
 
 .segment "CODE"
 
@@ -2368,25 +2484,23 @@ irq:
 	rti
 
 .segment "SMALL_OBJECT"
-; Restore the removed fixed work after compositing, preserving writer phase and service placement.
-finish_composite_timing:
-	ldx #$3A
-	lda $1C
-	cmp #$10
-	bne @small
+small_object_delay:
+	pha
+	pla
 	bit $00
-	lda $1B
-	beq @delay
-	ldx #$31
-	bne @delay
-@small:
-	ldx #$0D
-@delay:
+	rts
+
+begin_large_source:
+	pha
+	pla
+	bit $00
 	nop
-	nop
-@loop:
-	dex
-	bne @loop
+	lda LCD_CONTROL_BASE
+	ora #$40
+	sta LCD_CONTROL
+	ldx #$00
+	stx $00
+	jsr object_record_delay
 	rts
 
 .segment "VECTORS"
