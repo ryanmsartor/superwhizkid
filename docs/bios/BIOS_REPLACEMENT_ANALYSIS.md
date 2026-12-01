@@ -207,7 +207,7 @@ stay under temporary local storage.
 | `$F000` fixed bitmap | Partial | Independently authored 4-column/8-row/plane geometry; blank placeholder; 3,278-master-clock uninterrupted duration; authentic asset, event timestamp and interrupt interference remain open |
 | `$F003` wait 8 IRQ | Exact | 42-clock ready path, 8-n IRQ wait, returned RAM/status and no direct LCD/VRAM effect |
 | `$F006` counter wait | Exact | 42-clock ready path, 5-n IRQ wait and zeroed `$00B` |
-| `$F009` long wait | Exact isolated; live phase partial | 42-clock ready path, 24-n IRQ wait and callback-modified X preserved; later Brick Blaster polling can remain 6 clocks late |
+| `$F009` long wait | Exact isolated; live phase partial | 42-clock ready path, 24-n IRQ wait and callback-modified X preserved; the previously divergent Brick Blaster IRQ 109 now matches UMC |
 | `$F00C` plane clear | Exact controlled/lived scope | 247,326-master-clock uninterrupted duration, 12,800 VRAM writes and 13,602 LCD writes; Brick Blaster 7/8-IRQ calls match |
 | `$F00F` fixed clear | Exact controlled | 775 VRAM writes, 829 LCD writes and 15,930 master clocks |
 | `$F012` glyph run | Exact tested duration; phase partial | Exact tested selector, crossing, width and first Brick Blaster live call; LCD-write timestamps and wider callback contexts remain open |
@@ -229,12 +229,12 @@ stay under temporary local storage.
 | --- | --- | --- |
 | UART receive NMI and `$6023` | Cleared for synthetic scope | Disabled/direct/absolute-JMP synthetic calls take 66/110/116 clocks; all 64 P combinations and 256 stack pointers pass |
 | BRK and `$6026` | Cleared for synthetic scope | 65,536 private-cartridge cases pass for P/S/callback/enabled form combinations |
-| IRQ callback wrapper | Exact in observed cost | 308 master clocks per enabled `$6026` callback IRQ in Brick Blaster clear/wait paths |
+| IRQ callback wrapper | Exact in measured synthetic carry/dispatch scope | Disabled durations 142/182/222/262/268 clocks across 0-3 carries and full wrap; enabled callback entry at 108/148/188/228/234 clocks |
 | IRQ/NMI aliasing | Open | Arbitrary callback RAM/LCD/stream/scratch mutation, nested IRQ/NMI and physical timing are not modeled |
 | Save/reset/UART lifecycle | Cleared emulator scope | Exact-size loads, failed-load immutability, reset clearing and paused `$6023` callback resume pass |
 | Decimal/aliased sources | Open | D-set behavior and mutable I/O, scratch and stack aliases remain outside ordinary contracts |
 | Startup presentation | Open | Independently authored blank VRAM; authentic asset/pixels are not copied |
-| Startup boot timing/audio | Open | Brick Blaster entry sample/tone/noise phase matches UMC, but envelope state differs; first continuous audio mismatch occurs at frame 138 |
+| Startup boot timing/audio | Open | Brick Blaster entry sample/tone/noise phase matches UMC, but envelope state differs; first continuous audio mismatch occurs at frame 125 |
 | Broad cartridge validation | In progress | 62-cartridge 100-frame sweep: 59 nonblank, all reached `$6020`, no unsupported trap |
 | Complete gameplay/link | Open | Cube Up qualitative gameplay run; no complete playthrough or live link/network validation |
 
@@ -248,7 +248,7 @@ stay under temporary local storage.
 | `$F01E` | Constant +34 clocks in the tested synthetic and 78-call corpus scopes | Remove fixed overhead without adding unverified caller-RAM clobbers; test event phase, aliases and live mutations |
 | `$F02D` 1x1 | 2 clocks short: 194 SWK versus 196 authentic | Broader interrupt combinations |
 | Reset/entry | Brick Blaster SWK and UMC at 30,239,372 master clocks with matching sample/tone/noise phase; Bit at 30,239,430 | Entry envelope differs; startup artwork and physical phase remain open |
-| Brick Blaster excluding artwork | First IRQ acceptance drift at frame 50 (+2 clocks); first continuous audio mismatch at frame 138; first logo-neutralized video mismatch at frame 337 (2 pixels) | `$F009` polling/IRQ boundaries, callback sound timing and earlier `$F027` entry phase |
+| Brick Blaster excluding artwork | First IRQ acceptance drift at frame 113 (+4 clocks) during `$F018`; first continuous audio mismatch at frame 125; first logo-neutralized video mismatch at frame 337 (2 pixels), VRAM at frame 236 (1 byte) | Live `$F018`/IRQ phase, accumulated callback sound timing and `$F027` entry phase |
 
 ### Validation matrix
 

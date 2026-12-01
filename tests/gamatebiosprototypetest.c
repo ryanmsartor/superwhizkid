@@ -95,6 +95,7 @@ static void testBoot(struct Gamate* g) {
 			sizeof(ayRegisterWrites));
 		runUntil(g, ENTRY, BOOT_LIMIT);
 		checkEntry(g);
+		assert(g->masterClocks == 30239300);
 		assert(g->diagnostics.ayWrites - ayWrites == 16);
 		for (unsigned i = 0; i < 16; i++)
 			assert(g->diagnostics.ayRegisterWrites[i] - ayRegisterWrites[i] == 1);
@@ -150,32 +151,71 @@ static void call(struct Gamate* g, uint16_t slot, uint8_t a, uint8_t x,
 }
 
 static void testIrq(struct Gamate* g) {
-	uint64_t clocks[2];
-	for (unsigned enabled = 0; enabled <= 1; enabled++) {
-		g->cpu.pc = RETURN;
-		g->cpu.a = 0xC1;
-		g->cpu.x = 0x47;
-		g->cpu.y = 0x19;
-		g->cpu.s = 0xFF;
-		g->cpu.p = 0xA1;
-		g->cpu.irqMask = false;
-		g->ram[0x0B] = 23;
-		g->ram[0x0C] = (uint8_t) enabled;
-		g->ram[0x0E] = 0;
-		g->ram[0x0F] = g->ram[0x10] = g->ram[0x11] = 0xFF;
-		g->irq = true;
-		g->nmi = false;
-		uint64_t start = g->masterClocks;
-		step(g);
-		runUntil(g, RETURN, 1000);
-		clocks[enabled] = g->masterClocks - start;
-		assert(g->cpu.a == 0xC1 && g->cpu.y == 0x19 && g->cpu.p == 0xA1);
-		assert(g->cpu.x == (enabled ? 0x44 : 0x47) && g->cpu.s == 0xFF);
-		assert(g->ram[0x0B] == 24);
-		assert(g->ram[0x0E] == 1 && g->ram[0x0F] == 0);
-		assert(g->ram[0x10] == 0 && g->ram[0x11] == 0);
+	static const uint8_t enables[] = { 0, 1, 0x80 };
+	static const unsigned disabledClocks[] = { 142, 182, 222, 262, 268 };
+	static const unsigned callbackClocks[] = { 108, 148, 188, 228, 234 };
+	for (unsigned enabled = 0; enabled < sizeof(enables); enabled++) {
+		for (unsigned carry = 0; carry < 5; carry++) {
+			g->cpu.pc = RETURN;
+			g->cpu.a = 0xC1;
+			g->cpu.x = 0x47;
+			g->cpu.y = 0x19;
+			g->cpu.s = 0xFF;
+			g->cpu.p = 0xA1;
+			g->cpu.irqMask = false;
+			g->irqClocks = 0;
+			g->ram[0x0B] = 23;
+			g->ram[0x0C] = enables[enabled];
+			for (unsigned byte = 0; byte < 4; byte++)
+				g->ram[0x11 - byte] = byte < carry ? 0xFF : 0;
+			g->irq = true;
+			g->nmi = false;
+			uint64_t start = g->masterClocks, callback = 0;
+			step(g);
+			for (unsigned instruction = 0; instruction < 1000 && g->cpu.pc != RETURN;
+					instruction++) {
+				step(g);
+				if (g->cpu.pc == 0x6026) callback = g->masterClocks - start;
+			}
+			assert(g->cpu.pc == RETURN);
+			assert(g->masterClocks - start == disabledClocks[carry] + (enabled ? 40 : 0));
+			assert(callback == (enabled ? callbackClocks[carry] : 0));
+			assert(g->cpu.a == 0xC1 && g->cpu.y == 0x19 && g->cpu.p == 0xA1);
+			assert(g->cpu.x == (enabled ? 0x44 : 0x47) && g->cpu.s == 0xFF);
+			assert(g->ram[0x0B] == 24);
+			for (unsigned byte = 0; byte < 4; byte++)
+				assert(g->ram[0x11 - byte] == (byte == carry ? 1 : 0));
+		}
 	}
-	assert(clocks[1] - clocks[0] == 82);
+}
+
+static void testIrqWaitRollover(struct Gamate* g) {
+	static const uint64_t expected[] = {
+		16, 32788, 65556, 98326, 131094, 163862, 196632,
+		229400, 262168, 294938, 327706, 360474, 393244,
+	};
+	prepareCall(g, 0xF009, 0xA5, 0x35, 0x68, 0x20);
+	g->ram[0x0B] = 11;
+	g->ram[0x0C] = 1;
+	g->ram[0x0E] = g->ram[0x0F] = 0;
+	g->ram[0x10] = 3;
+	g->ram[0x11] = 0xFF;
+	g->irqClocks = GAMATE_IRQ_PERIOD - 16;
+	uint64_t start = g->masterClocks, irqs = g->diagnostics.irqsTaken;
+	for (unsigned instruction = 0; instruction < 1000000 && g->cpu.pc != RETURN;
+			instruction++) {
+		uint64_t before = g->masterClocks;
+		uint64_t previousIrqs = g->diagnostics.irqsTaken;
+		step(g);
+		uint64_t taken = g->diagnostics.irqsTaken - irqs;
+		if (g->diagnostics.irqsTaken != previousIrqs) {
+			assert(taken <= sizeof(expected) / sizeof(expected[0]));
+			assert(before - start == expected[taken - 1]);
+		}
+	}
+	assert(g->cpu.pc == RETURN && g->masterClocks - start == 393472);
+	assert(g->diagnostics.irqsTaken - irqs == sizeof(expected) / sizeof(expected[0]));
+	assert(g->ram[0x0B] == 0 && g->cpu.x == 0x44 && g->cpu.p == 0x23);
 }
 
 static void testNmi(struct Gamate* g) {
@@ -1310,6 +1350,7 @@ int main(int argc, char** argv) {
 	assert(gamateLoad(&g, rom, sizeof(rom), bios, sizeof(bios)));
 	testBoot(&g);
 	testIrq(&g);
+	testIrqWaitRollover(&g);
 	testNmi(&g);
 	testIrqWaits(&g);
 	testRecords(&g);

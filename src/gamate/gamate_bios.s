@@ -266,34 +266,8 @@ clear_plane:
 	bne @byte
 	rts
 
-irq:
-	pha
-	tya
-	pha
-	inc WAIT_COUNTER
-	inc IRQ_COUNTER_7_0
-	bne @callback
-	inc IRQ_COUNTER_15_8
-	bne @callback
-	inc IRQ_COUNTER_23_16
-	bne @callback
-	inc IRQ_COUNTER_31_24
-@callback:
-	lda CALLBACK_ENABLE
-	beq :+
-	jsr CART_IRQ_CALLBACK
-	; An enabled callback IRQ adds 308 master clocks to uninterrupted services.
-	; The callback and surrounding wrapper account for 266; this 21-cycle tail
-	; supplies the remaining 42 while preserving the callback's accumulator.
-	.repeat 3
-	pha
-	pla
-	.endrepeat
-:
-	pla
-	tay
-	pla
-	rti
+; Keep the calibrated service addresses unchanged when the IRQ wrapper grows.
+	.res $24, $EA
 
 nmi:
 	pha
@@ -2053,9 +2027,7 @@ fill_rectangle_common:
 	rts
 
 finalize_boot:
-	; Release the pending final boot IRQ only after initialization is complete, then restore the
-	; cartridge-visible counter state before entry. The 5,705-cycle masked delay, together with the
-	; reset-tail jump and counter writes, places Brick Blaster's release at the measured UMC clock.
+	; Seed the counter one IRQ short and release the pending IRQ at the measured UMC phase.
 	lda #$00
 	sta WAIT_COUNTER
 	ldx #$04
@@ -2066,30 +2038,30 @@ finalize_boot:
 	bne @final_irq_delay_inner
 	dex
 	bne @final_irq_delay_outer
-	ldy #$6F
+	ldy #$80
 @final_irq_delay_tail:
 	dey
 	bne @final_irq_delay_tail
 	nop
 	nop
+	nop
+	nop
+	sta IRQ_COUNTER_31_24
+	sta IRQ_COUNTER_23_16
+	lda #$03
+	sta IRQ_COUNTER_15_8
+	lda #$93
+	sta IRQ_COUNTER_7_0
 	cli
 @final_boot_irq:
 	lda WAIT_COUNTER
 	beq @final_boot_irq
 	; Complete the measured 218-master-clock interval from IRQ acceptance to cartridge entry.
-	nop
-	nop
-	nop
-	nop
+	bne :+
+:
 	nop
 	lda #$00
 	sta WAIT_COUNTER
-	sta IRQ_COUNTER_31_24
-	sta IRQ_COUNTER_23_16
-	lda #$03
-	sta IRQ_COUNTER_15_8
-	lda #$94
-	sta IRQ_COUNTER_7_0
 	lda #$01
 	sta CALLBACK_ENABLE
 	ldx #$28
@@ -2233,6 +2205,63 @@ tile_stream_end:
 	lda #$FE
 	cmp #$FE
 	rts
+
+.segment "IRQ"
+irq:
+	; Each propagated carry adds 13 CPU cycles of padding; full wrap adds three more.
+	; The other padding matches observed callback dispatch and disabled-wrapper timing.
+	pha
+	tya
+	pha
+	inc WAIT_COUNTER
+	inc IRQ_COUNTER_7_0
+	bne @callback
+	jmp :+
+:
+	.repeat 5
+	nop
+	.endrepeat
+	inc IRQ_COUNTER_15_8
+	bne @callback
+	jmp :+
+:
+	.repeat 5
+	nop
+	.endrepeat
+	inc IRQ_COUNTER_23_16
+	bne @callback
+	jmp :+
+:
+	.repeat 5
+	nop
+	.endrepeat
+	inc IRQ_COUNTER_31_24
+	bne @callback
+	nop
+	nop
+@callback:
+	lda CALLBACK_ENABLE
+	bne @enabled
+	jmp :+
+:
+	.repeat 8
+	nop
+	.endrepeat
+	jmp @return
+@enabled:
+	pha
+	pla
+	pha
+	pla
+	jsr CART_IRQ_CALLBACK
+	.repeat 3
+	nop
+	.endrepeat
+@return:
+	pla
+	tay
+	pla
+	rti
 
 .segment "VECTORS"
 	.word nmi

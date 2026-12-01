@@ -870,6 +870,49 @@ This log contains the project’s development history, provenance, validation, d
     the immediate target. These are emulator observations under one input schedule, not physical
     measurements, a complete gameplay test, or a claim that the independent logo is equivalent.
 
+- IRQ counter-rollover and callback timing correction (UMC black-box comparison, no-input Brick
+    Blaster): IRQ 108 increments the low byte of `$00E-$011` through zero. Before this correction,
+    an enabled single-carry IRQ was 322 clocks under SWK versus 348 under UMC; that 26-clock
+    difference changed the subsequent `$F009` polling phase, causing the frame-50 IRQ 109 drift.
+    The ordinary callback began 30 clocks early under SWK; on the single-carry path it began 56
+    clocks early. Forcing each counter rollover depth at the same entry state established:
+
+    | Counter carries | 0 | 1 | 2 | 3 | Full 32-bit wrap |
+    | --- | ---: | ---: | ---: | ---: | ---: |
+    | UMC disabled IRQ duration, clocks | 142 | 182 | 222 | 262 | 268 |
+    | Previous SWK disabled IRQ duration, clocks | 100 | 114 | 128 | 136 | 136 |
+    | UMC enabled callback entry, clocks after acceptance | 108 | 148 | 188 | 228 | 234 |
+    | Previous SWK enabled callback entry, clocks after acceptance | 78 | 92 | 106 | 114 | 114 |
+    | Current SWK disabled duration and enabled callback entry | Matches | Matches | Matches | Matches | Matches |
+
+    A purpose-written callback confirmed UMC and current SWK enabled durations of
+    182/222/262/302/308 clocks over those five cases, with matching counter results and return
+    registers. The IRQ wrapper now independently supplies the measured carry, disabled, and dispatch
+    costs; its relocation preserves existing service addresses. Startup's final masked interval and
+    counter initialization were recalibrated, preserving Brick Blaster's entry clock 30,239,372 and
+    IRQ phase 218. A synthetic `$F009` wait spanning one carry now matches UMC for all 13 IRQ
+    acceptances and the 393,472-clock call duration. The ready path and callback-modified X remain
+    covered separately.
+
+    In a fresh 1,000-frame comparison the first 248 post-entry IRQ acceptances match; IRQ 249 in
+    `$F018` at frame 113 is 8,159,906 UMC versus 8,159,910 SWK. The first continuous 48 kHz stereo
+    mismatch moves from sample 108,014/frame 138 to sample 97,595/frame 125. At the relevant
+    sound callback, acceptance is 9,011,932 UMC versus 9,011,954 SWK; callback entry is 108 clocks
+    after acceptance in each, and the observed tone-period writes are 22 clocks late under SWK.
+    The old 30-clock-early dispatch had partly cancelled accumulated IRQ drift, so correcting the
+    dispatch exposes an earlier sample mismatch rather than resolving all audio timing. The entry
+    envelope discrepancy described above remains.
+
+    With the same in-memory `$F000` artwork neutralization as above, the first differing video frame
+    remains 337 (two pixels, equal VRAM); the first frame-boundary VRAM difference moves from 615
+    to 236 (one byte, equal video). A 1,000-frame no-input boot check of Brick Blaster, Baseball,
+    Fantasy Travel, Basketball, Bao Qing Tian and the 4-in-1 cartridge compared UMC and the old and
+    new SWK firmware: all 18 runs reached entry and produced nonblank output. The old and new SWK
+    entry clocks and IRQ phases matched for all six; their 1,000-frame VRAM hashes matched per title,
+    while some PCs, activity counts, RAM hashes and audible-frame counts differed. This is a bounded
+    local emulator experiment, not complete gameplay or physical hardware validation. Inputs were
+    read-only; no firmware bytes, cartridge bytes, artwork or audio samples were retained.
+
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
   was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic
