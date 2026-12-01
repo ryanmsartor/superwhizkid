@@ -217,7 +217,7 @@ stay under temporary local storage.
 | BRK and `$6026` | Cleared for synthetic scope | 65,536 private-cartridge cases pass for P/S/callback/enabled form combinations |
 | IRQ callback wrapper | Exact in measured synthetic carry/dispatch scope | Disabled durations 142/182/222/262/268 clocks across 0-3 carries and full wrap; enabled callback entry at 108/148/188/228/234 clocks |
 | Runtime IRQ acceptance | Partial | First `$F018` matches all five IRQs, `$F015` IRQ 254 and `$F027` IRQ 255 match; first drift is IRQ 256, frame 116: 8,389,302 UMC / 8,389,306 SWK post-entry clocks |
-| `$F027` object record 7 | Open | Controlled shifted-object case: UMC 96 writes / 41,338 masked clocks; SWK 32 writes / 17,920 clocks. Object-size dispatch selects the small path |
+| `$F027` object record 7 | Fixed for controlled synthetic scope | Record 7 now uses the 16-row large-object model: 96 writes and 34,200 masked clocks in the focused shift-3 case; record 8 remains on the 8-row path |
 | IRQ/NMI aliasing | Open | Arbitrary callback RAM/LCD/stream/scratch mutation, nested IRQ/NMI and physical timing are not modeled |
 | Save/reset/UART lifecycle | Cleared emulator scope | Exact-size loads, failed-load immutability, reset clearing and paused `$6023` callback resume pass |
 | Decimal/aliased sources | Open | D-set behavior and mutable I/O, scratch and stack aliases remain outside ordinary contracts |
@@ -233,7 +233,7 @@ stay under temporary local storage.
 | `$F015` 256-row | Exact at 19,822/39,410/58,998/78,586 clocks for 1-4 columns | Nonzero-row repeated short-row wraps not classified by a fresh corpus |
 | `$F015` IRQ phase | Captured call accepts at 3,812 UMC/SWK; 19,734/19,426-clock live/masked duration; 1,549/5,839 deadline matches | Absolute LCD writes 6-38 clocks early in masked Brick Blaster replays; general IRQ phase is not exact |
 | `$F018` | Exact 1,373 boundary, 1,280 live-status and 131,072 flag matrices; first Brick Blaster call's five IRQs and 152,264-clock duration match | General IRQ/event phase is not exact; wider deadline probes retain mismatches and some regressions |
-| `$F027` replay | 142 no-input and 195 controller-cycle UMC Brick Blaster snapshots match masked/live durations, ordered LCD values, VRAM and checked non-stack state; captured-frame mismatches: 1 masked/2 live no-input, 0/0 controller-cycle | Event phase/order, stack footprint, callback/NMI, alias, decimal and record-7 size edges; Cube Up validation is not current |
+| `$F027` replay | 142 no-input and 195 controller-cycle UMC Brick Blaster snapshots match masked/live durations, ordered LCD values, VRAM and checked non-stack state; captured-frame mismatches: 1 masked/2 live no-input, 0/0 controller-cycle | Event phase/order, stack footprint, callback/NMI, alias and decimal edges; Cube Up validation is not current |
 | `$F027` IRQ phase | 121,284/120,052-clock live/masked first-call duration; capture-window probe matches 5,636/10,508 deadlines | IRQ 256 is four clocks late; exact capture bus cadence does not establish exact intervening instruction/IRQ boundaries |
 | `$F027` background capture | Four ordinary/wrapped large/small shapes match every high/low write, VRAM read and buffer-store timestamp; first masked Brick Blaster capture and following control also match | IRQ boundaries and subsequent source/composite scheduling remain partial; arbitrary callbacks, NMI and aliases remain open |
 | `$F027` composite phase | Descending buffer order and 30-clock plane-pair separation; large-object pair cadence matches UMC at 90 clocks | Small-object pair cadence is 90 SWK / 92 UMC; general callback, alias and stack behavior remains open |
@@ -320,7 +320,7 @@ First-call measurements below use masked IRQs and call-relative master clocks, e
    source bases. Preserve the measured capture contract, output cadence and complete durations.
    Treat IRQ 256's delay as an integration symptom, not an isolated padding target.
 2. Resolve the small-object composite cadence and assess the `$F00F` ready-delay IRQ tradeoff.
-3. Correct the record-7 object-size boundary using a focused synthetic regression.
+3. Validate record 7 across authentic snapshots and callback/IRQ mutation.
 4. Recheck continuous audio/video and frame-389 entry phase after timing changes; diagnose the
    AY-envelope entry mismatch independently of runtime IRQ drift.
 5. Extend gameplay, callback/NMI, alias and cartridge coverage before claiming drop-in equivalence.

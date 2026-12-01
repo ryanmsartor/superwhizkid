@@ -1491,7 +1491,7 @@ composite_objects:
 	txa
 	pha
 	ldy #$10
-	cpx #$40
+	cpx #$48
 	bcc :+
 	ldy #$08
 :

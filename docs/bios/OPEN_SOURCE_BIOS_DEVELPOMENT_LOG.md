@@ -1728,6 +1728,35 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       carry, complete selector/shift duration, final scratch and 4 KiB placement as one
       coupled contract; do not repeat an X-threshold, direct-Y, selector-increment or
       fixed-delay relocation experiment without testing all of those dimensions together.
+    - A narrower cached-selector/address experiment separately advanced the address with
+      `+$10`, `-$08`, `+$10`, tracked the four tiles and retained `point_object_tile` for the
+      initial selector. It matched 52-clock interior rows and ROM address order, but a
+      carry-safe four-tile completion/count and address/high-byte update exceeded the image
+      by at least three bytes; the compact equivalent that fit stopped after 49/74 large
+      reads instead of 65/90 because plane-1 completion differed from plane 0. Removing
+      `begin_large_source`, small-entry, large-zero-shift or composite padding only moved
+      the overflow and changed durations/first-write timing. The quantified remaining
+      boundary is now explicit: the tile continuation must replace at least 21 CPU cycles
+      without bypassing selector-bit or source-low carry work. No pointer-counter variant
+      that satisfied all of those constraints was found in this series.
+
+- `$F027` record-7 object-size boundary (controlled synthetic experiment):
+
+    - Object-record copying advances X by eight before the size dispatch. The previous
+      threshold therefore compared post-copy X with `$40`; record 7 ended at `$40` and took
+      the 8-row small path, despite being in the 16-row record range 0-7. The replacement
+      now uses `$48` as the post-copy threshold, preserving record 0-7 as large and record
+      8-15 as small.
+    - The focused record-7 case uses record 7, shift 3, selector 0 and stable synthetic
+      sources. Current SWK now follows the independent large model, including four source
+      tiles, 96 LCD writes, a 34,200-clock masked duration, 90-clock descending first/next
+      composite spacing, final VRAM, registers/status and checked scratch. Record 8 remains
+      on the existing 8-row/one-tile path. The prior firmware fails the new composite
+      phase assertion with all four expected output ticks absent because it writes only the
+      small 32-byte object region.
+    - The purpose-written regression is part of the experimental prototype suite rather
+      than a commercial-caller snapshot. The record-position fix does not establish
+      callback, NMI, interrupt or authentic gameplay behavior for every record-7 caller.
 
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7

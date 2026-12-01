@@ -1451,7 +1451,7 @@ static void testObjectIrqPhase(struct Gamate* g) {
 static void testObjectCompositePhase(struct Gamate* g) {
 	static const struct {
 		unsigned record, shift;
-	} cases[] = { { 0, 0 }, { 6, 7 }, { 8, 4 } };
+	} cases[] = { { 0, 0 }, { 6, 7 }, { 7, 3 }, { 8, 4 } };
 	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
 		bool large = cases[i].record < 8;
 		unsigned last = large ? 47 : 15;
