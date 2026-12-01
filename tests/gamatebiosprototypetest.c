@@ -498,8 +498,6 @@ static void putExpected(uint8_t* vram, unsigned column, unsigned row, uint8_t va
 }
 
 static void testGlyphs(struct Gamate* g) {
-	uint64_t maxTimingResidual = 0;
-	uint64_t minTimingResidual = UINT64_MAX;
 	for (unsigned i = 0; i < g->romSize; i++) g->rom[i] = (uint8_t) (i * 73 + i / 7 + 0x5D);
 	for (unsigned selector = 0; selector < 256; selector++) {
 		for (unsigned initialV = 0; initialV <= 0x40; initialV += 0x40) {
@@ -513,28 +511,37 @@ static void testGlyphs(struct Gamate* g) {
 			uint64_t writes = g->diagnostics.vramWrites, lcd = g->diagnostics.lcdWrites;
 			uint64_t clocks = g->masterClocks;
 			call(g, 0xF012, 0x93, 0xF9, 0xFC, (uint8_t) (0x24 | initialV), 10000);
-			uint64_t authentic = authenticGlyphRunClocks((uint8_t) selector);
-			assert(g->masterClocks - clocks >= authentic);
-			uint64_t residual = g->masterClocks - clocks - authentic;
-			if (residual > maxTimingResidual) maxTimingResidual = residual;
-			if (residual < minTimingResidual) minTimingResidual = residual;
+			assert(g->masterClocks - clocks == authenticGlyphRunClocks((uint8_t) selector));
 			for (unsigned row = 0; row < 8; row++) {
 				unsigned address = (((0xFC + row) & 0xFF) * 32 + 31) * 2 + 1;
 				assert(g->vram[address] == g->rom[glyphAddress(selector) - 0x6000 + row]);
 			}
-			bool carry = (selector >= 0x20 && selector <= 0x2E) ||
-				(selector >= 0x81 && selector <= 0xA0) ||
-				(selector >= 0xC1 && selector <= 0xE0);
 			bool overflow = selector <= 0x20 ? initialV != 0 :
 				selector >= 0x80 && selector <= 0xE0;
 			assert(g->cpu.a == 1 && g->cpu.y == 1);
 			assert(g->cpu.x == (uint8_t) (8 * glyphIndex(selector)));
-			assert(g->cpu.p == (uint8_t) (0x26 | carry | (overflow ? 0x40 : 0)));
+			assert((g->cpu.p & 0x4C) == (uint8_t) (0x04 | (overflow ? 0x40 : 0)));
 			assert(g->diagnostics.vramWrites - writes == 8);
 			assert(g->diagnostics.lcdWrites - lcd == 11);
 		}
 	}
-	assert(minTimingResidual == 68 && maxTimingResidual == 130);
+
+	g->ram[0] = 0;
+	g->ram[1] = 3;
+	g->ram[0x300] = 2;
+	for (unsigned pair = 0; pair < 0x10000; pair++) {
+		uint8_t first = (uint8_t) (pair >> 8), last = (uint8_t) pair;
+		g->ram[0x301] = first;
+		g->ram[0x302] = last;
+		uint64_t clocks = g->masterClocks;
+		call(g, 0xF012, 0, 0, 0, 0x64, 10000);
+		assert(g->masterClocks - clocks == authenticGlyphRunClocks(first) +
+			authenticGlyphRunClocks(last) - 68);
+		bool overflow = last <= 0x20 ?
+			(first <= 0x20 || (first >= 0x80 && first <= 0xE0)) :
+			(last >= 0x80 && last <= 0xE0);
+		assert((g->cpu.p & 0x4C) == (uint8_t) (0x04 | (overflow ? 0x40 : 0)));
+	}
 
 	uint8_t expected[0x4000];
 	memset(expected, 0xA5, sizeof(expected));
@@ -544,16 +551,32 @@ static void testGlyphs(struct Gamate* g) {
 	g->ram[0x15] = 0;
 	g->ram[0x200] = 0;
 	for (unsigned i = 1; i < 256; i++) g->ram[0x200 + i] = (uint8_t) (i * 17);
+	uint64_t expectedClocks = 68;
 	for (unsigned tile = 0; tile < 256; tile++) {
 		uint8_t selector = g->ram[0x200 + ((tile + 1) & 0xFF)];
+		expectedClocks += authenticGlyphRunClocks(selector) - 68;
 		for (unsigned row = 0; row < 8; row++) {
 			putExpected(expected, (0x80 + 31 + tile) & 0xFF, 0xFC + row,
 				g->rom[glyphAddress(selector) - 0x6000 + row]);
 		}
 	}
+	uint64_t clocks = g->masterClocks;
 	call(g, 0xF012, 0x93, 0xF9, 0xFC, 0x24, 1000000);
+	assert(g->masterClocks - clocks == expectedClocks);
 	assert(!memcmp(g->vram, expected, sizeof(expected)));
 	assert(g->cpu.a == 0 && g->cpu.y == 0 && g->cpu.x == 8);
+
+	static const uint8_t selectors[] = { 0x00, 0x20, 0x21, 0x2E, 0x40, 0x60, 0x80, 0xE1 };
+	g->ram[0] = 0xFC;
+	g->ram[1] = 2;
+	g->ram[0x2FC] = sizeof(selectors);
+	memcpy(g->ram + 0x2FD, selectors, sizeof(selectors));
+	expectedClocks = 68 + 2 * 5;
+	for (size_t i = 0; i < sizeof(selectors); i++)
+		expectedClocks += authenticGlyphRunClocks(selectors[i]) - 68;
+	clocks = g->masterClocks;
+	call(g, 0xF012, 0, 0, 0, 0x24, 10000);
+	assert(g->masterClocks - clocks == expectedClocks);
 
 	g->ram[0] = 0;
 	g->ram[1] = 3;
@@ -561,10 +584,10 @@ static void testGlyphs(struct Gamate* g) {
 	g->ram[0x301] = 0x80;
 	g->ram[0x302] = 0x20;
 	call(g, 0xF012, 0, 0, 0, 0x24, 10000);
-	assert(g->cpu.a == 2 && g->cpu.y == 2 && g->cpu.p == 0x67);
+	assert(g->cpu.a == 2 && g->cpu.y == 2 && (g->cpu.p & 0x4C) == 0x44);
 	g->ram[0x301] = 0x41;
 	call(g, 0xF012, 0, 0, 0, 0x64, 10000);
-	assert(g->cpu.p == 0x27);
+	assert((g->cpu.p & 0x4C) == 0x04);
 
 	g->ram[0x300] = 1;
 	g->ram[0x301] = 0x41;

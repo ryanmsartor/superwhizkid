@@ -518,12 +518,34 @@ from the earlier 483/482 result because the corrected IRQ cost permits later rec
 still a frame-hash compatibility result, not proof of complete functional equivalence; `$F018`
 timing remains the next causal target.
 
+The subsequent `$F012` pass examined return-value liveness before changing the implementation.
+Across 239 UMC returns in 48 titles, sampled under no-input and controller-cycle schedules, A and
+N/Z/C perturbations did not affect the following 60 frames or final serialized state; X, Y and V
+perturbations did affect later state. This is bounded compatibility evidence, not a hardware
+contract. SWK retains A, X, Y, V/I/D and the output geometry, but no longer reproduces authentic
+N/Z/C. It matches the uninterrupted duration formula for all 256 single selectors, all 65,536
+ordered selector pairs, the tested widths and page crossings, and a 256-tile run.
+
+Brick Blaster's first `$F012` now takes 3,668 clocks under both UMC and SWK, down from 4,046 in
+SWK. All 88 ordered LCD writes have matching values, but their timestamps differ by -38 to +48
+master clocks; matching total duration does not yet lock the individual writes. In the 200-frame
+no-input call trace the subsequent first `$F009` also matches, but later wait polling leaves the
+first `$F018` entry six clocks late. The 1,000-frame no-input comparison remains at 114 video and
+111 VRAM matching frames; controller-cycle matching changes from 724/724 to 721/722. These counts
+compare SWK with either authentic revision, exclude audio phase, and do not establish physical
+timing or complete gameplay equivalence.
+The controller-cycle glyph checker observed 39 calls under each BIOS; all 37 uninterrupted calls
+matched the timing and retained-output model, while two interrupt-spanning calls were excluded.
+A separate 1,000-frame no-input sample of Cube Up, World Cup Soccer, GP Race, Basketball, The
+Golden Pyramid and 4-in-1 retained the same video/VRAM matching-frame counts as before the change.
+
 ## Validation and limits
 
 The synthetic test suite checks successful and rejected boots, reset, dirty initial VRAM, IRQ
 counter carry, callback gating and register preservation, unsupported traps, IRQ waits, and the
 eighteen service implementations. It exercises all 256 glyph selectors with both incoming overflow
-states, a 256-tile run, wrapped stacks and streams, both LCD-clear modes, and rectangle boundaries for both planes. The newer cases cover:
+states, all ordered selector pairs, a 256-tile run, wrapped stacks and streams, both LCD-clear modes,
+and rectangle boundaries for both planes. The newer cases cover:
 
 - Entry from deliberately nonzero AY registers, verifying that SWK writes every AY register once
   and reaches the documented all-zero silent state rather than relying on emulator reset contents.
@@ -588,10 +610,10 @@ measured or modeled. These labels are not claims of physical Gamate timing.
 | `$F000` fixed bitmap placeholder | Partially complete | The independently authored blank placeholder matches the measured geometry, write counts, final LCD address, return state, and 3,278-master-clock uninterrupted duration. It does not reproduce the authentic asset or claim matching intermediate event timing and interrupt interference. |
 | `$F003` eight-IRQ wait | Exact service contract | A shared 256-value matrix verifies the 42-clock ready path, `8-n` IRQ count, return state, and lack of direct LCD/VRAM effects. IRQ phase and callback elapsed time are external to the service; callback-modified X is intentionally observable. |
 | `$F006` counter wait | Exact service contract | The same matrix verifies the 42-clock ready path, `5-n` IRQ count, return state, and lack of direct LCD/VRAM effects. IRQ phase and callback elapsed time remain caller/hardware context. |
-| `$F009` long wait | Exact isolated contract and observed Brick Blaster schedule | The shared matrix verifies the 42-clock ready path, `24-n` IRQ count, return state, and lack of direct LCD/VRAM effects. A one-IRQ callback test confirms callback-modified X. With the measured enabled-wrapper cost, all ten observed Brick Blaster waits match UMC entry and return clocks. |
-| `$F00C` two-plane clear | Exact uninterrupted and observed interrupt-spanning timing | The ordered 12,800 VRAM writes, 13,602 LCD writes, registers, scratch, LCD state, and 247,326-master-clock duration match the controlled contract for both ordinary and row-increment control modes. Brick Blaster's seven- and eight-IRQ calls also match UMC exactly. Mid-call mutation and exact individual event timestamps remain open. |
+| `$F009` long wait | Exact isolated contract; live polling phase partial | The shared matrix verifies the 42-clock ready path, `24-n` IRQ count, return state, and lack of direct LCD/VRAM effects. A one-IRQ callback test confirms callback-modified X. After the `$F012` correction, Brick Blaster's first wait matches UMC, but a later wait returns six clocks late. |
+| `$F00C` two-plane clear | Exact uninterrupted and observed interrupt-spanning duration | The ordered 12,800 VRAM writes, 13,602 LCD writes, registers, scratch, LCD state, and 247,326-master-clock duration match the controlled contract for both ordinary and row-increment control modes. Brick Blaster's seven- and eight-IRQ call durations also match UMC; the later call now enters six clocks late. Mid-call mutation and exact individual event timestamps remain open. |
 | `$F00F` fixed plane-0 clear | Exact for the controlled contract | Synthetic 775-byte VRAM, 829-LCD-write and 15,930-master-clock results agree; broader interrupt and side-effectful contexts are not claimed. NOP padding is an implementation convenience, not a timing substitute. |
-| `$F012` glyph run | Partial, improved | The fixed-row unroll, direct selector transfer, reduced stack bookkeeping, and combined C/V decision tree preserve the measured output, flags, and stack footprint. Across all 256 one-tile selectors and both tested entry-V states, SWK is now 68-130 clocks over the authentic selector/page formula; the original worst residual was 274. Exact class-dependent timing remains open. |
+| `$F012` glyph run | Exact tested uninterrupted duration; partial event timing | Selector costs, glyph and descriptor page crossings, tested widths and Brick Blaster's first live call match the authentic elapsed-clock formula. X, Y, V/I/D, A and glyph output remain compatible; N/Z/C are deliberately not reproduced under the bounded liveness policy above. Individual LCD-write times and broader interrupt/callback cases remain open. |
 | `$F015` two-plane bitmap copy | Exact for ordinary shapes; small wrap residual | Geometry, LCD writes, X, Y, V/I/D and page-crossing reads match. Real calls show that the source index runs continuously over each plane (Y returns `columns*rows & $FF` as a natural consequence), and SWK now does the same. Durations equal `234 + c*(132 + 76*r) + 2*crossings` clocks. Brick Blaster's four calls are exact, including one that spans an IRQ. 7,210 of 7,245 uninterrupted corpus calls are exact. The other 35 are 16 clocks long: each 256-byte wrap of the index costs 8 clocks that authentic does not spend. A, N/Z/C, `$00`-`$01` and the `$18`-`$1F` scratch bytes are intentionally not reproduced (see the liveness audit). |
 | `$F018` pair stream | Partial, substantially improved | Emitted columns, the 260-clock row term, transparent/opaque pairs, and the groups used by Brick Blaster now match. Emitted bytes use the authentic 32-clock spacing. Its first call leaves an isolated +18-clock fixed residual (down from +70; A/N/Z/C and final scratch values are not reproduced, per a corpus liveness audit) independent of tested row and pair/group shape. Duration-only dispatch trials changed IRQ phase and were rejected. Minimal group 3 is four clocks short and group 4 four clocks long. All synthetic boundary/open-bus/flag cases retain matching non-timing behavior. Zero opaque counts and page-cross combinations remain open. |
 | `$F01B` row-run stream | Exact in tested contexts | Every LCD write in Brick Blaster's first call lands on the authentic master clock, and the duration, ports, registers, status, RAM and peripherals match. This holds across the corpus campaign (masked and live) and 1,200 randomized synthetic cases covering escapes, zero counts, page crossings and wraps in RAM and ROM, `$015` classes, D-set entry and random registers. |

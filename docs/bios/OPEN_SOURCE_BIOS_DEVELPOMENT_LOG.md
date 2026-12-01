@@ -664,6 +664,33 @@ This log contains the project’s development history, provenance, validation, d
   corpus was tested. Only derived timings, pointers and pass/fail counts were recorded. Temporary
   probes lived under `/tmp` and were deleted. No authentic code was disassembled or copied.
 
+- `$F012` return-liveness and timing pass (local experiment; UMC as a black box): the first three
+  returns per title and schedule were sampled over 1,000 post-entry frames, using all 62 local
+  cartridges under no-input and controller-cycle schedules. The 239 returns came from 48 titles.
+  At each return, A, X, Y, N, Z, C, V, or one of `$18`-`$1B` was inverted separately; each copy
+  and its baseline then ran for 60 frame boundaries. Framebuffers and final serialized state were
+  compared, excluding the deliberately perturbed scratch byte from the final comparison. A and
+  N/Z/C produced no video or other state differences; X, Y and V produced state differences in
+  15, 20 and 21 samples respectively. The scratch perturbations produced no other differences.
+  This does not prove that unobserved callers, callbacks or longer paths ignore these values.
+  Effect: SWK retains A, X, Y, V/I/D and glyph output but no longer reproduces authentic N/Z/C;
+  that is a finite-sample compatibility policy, not a hardware claim. Selector-specific timing
+  and a restructured flag/stack path now match the independent uninterrupted timing formula for
+  all 256 one-tile selectors under ten flag sets, all 65,536 ordered pairs, 740 width and page
+  cases, and a 256-tile run. The existing authentic-read checker reports the same pre-existing
+  read-sequence deviations as before for wrapped glyph indices; output counts and values match.
+  In Brick Blaster's first live call, UMC and SWK both take 3,668 clocks and emit the same 88
+  ordered LCD values, but individual timestamps differ by -38 to +48 clocks. The later `$F018`
+  entry is six clocks late because of wait-loop phase, rather than the earlier exact alignment.
+  The 1,000-frame controller-cycle run produced 39 `$F012` calls per BIOS, of which all 37
+  uninterrupted calls matched the retained-output and duration model; two per BIOS spanned an
+  interrupt. Six other no-input 1,000-frame comparisons, spanning 32-512 KiB and the 4-in-1
+  mapper, retained their previous video/VRAM matching-frame counts.
+  Limitations: D-set entry, exact LCD write phase and arbitrary interrupt/callback interleavings
+  are not resolved. The timing results are emulator observations, not physical measurements.
+  Only derived counts and timing differences were retained; input images were read in place and
+  no BIOS instructions or graphics payload were copied.
+
 - Local origin: all 62 user-supplied cartridges and both recognized BIOS revisions, read in place.
   The unattended baseline covers 1,000 post-entry frames; deterministic controller schedules add
   input-driven coverage. Local trace reports are not distributed.

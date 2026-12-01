@@ -692,7 +692,6 @@ draw_glyph_run:
 	lda $1B
 	sta LCD_VRAM_ADDR_HI
 	lda ($00),y
-	pha
 	tax
 	tya
 	pha
@@ -704,9 +703,24 @@ draw_glyph_run:
 	sta $19
 	cpx #$21
 	bcs @first_group_index
+	; Selector-specific delays match the measured uninterrupted tile costs.
+	cpx #$20
+	beq @space
+	lda $18
+	nop
+	nop
+@space:
+	jsr @delay
+	nop
+	nop
 	lda #$08
 	bne @glyph_index
 @first_group_index:
+	clv
+	jsr @delay
+	.repeat 5
+	nop
+	.endrepeat
 	txa
 	sec
 	sbc #$2E
@@ -714,12 +728,31 @@ draw_glyph_run:
 @later_group:
 	cpx #$61
 	bcs @last_group
+	clv
+	jsr @delay
+	.repeat 3
+	nop
+	.endrepeat
 	lda #$79
 	sta $18
 	lda #$60
 	sta $19
 	jmp @indexed_group
 @last_group:
+	cpx #$80
+	bcc @last_low
+	cpx #$E1
+	bcs @last_high
+	bit overflow_flag
+	jmp @last_overflow_done
+@last_low:
+	clv
+	nop
+@last_high:
+	clv
+	nop
+	nop
+@last_overflow_done:
 	lda #$49
 	sta $18
 	lda #$61
@@ -734,99 +767,59 @@ draw_glyph_run:
 	tay
 	bne :+
 	inc $19
+	nop
+	nop
 :
+	nop
+	nop
+	lda ($18),y
+	sta LCD_VRAM_WRITE
+	iny
+	lda ($18),y
+	sta LCD_VRAM_WRITE
+	iny
+	lda ($18),y
+	sta LCD_VRAM_WRITE
+	iny
+	lda ($18),y
+	sta LCD_VRAM_WRITE
+	iny
+	lda ($18),y
+	sta LCD_VRAM_WRITE
+	iny
+	lda ($18),y
+	sta LCD_VRAM_WRITE
+	iny
+	lda ($18),y
+	sta LCD_VRAM_WRITE
+	iny
+	lda ($18),y
+	sta LCD_VRAM_WRITE
 	tya
-	pha
-	lda ($18),y
-	sta LCD_VRAM_WRITE
-	iny
-	lda ($18),y
-	sta LCD_VRAM_WRITE
-	iny
-	lda ($18),y
-	sta LCD_VRAM_WRITE
-	iny
-	lda ($18),y
-	sta LCD_VRAM_WRITE
-	iny
-	lda ($18),y
-	sta LCD_VRAM_WRITE
-	iny
-	lda ($18),y
-	sta LCD_VRAM_WRITE
-	iny
-	lda ($18),y
-	sta LCD_VRAM_WRITE
-	iny
-	lda ($18),y
-	sta LCD_VRAM_WRITE
-	pla
-	tax
+	and #$F8
+	sta $18
 	pla
 	tay
-	pla
-
-	cmp #$21
-	bcc @low_selector_flags
-	cmp #$80
-	bcc @low_clear_overflow
-	cmp #$E1
-	bcs @high_clear_overflow
-	bit overflow_flag
-	cmp #$81
-	bcc @clear_carry
-	cmp #$A1
-	bcc @set_carry
-	cmp #$C1
-	bcc @clear_carry
-	bcs @set_carry
-@low_clear_overflow:
-	clv
-	cmp #$2F
-	bcc @set_carry
-	bcs @clear_carry
-@high_clear_overflow:
-	clv
-	clc
-	jmp @carry_done
-@low_selector_flags:
-	cmp #$20
-	bcc @clear_carry
-	bcs @set_carry
-@clear_carry:
-	clc
-	jmp @carry_done
-@set_carry:
-	sec
-@carry_done:
 	inc $1A
-	php
-	stx $18
 	tsx
-	inx
 	inx
 	tya
 	cmp $0100,x
-	beq @finished
-	plp
+	bne @continue
 	ldx $18
+	pla
+	rts
+@continue:
+	nop
+	nop
 	iny
 	jmp @tile
-@finished:
-	plp
-	ldx $18
-	pla
-	tay
-	sta $18
-	php
-	pla
-	and #$7D
-	ora #$02
-	pha
-	lda $18
-	plp
+
+@delay:
 	rts
 
+	; Keep later services at their calibrated addresses, including their branch-page timing.
+	.res $F3 - (* - draw_glyph_run), $EA
 draw_tile_stream:
 	lda LCD_CONTROL_BASE
 	ora #$40
