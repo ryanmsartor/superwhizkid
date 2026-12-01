@@ -1138,6 +1138,76 @@ This log contains the project’s development history, provenance, validation, d
       media were retained. This is emulator evidence, not physical measurement, complete
       gameplay, arbitrary callback mutation, NMI or collection-wide validation.
 
+- `$F027` IRQ-255 selector-capture correction (local experiment; UMC black-box execution,
+  Brick Blaster):
+
+    - The first call enters at post-entry clock 8,355,688, with IRQ age 31,926 and an
+      842-clock deadline. UMC accepts at 842; previous SWK accepts at 848, after a four-CPU-cycle
+      LCD selector read spanning clocks 840-848. Complete durations already match at 121,284
+      clocks live / 120,052 masked. This is a work-distribution/instruction-boundary error,
+      not a reason to change CPU or interrupt-timer emulation.
+    - The generic large-redraw capture repeatedly increments, reloads and compares a scratch
+      row counter. Y now holds that cursor and advances once its address is derived. The loop
+      saves 72 CPU cycles across nine selectors and three columns; those cycles move to the
+      existing large-redraw return delay. The output-only row-coordinate calculation moves
+      after capture. Column-major selector capture, LCD event order/values, complete duration
+      and checked non-stack return state are retained. The padded large-redraw allocation
+      preserves the independently calibrated small-redraw/object paths.
+
+    | First-call measurement, master clocks | Previous SWK | Current SWK | UMC |
+    | --- | ---: | ---: | ---: |
+    | IRQ 255, call-relative | 848 | 842 | 842 |
+    | IRQ 256 / 257 / 258, call-relative | 33,616 / 66,388 / 99,162 | Unchanged | 33,614 / 66,382 / 99,152 |
+    | First selector high-address write, masked | 282 | 260 | 226 |
+    | Final selector low-address write, masked | 1,162 | 1,016 | 694 |
+    | First redraw VRAM-data write, masked | 1,472 | 1,328 | 934 |
+    | Live / masked complete duration | 121,284 / 120,052 | Unchanged | Same |
+
+    - A register-counter-only candidate still accepted at 846. Advancing the cursor after
+      deriving its address fixed IRQ 255 but, without moving output-only preparation, scored
+      1,368/4,800 exact deadlines versus 1,405 previously. The retained combination scores
+      1,416. A register-held absolute-row alternative saved 121 CPU cycles but left IRQ 255
+      at 844 and scored 1,254/4,800; it was rejected. These are bounded probes, not a search
+      proving universal equivalence.
+
+    | Synthetic geometry | Record | Source bases | Deadlines | Previous exact | Current exact |
+    | --- | ---: | --- | ---: | ---: | ---: |
+    | Destination 40/104 | 0 | `$7000` / `$7800` | 1,200 | 377 | 343 |
+    | Destination 40/104 | 7 | `$7000` / `$7800` | 1,200 | 358 | 327 |
+    | Wrapped destination 249/255 | 0 | `$70F9` / `$787F` | 1,200 | 338 | 387 |
+    | Wrapped destination 249/255 | 7 | `$70F9` / `$787F` | 1,200 | 332 | 359 |
+    | Total | | | 4,800 | 1,405 | 1,416 |
+
+    - The grid tests every two-clock deadline from 2 through 2,400 with zero selectors,
+      callback dispatch disabled and D clear. Each previous/current acceptance is compared
+      directly with UMC. Two ordinary-coordinate shapes regress despite the net gain of 11.
+      Selector-write phase improves, but remains hundreds of clocks late; this correction
+      does not claim matching capture/output scheduling.
+    - Four focused synthetic cases combine first/last large-record positions, ordinary/wrapped
+      destination coordinates and ordinary/crossing source bases, each with C/V clear or set
+      and D clear. Deadlines 842/820 accept at 842/822 in UMC/current SWK, versus 848/826
+      previously. Expected VRAM, complete duration, one IRQ/counter update, balanced stack,
+      registers/status and retained scratch state pass. The independent wrapper boots each
+      BIOS first; UMC/current pass and previous SWK fails. An exploratory D-set case diverged
+      in duration (23,982 UMC / 15,552 SWK); D-set behavior remains outside this contract.
+    - All four CTest tests passed; the final focused suite passed after refining the status
+      cases. Across 142 no-input and 195 controller-cycle snapshots, all 674 masked/live
+      replays retain matching durations, ordered LCD values, VRAM and checked non-stack state.
+      Captured-frame differences remain one masked/two live without input and zero/zero with
+      controller-cycle input. This is not a new Cube Up or collection-wide campaign.
+    - A fresh no-input 1,000-post-entry-frame comparison moves the first IRQ difference to
+      IRQ 256/frame 116: 8,389,302 UMC / 8,389,304 SWK post-entry clocks. Entry remains
+      30,239,372, with 2,222 IRQs and 788,716 stereo samples per BIOS. Audio first differs at
+      sample 97,595/frame 125; byte-FNV hashes remain `A5A77276` UMC / `E7ABF401` SWK.
+      Logo-neutralized video still first differs at frame 389 (five pixels), frame-boundary
+      VRAM at frame 236 (one byte), with 874/881 matching video/VRAM frames of 885 from
+      116-1,000. Frame-387 compositor entries stay 58,357,636 UMC / 58,357,476 SWK.
+    - Provenance: local read-only UMC BIOS and Brick Blaster execution in this emulator,
+      derived IRQ/LCD timestamps, and independently authored synthetic cartridge/geometry
+      probes. No authentic implementation was disassembled, translated or copied; no
+      commercial bytes or media were retained. No physical, arbitrary callback-mutation,
+      NMI, D-set or complete-gameplay validation claim is added.
+
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
   was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic

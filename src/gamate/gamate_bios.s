@@ -1418,18 +1418,15 @@ redraw_record:
 	clc
 	adc #$E6
 	sta $1F
-	lda $0306
-	and #$F8
-	sta $19
 	ldx #$00
 	stx $18
 @capture_column:
-	lda #$00
-	sta $1B
+	ldy #$00
 @capture_row:
-	lda $1F
+	tya
 	clc
-	adc $1B
+	adc $1F
+	iny
 	sta LCD_VRAM_ADDR_HI
 	lda $1E
 	clc
@@ -1438,14 +1435,15 @@ redraw_record:
 	lda LCD_VRAM_READ
 	sta $0308,x
 	inx
-	inc $1B
-	lda $1B
-	cmp $1C
+	cpy $1C
 	bne @capture_row
 	inc $18
 	lda $18
 	cmp $1C
 	bne @capture_column
+	lda $0306
+	and #$F8
+	sta $19
 	lda #$00
 	sta $1D
 @plane:
@@ -1501,12 +1499,12 @@ redraw_record:
 	lda $1E
 	ora #$80
 	sta $18
-	; Balance the two-row traversal against the measured large-redraw fixed cost.
-	ldy #$08
+	; Retain the measured fixed cost after saving 72 CPU cycles in selector capture.
+	ldy #$16
 @large_timing_loop:
 	dey
 	bne @large_timing_loop
-	.repeat 5
+	.repeat 6
 	nop
 	.endrepeat
 	lda #$00
