@@ -1222,6 +1222,7 @@ static void testLargeRedrawIrqPhase(struct Gamate* g) {
 	} cases[] = {
 		{ 0, 40, 104, 0, 0, 842, 842 },
 		{ 7, 0xF9, 0xFF, 0xF9, 0x7F, 820, 822 },
+		{ 0, 40, 104, 0, 0, 890, 894 },
 	};
 	static const uint8_t flags[] = { 0x20, 0x61 };
 	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
@@ -1255,6 +1256,11 @@ static void testLargeRedrawIrqPhase(struct Gamate* g) {
 				if (g->diagnostics.irqsTaken != irqs && !accepted) accepted = before - start;
 			}
 			assert(g->cpu.pc == RETURN && g->cpu.s == 0xFF);
+			if (accepted != cases[i].accepted || g->diagnostics.irqsTaken != irqs + 1)
+				fprintf(stderr, "F027 redraw case=%u flags=%02X IRQ=%llu target=%u count=%llu clocks=%llu\n",
+					i, flags[p], (unsigned long long) accepted, cases[i].accepted,
+					(unsigned long long) (g->diagnostics.irqsTaken - irqs),
+					(unsigned long long) (g->masterClocks - start));
 			assert(accepted == cases[i].accepted && g->diagnostics.irqsTaken == irqs + 1);
 			if (g->masterClocks - start != clocks)
 				fprintf(stderr, "F027 IRQ case=%u flags=%02X clocks=%llu target=%u\n",

@@ -1403,6 +1403,8 @@ initialize_object_scan:
 
 ; Redraws a 3x3 tile area from selectors captured in the plane-0 map rows.
 redraw_record:
+	; Nine indexed stores reach $0308-$0310 and leave X zero for plane initialization.
+	ldx #$F7
 	lda LCD_CONTROL_BASE
 	ora #$40
 	sta LCD_CONTROL
@@ -1418,34 +1420,34 @@ redraw_record:
 	clc
 	adc #$E6
 	sta $1F
-	ldx #$00
-	stx $18
+	lda #$00
+	sta $18
 @capture_column:
 	ldy #$00
 @capture_row:
 	tya
 	clc
 	adc $1F
-	iny
 	sta LCD_VRAM_ADDR_HI
 	lda $1E
 	clc
 	adc $18
 	sta LCD_VRAM_ADDR_LO
 	lda LCD_VRAM_READ
-	sta $0308,x
+	iny
+	sta $0211,x
 	inx
 	cpy $1C
 	bne @capture_row
+	; Preserve the 14-cycle column step with the measured IRQ-visible boundaries.
 	inc $18
-	lda $18
-	cmp $1C
+	lda a:$0018
+	cmp #$03
 	bne @capture_column
 	lda $0306
 	and #$F8
 	sta $19
-	lda #$00
-	sta $1D
+	stx $1D
 @plane:
 	ldy #$00
 	sty $18
@@ -1499,7 +1501,7 @@ redraw_record:
 	lda $1E
 	ora #$80
 	sta $18
-	; Retain the measured fixed cost after saving 72 CPU cycles in selector capture.
+	; Balance selector traversal and the fixed entry cost at return.
 	ldy #$16
 @large_timing_loop:
 	dey

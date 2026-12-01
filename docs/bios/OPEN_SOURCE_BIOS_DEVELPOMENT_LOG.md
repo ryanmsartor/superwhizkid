@@ -1419,6 +1419,83 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       BIOS/cartridge bytes, graphics or audio samples were retained. No emulator CPU, IRQ
       timer, wait-service, frontend, physical-measurement or complete-gameplay change/claim.
 
+- `$F027` IRQ-259 selector-capture correction (local experiment; UMC black-box execution,
+  Brick Blaster):
+
+    - The second F027 call enters at post-entry clock 8,477,590 with IRQ age 22,750 in both
+      machines. IRQ 259 becomes pending at call clock 10,018. Previous SWK accepts immediately
+      at a taken capture-row branch boundary; UMC accepts at 10,022. Masked complete duration
+      already matches at 170,688 clocks, so adding a whole-call delay would address the wrong
+      contract.
+    - The retained reader advances Y after the selector read rather than before the high-address
+      write. A two-CPU-cycle entry instruction keeps high/low-address and selector-read phases
+      unchanged while moving the buffer-store and row-tail boundaries four master clocks later.
+      The fixed 3x3 capture initializes X to `$F7`, stores through `$0211,X` into `$0308-$0310`,
+      then wraps X to zero. Using that zero for plane initialization removes two CPU cycles
+      after capture, preserving renderer phase and total duration without changing return padding.
+    - The column step retains its 14-CPU-cycle budget: zero-page increment, forced absolute
+      load, immediate compare against the fixed width 3, then the branch. Moving one cycle
+      from the compare to the load preserves the existing wrapped-coordinate IRQ edge.
+      The dispatcher establishes width 3; arbitrary in-flight dimension mutation is not a
+      supported contract. Biased indexing changes transient X and RAM dummy-read addresses,
+      not selector destinations or returned state. Exact in-flight register, scratch, stack
+      or dummy-read footprints are not claimed.
+    - Rejected variants: simply moving one return NOP to entry and deferring Y fixes IRQ 259
+      but changes the existing wrapped deadline 820 acceptance from 822 to 820. Seven entry
+      CPU cycles instead accept that edge at 824 and IRQ 259 at 10,020. A Y-based 14-cycle
+      column cursor retains focused edges but yields only 1,292/4,800 wider deadline matches;
+      the zero-ending buffer cursor improves that to 1,364. Retaining the memory increment
+      with the forced absolute load improves it to 1,412.
+    - The new purpose-written ordinary-coordinate regression makes IRQ pending at 890 and
+      requires acceptance at 894, alongside the retained 842-to-842 and wrapped 820-to-822
+      cases. All run with P=`$20/$61`, checking full duration, VRAM, returned registers/status,
+      stack balance, counters and scratch. Independently booted UMC/current SWK pass;
+      previous SWK fails the new assertion by accepting at 890.
+
+    | Redraw shape, selector 0, callbacks disabled, D clear | Deadlines | Previous exact | Current exact |
+    | --- | ---: | ---: | ---: |
+    | Record 0, x/y 40/104, sources `$7000/$7800` | 1,200 | 343 | 342 |
+    | Record 7, same coordinates/sources | 1,200 | 327 | 326 |
+    | Record 0, x/y 249/255, sources `$70F9/$787F` | 1,200 | 387 | 386 |
+    | Record 7, same wrapped coordinates/sources | 1,200 | 359 | 358 |
+    | Total | 4,800 | 1,416 | 1,412 |
+
+    - This executes every even pending deadline from 2 through 2,400 against independently
+      booted UMC, previous SWK and current SWK. The aggregate loses four exact matches despite
+      fixing the authentic edge and preserving the named regressions. General capture timing
+      is not fixed: rows remain 84 SWK / 50 UMC clocks apart. First control writes improve
+      from 160 to 164 against UMC's 166; first high-address/read/write phases remain
+      260/292/1,328 SWK versus 226/242/934 UMC. Broader phase regressions remain an explicit
+      limitation rather than evidence of universal improvement.
+    - All four CTest tests pass. The BIOS remains 4 KiB with unchanged segment boundaries,
+      including small redraw at `$FE28`, IRQ at `$FF1B` and small object at `$FF6A`.
+      All 674 masked/live replays of 142 no-input and 195 controller-cycle UMC snapshots
+      retain complete durations, IRQ counts, ordered LCD values/counts, final VRAM and checked
+      non-stack state. Captured-frame differences remain one masked/two live without input
+      and zero/zero with the explicit controller-cycle schedule. First and second masked
+      F027 durations remain 120,052 and 170,688 clocks.
+    - Fresh no-input, 1,000-post-entry-frame execution matches IRQs 255-259. IRQ 259 now
+      accepts at post-entry 8,487,612 / second-call 10,022. The next drift is IRQ 260 in
+      frame 118: 8,520,386 SWK / 8,520,380 UMC, second-call 42,796 / 42,790. Entry remains
+      30,239,372, IRQ age 218 and sample phase 1,532,000; both take 2,222 IRQs and produce
+      788,716 stereo samples. First continuous audio mismatch remains sample 106,420/frame
+      136, and byte-FNV hashes remain `61C2B4FD` SWK / `A5A77276` UMC.
+    - Logo-neutralized video still first differs at frame 389 by one pixel, VRAM at frame
+      236 by two bytes. Video/VRAM matching counts remain 875/883 of 885 frames (116-1,000).
+      Frame-387 compositor entry remains 58,357,572 SWK / 58,357,636 UMC, with matching
+      161,792-clock live duration. No continuous audio or video improvement is claimed.
+    - Baseline/current SWK runs for 1,000 post-entry frames without input cover Brick Blaster
+      (32 KiB), Baseball (64 KiB), Fantasy Travel (128 KiB), Basketball (256 KiB),
+      Bao Qing Tian (512 KiB) and the fingerprint-selected 4-in-1 mapper. All reach entry
+      without traps; every reported entry, endpoint, audio/RAM/video hash and activity field
+      is unchanged. This is six cartridges, not a full collection or gameplay sweep; Bit
+      was not rerun under the UMC-reference policy.
+    - Provenance: local read-only UMC/Brick Blaster execution, derived IRQ/LCD/VRAM-read
+      timestamps, and independently authored synthetic cartridge/geometry/deadline probes
+      in this emulator. No authentic implementation was disassembled, translated or copied;
+      no BIOS/cartridge bytes, graphics or audio samples were retained. No emulator CPU,
+      IRQ timer, wait-service, frontend, physical-measurement or complete-gameplay change/claim.
+
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
   was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic
