@@ -1328,6 +1328,60 @@ static void testObjectIrqPhase(struct Gamate* g) {
 	}
 }
 
+static void testObjectCompositePhase(struct Gamate* g) {
+	static const struct {
+		unsigned record, shift;
+	} cases[] = { { 0, 0 }, { 6, 7 }, { 8, 4 } };
+	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		bool large = cases[i].record < 8;
+		unsigned last = large ? 47 : 15;
+		uint8_t record[8] = { 40 + cases[i].shift, 104, 0, 0, 0, 0, 0, 0xFF };
+		memset(g->ram + 0x21, 0xFF, 0x80);
+		memcpy(g->ram + 0x21 + 8 * cases[i].record, record, sizeof(record));
+		memset(g->ram + 0x200, 0, 0x80);
+		memset(g->ram + 0x308, 0x5A, 0xC0);
+		memset(g->vram, 0xA5, sizeof(g->vram));
+		g->ram[6] = 0;
+		g->ram[7] = 2;
+		g->ram[8] = 0x40;
+		g->ram[9] = 2;
+		g->ram[0x15] = 0;
+		g->ram[0x0B] = g->ram[0x0C] = 0;
+		unsigned clocks = 6326 + (large ? 23326 + 1516 * cases[i].shift :
+			7556 + 540 * cases[i].shift);
+		for (unsigned tile = 0; tile < (large ? 4 : 1); tile++)
+			clocks += compositorTileClocks(g, tile);
+		prepareCall(g, 0xF027, 0xA5, 0x35, 0x68, 0x24);
+		uint64_t start = g->masterClocks, ticks[4] = { 0 };
+		for (unsigned instruction = 0; instruction < 100000 && g->cpu.pc != RETURN;
+				instruction++) {
+			uint64_t before = g->masterClocks - start;
+			step(g);
+			for (unsigned event = 0; event < 4; event++) {
+				unsigned address = 0x368 + 0x30 * (event & 1) + last - event / 2;
+				if (!ticks[event] && g->ram[address] == 0xA5) {
+					assert(g->ram[0x368] == 0 && g->ram[0x398] == 0);
+					ticks[event] = before;
+				}
+			}
+		}
+		assert(g->cpu.pc == RETURN && g->cpu.s == 0xFF);
+		if (!ticks[0] || ticks[1] != ticks[0] + 30 ||
+				(large && ticks[2] != ticks[0] + 90) || ticks[3] != ticks[2] + 30)
+			fprintf(stderr, "F027 composite case=%u ticks=%llu/%llu/%llu/%llu\n", i,
+				(unsigned long long) ticks[0], (unsigned long long) ticks[1],
+				(unsigned long long) ticks[2], (unsigned long long) ticks[3]);
+		assert(ticks[0] && ticks[1] == ticks[0] + 30);
+		assert(ticks[2] > ticks[1] && ticks[3] == ticks[2] + 30);
+		if (large) assert(ticks[2] == ticks[0] + 90);
+		assert(g->masterClocks - start == clocks);
+		for (unsigned address = 0; address < sizeof(g->vram); address++)
+			assert(g->vram[address] == 0xA5);
+		assert(g->cpu.a == 0xA5 && g->cpu.x == 0x35 && g->cpu.y == 0x68);
+		assert(g->cpu.p == 0xA5);
+	}
+}
+
 static void testSmallRedrawPhase(struct Gamate* g) {
 	/* Final row-105 latches at clocks 3880 and 3910 straddle the plane-1 write at 3896. */
 	static const struct {
@@ -1691,6 +1745,7 @@ int main(int argc, char** argv) {
 	testCompositor(&g);
 	testLargeRedrawIrqPhase(&g);
 	testObjectIrqPhase(&g);
+	testObjectCompositePhase(&g);
 	testSmallRedrawPhase(&g);
 	testSmallObjectPhase(&g);
 	gamateFree(&g);

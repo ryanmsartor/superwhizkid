@@ -1733,16 +1733,11 @@ draw_object:
 	beq @large_zero_shift
 	jmp @shifted
 @large_zero_shift:
-	; The paired-row loop below removes 32 CPU cycles per large-object shift. A zero-shift
-	; large object bypasses it, so retain its separately measured fixed cost here.
-	ldx #$04
-@large_zero_timing:
-	dex
-	bne @large_zero_timing
-	lda $1C
-	jmp @shifted
-	; Keep the composite loop's page-crossing timing unchanged.
+	ldx #$2F
 	nop
+	nop
+	jmp @composite
+	.res 4, $EA
 @shift_nonzero:
 	; The nonzero-shift paths need one extra cycle without changing the shift slope.
 	lda a:$001C
@@ -1851,29 +1846,31 @@ draw_object:
 :
 	rts
 @composite_object:
-	lda #$30
+	ldx #$2F
 	ldy $1C
 	cpy #$10
 	beq :+
-	lda #$10
+	ldx #$0F
 :
-	sta $18
-	ldx #$00
+	; Keep the descending loop within one page for the measured large-object 90-clock cadence.
+	.repeat 5
+	nop
+	.endrepeat
 @composite:
 	lda $0368,x
 	ora $0398,x
 	eor #$FF
-	sta $01
+	tay
 	and $0308,x
 	ora $0368,x
 	sta $0368,x
-	lda $01
+	tya
 	and $0338,x
 	ora $0398,x
 	sta $0398,x
-	inx
-	cpx $18
-	bne @composite
+	dex
+	bpl @composite
+	jsr finish_composite_timing
 	lda LCD_CONTROL_BASE
 	ora #$40
 	sta LCD_CONTROL
@@ -2032,10 +2029,9 @@ prepare_small_object_source:
 @small_fixed_timing:
 	dex
 	bne @small_fixed_timing
-	.repeat 2
 	nop
-	.endrepeat
 	rts
+	.res 1, $EA
 
 ; Object and redraw fetches apply selector-dependent timing once across the two planes.
 point_object_tile:
@@ -2367,6 +2363,28 @@ irq:
 	tay
 	pla
 	rti
+
+.segment "SMALL_OBJECT"
+; Restore the removed fixed work after compositing, preserving writer phase and service placement.
+finish_composite_timing:
+	ldx #$3A
+	lda $1C
+	cmp #$10
+	bne @small
+	bit $00
+	lda $1B
+	beq @delay
+	ldx #$31
+	bne @delay
+@small:
+	ldx #$0D
+@delay:
+	nop
+	nop
+@loop:
+	dex
+	bne @loop
+	rts
 
 .segment "VECTORS"
 	.word nmi

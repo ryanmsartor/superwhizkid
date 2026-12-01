@@ -1321,6 +1321,104 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       commercial bytes or media were retained. No physical measurement, complete gameplay,
       fresh Cube Up or collection-wide campaign is claimed.
 
+- `$F027` IRQ-257 composite-order correction (local experiment; UMC black-box execution,
+  Brick Blaster):
+
+    - IRQ 257 became pending at first-call clock 66,378. Previous SWK accepted at 66,388
+      after a composite-buffer read; UMC accepted at 66,382. Complete durations already
+      matched. Buffer-write watches exposed a work-order/cadence discrepancy rather than
+      an IRQ-wrapper or emulator-timer error.
+
+    | Composite measurement | Previous SWK | Current SWK | UMC |
+    | --- | ---: | ---: | ---: |
+    | Buffer traversal | Ascending | Descending | Descending |
+    | Large-object pair spacing, master clocks | 102 | 90 | 90 |
+    | Plane-0 to plane-1 store spacing | 32 | 30 | 30 |
+    | Small-object pair spacing | 102 | 90 | 92 |
+    | First plane-0 composite store, captured zero-shift object, live call clock | 65,752 | 65,678 | 65,678 |
+    | IRQs 255-258, live call-relative clocks | 842 / 33,614 / 66,388 / 99,162 | 842 / 33,614 / 66,382 / 99,152 | Same as current |
+    | Complete live / masked first-call duration | 121,284 / 120,052 | Unchanged | Same |
+
+    - The independent compositor counts X down and keeps the mask in Y instead of a zero-page
+      spill. Its loop stays within one page. The large zero-shift path selects the last byte
+      directly instead of doing fixed delay work ahead of compositing. A fixed-budget helper
+      restores removed work after compositing: including JSR/RTS, 323 CPU cycles for large
+      zero shift, 282 for large shifted and 92 for small objects. Two small-source padding
+      cycles move into that helper's small-object dispatch. Ordinary writer phases, complete
+      durations and returned state remain unchanged.
+    - An initial inline-delay layout moved the later small-redraw service by 24 bytes,
+      changing branch-page costs: the first object's background capture was 20 clocks early
+      and the combined synthetic call was 20 clocks short. It was rejected. The retained
+      layout uses 26 previously unused bytes after the small-object writer, preserving later
+      service addresses and a 4 KiB image. The timing helper adds a temporary two-byte stack
+      frame, not an exact stack-footprint guarantee. Mask/scratch visibility during a call
+      and arbitrary callback/NMI/alias mutation remain outside the checked contract.
+    - Three purpose-written RAM-graphics cases cover large zero shift in record 0, large shift
+      7 in record 6 and small shift 4 in record 8. They check descending composite order,
+      30-clock plane-pair spacing, 90-clock large-object cadence, complete duration, unchanged
+      VRAM, registers/status and balanced stack. Independently booted UMC/current SWK pass;
+      previous SWK fails the order assertion. Small-object 92-clock cadence is explicitly
+      **not** claimed: current SWK is still two clocks early per pair.
+
+    | Object shape | Deadlines | Previous exact | Current exact |
+    | --- | ---: | ---: | ---: |
+    | Large shift 0, record 0, selector `$00`, sources `$7000/$7800` | 1,154 | 375 | 372 |
+    | Large shift 1, record 0, selector `$80`, same sources | 1,154 | 399 | 399 |
+    | Large shift 7, record 0, selector `$80`, same sources | 1,154 | 392 | 392 |
+    | Large shift 7, record 6, selector `$80`, sources `$70F9/$787F` | 1,153 | 325 | 362 |
+    | Small shift 0, record 8, selector `$80`, sources `$7000/$7800` | 1,153 | 374 | 374 |
+    | Small shift 4, record 15, selector `$7F`, sources `$70F9/$787F` | 1,153 | 437 | 437 |
+    | Total | 6,921 | 2,302 | 2,336 |
+
+    - This repeats the preceding six-shape deadline grid with booted synthetic cartridges:
+      every two-clock deadline in the first 1,024 clocks, within +/-512 of the uninterrupted
+      midpoint and in the final 256 clocks of the range ending at `min(return - 32, 32752)`.
+      Coordinates are `40 + shift` / 104, callbacks disabled, D clear. Results are executed
+      first-IRQ acceptances, not predicted boundaries. Uninterrupted durations match in all
+      six shapes. Aggregate matches gain 34, but the zero-shift shape loses three; this grid
+      samples selected windows, not every composite-loop boundary or general IRQ equivalence.
+    - All four CTest tests pass. All 674 masked/live replays of 142 no-input and 195
+      controller-cycle UMC snapshots retain exact durations, ordered LCD values/counts,
+      final VRAM and checked non-stack state. Captured-frame differences remain one masked /
+      two live without input and zero/zero with the explicit controller-cycle input schedule.
+
+    | Continuous no-input comparison, 1,000 post-entry frames | Previous SWK | Current SWK | UMC |
+    | --- | ---: | ---: | ---: |
+    | First differing IRQ | 257, frame 117, +6 clocks | 259, frame 118, -4 clocks | Reference |
+    | First remaining differing IRQ, post-entry clocks | Not this edge | 8,487,608 | 8,487,612 |
+    | First continuous stereo mismatch, zero-based sample / frame | 97,595 / 125 | 106,420 / 136 | Reference |
+    | Little-endian byte-FNV audio hash, 788,716 stereo samples | `100C57CA` | `61C2B4FD` | `A5A77276` |
+    | First logo-neutralized video difference | Frame 389, 1 pixel | Unchanged | Reference |
+    | First frame-boundary VRAM difference | Frame 236, 3 bytes | Frame 236, 2 bytes | Reference |
+    | Matching video / VRAM frames, frames 116-1,000 | 875 / 883 of 885 | Unchanged | Reference |
+    | Frame-387 compositor absolute entry | 58,357,604 | 58,357,572 | 58,357,636 |
+
+    - Both enter at 30,239,372, IRQ age 218 and audio-sample phase 1,532,000, and take 2,222
+      post-entry IRQs. The entry envelope-state discrepancy is not fixed. Frame-389 entry
+      phase worsens from 32 to 64 clocks early despite correcting IRQs 257/258. No full-run
+      video fix is claimed. Final Brick Blaster RAM/video/VRAM hashes, PC, sample count and
+      reported IRQ/AY/LCD/VRAM/UART/bank activity counts match previous SWK; audio hashes and
+      peak differ.
+    - Representative before/after boot validation runs 1,000 post-entry frames without input
+      for Brick Blaster (32 KiB), Baseball (64 KiB), Fantasy Travel (128 KiB), Basketball
+      (256 KiB), Bao Qing Tian (512 KiB) and the fingerprint-selected 4-in-1 mapper. All reach
+      entry without traps and preserve entry state, frame-1,000 video/PC and reported activity
+      counts. Fantasy Travel, Basketball, Bao Qing Tian and 4-in-1 have identical selected
+      endpoint metadata; Baseball's audio and whole-RAM hashes differ. A focused check finds
+      Baseball's 13 changed RAM bytes entirely in stack page `$0100-$01FF`, with no changed
+      non-stack RAM; continuous audio first changes at sample 521,705/frame 662, and IRQ timing
+      first changes at IRQ 97/frame 45. These are baseline/current differences, not UMC accuracy
+      claims. This is six cartridges, not a full collection or gameplay sweep; Bit was not rerun
+      under the UMC-reference policy.
+    - Remaining: IRQ 259, record-7 size dispatch, small-object composite cadence, source/clear
+      traversal and background-capture cadence. The later large-object control write remains
+      at 45,306 SWK / 22,676 UMC masked call clocks and still follows source/composite work.
+    - Provenance: local read-only UMC/Brick Blaster execution, derived IRQ and buffer-write
+      timestamps, and independently authored synthetic RAM graphics and deadline probes in
+      this emulator. No authentic implementation was disassembled, translated or copied; no
+      BIOS/cartridge bytes, graphics or audio samples were retained. No emulator CPU, IRQ
+      timer, wait-service, frontend, physical-measurement or complete-gameplay change/claim.
+
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
   was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic
