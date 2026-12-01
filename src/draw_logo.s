@@ -292,6 +292,30 @@ back_to_plane_1:
     cpx #$00
     beq outer_loop_2
 
+; rows 38-45 are plane 1 only
+
+rows_38_and_39:
+    jsr draw_0110       ; x -> 1
+    jsr draw_0000       ; x -> 2
+    jsr draw_1100       ; x -> 3
+    sta $5007           ; x -> 4
+    jsr draw_0110       ; x -> 5
+    jsr draw_0001       ; x -> 6
+    jsr draw_1000       ; x -> 7
+    jsr draw_0000       ; x -> 8
+    jsr draw_0111       ; x -> 9
+    jsr draw_0011       ; x -> 10
+    sta $5007           ; x -> 11
+    jsr draw_0000       ; x -> 12
+    jsr draw_0011       ; x -> 13
+    jsr draw_0000       ; x -> 14
+    jsr draw_1100       ; x -> 15
+    jsr draw_0111       ; x -> 16
+    jsr next_row        ; x -> 0, y -> 39 or 40
+    cpy #$27
+    beq rows_38_and_39  ; if y == 39, repeat rows 38 and 39
+
+
 
 prevent_fallthrough:
     jmp prevent_fallthrough
