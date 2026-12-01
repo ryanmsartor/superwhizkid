@@ -207,7 +207,7 @@ stay under temporary local storage.
 | `$F015` bitmap copy | Exact ordinary and encoded 256-row shapes; broader wraps partial | 1x256-4x256 durations 19,822/39,410/58,998/78,586; crossing/page/output contract exact; Brick Blaster calls exact; nonzero-height source wraps remain an open class |
 | `$F018` pair stream | Exact controlled formula/replay scope | Exact in 1,373 boundary/layout, 1,280 live-status and 131,072 decimal/flag cases; Brick Blaster replay is 18 rows, 83 pairs, 125 opaque columns and 944 crossings |
 | `$F01B` row stream | Exact tested | Brick Blaster LCD timestamps, duration, ports, registers and peripherals match; 1,200 synthetic cases pass |
-| `$F01E` two-pass tile stream | Partial | One sampled context remains 10,222 clocks short: 314,334 SWK versus 324,556 authentic |
+| `$F01E` two-pass tile stream | Matching tested timing shape; fixed overhead | 34 clocks long in 838 boundary, 1,280 entry-status, 1,024 transparent/flag cases and 78 masked calls across four titles; event phase and callback mutation remain open |
 | `$F021` literal row stream | Exact model scope | 406 authentic corpus calls and 450 synthetic cases match ports/return/RAM/peripherals |
 | `$F024` record initialization | Exact controlled | 824 clocks and 32 `$FF` writes in D-clear synthetic calls; D-set/interrupt spans remain open |
 | `$F027` compositor | Exact measured masked matrices | Exact synthetic shift/selector/redraw/object matrices; 142 no-input, 195 controller-cycle Brick Blaster and 141 Cube Up masked calls match |
@@ -238,7 +238,7 @@ stay under temporary local storage.
 | `$F015` 256-row | Exact at 19,822/39,410/58,998/78,586 clocks for 1-4 columns | Nonzero-row repeated short-row wraps not classified by a fresh corpus |
 | `$F018` | Exact 1,373 boundary, 1,280 live-status and 131,072 flag matrices | Callback mutation, NMI, aliased streams and live event timestamps |
 | `$F027` masked replay | Exact 142 no-input, 195 controller-cycle Brick Blaster and 141 Cube Up calls per BIOS | Event order, stack/scratch, callback/NMI, alias and decimal edges |
-| `$F01E` sampled context | 10,222 clocks short: 314,334 SWK versus 324,556 authentic | Exact broad stream formula |
+| `$F01E` | Constant +34 clocks in the tested synthetic and 78-call corpus scopes | Remove fixed overhead without adding unverified caller-RAM clobbers; test event phase, aliases and live mutations |
 | `$F02D` 1x1 | 2 clocks short: 194 SWK versus 196 authentic | Broader interrupt combinations |
 | Reset/entry | Brick Blaster SWK and UMC at 30,239,372 master clocks; Bit at 30,239,430 | Startup artwork, AY/audio and physical phase |
 

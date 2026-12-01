@@ -334,10 +334,10 @@ static struct Result check(struct Gamate* g, struct Capture* capture, struct Mod
 	r.rom = capture->romCount == expected->ports.romCount && capture->romCount <= MAX_EVENTS &&
 		!memcmp(capture->romReads, expected->ports.romReads,
 			capture->romCount * sizeof(capture->romReads[0]));
-	// Corpus perturbation found no caller consuming the authentic A=$FE/N/Z/C result; X, Y and
-	// the remaining status bits stay exact.
+	// The $F018 compatibility policy permits deviations in A and N/Z/C.
 	r.registers = r.returned && g->cpu.x == expected->x && g->cpu.y == expected->y &&
-		(g->cpu.p & 0x7C) == (expected->p & 0x7C);
+		(g->cpu.p & 0x7C) == (expected->p & 0x7C) &&
+		(!LITERAL || (g->cpu.a == expected->a && g->cpu.p == expected->p));
 	r.ram = true;
 	for (unsigned i = 0; i < 0x400; i++) {
 		if (i >= 0x100 && i < 0x200) continue;
@@ -369,6 +369,7 @@ static int corpus(struct Gamate* g, struct Gamate* copy, struct Capture* capture
 	unsigned clocks = 0, peripherals = 0, returned = 0, spanned = 0, openMismatch = 0;
 	unsigned decimal = 0, maxStack = 0;
 	long long lastClockDelta = 0;
+	long long minClockDelta = LLONG_MAX, maxClockDelta = LLONG_MIN;
 	const char* press = getenv("GAMATEBIOSCALLS_PRESS");
 	for (unsigned frame = 1; frame <= frames; frame++) {
 		g->buttons = gamateBiosButtonsForFrame(frame, press);
@@ -384,6 +385,10 @@ static int corpus(struct Gamate* g, struct Gamate* copy, struct Capture* capture
 			copy->cpu.irqMask = true;
 			struct Result r = check(copy, capture, expected);
 			lastClockDelta = r.clockDelta;
+			if (r.supported) {
+				if (r.clockDelta < minClockDelta) minClockDelta = r.clockDelta;
+				if (r.clockDelta > maxClockDelta) maxClockDelta = r.clockDelta;
+			}
 			unsupported += !r.supported;
 			returned += r.returned;
 			ports += !r.ports;
@@ -404,6 +409,9 @@ static int corpus(struct Gamate* g, struct Gamate* copy, struct Capture* capture
 		"ram_mismatch=%u clock_mismatch=%u peripheral_mismatch=%u decimal=%u max_stack=%u "
 		"interrupt_spanning=%u open_mismatch=%u\n", calls, returned, unsupported, ports, rom,
 		registers, ram, clocks, peripherals, decimal, maxStack, spanned, openMismatch);
+	if (minClockDelta != LLONG_MAX)
+		printf("masked_clock_delta_min=%lld masked_clock_delta_max=%lld\n",
+			minClockDelta, maxClockDelta);
 	if (calls == 1 && !unsupported) {
 		printf("rows=%u pairs=%u transparent_pairs=%u tile_groups=%u opaque_columns=%u "
 			"stream_crossings=%u stream_wraps=%u tile_crossing_reads=%u clock_delta=%lld\n",

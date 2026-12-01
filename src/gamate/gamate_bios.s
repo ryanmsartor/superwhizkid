@@ -821,6 +821,9 @@ draw_glyph_run:
 
 	; Keep later services at their calibrated addresses, including their branch-page timing.
 	.res $F3 - (* - draw_glyph_run), $EA
+tile_stream_start:
+	; Place the first-pass marker branch across a page for its measured per-row cost.
+	.res 15, $EA
 draw_tile_stream:
 	lda LCD_CONTROL_BASE
 	ora #$40
@@ -828,37 +831,31 @@ draw_tile_stream:
 	lda $01
 	pha
 	lda #$00
-	jsr tile_stream_pass
-	pla
-	sta $01
-	lda #$02
-	jsr tile_stream_pass
-	lda #$FE
-	cmp #$FE
-	rts
-
-tile_stream_pass:
 	pha
 	ldy #$00
 @row:
 	lda ($00),y
 	cmp #$FE
 	bne :+
-	jmp @end
+	jmp tile_stream_end
 :
-	sta $19
+	sta a:$0019
 	txa
 	pha
 	tsx
 	inx
 	inx
 	lda $0100,x
+@marker_branch:
 	beq :+
 	lda #$80
 :
+@marker_ready:
+	.assert .hibyte(@marker_branch + 2) <> .hibyte(@marker_ready), lderror, "F01E marker branch must cross a page"
 	sta $18
 	pla
 	tax
+@next_tile:
 	iny
 	bne @tile
 	inc $01
@@ -889,6 +886,10 @@ tile_stream_pass:
 	clv
 @page:
 	inc $03
+	; Restore the measured selector-group cost without changing V or D.
+	.repeat 3
+	nop
+	.endrepeat
 	dex
 	bne @page
 :
@@ -899,7 +900,7 @@ tile_stream_pass:
 	asl a
 	sta $1A
 	lda #$00
-	sta $1B
+	sta a:$001B
 	lda $18
 	sta LCD_VRAM_ADDR_LO
 	lda $19
@@ -924,6 +925,7 @@ tile_stream_pass:
 	inc $18
 	jmp @next_tile
 @skip_tile:
+	nop
 	lda #$01
 	sta $1B
 	lda $18
@@ -932,26 +934,18 @@ tile_stream_pass:
 	sta $18
 	pla
 	tax
-@next_tile:
-	iny
-	bne @tile
-	inc $01
-	jmp @tile
+	jmp @next_tile
 @end_row:
 	iny
 	bne :+
 	inc $01
 :
 	jmp @row
-@end:
-	pla
-	rts
+tile_stream_row = @row
 
 ; Two-pass row stream of (tile, count) pairs; tile zero advances the column by count.
-	; Unexecuted padding keeps pair_stream_pass and the following services at fixed addresses.
-	.repeat 10
-	nop
-	.endrepeat
+	; Preserve the calibrated addresses of the following services.
+	.res $C4 - (* - tile_stream_start), $EA
 f018_end:
 	pla
 	sta $01
@@ -2224,6 +2218,21 @@ protection_identifier:
 	.byte "BIT CORPORATION"
 cartridge_identity:
 	.byte "COPYRIGHT BIT CORPORATION"
+
+.segment "SMALL_REDRAW"
+tile_stream_end:
+	pla
+	bne @return
+	pla
+	sta $01
+	lda #$02
+	pha
+	ldy #$00
+	jmp tile_stream_row
+@return:
+	lda #$FE
+	cmp #$FE
+	rts
 
 .segment "VECTORS"
 	.word nmi

@@ -2397,6 +2397,43 @@ across both passes for which `(base & $FF) + ((selector << 3) & $FF) + j > $FF`,
   and interrupt handlers that modify the source, scratch, or LCD ports are outside the tested
   contract. No firmware or cartridge payload is retained or published.
 
+#### Replacement timing-shape follow-up
+
+The local UMC/NCR and Bit BIOS images were used as black-box execution references, with synthetic
+streams and the model above; their implementation code and payloads were not copied. The revised
+SWK parser keeps the pass marker on the stack, restores the selector-group timing cost, and uses
+the same index-advance path for ordinary selectors and index wraps. It does not introduce a new
+caller-RAM scratch byte.
+
+- In 838 boundary/layout, 1,280 entry-status and 1,024 transparent/decimal/overflow cases, SWK
+  matched the model's LCD values, ordered cartridge addresses, full return registers/status,
+  checked RAM and peripherals, with a constant **+34 master clocks**. Both authentic BIOSes
+  matched the model and its timing in the same matrices. Stack contents and final `$18-$1B` are
+  not compared by this diagnostic.
+- The prototype suite checks every selector, crossing penalties, both stream-wrap positions, and
+  all 256 return stack pointers. It also checks that `$1E` remains unchanged.
+- In separate 1,000-frame no-input executions of Time Warrior, Famous 7, Volcano Panic and Robin
+  Hood, each BIOS reached 78 calls in total. Masked replays had zero modeled timing residual under
+  either authentic BIOS and +34 on every SWK call. SWK matched the checked port, cartridge-read,
+  return-register/status, RAM and peripheral results. All 78 SWK live-entry replays spanned an
+  interrupt and passed the checker's port and return-state checks; this does not establish exact
+  live elapsed time or interrupt phase.
+- Before this change, the 36 Time Warrior calls in a separate SWK execution were **5,850-16,134
+  clocks short** in masked replay. The old 314,334 versus 324,556-clock observation was an earlier
+  sampled context, not a current result or a matched-snapshot comparison with this run.
+- In separate 1,000-frame Time Warrior runs, video hashes matching either authentic BIOS rose
+  from 355 to 599 frames without input and from 481 to 572 with controller-cycle input. VRAM
+  matches remained 0 and 289 frames respectively. This comparison excludes audio samples,
+  AY phase and master-clock equality, and does not establish full gameplay equivalence.
+- A trial matching the fixed term used an extra `$1E` output scratch byte; it was rejected because
+  its liveness for `$F01E` callers has not been established. The retained +34-clock overhead,
+  LCD/ROM event timestamps and cross-bus order, stack footprint, mutable aliases, and arbitrary
+  callback/NMI interference remain open. The masked stack-depth maximum in these four SWK title
+  runs was four bytes below entry S, versus six for the authentic runs.
+- The full four-test CTest suite passed. The neighboring `$F018` 1,373-case boundary and
+  1,280-case entry-status matrices also passed. These are bounded emulator observations, not
+  physical measurements or proof of complete gameplay equivalence.
+
 ### Plane-0 row-literal stream service: `$F021`
 
 `$F021` is fully defined for every observed calling context and for the synthetic edge classes
