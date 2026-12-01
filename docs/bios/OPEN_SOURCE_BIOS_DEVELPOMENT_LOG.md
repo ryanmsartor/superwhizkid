@@ -20,6 +20,22 @@ This log contains the project’s development history, provenance, validation, d
 - Limits: this is one instruction boundary in the current emulator, not a physical bus trace.
   Invariance does not prove necessity, and the sweep does not establish post-entry service use.
 
+The entry-phase measurements retained from the replacement analysis are:
+
+| Entry measurement | UMC/NCR BIOS | Bit Corporation BIOS |
+| --- | ---: | ---: |
+| Executed instructions | 5,645,786 | 5,645,788 |
+| CPU cycles | 15,119,693 | 15,119,722 |
+| Master clocks | 30,239,372 | 30,239,430 |
+| Frame phase | 58,772 | 58,830 |
+| LCD row-event / clock | 362 / 128 | 363 / 24 |
+
+The 58-master-clock difference leaves distinct AY oscillator/noise/envelope and audio-sample
+phases, while IRQ phase is 218 in both. Both phases booted the complete collection, but Mini Golf
+and Money Maze demonstrated BIOS-dependent sampling at fixed diagnostic frame numbers. These
+observations informed the UMC exact-phase policy; they do not prove every untested Bit/UMC path
+equivalent.
+
 ### Cartridge-entry VRAM perturbation sweep
 
 - Local origin and method: the 62-cartridge/two-BIOS matrix was run for 1,000 post-entry frames
@@ -35,11 +51,30 @@ This log contains the project’s development history, provenance, validation, d
   its temporary reports are no longer available to resolve the discrepancy.
   Across the five no-input patterns, nonzero patterns changed execution for
   seven titles and final video for two; every case had a different final VRAM hash under at least one
-  pattern. The replacement policy is clear VRAM, not arbitrary VRAM; details and limits are in
+  pattern. The replacement policy is clear VRAM, not arbitrary VRAM; the current policy is in
   [`BIOS_REPLACEMENT_ANALYSIS.md`](BIOS_REPLACEMENT_ANALYSIS.md).
 - Limits and legal boundary: deterministic 1,000-frame emulator paths are not exhaustive or physical
   power-on evidence. Reports retain derived counts and hashes, not ROM, BIOS, VRAM, or framebuffer
   payloads.
+
+The detailed matrix and read-before-write findings moved from the replacement analysis are:
+
+| Comparison | Cases | Execution differences | Final-video differences | Final-VRAM differences |
+| --- | ---: | ---: | ---: | ---: |
+| Authentic versus cleared, no input | 124 | 0 | 0 | 0 |
+| Authentic versus cleared, all buttons held | 124 | 0 | 0 | 0 |
+| All five patterns, no input | 124 | 14 (7 titles under both BIOSes) | 4 (2 titles under both BIOSes) | 124 |
+
+Only the 16 KiB entry VRAM was replaced; all other entry state remained authentic. Execution
+comparisons include final CPU/RAM/mapper/LCD-address state, audio/peripheral activity, controller
+behavior and relevant counters, excluding video/VRAM hashes. Hash equality at frame 1,000 does
+not establish identical intermediate displays.
+
+Sixteen unattended titles and fifteen input-driven titles made CPU VRAM reads before writing
+every byte they read; Insect War read 12,800 distinct bytes before writing them. Nonzero patterns
+changed execution in Dinosaur Park, Galaxy Invaders, Kill Shot, Mars Voyage, The Golden Pyramid,
+Tornado and Witty Apee; Galaxy Invaders and Tornado also retained different final displayed frames.
+This is the evidence against arbitrary garbage, not evidence that entry VRAM never matters.
 
 ### Cartridge-entry RAM perturbation and access sweep
 
