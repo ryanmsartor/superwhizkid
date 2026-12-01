@@ -290,11 +290,18 @@ First-call measurements below use masked IRQs and call-relative master clocks, e
 | Small-object background row / column-transition spacing, uninterrupted | 74 / 94 | Same |
 | Object-background plane transition | 146 | 146 |
 | Post-capture large-object control write, event 449 | 22,676 | 22,676 |
+| First large-object source read / first buffer store | 9,878 / 9,892 | 9,632 / 9,642 |
+| Large-object source read spacing / tile transition | 56 / 460 | 52 / 422 |
+| First small-object source read / first buffer store | 6,978 / 6,988 | 6,862 / 6,872 |
 | Large-object composite pair spacing | 90 | 90 |
 | Small-object composite pair spacing | 90 | 92 |
 
 - Background capture precedes object-source fetches/shifts. Large objects rewrite control 148 clocks
   after the final captured buffer store, before source reads; the next control precedes output.
+- For selector `$80`, the 16×16 loader reads source-address blocks in the order base+`$00-$07`,
+  base+`$10-$17`, base+`$08-$0F`, base+`$18-$1F`, then repeats for plane 1. This supports
+  advancing the second tile of each block from the first rather than re-running complete tile
+  selection at every eight-row boundary.
 - The background reader and fixed-budget timing helper use temporary two-byte stack frames.
   Exact stack footprint, arbitrary callback mutation, NMI, D-set behavior and aliases remain outside
   the checked contract.
