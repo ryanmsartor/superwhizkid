@@ -1683,6 +1683,52 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       no firmware/cartridge bytes or assets are retained in these findings. No CPU/IRQ-timer,
       frontend, physical-measurement or full-gameplay change/claim.
 
+- `$F027` source-row and tile-transition attempts (rejected local experiments):
+
+    - The retained phase diagnostic establishes the baseline source contract for ordinary
+      and wrapped large objects. SWK reads ordinary source rows 56 clocks apart and UMC
+      reads them 52 clocks apart; the first source read is 246 clocks late in the selector
+      `$80` case, and the first tile transition is 460 versus 422 clocks. The tested ROM
+      sequence is `base+$00-$07`, `base+$10-$17`, `base+$08-$0F`, `base+$18-$1F`, then the
+      corresponding plane-1 sequence. These are bus measurements, not an inferred authentic
+      algorithm.
+    - A single-tail X check made interior source rows 52 clocks in both BIOSes while
+      preserving addresses, but it changed tile-transition and complete-duration accounting.
+      Plain four-byte timing padding produced 56-clock rows in the inverse direction or
+      moved the fixed cost ahead of output. Unrolled eight-byte row bodies were rejected:
+      they grew the image by 123 bytes, exceeded the 4 KiB limit, and moved calibrated later
+      segments.
+    - Direct pointer advancement using Y offsets (`+$10`, `+$08`, `+$18`) was attempted so
+      that the next tile would continue from the current pointer. It accidentally bypassed
+      tile-specific selector timing and, depending on the completion predicate, stopped
+      after 33/49/74 source blocks instead of the required 65/90 reads. Absolute X thresholds
+      such as `$20/$50` were unsuitable because plane 1 starts at X=`$30`; these candidates
+      changed ROM-read counts and shortened services by hundreds or thousands of clocks.
+    - Incrementing the selector S→S+2→S+1→S+3 and calling `point_object_tile` only at tile
+      boundaries retained the intended addresses, but it also removed or duplicated part of
+      the measured selector-bit delay. Results varied by selector group and source-low wrap:
+      low selectors generally remained about 12 clocks slow, high selectors about four
+      clocks slow, boundary selectors around `$7E/$FE` differed by eight, and wrapped shapes
+      could differ independently. A candidate therefore cannot be accepted merely because
+      ordinary selector `$80` matches.
+    - Moving source fixed work into the post-writer `finish_object_state` tail could restore
+      whole-call duration without moving source or LCD events. This approach still left
+      2-12-clock selector/shift residuals and altered the combined compositor contract.
+      Attempts to reclaim those cycles through `STX $1D` also overwrote the existing object
+      scratch contract (`$1D=0`), while moving the index through `$18` required another
+      transient-state decision. Neither scratch assumption is retained.
+    - Several compact encodings moved the descending composite loop across a page or made a
+      BVC/BNE branch out of range. The existing link-time assertion correctly rejected these
+      candidates. Removing unrelated padding from `begin_large_source`, redraw spacer bytes,
+      or the large-zero-shift path changed first-read, duration, segment-start, or
+      selector-specific contracts and was not accepted as “free” space.
+    - Rejected candidates are intentionally not retained in source or temporary artifacts.
+      The safe baseline and its focused CTest suite were restored after every failed series.
+      Future work should treat source-row cadence, tile-selector cost, wrapped source-low
+      carry, complete selector/shift duration, final scratch and 4 KiB placement as one
+      coupled contract; do not repeat an X-threshold, direct-Y, selector-increment or
+      fixed-delay relocation experiment without testing all of those dimensions together.
+
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
   was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic
