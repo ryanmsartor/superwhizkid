@@ -555,10 +555,20 @@ copy_bitmap:
 	rts
 @copy_bitmap_256:
 	jmp copy_bitmap_256
-	; Unexecuted padding preserves the following service addresses.
-	.repeat 20
+copy_object_record:
+	; Wrapped Y replaces the per-byte compare; each empty object record now costs 340 clocks.
+	ldy #$F8
+@byte:
+	lda a:$0021,x
+	sta $0208,y
+	inx
+	iny
+	bne @byte
+	.repeat 6
 	nop
 	.endrepeat
+	rts
+	.res 20 - (* - copy_object_record), $EA
 
 clear_fixed_rectangle:
 	lda LCD_CONTROL_BASE
@@ -1302,7 +1312,7 @@ composite_objects:
 	tax
 	cpx #$80
 	bne @redraw
-	ldx #$00
+	jsr initialize_object_scan
 @object:
 	jsr copy_record
 	lda $0302
@@ -1322,11 +1332,10 @@ composite_objects:
 @object_next:
 	cpx #$80
 	bne @object
-	; The optimized two-pass scan is 22 CPU cycles shorter than the measured empty-table path.
-	; Keep the fixed 6,326-master-clock baseline without adding work to any per-record operation.
-	.repeat 11
+	.repeat 7
 	nop
 	.endrepeat
+	bit $00
 	plp
 	pla
 	tay
@@ -1337,16 +1346,18 @@ composite_objects:
 	pla
 	rts
 
+	; Preserve the calibrated redraw and source-loop addresses.
+	.res 1, $EA
 copy_record:
-	ldy #$00
-@byte:
-	lda $21,x
-	sta $0300,y
-	inx
-	iny
-	cpy #$08
-	bne @byte
+	jmp copy_object_record
+initialize_object_scan:
+	; Together with the 17-cycle tail, retain the 6,326-clock empty-table path.
+	pha
+	pla
+	nop
+	ldx #$00
 	rts
+	.res 5, $EA
 
 ; Redraws a 3x3 tile area from selectors captured in the plane-0 map rows.
 redraw_record:
@@ -1821,11 +1832,13 @@ draw_object:
 	sta LCD_CONTROL
 	lda $1C
 	cmp #$10
-	bne :+
+	beq :+
+	jmp write_small_object
+	nop
+:
 	lda LCD_CONTROL_BASE
 	ora #$40
 	sta LCD_CONTROL
-:
 	ldx #$00
 	stx $00
 @write_plane:
@@ -1865,19 +1878,18 @@ draw_object:
 	ldx #$30
 	bne @write_plane
 :
+finish_object_state:
 	ldy $1C
 	lda #$A0
 	cpy #$10
 	bne :+
 	lda #$B0
-	; The optimized large-object path is 184 CPU cycles shorter than the resolved contract.
-	ldy #$22
+	; Preserve the measured large-object fixed cost after the writer dispatch.
+	ldy #$23
 @large_object_timing:
 	dey
 	bne @large_object_timing
-	.repeat 4
 	nop
-	.endrepeat
 	nop
 :
 	sta $00
@@ -1897,6 +1909,46 @@ draw_object:
 	sta $02
 	rts
 
+	.segment "SMALL_OBJECT"
+write_small_object:
+	; Scratch finalization precedes the measured 38-clock row writes, not their return.
+	jsr finish_object_state
+	lda $18
+	eor #$80
+	tay
+	nop
+	nop
+	ldx #$00
+	beq @column
+@plane_done:
+	cpx #$40
+	beq @done
+	ldy a:$0018
+	ldx #$30
+@column:
+	lda $19
+	sta LCD_VRAM_ADDR_HI
+	sty LCD_VRAM_ADDR_LO
+	.repeat 8, row
+	lda $0368,x
+	sta LCD_VRAM_WRITE
+	inx
+	.if row < 7
+	pha
+	pla
+	nop
+	.endif
+	.endrepeat
+	txa
+	and #$0F
+	beq @plane_done
+	iny
+	nop
+	bne @column
+@done:
+	rts
+
+	.segment "COMPOSITOR"
 ; The eight-pixel object needs one eight-row source tile and one cleared spill column per plane.
 ; Keep this fixed-size path separate from the large object's variable two-tile traversal.
 prepare_small_object_source:
@@ -1928,12 +1980,12 @@ prepare_small_object_source:
 	inx
 	cpx #$08
 	bne @plane1_row
-	; Fixed 255-cycle component of the authentic small-object path.
-	ldx #$2F
+	; Keep the fixed work ahead of the progressively sampled output.
+	ldx #$36
 @small_fixed_timing:
 	dex
 	bne @small_fixed_timing
-	.repeat 3
+	.repeat 2
 	nop
 	.endrepeat
 	rts

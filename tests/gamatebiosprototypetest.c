@@ -1147,6 +1147,51 @@ static void testSmallRedrawPhase(struct Gamate* g) {
 	}
 }
 
+static void testSmallObjectPhase(struct Gamate* g) {
+	static const unsigned writeClocks[] = { 16596, 16634, 17272, 17310 };
+	for (unsigned record = 8; record < 16; record += 7) {
+		unsigned remaining = 340 * (15 - record);
+		for (unsigned phase = 0; phase < 2; phase++) {
+			memset(g->ram + 0x21, 0xFF, 0x80);
+			g->ram[0x21 + 8 * record] = 47;
+			g->ram[0x22 + 8 * record] = 104;
+			g->ram[0x23 + 8 * record] = 0;
+			g->ram[6] = 0;
+			g->ram[7] = 2;
+			g->ram[8] = 0x40;
+			g->ram[9] = 2;
+			g->ram[0x15] = 0;
+			memset(g->ram + 0x200, 0x60, 0x80);
+			memset(g->vram, 0, sizeof(g->vram));
+			memset(g->frameBuffer, 0, sizeof(g->frameBuffer));
+			memset(g->lcdAccum, 0, sizeof(g->lcdAccum));
+			g->scrollX = g->scrollY = 0;
+			g->displayBlank = g->displayStopped = g->swapPlanes = g->window = false;
+			unsigned latch = 16570 + 50 * phase - remaining;
+			unsigned events = (latch + 161) / 162;
+			g->lcdRowEvent = 316 - events;
+			g->lcdClock = 162 * events - latch;
+			prepareCall(g, 0xF027, 0xA5, 0x35, 0x68, 0x24);
+			uint64_t start = g->masterClocks, actual[4] = { 0 };
+			for (unsigned instruction = 0; instruction < 100000 && g->cpu.pc != RETURN;
+					instruction++) {
+				uint64_t before = g->masterClocks;
+				step(g);
+				for (unsigned byte = 0; byte < 4; byte++) {
+					unsigned address = 2 * ((105 + byte % 2) * 32 + 6) + byte / 2;
+					if (g->vram[address] == 0xC0 && !actual[byte])
+						actual[byte] = before - start;
+				}
+			}
+			assert(g->cpu.pc == RETURN && g->masterClocks - start == 17662);
+			for (unsigned byte = 0; byte < 4; byte++)
+				assert(actual[byte] == writeClocks[byte] - remaining);
+			assert(g->frameBuffer[105 * GAMATE_WIDTH + 48] == phase);
+			assert(g->frameBuffer[106 * GAMATE_WIDTH + 48] == 2);
+		}
+	}
+}
+
 static void testCompositor(struct Gamate* g) {
 	g->ram[6] = 0xF9;
 	g->ram[7] = 0x62;
@@ -1415,6 +1460,7 @@ int main(int argc, char** argv) {
 	testRowLiterals(&g);
 	testCompositor(&g);
 	testSmallRedrawPhase(&g);
+	testSmallObjectPhase(&g);
 	gamateFree(&g);
 	puts("experimental firmware synthetic tests passed");
 	return 0;

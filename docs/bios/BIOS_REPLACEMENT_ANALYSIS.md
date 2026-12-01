@@ -217,7 +217,7 @@ stay under temporary local storage.
 | `$F01E` two-pass tile stream | Matching tested timing shape; fixed overhead | 34 clocks long in 838 boundary, 1,280 entry-status, 1,024 transparent/flag cases and 78 masked calls across four titles; event phase and callback mutation remain open |
 | `$F021` literal row stream | Exact model scope | 406 authentic corpus calls and 450 synthetic cases match ports/return/RAM/peripherals |
 | `$F024` record initialization | Exact controlled | 824 clocks and 32 `$FF` writes in D-clear synthetic calls; D-set/interrupt spans remain open |
-| `$F027` compositor | Exact measured masked durations; partial write phase | Small-redraw second-plane timing fixes Brick Blaster frame 337 without changing call duration; remaining per-tile/selector phase differences are open |
+| `$F027` compositor | Exact measured masked durations; partial write phase | Small-redraw correction retains frame 337; small-object writes now use the measured 38-clock row cadence and match UMC's frame-389 call-relative write times; accumulated entry phase still makes the full run differ at 389 |
 | `$F02A` plane-0 fill | Exact controlled | `126 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 202/350/19,582/4,792 |
 | `$F02D` plane-1 fill | Partial | Ordinary formula and 256×1/1×256 19,574/4,784; 1×1 remains 194 SWK versus 196 authentic |
 | `$F030` pseudorandom step | Exact uninterrupted | 174 clocks for nonzero input, 188 for zero |
@@ -244,11 +244,33 @@ stay under temporary local storage.
 | --- | --- | --- |
 | `$F015` 256-row | Exact at 19,822/39,410/58,998/78,586 clocks for 1-4 columns | Nonzero-row repeated short-row wraps not classified by a fresh corpus |
 | `$F018` | Exact 1,373 boundary, 1,280 live-status and 131,072 flag matrices | Callback mutation, NMI, aliased streams and live event timestamps |
-| `$F027` masked replay | Exact 142 no-input and 195 controller-cycle UMC Brick Blaster snapshots rechecked after the small-redraw phase fix; earlier 141-call Cube Up result retained, not rerun | Remaining write phase/order, stack footprint, callback/NMI, alias and decimal edges |
+| `$F027` replay | All 142 no-input and 195 controller-cycle UMC Brick Blaster snapshots retain exact masked/live durations, ordered LCD values, VRAM and checked non-stack state after the small-object correction; isolated captured-frame mismatches: 1 masked/2 live no-input, 0/0 controller-cycle | Remaining write phase/order, stack footprint, callback/NMI, alias and decimal edges; earlier 141-call Cube Up result retained, not rerun |
 | `$F01E` | Constant +34 clocks in the tested synthetic and 78-call corpus scopes | Remove fixed overhead without adding unverified caller-RAM clobbers; test event phase, aliases and live mutations |
 | `$F02D` 1x1 | 2 clocks short: 194 SWK versus 196 authentic | Broader interrupt combinations |
 | Reset/entry | Brick Blaster SWK and UMC at 30,239,372 master clocks with matching sample/tone/noise phase; Bit at 30,239,430 | Entry envelope differs; startup artwork and physical phase remain open |
-| Brick Blaster excluding artwork | First IRQ acceptance drift remains frame 113 (+4 clocks) during `$F018`; continuous audio mismatch remains frame 125; first logo-neutralized video mismatch moves to frame 389 (5 pixels), VRAM to frame 615 (2 bytes) | Next visual mismatch unisolated; live `$F018`/IRQ phase, callback sound timing and remaining `$F027` write phase are open |
+| Brick Blaster excluding artwork | First IRQ drift remains frame 113 (+4 clocks), audio frame 125; video still differs at 389 (5 pixels); frame-boundary VRAM now first differs at 236 (1 byte), previously 615 | Frame 389's intrinsic small-object write error is corrected, but its call now starts 160 clocks early; aligning writes alone does not remove accumulated IRQ/polling phase drift |
+
+#### Frame-389 causal checkpoint
+
+| Measurement, master clocks unless noted | Previous SWK | Current SWK | UMC |
+| --- | ---: | ---: | ---: |
+| Small-object consecutive row-write spacing | 30 | 38 | 38 |
+| Plane-0 row-105 write, relative to the frame-387 `$F027` entry | 159,186 | 159,372 | 159,372 |
+| Plane-1 row-106 write, same call | 159,954 | 160,086 | 160,086 |
+| Absolute call-entry clock | 58,357,524 | 58,357,476 | 58,357,636 |
+| Complete live call duration | 161,792 | 161,792 | 161,792 |
+| Logo-neutralized matching video / frames 116-1,000 | 875/885 | 874/885 | Reference |
+| Matching frame-boundary VRAM, same interval | 882/885 | 881/885 | Reference |
+
+- Same UMC entry: current SWK and UMC produce the same frame 389; previous SWK differs.
+- Current SWK entry: both implementations produce the same five wrong pixels relative to the
+  uninterrupted UMC run. The remaining error is entry phase, not a justification for a game-specific
+  delay or changing the measured write cadence.
+- Next timing target: upstream IRQ acceptance inside runtime services and its propagation through
+  `$F003`/`$F009`; a controlled counter-read probe matches UMC at clocks `6 + 16*n` for all three waits.
+- The write-phase correction improves isolated replay but does **not** complete the requested
+  full-run frame-389 correction. Full-run matching-frame counts slightly regress as IRQ instruction
+  boundaries change; whole-call duration equality does not imply phase equality.
 
 ### Validation matrix
 

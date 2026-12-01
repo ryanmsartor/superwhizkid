@@ -971,6 +971,70 @@ This log contains the project’s development history, provenance, validation, d
       black box; authentic code was not disassembled, translated or copied. Commercial inputs remained
       read-only, and no commercial bytes, artwork or audio samples were retained.
 
+- `$F027` small-object write cadence and frame-389 isolation (UMC black-box comparison; local
+    experiment, no input, 1,000 post-entry frames):
+
+    - Frame 389 differs at `(47,105)` and `(44..47,106)` despite equal frame-boundary VRAM.
+      The active `$F027` began in frame 387. Previous SWK entered at master clock 58,357,524,
+      112 clocks before UMC's 58,357,636, and its small-object write loop advanced rows every
+      30 clocks rather than the measured 38. Both errors matter: replaying the old writer at UMC's
+      entry still differs, and replaying UMC at the old SWK entry also differs.
+    - The replacement now has a dedicated small-object output traversal. It emits each column's
+      eight rows at 38-clock intervals, uses the measured column/plane transitions, and finalizes
+      scratch state before output rather than at return. Empty object-record traversal is reduced
+      from 342 to UMC's measured 340 clocks; compensating fixed scan work preserves the 6,326-clock
+      empty-table baseline. The source loader's fixed work is recalibrated, while the large-object,
+      shared selector and existing small-redraw timing are retained. The output helper uses
+      previously unused firmware space; no service or game-specific entry delay was added.
+    - From an identical UMC entry, all 32 final small-object row writes now have matching times.
+      In particular, plane-0 byte column 5, row 105 moves from 159,186 to 159,372 clocks;
+      plane-1 row 106 moves from 159,954 to 160,086. UMC's plane-0 row-105 latch is at 159,356,
+      while row 106's plane-1 sampling edges are at 160,004 and 160,166. These crossings explain
+      the changed pixels without a change in final VRAM. The complete live call stays 161,792 clocks.
+    - Purpose-written synthetic objects in records 8 and 15, with a seven-pixel shift and RAM
+      graphics, verify four exact write clocks across two rows/planes and two LCD entry phases.
+      Record 15's clocks are 16,596/16,634/17,272/17,310; record 8 is 2,380 clocks earlier.
+      Both calls last 17,662 clocks. The phases produce opposite row-105 results and the expected
+      partially updated row 106. This regression passes UMC/current SWK and rejects previous SWK.
+    - **Remaining full-run failure:** the changed instruction boundaries alter IRQ acceptance
+      inside services. At frame 387 the current SWK entry is 58,357,476, now 160 clocks early.
+      UMC substituted at that entry produces the same five frame-389 differences as SWK;
+      current SWK substituted at UMC's entry matches. Thus the intrinsic write error is corrected,
+      but the requested uninterrupted frame-389 correction is not finished. A counter-read probe
+      separately verifies UMC/current `$F003`, `$F006` and `$F009` reads at `6 + 16*n` clocks,
+      with equal controlled durations; their polling loops should not be changed merely to hide
+      upstream IRQ phase. An exploratory `$F018` bit-7 delay reorder aligned IRQ 249 but left
+      frame 389 unchanged and was discarded.
+
+    | Validation | Before | Current |
+    | --- | ---: | ---: |
+    | First logo-neutralized video difference | Frame 389, 5 pixels | Frame 389, 5 pixels |
+    | First frame-boundary VRAM difference | Frame 615, 2 bytes | Frame 236, 1 byte |
+    | Matching video, frames 116-1,000 | 875/885 | 874/885 |
+    | Matching VRAM, same interval | 882/885 | 881/885 |
+    | Isolated no-input captured-frame mismatches, masked/live | 9/9 | 1/2 |
+    | Isolated controller-cycle captured-frame mismatches, masked/live | Not remeasured on previous firmware | 0/0 |
+    | First post-entry IRQ divergence | IRQ 249, frame 113 | Unchanged: 8,159,906 UMC / 8,159,910 SWK |
+    | First continuous 48 kHz stereo divergence | Sample 97,595, frame 125 | Unchanged |
+    | SWK continuous byte-FNV audio hash, 788,716 stereo samples | `CCA48E9C` | `E7ABF401` |
+
+    - All 142 no-input and 195 controller-cycle snapshots retain exact masked/live durations,
+      ordered LCD values, final VRAM and checked non-stack state. The new synthetic phase regression
+      and all four CTest tests pass. The older strict checker's documented baseline failures were not
+      rerun or relabeled as passing. Exact local write timing improves isolated output, but does not
+      imply monotonic improvement of a whole run whose entry phases remain different.
+    - Before/after 1,000-frame runs of Brick Blaster, Baseball, Fantasy Travel, Basketball,
+      Bao Qing Tian and the 4-in-1 cartridge all reach entry and retain entry clocks/phases,
+      nonblank/audible frame counts and reported IRQ/AY/LCD/VRAM/UART/bank activity counts.
+      Brick Blaster's audio peak changes; the other five reported peaks do not. This checks six
+      cartridges, not a full collection or gameplay sweep.
+    - Provenance: local read-only UMC BIOS and Brick Blaster executions in this project's emulator,
+      derived LCD-write/counter-read timestamps, frame comparisons and synthetic RAM graphics.
+      UMC was executed as a black box, without disassembly or source translation; no authentic
+      implementation code, BIOS/cartridge bytes, artwork or audio samples were copied or retained.
+      These are emulator observations, not physical hardware measurements. BIOS research is recorded
+      here rather than in the emulator source/reference record.
+
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
   was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic
