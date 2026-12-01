@@ -686,12 +686,15 @@ This log contains the project’s development history, provenance, validation, d
   continuously over each plane, advances the page byte at wraps, and uses cycle pads for the
   authentic per-column and fixed terms.
   Validation: seven synthetic shapes (1x1, 1x8 to 4x8, crossing and 256-row) match the formula
-  `234 + c*(132 + 76*r) + 2*crossings + 8*wraps`. Brick Blaster's four calls are exact. Across 8,018
+  `234 + c*(132 + 76*r) + 2*crossings` for ordinary and encoded-256-row cases. Brick Blaster's four
+  calls are exact. Across 8,018
   corpus calls (300 frames per title, both BIOSes), 7,890 had comparable inputs. Their LCD/VRAM
   write counts, X, Y, scroll and VRAM-address outputs matched in 7,889. Of 7,245 uninterrupted
-  calls, 7,210 matched in duration and 35 were exactly 16 clocks long (one 8-clock wrap per plane).
-  Limitations: wrap cost is not reproduced, the horizon is finite and no game path outside the
-  corpus was tested. Only derived timings, pointers and pass/fail counts were recorded. Temporary
+  calls, 7,210 matched in duration and 35 were exactly 16 clocks long in the pre-correction corpus
+  (one 8-clock wrap per plane). This pre-correction figure is superseded for encoded zero-height
+  rows: the replacement now has an exact 256-row path for 1-4 columns. Nonzero heights that wrap
+  through repeated short rows remain unclassified. The horizon is finite and no game path outside
+  the corpus was tested. Only derived timings, pointers and pass/fail counts were recorded. Temporary
   probes lived under `/tmp` and were deleted. No authentic code was disassembled or copied.
 
 - `$F012` return-liveness and timing pass (local experiment; UMC as a black box): the first three
@@ -2712,7 +2715,8 @@ For `columns = $01C >> 3`, `rows = $01D`, and `bytes_per_plane = columns * rows`
 | VRAM writes | `2 * bytes_per_plane`, one complete rectangle per plane. |
 | LCD writes | `1 + 2 * columns * (2 + rows)`. |
 | Baseline clocks | `234 + columns * (132 + 76 * rows)`. |
-| Page-cross penalty | Two additional master clocks for each indexed source read that crosses a 6502 page. |
+| Page-cross penalty | Two additional master clocks for each ordinary indexed source read that crosses a 6502 page. |
+| Encoded 256-row shape | One independent 256-row helper matches UMC/Bit/SWK at 19,822, 39,410, 58,998 and 78,586 clocks for 1-4 byte columns. |
 | Registers | X preserved; A returns the final copied byte; Y returns `bytes_per_plane & $FF`. |
 | Status | C and N clear, Z set; I, D, and V preserved. |
 | Stack | A normal JSR balances S. A cartridge tail-JMP into the service consumes the pre-existing return address, as expected for the service's final RTS. |
