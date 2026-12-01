@@ -691,6 +691,92 @@ This log contains the project’s development history, provenance, validation, d
   Only derived counts and timing differences were retained; input images were read in place and
   no BIOS instructions or graphics payload were copied.
 
+- Brick Blaster service display-impact isolation (local experiment; UMC as a black box): each
+  replacement service was replayed from the same authentic UMC entry snapshot, with the live
+  interrupt state retained. After the service returned, the CPU was held while hardware advanced
+  to the next frame boundary. Captured frames and LCD accumulation during this bounded replay
+  were compared, along with final VRAM and LCD/VRAM write counts. For `$F012`, one no-input
+  call and 39 controller-cycle calls, including two interrupt-spanning calls, showed no differences
+  in those outputs or elapsed time. The first no-input `$F018` call took 152,264 UMC versus
+  152,282 SWK clocks, with five IRQs each, but showed no difference in those display outputs or
+  write counts. This evidence deprioritizes `$F012` write-phase work for these observed calls;
+  it does not establish equivalence for arbitrary callers or interrupt contexts.
+
+- Brick Blaster `$F027` display impact and large-redraw timing (local experiment; UMC as a black
+  box): the same controlled method covered 142 no-input calls, all interrupt-spanning. All
+  differed in elapsed time; 36 differed in captured-frame results, including eight with different
+  frame-boundary counts, and 91 differed in LCD accumulation at return. Final VRAM and LCD/VRAM
+  write counts matched in all cases. These are isolated replay results, not proof that every
+  difference appears in normal gameplay: freezing the CPU after return deliberately excludes
+  subsequent game instructions. The first replay itself did not produce a captured-frame
+  difference, so this does not establish that `$F027` caused the first later frame divergence.
+
+  With IRQs masked, a separate replay of the first eight authentic entry snapshots compared SWK
+  with the independently derived compositor model. The first call was 1,316 clocks slow, with
+  one large redraw, one small redraw, two large objects, and five small objects. Calls 2-7 were
+  2,650 clocks slow and call 8 was 2,646 clocks slow, each with two large redraws, five small
+  redraws, two large objects, and five small objects. Pixels, VRAM access counts, registers,
+  ordered LCD events and ROM read addresses matched; the previously documented stack-write
+  footprint difference remained.
+
+  Isolating each enabled operation from the first snapshot attributed +1,338 clocks to its large
+  redraw, zero to the small redraw, -4 and -8 to the large objects, and -2 to each of five small
+  objects. A synthetic large-redraw matrix then set all nine map selectors to each value
+  `$00-$FF`, using the existing independent timing and pixel models. Residuals by 32-selector
+  group were `+1338,+906,+510,+78,-282,-714,-1110,-1542` clocks, with matching pixels. A
+  temporary trial using the object-timed lookup and removing the existing large fixed-delay loop
+  changed these residuals to +650 for groups 0-3 and +632 for groups 4-7, but did not solve
+  timing and was not retained. The next correction must optimize and retime the large-redraw
+  traversal and lookup together, preserving ordered accesses, live interrupt behavior, and the
+  established Cube Up results; a global delay or lookup-only change is not sufficient.
+
+  These observations are from the project emulator, not physical hardware. Local inputs remained
+  read-only; only derived counts and timing differences are recorded, not firmware or graphics
+  payloads.
+
+- `$F027` large-redraw timing correction (local experiment; both authentic BIOS revisions as black
+  boxes): SWK's large redraw now uses the existing selector-timed lookup, processes two pixel rows
+  per loop, and rebalances its fixed delay. Padding preserves the addresses of the independently
+  timed object paths. This changes neither the selector capture order nor the ordered LCD and
+  cartridge reads in the checked replays. The synthetic prototype test covers all 256 uniform
+  selectors plus 16 mixed-selector blocks, both ends of the large-record table, wrapped map
+  positions, and several source low bytes and page crossings. Against the independent authentic
+  timing formula, large redraws now match for selectors below `$80` and are two master clocks fast
+  for each selector at or above `$80`; modeled pixels match throughout. The small-redraw and object
+  paths retain their existing timing behavior.
+
+  For each authentic revision, 142 no-input Brick Blaster call snapshots were replayed with IRQs
+  masked. Before the change the SWK residual was +1,316 to +2,654 clocks; afterward it was -30
+  to -22. Final non-stack state matched in every replay. The first eight replacement replays also
+  matched the independent model's pixels, access counts, registers, ordered LCD and cartridge
+  events, and unrelated peripherals; their existing stack-write footprint mismatch remains.
+  In a separate live-IRQ replay from those same snapshots, UMC-versus-SWK captured-frame
+  differences fell from 36 to 8, differing frame-boundary counts from 8 to 0, and differing LCD
+  accumulation at return from 91 to 22. Against Bit, the corresponding counts were 36 to 10,
+  8 to 0, and 90 to 16. IRQ-count differences fell from 17 to 0 against either BIOS; final VRAM
+  and LCD/VRAM write counts matched throughout. Compared non-stack RAM, CPU registers, LCD
+  registers and mapper state matched after all 142 live calls; the prior SWK build differed in
+  other RAM on the 17 calls with differing IRQ counts. The CPU was held after return until the
+  next boundary, so these are isolated results, not full-gameplay display comparisons.
+
+  The 1,000-frame controller-cycle UMC replay reached 195 calls: masked timing residuals changed
+  from -2 through +2,654 to -30 through 0 clocks, and captured-frame differences fell from 24 to
+  17. The established Cube Up Start-and-A schedule reached 141 calls under each authentic BIOS;
+  all masked timing differences remained zero, with final non-stack state matching. Live replay
+  results were unchanged by this edit: 18 UMC and 19 Bit captured-frame differences, with equal
+  frame counts and final VRAM. The live checks retain the pending interrupt state and do not
+  establish behavior for unvisited callbacks, NMI scenarios, or arbitrary interrupted contexts.
+
+  In full 1,000-frame three-BIOS comparisons, Brick Blaster's no-input video/VRAM matching-frame
+  counts stayed 114/111; controller-cycle counts changed from 724/724 to 723/723. Each SWK frame
+  matches if its hash equals either authentic BIOS; audio phase is excluded. Six other no-input
+  cartridges spanning 32-512 KiB and the 4-in-1 mapper kept their prior video/VRAM matching
+  counts, except Volcano Panic, which changed from 401/197 to 403/203. This is a bounded sample,
+  not a full compatibility sweep or proof of a gameplay improvement. The full build and four
+  CTest tests passed. No authentic source code was consulted or copied, and local inputs remained
+  read-only. Remaining selector and object residuals, stack footprint, write phase, and physical
+  hardware timing remain open.
+
 - Local origin: all 62 user-supplied cartridges and both recognized BIOS revisions, read in place.
   The unattended baseline covers 1,000 post-entry frames; deterministic controller schedules add
   input-driven coverage. Local trace reports are not distributed.

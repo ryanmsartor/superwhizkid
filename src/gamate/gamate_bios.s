@@ -1338,7 +1338,7 @@ copy_record:
 	bne @byte
 	rts
 
-; Redraws a $1C-by-$1C tile area from selectors captured in the plane-0 map rows.
+; Redraws a 3x3 tile area from selectors captured in the plane-0 map rows.
 redraw_record:
 	lda LCD_CONTROL_BASE
 	ora #$40
@@ -1406,10 +1406,13 @@ redraw_record:
 	pha
 	lda $0308,y
 	ldx $1D
-	jsr point_tile
+	jsr point_object_tile
 	tay
-	ldx #$08
+	ldx #$04
 @tile_row:
+	lda ($02),y
+	sta LCD_VRAM_WRITE
+	iny
 	lda ($02),y
 	sta LCD_VRAM_WRITE
 	iny
@@ -1435,33 +1438,21 @@ redraw_record:
 	lda $1E
 	ora #$80
 	sta $18
-	; Match the resolved per-operation timing after the direct disabled-record scan. The two sizes
-	; have distinct measured fixed costs; these loops do not alter compositor-visible memory.
-	lda $1C
-	cmp #$03
-	beq @large_timing
-	ldy #$1C
-@small_timing_loop:
-	dey
-	bne @small_timing_loop
-	.repeat 3
-	nop
-	.endrepeat
-	jmp @timing_done
-@large_timing:
-	ldy #$5C
+	; Balance the two-row traversal against the measured large-redraw fixed cost.
+	ldy #$08
 @large_timing_loop:
 	dey
 	bne @large_timing_loop
-	.repeat 4
+	.repeat 5
 	nop
 	.endrepeat
-@timing_done:
 	lda #$00
 	sta $1B
 	sta $1C
 	sta $1D
 	rts
+	; Preserve the addresses of the independently timed object paths.
+	.res $CC - (* - redraw_record), $EA
 
 .segment "SMALL_REDRAW"
 
@@ -1927,9 +1918,7 @@ prepare_small_object_source:
 	.endrepeat
 	rts
 
-; Object fetches expose the authentic selector-dependent timing directly. Redraw traversal still
-; uses point_tile because its current fixed traversal cost is calibrated together with that lookup;
-; the two paths must remain separate until redraw is rewritten as a unit.
+; Object and redraw fetches apply selector-dependent timing once across the two planes.
 point_object_tile:
 	cpx #$00
 	beq :+
