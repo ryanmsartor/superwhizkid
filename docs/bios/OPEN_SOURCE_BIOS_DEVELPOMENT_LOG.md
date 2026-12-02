@@ -3916,6 +3916,28 @@ caller-RAM scratch byte.
   The two Bomb Blaster variants each lost three LCD and three VRAM matches under this schedule;
   these losses are included in the net figures. Exhaustive IRQ deadlines and NMI remain open.
 
+#### `$F01E` further return and wrapper trials
+
+- A local candidate removed the remaining `LDA #$FE` from the return epilogue, leaving the
+  second-pass stack marker in A. The uninterrupted Time Warrior calls retained checked graphics,
+  ROM order, RAM, X/Y and status policy with a constant +18-clock residual; the prototype suite,
+  including its three IRQ callback cases, passed. The 62-cartridge, 1,000-frame paired comparison
+  against the retained +22 image nevertheless regressed: no-input LCD/VRAM matching frames went
+  from 54,818/54,926 to 54,815/54,918, and controller-cycle matches went from 58,796/58,986 to
+  58,789/58,980. Mars Voyage lost 10/5 and Insect War lost 6/3 no-input LCD/VRAM matches, even
+  though QuizFighter gained nine LCD matches. This version was rejected under the net-gain rule.
+- A second local trial held the original stream page in `$1E` rather than below the pass marker
+  on the stack. The earlier bounded `$1E/$1F` ownership audit permits testing that scratch
+  location, but does not establish arbitrary callback safety. The current prototype still measured
+  +22 clocks in its uninterrupted timing cases despite the estimated one-cycle pass-transition
+  saving, and its IRQ callback return-state check failed. The reason the saving did not appear
+  in the endpoint timing was not isolated. Shortening the adjacent reserved helper gap by one
+  byte still left the +22 timing assertion passing and the callback check failing. Both variants
+  were restored. Neither experiment changes the retained +22 firmware.
+- A larger wrapper redesign remains the next plausible route to zero: it must account for both
+  pass transitions, stack and callback state, branch-page placement, and the per-row/tile timing
+  coefficients together. Removing a final instruction alone does not meet the corpus criterion.
+
 ### Plane-0 row-literal stream service: `$F021`
 
 `$F021` is fully defined for every observed calling context and for the synthetic edge classes
