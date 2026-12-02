@@ -4369,6 +4369,38 @@ copy shape, baseline timing, bounded page-cross penalties, registers, status, st
 unrelated hardware effects. It reports zero mismatches across all 38,790 available non-interrupted
 calls.
 
+#### Caller-required outputs and LDK follow-up
+
+The table above records observed UMC behavior, not a requirement that every returned bit be
+reproduced. The 969-return post-return perturbation audit across 47 titles found no later use of A
+or N/Z/C within its 60-frame observation windows. X, Y, and V affected later state in a few titles;
+`$01D` was read by Kill Shot. Accordingly, SWK intentionally does not guarantee A or N/Z/C for
+`$F015`. “A returns the final copied byte” is an observed result to retain as evidence, but it must
+not be used as a caller-compatibility requirement without a consumer or a broader counterexample.
+The summary validator's omission of A is deliberate. It checks selected X/Y/status, stack, timing,
+write-shape and unrelated-hardware observations, but not A or byte-for-byte copied output; its
+zero-mismatch total must not be read as validating those omitted observations.
+
+A focused Legend of Dragon Knight replay compared completed `$F015` calls through post-entry frame
+30 under UMC and SWK. The calls had matching dimensions and source-pointer inputs. Their complete
+VRAM hashes matched both at entry and return, including the early calls where A differed (for
+example, `$FF` versus `$8C`), ruling out a lasting copied-VRAM content difference at those call
+boundaries. A temporary LCD-write diagnostic then compared event order, values, addresses, and
+master-clock stamps for 756 uninterrupted `$F015` calls. Every call had the same ordered writes;
+755 also had the same total duration. SWK's LCD writes consistently occurred early relative to UMC:
+6 clocks for the first control write and 28, 30, 36, or 38 clocks for later writes. The remaining
+single-call count/timing exception is outside this uninterrupted comparison.
+
+The 1,000-frame comparison's first video mismatch is frame 22, while the first whole-call duration
+residual appears at frame 27. The first differing pixels are `(106,7)` and `(108,7)`. In the first
+`$F015` call recorded in frame 22, write event 72 stores the same `$C7` value to plane 1, address
+`$04ED`, under both BIOSes. With scroll Y=`$20`, this is the byte containing those screen pixels.
+UMC performs the write after row-event 23 (line 7, plane-1 pass); SWK performs it before that event.
+The UMC framebuffer therefore samples the old byte and the SWK framebuffer samples `$C7`, despite
+identical write order and final VRAM. This directly explains the first visible mismatch and confirms
+`$F015`'s internal LCD event phase as the culprit. The event log retained only timestamps and derived
+LCD fields, not cartridge/BIOS payloads.
+
 ### Plane-0 rectangle fill: `$F02A`
 
 A controlled Baseball call identifies `$F02A` as a column-major rectangle fill with a caller

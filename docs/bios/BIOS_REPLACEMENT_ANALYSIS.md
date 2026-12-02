@@ -202,7 +202,7 @@ stay under temporary local storage.
 | `$F00C` plane clear | Exact controlled/lived scope | 247,326-master-clock uninterrupted duration, 12,800 VRAM writes and 13,602 LCD writes; Brick Blaster 7/8-IRQ calls match |
 | `$F00F` fixed clear | Exact controlled | 775 VRAM writes, 829 LCD writes and 15,930 master clocks |
 | `$F012` glyph run | Exact tested duration; phase partial | Exact tested selector, crossing, width and first Brick Blaster live call; LCD-write timestamps and wider callback contexts remain open |
-| `$F015` bitmap copy | Exact tested durations; partial IRQ/write phase | 1x256-4x256 durations 19,822/39,410/58,998/78,586; Brick Blaster IRQ 254 matches UMC at call clock 3,812; broader IRQ phase and nonzero-height source wraps remain open |
+| `$F015` bitmap copy | Exact tested durations; partial IRQ/write phase | 1x256-4x256 durations 19,822/39,410/58,998/78,586; Brick Blaster IRQ 254 matches UMC at call clock 3,812. A/N/Z/C are observed return residue, not a caller requirement in the 969-return/47-title liveness sample. In LDK's first 30 frames, all 756 uninterrupted calls had matching ordered LCD writes and final VRAM, but SWK writes were 6 clocks early for control and 28-38 clocks early for later writes. At frame 22, the same `$C7` plane-1 write to `$04ED` occurs after row-event 23 under UMC and before it under SWK; that byte contains the first differing screen pixels `(106,7)` and `(108,7)`. This confirms internal write phase as the first LCD mismatch cause. Nonzero-height source wraps and broader IRQ phase remain open |
 | `$F018` pair stream | Exact tested duration; partial IRQ/write phase | Exact in 1,373 boundary/layout, 1,280 live-status and 131,072 decimal/flag cases; all five IRQs in Brick Blaster's first call match UMC; broader event phase remains open |
 | `$F01B` row stream | Exact tested | Brick Blaster LCD timestamps, duration, ports, registers and peripherals match; 1,200 synthetic cases pass |
 | `$F01E` two-pass tile stream | Exact tested timing | Exact model duration after a pass-state redesign using `$1E-$1F`; tested matrices and callback cases retain A/X/Y/V/D/I, while N/Z/C and final `$000-$003`/`$018-$01B` remain relaxed; broader event phase, callback mutation, NMI and aliases remain open |
@@ -452,9 +452,12 @@ First-call measurements below use masked IRQs and call-relative master clocks, e
    coverage before claiming drop-in equivalence.
 2. Recheck continuous audio/video comparisons after the startup-art change, separating visible
    compatibility issues from isolated timing differences.
-3. Investigate remaining F027 and F00F event/IRQ phase differences when tied to an observed
+3. Replay Legend of Dragon Knight around frame 22 to identify which early `$F015` LCD write crosses
+   the progressive scanout boundary; correct its internal write phase without changing the tested
+   total duration, output values, or full-corpus net results.
+4. Investigate remaining F027 and F00F event/IRQ phase differences when tied to an observed
    compatibility issue; preserve the established capture and duration contracts.
-4. Validate record 7 across authentic snapshots and callback/IRQ mutation.
+5. Validate record 7 across authentic snapshots and callback/IRQ mutation.
 
 ### Validation matrix
 
