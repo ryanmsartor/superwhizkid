@@ -3938,6 +3938,40 @@ caller-RAM scratch byte.
   pass transitions, stack and callback state, branch-page placement, and the per-row/tile timing
   coefficients together. Removing a final instruction alone does not meet the corpus criterion.
 
+#### `$F01E` pass-transition and pass-state follow-up
+
+- Replaying the saved-page-in-`$1E` variant with the diagnostic checker established the expected
+  **+20-clock** uninterrupted residual across all 36 Time Warrior calls. The earlier prototype
+  suite's apparent +22 result was a test-setup discrepancy; it is superseded by the measured
+  replay. Its checked graphics, ordered ROM reads, retained registers and peripherals matched,
+  while the standard RAM checker correctly flagged the newly written `$1E` scratch byte.
+- The synthetic transparent-selector callback case at an IRQ deadline of 560 master clocks
+  returned X=`$55` instead of callback X=`$44` with the direct `$1E` trial. Reversing the
+  terminator branch polarity shifted one CPU cycle from the first-pass transition to the final
+  return and restored this callback case while keeping the +20 endpoint. All 838 boundary,
+  1,280 status and 1,024 transparent/flag synthetic cases then matched checked outputs with a
+  uniform +20 residual; all 36 Time Warrior masked and live checks passed under the adjusted
+  scratch policy.
+- A paired 62-cartridge, 1,000-frame comparison of this branch-reordered +20 variant against
+  the retained +22 image showed net regressions: no-input LCD/VRAM matches changed from
+  54,818/54,926 to 54,814/54,921, and controller-cycle matches changed from 58,796/58,986
+  to 58,792/58,979. Devil Castle lost four VRAM matches, and Mars Voyage lost three LCD and
+  three VRAM matches in the no-input schedule. The variant is rejected despite its service-level
+  timing and callback gains; the original stack/high-page path and checks were restored.
+- A separate pass-state prototype used `$1E` for the saved stream page and `$1F` for the plane
+  marker, with padding to retain the measured per-row and per-selector costs. Its handler no
+  longer fit the fixed local gap; extending that gap by two bytes and shortening the adjacent
+  helper gap by two made it assemble, but the final 4 KiB link failed with a 27-byte overflow in
+  the later `SMALL_REDRAW` segment. It was not run or retained. A full redesign must first recover
+  space and then revalidate F018/F027 and IRQ phase, because this firmware layout couples their
+  addresses to F01E's placement.
+- These are local emulator and synthetic experiments against UMC as a black-box reference. No
+  authentic implementation code or payload was examined or retained. The main new constraint is
+  that saving a cycle at the first pass can move a callback's X restoration boundary; transferring
+  that cycle to the final return repairs the tested callback but still worsens aggregate frame
+  equality. A route to zero needs both a new state layout and a deliberately calibrated internal
+  event phase, not only a shorter endpoint.
+
 ### Plane-0 row-literal stream service: `$F021`
 
 `$F021` is fully defined for every observed calling context and for the synthetic edge classes
