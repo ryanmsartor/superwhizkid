@@ -3677,6 +3677,34 @@ caller-RAM scratch byte.
   final video/audio hashes, RAM/VRAM hashes and activity counts but differed in final PC and AY
   active-sample counts. This is a bounded diagnostic comparison, not a full collection sweep.
 
+#### `$F01E` pass-marker and dispatch experiments
+
+- Two further local candidates used UMC and Bit BIOSes as black-box references. Changing the
+  second stack marker from `$02` to `$FE` eliminated a final reload and reduced the masked
+  residual to +22 master clocks. Inlining terminator dispatch reduced it further to +18; this
+  also relocated the `$F018` add-four helper and adjusted row timing. Both candidates retained
+  the two-pass output and timing shape in the tested uninterrupted cases; neither was retained.
+- A synthetic cartridge callback that changes A, X and Y exposed a correctness tradeoff missed
+  by uninterrupted checks. For each authentic BIOS, four stream shapes were tested at 2-clock
+  IRQ-deadline increments, with 2,400 cases each with and without the callback. Relative to the
+  previous SWK image, neither candidate lost an existing match without the callback. With it
+  enabled, the +22 candidate lost eight previously matching cases and the +18 candidate lost
+  eleven, even though both gained more matches than they lost in this grid. Some losses changed
+  VRAM bytes; another changed returned X. This is a bounded synthetic comparison, not proof of
+  behavior for arbitrary callbacks or IRQ phases.
+- For the +18 candidate, 78 identical-entry calls each against UMC and Bit were replayed with
+  IRQs both masked and live. Per BIOS, one variant gained frame equality and seven gained LCD
+  accumulation equality, with no losses in either measure; checked event values, VRAM and return
+  state matched. The 838 boundary, 1,280 status and 1,024 transparent/decimal/overflow cases
+  retained their checked behavior with +18 masked timing. Adjacent `$F018` matrices and 142
+  Brick Blaster `$F027` calls were also compared without an observed regression.
+- Eight 1,000-frame, no-input SWK baseline/candidate boots covered 32 through 512 KiB cartridges
+  and the 4-in-1 mapper. Final video and VRAM hashes matched in all eight; four final audio hashes
+  and six final PCs differed, and two final RAM hashes differed. This does not establish gameplay
+  or general audio equivalence. The new synthetic IRQ callback tests preserve three of the
+  authentic-reference matches and fail against the rejected candidates. The firmware remains
+  unchanged at the +26-clock residual while a safer reduction is investigated.
+
 ### Plane-0 row-literal stream service: `$F021`
 
 `$F021` is fully defined for every observed calling context and for the synthetic edge classes

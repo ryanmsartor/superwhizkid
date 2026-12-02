@@ -808,6 +808,47 @@ static void testTileStream(struct Gamate* g) {
 	}
 }
 
+static void testTileStreamIrqCallbacks(const struct Gamate* base) {
+	static const struct {
+		unsigned deadline;
+		uint8_t selector;
+		uint8_t expectedX;
+		unsigned writes;
+	} cases[] = {
+		{ 98, 1, 0xFF, 16 },
+		{ 218, 1, 0xFF, 16 },
+		{ 560, 0, 0x44, 0 },
+	};
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		struct Gamate g = *base;
+		memset(g.vram, 0xA5, sizeof(g.vram));
+		g.ram[0] = 0;
+		g.ram[1] = 3;
+		g.ram[0x300] = 0;
+		g.ram[0x301] = cases[i].selector;
+		g.ram[0x302] = 0xFF;
+		g.ram[0x303] = 0xFE;
+		g.ram[6] = 0xF9;
+		g.ram[7] = 0x62;
+		g.ram[8] = 0x7F;
+		g.ram[9] = 0x6B;
+		g.ram[0x0B] = 0;
+		g.ram[0x0C] = 1;
+		memset(g.ram + 0x0E, 0, 4);
+		g.ram[0x15] = 0;
+		memset(g.ram + 0x18, 0xA5, 4);
+		prepareCall(&g, 0xF01E, 0x42, 0x55, 0x71, 0x20);
+		g.irqClocks = GAMATE_IRQ_PERIOD - cases[i].deadline;
+		uint64_t writes = g.diagnostics.vramWrites, irqs = g.diagnostics.irqsTaken;
+		runUntil(&g, RETURN, 10000);
+		assert(g.diagnostics.irqsTaken == irqs + 1);
+		assert(g.diagnostics.vramWrites == writes + cases[i].writes);
+		assert(g.cpu.a == 0xFE && g.cpu.x == cases[i].expectedX && g.cpu.y == 3);
+		assert(g.cpu.s == 0xFF && g.cpu.p == 0x23);
+		if (cases[i].writes) assert(g.vram[0] == 0);
+	}
+}
+
 static void testRectangle(struct Gamate* g) {
 	for (unsigned plane = 0; plane < 2; plane++) {
 		for (unsigned shape = 0; shape < 4; shape++) {
@@ -2054,6 +2095,7 @@ int main(int argc, char** argv) {
 	assert(gamateLoad(&g, rom, sizeof(rom), bios, sizeof(bios)));
 	testStartupPresentation(&g);
 	testBoot(&g);
+	testTileStreamIrqCallbacks(&g);
 	testIrq(&g);
 	testIrqWaitRollover(&g);
 	testNmi(&g);
