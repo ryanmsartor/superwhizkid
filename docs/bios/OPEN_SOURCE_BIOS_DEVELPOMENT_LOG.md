@@ -2,6 +2,43 @@
 
 This log contains the project’s development history, provenance, validation, design decisions, and limitations for the independently authored experimental Gamate BIOS. It is not an authenticity or hardware-accuracy claim; consult the individual findings for their stated evidence and limits.
 
+## Independently authored startup presentation
+
+- Local experiments with the previously blank SWK artwork found no nonblank output in the first
+  100 post-entry frames of Famous 7, One Million Whys and QuizFighter; both authentic revisions
+  produced nonblank output in all 100. The tests used the local user-supplied cartridges and
+  BIOSes read in place. These observations motivated visible startup artwork, not reconstruction
+  of the authentic assets.
+- A purpose-drawn 32-by-8 SWK mark and geometric symbol occupy 32 previously reserved bytes.
+  Reset draws the mark in both planes before the boot wait and redraws it after clearing VRAM;
+  `$F000` draws the same mark. The first post-entry progressive LCD frame may still be blank.
+  The three titles above now have nonblank output in 99 of their first 100 post-entry frames.
+- Two new boot draws initially delayed entry by 6,568 master clocks. Shortening the final boot
+  delay restored the previous entry phase. The image remains 4 KiB and later service placements
+  remain fixed. Four bytes of the reserved artwork area and one separate vector-gap byte remain.
+  `$F000` retains its 3,278-master-clock uninterrupted duration, but internal write phases and
+  stack footprint change.
+- Synthetic tests check the displayed boot frame, entry VRAM, both-plane service output and
+  surrounding VRAM, flags, wrapped stacks, LCD modes, write counts and duration. Four interrupt
+  deadlines with the callback disabled and a wrapped stack preserve output and service return;
+  arbitrary callbacks, NMI and exact interrupt/write phase are not covered.
+- Six previous/current SWK runs span 16, 32, 64, 128, 256 and 512 KiB, including the 4-in-1,
+  for 1,000 frames without input. Entry phase, final PC/RAM and sampled final audio hashes match;
+  retained startup artwork intentionally changes video and VRAM in some titles. No interactive
+  or physical-hardware validation was performed.
+- A subsequent 62-cartridge previous/current SWK sweep used the same no-input, 1,000-frame target.
+  Both builds completed 61 titles; Dinosaur Park encountered the same unsupported opcode `$73` at
+  `$A16E` before frame 1,000 in each. All 62 recorded matching entry phases and endpoint PC/RAM,
+  banks, scroll and VRAM position. Frame-1 and frame-60 audio hashes matched in all cases; frame-1000
+  audio hashes matched in all 61 completed cases. IRQ, AY, UART and mapper activity counts also
+  matched. Seven completed cases retained different final video and VRAM hashes, consistent with the
+  changed artwork; hashes alone do not prove that every changed pixel is harmless. These are bounded
+  endpoint comparisons, not complete gameplay or continuous audio/video equivalence.
+- Earlier Brick Blaster comparisons measured 989/1,000 matching no-input frames and 980/1,000
+  matching controller-cycle frames after artwork neutralization. Each observed mismatch was an
+  isolated frame followed by a matching frame; this does not establish CPU/audio reconvergence.
+  Those measurements predate the new artwork and are not current validation.
+
 ## Entry-state research informing the replacement
 
 ### Authentic BIOS cartridge-entry state sweep

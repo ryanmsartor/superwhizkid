@@ -46,7 +46,7 @@ CHECKSUM_COPY_LO     = $0E5
 CHECKSUM_COPY_HI     = $0E6
 
 .segment "TABLE"
-	jmp draw_placeholder        ; $F000
+	jmp draw_startup_art        ; $F000
 	jmp wait_8_irqs             ; $F003
 	jmp wait_counter            ; $F006
 	jmp wait_24_irqs            ; $F009
@@ -188,6 +188,9 @@ reset:
 	sta AY_REGISTERS,x
 	dex
 	bpl @clear_ay
+	lda #$5F
+	sta LCD_SCROLL_Y
+	jsr draw_startup_art
 	cli
 	jsr animate_logo
 
@@ -201,6 +204,7 @@ reset:
 	lda #$80
 	sei
 	jsr clear_plane
+	jsr draw_startup_art
 
 	lda #$00
 	ldx #$1F
@@ -230,8 +234,6 @@ reset:
 	sta RANDOM_STATE_LO
 	lda #$35
 	sta RANDOM_STATE_HI
-	lda #$5F
-	sta LCD_SCROLL_Y
 	lda #$40
 	sta LCD_CONTROL
 	lda #$8E
@@ -239,9 +241,6 @@ reset:
 	lda #$C6
 	sta LCD_VRAM_ADDR_HI
 	jmp finalize_boot
-	.repeat 6
-	nop
-	.endrepeat
 
 animate_logo:
 	ldx #$24
@@ -750,38 +749,35 @@ finish_composite_timing:
 	rts
 	.res 212 - (* - fixed_rectangle_space), $EA
 
-draw_placeholder:
+draw_startup_art:
 	lda LCD_CONTROL_BASE
 	ora #$40
 	sta LCD_CONTROL
-	ldx #$00
+	ldx #$F8
 @column:
 	txa
 	and #$03
+	bne :+
+	tay
+:
 	ora #$08
-	cpx #$04
+	cpx #$FC
 	bcc :+
 	ora #$80
 :
 	sta LCD_VRAM_ADDR_LO
 	lda #$8C
 	sta LCD_VRAM_ADDR_HI
-	ldy #$08
 @row:
-	lda #$00
+	lda startup_art,y
 	sta LCD_VRAM_WRITE
-	dey
+	iny
+	tya
+	and #$07
 	bne @row
 	inx
-	cpx #$08
 	bne @column
-	; Match the measured 3,278-master-clock uninterrupted service duration. The independently
-	; authored blank bytes above deliberately replace the unknown authentic bitmap payload.
-	ldy #$85
-@timing:
-	dey
-	bne @timing
-	nop
+	jsr startup_art_delay
 	lda #$38
 	ldx #$40
 	ldy #$20
@@ -1344,8 +1340,13 @@ draw_row_literals:
 	ldx #$00
 	rts
 
-	; Reserved for future startup presentation without moving calibrated services.
-	.res 36, $EA
+; Independently drawn, column-major 32x8 SWK mark, used for both LCD planes.
+startup_art:
+	.byte $3C, $42, $40, $3C, $02, $42, $3C, $00
+	.byte $42, $42, $42, $5A, $5A, $66, $42, $00
+	.byte $42, $44, $48, $70, $48, $44, $42, $00
+	.byte $00, $18, $5A, $3C, $3C, $5A, $18, $00
+	.res 4, $EA
 
 .segment "BITMAP_256"
 
@@ -1390,6 +1391,14 @@ copy_bitmap_256_finish:
 	ldx a:$001E
 	lda #$00
 	clc
+	rts
+
+startup_art_delay:
+	ldy #$37
+@timing:
+	dey
+	bne @timing
+	nop
 	rts
 
 .segment "COMPOSITOR"
@@ -2226,10 +2235,10 @@ fill_rectangle_common:
 	rts
 
 finalize_boot:
-	; Seed the counter one IRQ short and release the pending IRQ at the measured UMC phase.
+	; The shortened delay accounts for both startup-art draws before the final IRQ.
 	lda #$00
 	sta WAIT_COUNTER
-	ldx #$04
+	ldx #$01
 @final_irq_delay_outer:
 	ldy #$00
 @final_irq_delay_inner:
@@ -2237,14 +2246,13 @@ finalize_boot:
 	bne @final_irq_delay_inner
 	dex
 	bne @final_irq_delay_outer
-	ldy #$80
+	ldy #$F3
 @final_irq_delay_tail:
 	dey
 	bne @final_irq_delay_tail
 	nop
 	nop
-	nop
-	nop
+	bit $00
 	sta IRQ_COUNTER_31_24
 	sta IRQ_COUNTER_23_16
 	lda #$03

@@ -18,6 +18,28 @@ enum {
 	BOOT_LIMIT = 6000000,
 };
 
+static const uint8_t startupArt[4][8] = {
+	{ 0x3C, 0x42, 0x40, 0x3C, 0x02, 0x42, 0x3C, 0x00 },
+	{ 0x42, 0x42, 0x42, 0x5A, 0x5A, 0x66, 0x42, 0x00 },
+	{ 0x42, 0x44, 0x48, 0x70, 0x48, 0x44, 0x42, 0x00 },
+	{ 0x00, 0x18, 0x5A, 0x3C, 0x3C, 0x5A, 0x18, 0x00 },
+};
+
+static bool startupArtAddress(unsigned row, unsigned column) {
+	return row >= 0x8C && row < 0x94 && column >= 8 && column < 12;
+}
+
+static void assertStartupVram(const struct Gamate* g, uint8_t background) {
+	for (unsigned row = 0; row < 256; row++) {
+		for (unsigned column = 0; column < 32; column++) {
+			uint8_t expected = startupArtAddress(row, column) ?
+				startupArt[column - 8][row - 0x8C] : background;
+			for (unsigned plane = 0; plane < 2; plane++)
+				assert(g->vram[((row * 32 + column) << 1) | plane] == expected);
+		}
+	}
+}
+
 static void step(struct Gamate* g) {
 	unsigned cycles = gamateCpuStep(g);
 	gamateRunClocks(g, cycles * 2);
@@ -74,11 +96,29 @@ static void checkEntry(struct Gamate* g) {
 	assert(g->ram[0x20] == 0xFF && g->ram[0x21] == 0);
 	assert(g->ram[0xE0] == g->rom[0] && g->ram[0xE5] == g->rom[0]);
 	assert(g->ram[0xE1] == g->rom[1] && g->ram[0xE6] == g->rom[1]);
-	for (size_t i = 0; i < sizeof(g->vram); i++) assert(g->vram[i] == 0);
+	assertStartupVram(g, 0);
 	for (size_t i = 0; i < sizeof(g->ayRegisters); i++) assert(g->ayRegisters[i] == 0);
 	assert(g->scrollX == 0 && g->scrollY == 0x5F);
 	assert(g->vramAddress == 0x18CE && g->vramPlane && g->incrementRow);
 	assert(!g->window && !g->swapPlanes && !g->displayBlank && !g->displayStopped);
+}
+
+static void testStartupPresentation(struct Gamate* g) {
+	gamateReset(g);
+	while (g->masterClocks < 1000000) {
+		assert(g->cpu.pc != ENTRY && !g->cpu.stopped);
+		step(g);
+	}
+	for (unsigned y = 0; y < GAMATE_HEIGHT; y++) {
+		for (unsigned x = 0; x < GAMATE_WIDTH; x++) {
+			unsigned expected = 0;
+			if (y >= 45 && y < 53 && x >= 64 && x < 96) {
+				uint8_t bits = startupArt[(x - 64) / 8][y - 45];
+				expected = (bits & (0x80 >> (x & 7))) ? 3 : 0;
+			}
+			assert(g->frameBuffer[y * GAMATE_WIDTH + x] == expected);
+		}
+	}
 }
 
 static void testBoot(struct Gamate* g) {
@@ -490,25 +530,47 @@ static void testClear(struct Gamate* g) {
 	}
 }
 
-static void testPlaceholder(struct Gamate* g) {
-	memset(g->vram, 0xA5, sizeof(g->vram));
-	g->ram[0x15] = 0;
-	uint64_t writes = g->diagnostics.vramWrites, lcd = g->diagnostics.lcdWrites;
-	uint64_t clocks = g->masterClocks;
-	call(g, 0xF000, 0x12, 0x34, 0x56, 0x64, 10000);
-	for (unsigned row = 0; row < 256; row++) {
-		for (unsigned column = 0; column < 32; column++) {
-			bool cleared = row >= 0x8C && row < 0x94 && column >= 8 && column < 12;
-			for (unsigned plane = 0; plane < 2; plane++) {
-				size_t offset = ((row * 32 + column) << 1) | plane;
-				assert(g->vram[offset] == (cleared ? 0 : 0xA5));
+static void testStartupArtService(struct Gamate* g) {
+	static const uint8_t statuses[] = { 0x24, 0x2C, 0x34, 0x64 };
+	static const uint8_t stacks[] = { 0, 1, 0xFE, 0xFF };
+	static const uint8_t controls[] = { 0, 0x20, 0x80 };
+	for (unsigned p = 0; p < sizeof(statuses); p++) {
+		for (unsigned s = 0; s < sizeof(stacks); s++) {
+			for (unsigned c = 0; c < sizeof(controls); c++) {
+				memset(g->vram, 0xA5, sizeof(g->vram));
+				g->ram[0x15] = controls[c];
+				uint8_t lowRam[0x100];
+				memcpy(lowRam, g->ram, sizeof(lowRam));
+				uint64_t writes = g->diagnostics.vramWrites, lcd = g->diagnostics.lcdWrites;
+				prepareCallWithStack(g, 0xF000, 0x12, 0x34, 0x56, statuses[p], stacks[s]);
+				uint64_t clocks = g->masterClocks;
+				runUntil(g, RETURN, 10000);
+				assertStartupVram(g, 0xA5);
+				assert(!memcmp(g->ram, lowRam, sizeof(lowRam)));
+				assert(g->diagnostics.vramWrites - writes == 64);
+				assert(g->diagnostics.lcdWrites - lcd == 81);
+				assert(g->masterClocks - clocks == 3278);
+				assert(g->cpu.a == 0x38 && g->cpu.x == 0x40 && g->cpu.y == 0x20);
+				assert(g->cpu.s == stacks[s] && g->cpu.p == (uint8_t) ((statuses[p] & 0x1C) | 0x22));
+				assert(g->vramAddress == 0x128B && g->vramPlane);
 			}
 		}
 	}
-	assert(g->diagnostics.vramWrites - writes == 64 && g->diagnostics.lcdWrites - lcd == 81);
-	assert(g->masterClocks - clocks == 3278);
-	assert(g->cpu.a == 0x38 && g->cpu.x == 0x40 && g->cpu.y == 0x20);
-	assert(g->cpu.p == 0x26 && g->vramAddress == 0x128B && g->vramPlane);
+	static const unsigned deadlines[] = { 100, 800, 2000, 3200 };
+	for (unsigned i = 0; i < sizeof(deadlines) / sizeof(deadlines[0]); i++) {
+		memset(g->vram, 0xA5, sizeof(g->vram));
+		g->ram[0x15] = g->ram[0x0B] = g->ram[0x0C] = 0;
+		memset(g->ram + 0x0E, 0, 4);
+		prepareCallWithStack(g, 0xF000, 0x12, 0x34, 0x56, 0x20, 0);
+		g->irqClocks = 32768 - deadlines[i];
+		uint64_t clocks = g->masterClocks, irqs = g->diagnostics.irqsTaken;
+		runUntil(g, RETURN, 10000);
+		assert(g->diagnostics.irqsTaken == irqs + 1);
+		assert(g->masterClocks - clocks == 3278 + 142);
+		assertStartupVram(g, 0xA5);
+		assert(g->cpu.a == 0x38 && g->cpu.x == 0x40 && g->cpu.y == 0x20);
+		assert(g->cpu.s == 0 && g->cpu.p == 0x22);
+	}
 }
 
 static unsigned glyphIndex(uint8_t selector) {
@@ -1910,6 +1972,7 @@ int main(int argc, char** argv) {
 	struct Gamate g;
 	gamateInit(&g);
 	assert(gamateLoad(&g, rom, sizeof(rom), bios, sizeof(bios)));
+	testStartupPresentation(&g);
 	testBoot(&g);
 	testIrq(&g);
 	testIrqWaitRollover(&g);
@@ -1917,7 +1980,7 @@ int main(int argc, char** argv) {
 	testIrqWaits(&g);
 	testRecords(&g);
 	testClear(&g);
-	testPlaceholder(&g);
+	testStartupArtService(&g);
 	testGlyphs(&g);
 	testTileStream(&g);
 	testRectangle(&g);

@@ -3,7 +3,7 @@
 This document records current boot/replacement strategy, implementation status, validation boundaries,
 deficiencies and next steps. Historical experiments, before/after comparisons and rejected approaches
 belong in the [development log](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md), not this status document.
-No RAM/VRAM images, firmware bytes, startup graphics or substitute BIOS snapshots are distributed.
+No authentic RAM/VRAM images, firmware bytes, startup graphics or BIOS snapshots are distributed.
 
 ## Entry-state reference
 
@@ -52,7 +52,7 @@ a compatibility policy that establishes a known silent entry state without assum
 power-on contents. It is not intended to reproduce authentic boot bus activity. Exact oscillator,
 noise, envelope, and output-sample phase remains a separate boot-timing concern, and differing phase
 can change diagnostic audio hashes even while the register state and cartridge sound program agree.
-In the current Brick Blaster boot, SWK and UMC have the same entry sample phase, tone and noise
+In the previously measured Brick Blaster boot, SWK and UMC had the same entry sample phase, tone and noise
 state, but not the same envelope state: SWK's register-13 clear restarts the envelope.
 Compare continuous, sample-aligned audio streams as well as frame hashes; instruction-boundary
 overshoot can split identical samples across different frames.
@@ -144,9 +144,10 @@ GAMATEBOOT_EXPERIMENTAL_BIOS=1 build-bios/gamateboot \
 Each candidate BIOS must remain exactly 4 KiB. SWK's loading policy is frontend-only; reset retains
 the loaded BIOS and content reload applies the selected priority.
 
-The current image reserves 36 contiguous bytes at `$F823-$F846` for future startup presentation.
-Seven alignment bytes at `$F9F9-$F9FF` and one byte at `$FFF9` are separate; other padding may
-protect timing or placement and is not automatically available.
+The startup mark uses 32 of the previously reserved 36 bytes at `$F823-$F846`. Four contiguous
+bytes remain there, and one byte remains at `$FFF9`; the former seven-byte alignment gap at
+`$F9F9-$F9FF` now holds a timing helper. Other padding may protect timing or placement and is not
+automatically available.
 
 Modern and legacy core options use UMC priority as the default. UMC priority tries UMC, Bit, then
 SWK; Bit priority tries Bit, UMC, then SWK; SWK priority tries SWK, UMC, then Bit. Invalid values
@@ -181,12 +182,12 @@ stay under temporary local storage.
 
 | Phase | Status | Required result |
 | --- | --- | --- |
-| Reset and entry state | Implemented | Serial protection, identity/checksum, low-RAM policy, cleared VRAM, silent AY entry, LCD state and `$6020` entry |
+| Reset and entry state | Implemented | Serial protection, identity/checksum, low-RAM policy, cleared VRAM with independent startup mark, silent AY entry, LCD state and `$6020` entry |
 | Resident IRQ wrapper | Implemented | Periodic IRQ, `$00B/$00E-$011` counters, callback gating and `$6026` dispatch |
 | Resident NMI wrapper | Implemented | `$4800` receive-byte copy, `$00A` result, `$6023` dispatch and in-flight receive-state save/resume |
 | BRK/unsupported traps | Implemented | BRK and unsupported direct/absolute-JMP callback behavior with explicit `$F036/$F039/$F03C/$F03F` traps |
 | Service ABI | Implemented subset | The 18 observed service slots below; no new slot is claimed outside this surface |
-| Startup presentation | Open | Independently authored, nonblank presentation without authentic pixel reconstruction |
+| Startup presentation | Implemented; validation partial | Independently authored mark during boot and at entry; no authentic pixel reconstruction |
 | Broad cartridge coverage | In progress | Long schedules, 4-in-1 selection, link/NMI activity, save-state and complete-playthrough validation |
 | Canonical replacement phase | UMC selected; validation open | Match UMC boot/IRQ/LCD/AY/audio state and phase; future replacement comparisons may use UMC alone |
 
@@ -194,7 +195,7 @@ stay under temporary local storage.
 
 | Function | Status | Current implementation boundary |
 | --- | --- | --- |
-| `$F000` fixed bitmap | Partial | Independently authored 4-column/8-row/plane geometry; blank placeholder; 3,278-master-clock uninterrupted duration; authentic asset, event timestamp and interrupt interference remain open |
+| `$F000` fixed bitmap | Partial | Independently authored 4-column/8-row mark in both planes; 3,278-master-clock uninterrupted duration; event phase and general interrupt interference remain open |
 | `$F003` wait 8 IRQ | Exact | 42-clock ready path, 8-n IRQ wait, returned RAM/status and no direct LCD/VRAM effect |
 | `$F006` counter wait | Exact | 42-clock ready path, 5-n IRQ wait and zeroed `$00B` |
 | `$F009` long wait | Exact isolated; live phase partial | 42-clock ready path, 24-n IRQ wait and callback-modified X preserved; Brick Blaster IRQ 109 matches UMC |
@@ -220,17 +221,20 @@ stay under temporary local storage.
 | UART receive NMI and `$6023` | Cleared for synthetic scope | Disabled/direct/absolute-JMP synthetic calls take 66/110/116 clocks; all 64 P combinations and 256 stack pointers pass |
 | BRK and `$6026` | Cleared for synthetic scope | 65,536 private-cartridge cases pass for P/S/callback/enabled form combinations |
 | IRQ callback wrapper | Exact in measured synthetic carry/dispatch scope | Disabled durations 142/182/222/262/268 clocks across 0-3 carries and full wrap; enabled callback entry at 108/148/188/228/234 clocks |
-| Runtime IRQ acceptance | Partial | First `$F018` matches all five IRQs, `$F015` IRQ 254 and `$F027` IRQ 255 match; first drift is IRQ 256, frame 116: 8,389,302 UMC / 8,389,306 SWK post-entry clocks |
+| Runtime IRQ acceptance | Partial | Before the startup-art change, first `$F018` matched all five IRQs, `$F015` IRQ 254 and `$F027` IRQ 255 matched; first drift was IRQ 256, frame 116: 8,389,302 UMC / 8,389,306 SWK post-entry clocks |
 | `$F027` object record 7 | Fixed for controlled synthetic scope | Record 7 now uses the 16-row large-object model: 96 writes and 34,200 masked clocks in the focused shift-3 case; record 8 remains on the 8-row path |
 | IRQ/NMI aliasing | Open | Arbitrary callback RAM/LCD/stream/scratch mutation, nested IRQ/NMI and physical timing are not modeled |
 | Save/reset/UART lifecycle | Cleared emulator scope | Exact-size loads, failed-load immutability, reset clearing and paused `$6023` callback resume pass |
 | Decimal/aliased sources | Open | D-set behavior and mutable I/O, scratch and stack aliases remain outside ordinary contracts |
-| Startup presentation | Open | Independently authored blank VRAM; authentic asset/pixels are not copied |
-| Startup boot timing/audio | Open | Brick Blaster entry sample/tone/noise phase matches UMC, but envelope state differs; first continuous audio mismatch occurs at frame 136 |
-| Broad cartridge validation | In progress | Current before/after coverage: six cartridges, 1,000 post-entry frames each, 32-512 KiB plus 4-in-1; full-collection validation is not current |
+| Startup presentation | Partial | Independently authored mark during boot and at entry; interactive validation and broad gameplay remain open |
+| Startup boot timing/audio | Open | Entry master-clock phase is preserved against the previous SWK build; continuous UMC audio comparison predates the startup-art change |
+| Broad cartridge validation | In progress | Previous/current SWK sweep: 61 of 62 cartridges completed 1,000 unattended frames; Dinosaur Park hit the same unsupported opcode in both |
 | Complete gameplay/link | Open | Cube Up qualitative gameplay run; no complete playthrough or live link/network validation |
 
 ### Numerical timing residuals
+
+Continuous Brick Blaster measurements in this table predate the startup-art change; isolated
+service measurements characterize their tested inputs rather than current gameplay.
 
 | Target | Current result | Remaining |
 | --- | --- | --- |
@@ -243,11 +247,12 @@ stay under temporary local storage.
 | `$F027` composite phase | Descending buffer order and 30-clock plane-pair separation; large-object pair cadence matches UMC at 90 clocks | Small-object pair cadence is 90 SWK / 92 UMC; general callback, alias and stack behavior remains open |
 | `$F01E` | Constant +26 clocks in the tested synthetic and 78-call corpus scopes | Remove remaining fixed overhead without adding unverified caller-RAM clobbers; test event phase, aliases and live mutations |
 | `$F02D` 1x1 | 2 clocks short: 194 SWK versus 196 authentic | Broader interrupt combinations |
-| Reset/entry | Brick Blaster SWK and UMC at 30,239,372 master clocks with matching sample/tone/noise phase; Bit at 30,239,430 | Entry envelope differs; startup artwork and physical phase remain open |
-| Brick Blaster excluding artwork | First IRQ drift: IRQ 256 in frame 116 (+4 clocks); first audio/video/VRAM differences: frames 136/389/615 (video 5 pixels, VRAM 2 bytes) | Source/composite scheduling and general IRQ acceptance; frame 387's compositor starts 112 clocks early |
+| Reset/entry | Brick Blaster SWK and UMC at 30,239,372 master clocks with matching sample/tone/noise phase in the earlier measurement; Bit at 30,239,430 | Entry envelope differs; current audio phase and physical phase remain open |
+| Brick Blaster excluding artwork, before startup art | First IRQ drift: IRQ 256 in frame 116 (+4 clocks); first audio/video/VRAM differences: frames 136/389/615 (video 5 pixels, VRAM 2 bytes) | Source/composite scheduling and general IRQ acceptance; frame 387's compositor starts 112 clocks early |
 
-### Current Brick Blaster timing
+### Brick Blaster timing before the startup-art change
 
+These results predate drawing the SWK mark at boot and have not been remeasured for the new build.
 Scope: no input, 1,000 post-entry frames, UMC reference. Video/VRAM comparison neutralizes only
 the differing `$F000` artwork positions in both in-memory machines.
 
@@ -320,18 +325,13 @@ First-call measurements below use masked IRQs and call-relative master clocks, e
 
 ### Next steps
 
-1. Establish the complete F027 source-fetch/composite schedule across both object sizes and wrapped
-   source bases. Preserve the measured capture contract, output cadence and complete durations.
-   Treat IRQ 256's delay as an integration symptom. Its acceptance is inside the paired large-shift
-   loop, but source-tile RTS and wrapped shift deadlines must remain exact; attempted local
-   substitutions regressed those boundaries or accumulated duration and were rejected.
-2. Resolve the small-object composite cadence and assess the `$F00F` ready-delay IRQ tradeoff.
-3. Validate record 7 across authentic snapshots and callback/IRQ mutation.
-4. Recheck continuous audio/video and frame-389 entry phase after timing changes; diagnose the
-   first post-entry AY write/period divergence independently of runtime IRQ drift. Matching
-   entry envelope state alone was tested and does not change Brick Blaster's first audio
-   difference.
-5. Extend gameplay, callback/NMI, alias and cartridge coverage before claiming drop-in equivalence.
+1. Validate startup presentation interactively and extend gameplay, callback/NMI, alias and cartridge
+   coverage before claiming drop-in equivalence.
+2. Recheck continuous audio/video comparisons after the startup-art change, separating visible
+   compatibility issues from isolated timing differences.
+3. Investigate remaining F027 and F00F event/IRQ phase differences when tied to an observed
+   compatibility issue; preserve the established capture and duration contracts.
+4. Validate record 7 across authentic snapshots and callback/IRQ mutation.
 
 ### Validation matrix
 
@@ -345,7 +345,7 @@ First-call measurements below use masked IRQs and call-relative master clocks, e
 | `$F027` IRQ/event timing | Three redraw and three object IRQ deadlines with two entry statuses; 256 complete captured-row sequences across four shapes; three composite-order cases; four-shape/10,508-deadline capture-window probe; 674 authentic replays | Focused regressions pass UMC/SWK; capture bus schedule exact in tested scope; first continuous IRQ difference is IRQ 256 (+4 clocks); general phase partial |
 | `$F00F` layout dependency | Masked control/status matrix; four late IRQ deadlines with two entry statuses; 465-deadline tail grid | Duration, hardware phase and checked return ABI preserved; IRQ acceptance partial |
 | Cube Up campaigns | Not current for the latest timing changes | Scripted/qualitative gameplay evidence is in the development log; complete gameplay remains unvalidated |
-| Representative cartridges | Six titles, 1,000 post-entry frames each, baseline/current SWK, no input | All reach entry without traps; entry, endpoint video/non-stack RAM/VRAM, PCs and IRQ/AY-write/LCD/VRAM/UART/bank counts preserved. Brick Blaster/Baseball stack and audio metadata differ; four reports are identical. Details in the development log |
+| Cartridge sweep | 62 titles, previous/current SWK, no input, 1,000-frame target | 61 completed; Dinosaur Park hit the same unsupported opcode in both. Entry phase and recorded endpoint PC/RAM match across all 62; sampled audio matches for all completed runs. Seven completed titles retain different final video/VRAM |
 | Physical/link/playthrough | Not covered | Open |
 
 ## Entry-memory policy
@@ -353,7 +353,7 @@ First-call measurements below use masked IRQs and call-relative master clocks, e
 | Area | Current policy | Boundary |
 | --- | --- | --- |
 | Authentic boot | Preserve BIOS-produced WRAM/VRAM | Do not replace execution with a captured-state template |
-| Replacement VRAM | Clear all 16 KiB; do not reproduce authentic startup graphics | Arbitrary nonzero contents are unsafe; cartridge read-before-write behavior matters |
+| Replacement VRAM | Clear all 16 KiB, then draw the independent startup mark in both planes | Arbitrary nonzero contents are unsafe; the earlier cleared-VRAM experiments do not establish equivalence of the new mark |
 | Replacement WRAM | Fill 1 KiB with `$FF`, then clear `$000-$01F` | Blanket zero or `$FF` fill alone is insufficient |
 | Functional low RAM | Set `$004=$47`, `$005-$00A=$FF`, `$000C=$01`, periodic-IRQ counter and nonzero `$F030` state | Use UMC entry-counter/LFSR phase; alternative valid phases are observably nonequivalent |
 | Position inputs | Set `$021=$00`; retain `$022=$FF` | BIOS initializes `$021`; `$022` uses emulator reset fill. Both are inputs in selected F027 contexts |
