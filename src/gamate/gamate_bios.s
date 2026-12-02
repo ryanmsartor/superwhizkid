@@ -1290,7 +1290,6 @@ draw_row_literals:
 	php
 	lda LCD_CONTROL_BASE
 	sta LCD_CONTROL
-	clv
 	ldy #$E6
 @clear_row:
 	sty LCD_VRAM_ADDR_HI
@@ -1306,16 +1305,11 @@ draw_row_literals:
 	bne @clear_row
 	ldy #$00
 @offset:
-	tya
-	clc
-	adc $00
-	bcc :+
-	inc $01
-:
 	lda ($00),y
-	bcc @offset_read_done
-	dec $01
-@offset_read_done:
+	; Keep the measured per-read timing without changing V or the indexed pointer.
+	.repeat 6
+	nop
+	.endrepeat
 	cmp #$FE
 	beq @end
 	clc
@@ -1329,16 +1323,10 @@ draw_row_literals:
 	inc $01
 :
 @value:
-	tya
-	clc
-	adc $00
-	bcc :+
-	inc $01
-:
 	lda ($00),y
-	bcc @value_read_done
-	dec $01
-@value_read_done:
+	.repeat 6
+	nop
+	.endrepeat
 	cmp #$FF
 	beq @escape
 	sta LCD_VRAM_WRITE
@@ -1350,27 +1338,14 @@ draw_row_literals:
 :
 	jmp @offset
 @end:
-	php
 	pla
-	and #$40
-	tax
-	pla
-	and #$1C
-	ora #$23
-	cpx #$40
-	beq :+
-	jmp @finish
-:
-	clc
-	cld
-	adc #$40
-@finish:
-	pha
+	; CMP already set C/Z and retained V; restoring A and X leaves those flags intact.
 	lda #$FE
-	tax
 	ldx #$00
-	plp
 	rts
+
+	; Reserved for future startup presentation without moving calibrated services.
+	.res 36, $EA
 
 .segment "BITMAP_256"
 

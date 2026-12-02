@@ -1172,6 +1172,69 @@ static void testRowLiterals(struct Gamate* g) {
 	assert(g->ram[0x1A] == 0xA5);
 }
 
+static void testRowLiteralCrossings(struct Gamate* g) {
+	static const uint8_t stream[] = { 2, 0x11, 0x22, 0xFF, 5, 0x33, 0xFF, 0xFE };
+	static const struct {
+		uint8_t p, returnS, secondOffset, firstRow, secondRow, status;
+	} cases[] = {
+		{ 0x24, 0x00, 5, 0xE8, 0xEB, 0x27 },
+		{ 0x2C, 0x01, 5, 0x48, 0x51, 0x2F },
+		{ 0x24, 0xFF, 0x80, 0xE8, 0x66, 0x67 },
+	};
+	uint8_t saved[261], expected[0x4000];
+	memcpy(saved, g->rom + 0x2FC, sizeof(saved));
+	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		memcpy(g->rom + 0x2FC, stream, sizeof(stream));
+		g->rom[0x300] = cases[i].secondOffset;
+		memset(expected, 0xA5, sizeof(expected));
+		for (unsigned address = 0xE6 * 32; address < 0xFF * 32; address++)
+			putLinear(expected, address, 0);
+		putLinear(expected, cases[i].firstRow * 32, 0x11);
+		putLinear(expected, cases[i].firstRow * 32 + 1, 0x22);
+		putLinear(expected, cases[i].secondRow * 32, 0x33);
+		memset(g->vram, 0xA5, sizeof(g->vram));
+		g->ram[0] = 0xFC;
+		g->ram[1] = 0x62;
+		g->ram[0x15] = 0;
+		g->ram[0x1A] = 0xA5;
+		prepareCallWithStack(g, 0xF021, 0x42, 0x55, 0x71, cases[i].p, cases[i].returnS);
+		uint64_t start = g->masterClocks;
+		runUntil(g, RETURN, 100000);
+		assert(g->masterClocks - start == 15892);
+		assert(!memcmp(g->vram, expected, sizeof(expected)));
+		assert(g->cpu.a == 0xFE && g->cpu.x == 0 && g->cpu.y == 7);
+		assert(g->cpu.s == cases[i].returnS && g->cpu.p == cases[i].status);
+		assert(g->ram[0] == 0xFC && g->ram[1] == 0x62 && g->ram[0x1A] == 0xA5);
+	}
+
+	g->rom[0x2FC] = 2;
+	memset(g->rom + 0x2FD, 0x11, 258);
+	g->rom[0x3FF] = 0xFF;
+	g->rom[0x400] = 0xFE;
+	memset(expected, 0xA5, sizeof(expected));
+	for (unsigned address = 0xE6 * 32; address < 0xFF * 32; address++)
+		putLinear(expected, address, 0);
+	for (unsigned i = 0; i < 258; i++) putLinear(expected, 0xE8 * 32 + i, 0x11);
+	memset(g->vram, 0xA5, sizeof(g->vram));
+	g->ram[0] = 0xFC;
+	g->ram[1] = 0x62;
+	g->ram[0x15] = 0;
+	prepareCall(g, 0xF021, 0, 0, 0, 0x24);
+	uint64_t start = g->masterClocks;
+	runUntil(g, RETURN, 100000);
+	assert(g->masterClocks - start == 33088);
+	assert(!memcmp(g->vram, expected, sizeof(expected)));
+	assert(g->cpu.a == 0xFE && g->cpu.x == 0 && g->cpu.y == 4 && g->cpu.p == 0x27);
+	assert(g->cpu.s == 0xFF);
+	assert(g->ram[0] == 0xFC && g->ram[1] == 0x63);
+
+	g->rom[0x2FC] = 0xFE;
+	g->ram[1] = 0x62;
+	call(g, 0xF021, 0, 0, 0, 0x64, 100000);
+	assert(g->cpu.p == 0x67);
+	memcpy(g->rom + 0x2FC, saved, sizeof(saved));
+}
+
 static uint8_t vramAt(const uint8_t* vram, unsigned column, unsigned row) {
 	return vram[(((row & 0xFF) * 32 + (column & 31)) << 1) | ((column >> 7) & 1)];
 }
@@ -1868,6 +1931,7 @@ int main(int argc, char** argv) {
 	testPairStreamIrqPhase(&g);
 	testRowRuns(&g);
 	testRowLiterals(&g);
+	testRowLiteralCrossings(&g);
 	testCompositor(&g);
 	testLargeRedrawIrqPhase(&g);
 	testObjectBackgroundPhase(&g);

@@ -136,6 +136,7 @@ static uint8_t rowAdd(uint8_t offset, bool decimal, bool* overflow) {
  * pairs, with count zero meaning 256. */
 static void model(const struct Gamate* g, struct Model* m) {
 	memset(m, 0, sizeof(*m));
+	m->overflow = (g->cpu.p & 0x40) != 0;
 	uint16_t pointer = (uint16_t) (g->ram[0] | g->ram[1] << 8);
 	emit(&m->ports, 1, g->ram[0x15]);
 	for (unsigned row = BASE_ROW; row < BASE_ROW + CLEAR_ROWS; row++) {

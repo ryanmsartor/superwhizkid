@@ -144,6 +144,10 @@ GAMATEBOOT_EXPERIMENTAL_BIOS=1 build-bios/gamateboot \
 Each candidate BIOS must remain exactly 4 KiB. SWK's loading policy is frontend-only; reset retains
 the loaded BIOS and content reload applies the selected priority.
 
+The current image reserves 36 contiguous bytes at `$F823-$F846` for future startup presentation.
+Seven alignment bytes at `$F9F9-$F9FF` and one byte at `$FFF9` are separate; other padding may
+protect timing or placement and is not automatically available.
+
 Modern and legacy core options use UMC priority as the default. UMC priority tries UMC, Bit, then
 SWK; Bit priority tries Bit, UMC, then SWK; SWK priority tries SWK, UMC, then Bit. Invalid values
 fall back to UMC priority. Reset retains the BIOS loaded with the content. Loading SWK displays an
@@ -201,7 +205,7 @@ stay under temporary local storage.
 | `$F018` pair stream | Exact tested duration; partial IRQ/write phase | Exact in 1,373 boundary/layout, 1,280 live-status and 131,072 decimal/flag cases; all five IRQs in Brick Blaster's first call match UMC; broader event phase remains open |
 | `$F01B` row stream | Exact tested | Brick Blaster LCD timestamps, duration, ports, registers and peripherals match; 1,200 synthetic cases pass |
 | `$F01E` two-pass tile stream | Matching tested timing shape; fixed overhead | 26 clocks long in 838 boundary, 1,280 entry-status, 1,024 transparent/flag cases and 78 masked calls across four titles; event phase and callback mutation remain open |
-| `$F021` literal row stream | Exact model scope | 406 authentic corpus calls and 450 synthetic cases match ports/return/RAM/peripherals |
+| `$F021` literal row stream | Functional contract matched; timing partial | Indexed crossings and empty-stream V corrected; 320 synthetic cases match UMC/Bit outputs, with SWK 44 clocks long |
 | `$F024` record initialization | Exact controlled | 824 clocks and 32 `$FF` writes in D-clear synthetic calls; D-set/interrupt spans remain open |
 | `$F027` compositor | Exact measured ordinary masked durations; partial IRQ/event phase | Brick Blaster first-call IRQs 255-258 match UMC at clocks 842/33,614/66,382/99,152; second-call IRQs 259/260 match at 10,022/42,790. Background high/low address writes are eight clocks apart. Record-7 size boundary remains open |
 | `$F02A` plane-0 fill | Exact controlled | `126 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 202/350/19,582/4,792 |

@@ -689,6 +689,39 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   realigning frames. Only derived entry and duration clocks were recorded. Temporary reports were
   deleted.
 
+- `$F01B`/`$F021` space recovery and indexed-read correction (local experiments; UMC and Bit as
+  black boxes): a shared clear subroutine reserved 16 bytes without moving later services, but
+  added 24 master clocks per call and a third stack byte in `$F021`. In one synthetic call, the
+  850 `$F01B` clear writes shifted 12 clocks and the later five writes shifted 24 clocks.
+  The `$F021` clear writes shifted 12 or 16 clocks. The shared-loop prototype was rejected; it
+  disrupts the already-aligned `$F01B` timeline.
+
+  Investigation instead found that SWK's `$F021` incremented the stream page before an indexed
+  read that already performs the page carry. This double-advanced crossing reads and overwrote V
+  during pointer arithmetic. Removing the redundant adjustments fixes the read and preserves row
+  overflow. A six-NOP per-read delay retains the observed timing shape without extra stack use.
+  At termination the comparison has already established C/Z, while I/D and the last row's V remain
+  intact, so the status reconstruction was replaced by discarding the saved entry status and
+  restoring A/X. Removing `CLV` also preserves entry V for an empty stream, as both references do.
+  This reserves 36 contiguous bytes at `$F823-$F846` with all bytes outside the `$F021` region and
+  reserved space unchanged. The image remains 4 KiB and other segment addresses are unchanged.
+
+  A deterministic matrix of 320 synthetic streams passed ports, registers, status, RAM, peripheral
+  and timing checks against each authentic BIOS. SWK matched those outputs and was consistently
+  44 master clocks slower; cases included empty streams, decimal mode, overflow, indexed crossings
+  and Y wraps. The prior SWK image failed two crossing cases by not returning within the diagnostic
+  limit. In 25 Volcano Panic and two Devil Castle authentic UMC-entry calls, all 54 paired masked
+  and live replays matched port values, VRAM, frame hashes, LCD accumulation and compared return
+  state. In Volcano Panic, the old SWK image had 28 value/VRAM, six frame and four accumulation
+  differences across its 50 corresponding replays. In those Volcano Panic replays, the new image's
+  masked write phases ranged from two clocks early to 26 late; live phases ranged from two early
+  to 254 late as interrupt scheduling differed.
+  Separate 1,000-frame no-input runs of both titles ended with video and VRAM hashes matching UMC
+  under the new SWK image, but not the old one. Audio hashes differed from UMC in both versions;
+  execution and activity counts were not identical.
+  These finite emulator observations do not prove callback, physical-device, or complete-game
+  equivalence. No authentic code was disassembled or copied.
+
 - `$F01B` timing correction and liveness audit (local experiments; UMC as a black box): synthetic
   `gamatebiosrowstream` cases decomposed the SWK residual into +8 fixed and -48 clocks per row and
   per pair. A 60-frame post-return perturbation audit covered 51 returns in 22 titles under the
@@ -701,8 +734,8 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   campaign, and 1,200 randomized synthetic cases matched with zero clock delta. The cases cover
   escapes, zero counts, crossings/wraps in RAM and ROM, `$015` classes, D-set entry and random
   registers.
-  Model limitation: 56 empty-stream cases entered with N or V set differ from the model's status
-  formula identically under UMC and SWK.
+  The earlier model missed entry V on empty streams; later probes found N clear and entry V
+  preserved under UMC and SWK, and the model was corrected.
   Only derived timings and pass/fail counts were recorded. Temporary probes lived under `/tmp`
   and were deleted. No authentic code was disassembled or copied.
 
@@ -3090,7 +3123,8 @@ Status:
 
 - N is clear; Z and C are set; I and D are preserved.
 - V is the signed overflow of the last `$E6 + offset` row addition, computed with carry clear.
-  With D clear, V is set for offsets `$80-$99`.
+  With D clear, V is set for offsets `$80-$99`. If there is no row addition, V retains its entry
+  value.
 - Bit 4 is the emulator's stored, non-physical B bit, carried through from entry.
 
 Timing in master clocks, with CPU cycles in parentheses:
@@ -3563,7 +3597,8 @@ Status:
 
 `P_out = (P_in & $1C) | $23 | V`
 
-V is the signed overflow of the last row addition, computed exactly as in `$F01B`.
+V is the signed overflow of the last row addition, computed exactly as in `$F01B`, or the entry V
+when the stream has no rows.
 
 Timing in master clocks, with CPU cycles in parentheses:
 
