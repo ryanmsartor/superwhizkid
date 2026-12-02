@@ -5289,6 +5289,60 @@ runs. `occurrence=N` selects authentic caller context before applying perturbati
 documentation should retain only behavioral summaries needed to specify an ABI; local full-state
 hashes are comparison aids rather than distributable firmware data.
 
+### Rejected Witty Apee large-redraw cursor rewrite
+
+To address Witty Apee's third `$F027` call, an experimental rewrite kept the redraw selector traversal
+column-major but used a running row cursor and precomputed each column address. It reduced the
+selector-row interval from 84 to 60 master clocks and moved the first redraw-data write from clock
+1,328 to 1,194. However, the first selector high-address write moved later, from clock 260 to 286
+(UMC: 226), and the masked same-entry replay still produced a captured-frame mismatch. A compensating
+delay preserved the total call duration, but `gamatebiosprototypetest` failed the large-redraw
+IRQ-phase check: the accepted IRQ was at clock 844 instead of the expected 842.
+
+The candidate was compared against the established `$F00F`-corrected build using the same full
+controller-cycle corpus sweep: 62 cartridges, 1,000 post-entry frames each, both UMC and SWK BIOS
+variants (62,000 post-entry frames per build). Aggregate raw LCD-equal frames fell by 5 (5 titles
+gained, 6 lost); raw VRAM-equal frames rose by 6 (9 gained, 3 lost). With `$F000`-controlled frames
+included, LCD equality fell by 6 and VRAM equality rose by 8. Maximum pixel difference rose by 16 in
+Devil Castle and 11 in Witty Apee; it fell by 3 in Galaxy Invaders and 1 in Incantational Couple.
+Maximum VRAM-byte difference improved by 15 in aggregate and did not worsen for any title, but
+Legend of Dragon Knight lost 5 matching bytes. Witty's earliest LCD and VRAM divergences remained
+frames 11 and 23. Its raw LCD-equal count stayed 789, VRAM-equal count rose 822 to 825,
+`$F000`-controlled LCD count fell 937 to 936, controlled VRAM count rose 971 to 974, and maximum
+pixel difference worsened 123 to 134.
+
+Although VRAM agreement improved across more titles, the aggregate LCD loss, title-specific pixel
+regressions, unchanged Witty divergence boundary, and focused IRQ failure make this candidate an
+unfavorable tradeoff. It was reverted. The results support investigating selector setup and event
+phase as separate constraints before trying another traversal rewrite. The experiment changes no
+accepted BIOS behavior and is not part of the replacement implementation.
+
+### Insect War's late initial match and input-triggered frame split
+
+In a 520-frame UMC/SWK controller-cycle replay, Insect War first reaches equal VRAM at frame 88 and
+equal LCD pixels at frame 89. Its remaining startup pixel differences shrink from 39 at frame 84 to
+10 at frames 87-88, then zero at frame 89. The first `$F00C` call enters at frame 89 and writes LCD
+data through frame 92. The authentic entry framebuffer retains 1,225 nonblank boot pixels where the
+SWK entry framebuffer is blank, so this late first match is consistent with progressive replacement
+of startup imagery rather than a new game-state convergence at frame 89.
+
+The controller-cycle run next differs in VRAM at frame 502 (one byte) and in LCD pixels at frame 504
+(eight pixels). The schedule begins a Right+A press at frame 500. A separate 520-frame no-input run
+has equal LCD pixels at every frame from 89 through 520, so the later split requires the scripted
+input in this tested window. Both BIOSes make the same `$F006` calls around frames 500-507, with
+equal call entry/return clocks and durations. Those completed calls report no direct LCD writes.
+
+A targeted observational LCD-write trace resolves the first transient VRAM difference: the UMC BIOS
+writes the same `$FF` value to logical VRAM byte 220 at master clock 66,776,380; SWK writes it at
+66,776,412, 32 clocks later. The frame-502 boundary is at 66,776,402, between these events. The
+same 32-clock offset recurs for the `$E7` write to byte 3,844 around frame 503. These writes execute
+at BIOS PCs `$F464` (UMC) and `$F65C` (SWK), in the IRQ path while `$F006` is active. The byte
+differences clear by frame 504; progressive LCD rendering then exposes eight differing pixels at
+that boundary before the pixels match again at frame 505. The evidence points to IRQ-path LCD write
+phase under input-driven activity, not differing written values or a different completed `$F006`
+duration. The trace does not yet isolate whether the 32-clock offset originates before IRQ entry or
+inside the handler.
+
 ### Separate mapper investigation
 
 Mapper activation is a separate question from the service ABI. Its hardware evidence, lazy-activation

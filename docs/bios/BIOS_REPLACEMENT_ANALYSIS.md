@@ -339,6 +339,13 @@ and VRAM frames; 50 later diverged in LCD, and 50 later diverged in VRAM. A
 found that the different BIOS marks dominate its raw mismatch count, with additional phase-sensitive
 transient differences.
 
+For Insect War, VRAM first matches at frame 88 and LCD pixels at frame 89 as its startup display is
+replaced. The later frame-502 VRAM and frame-504 LCD differences occur during a scripted Right+A
+press; two equal-value BIOS IRQ-path VRAM writes are 32 master clocks later under SWK and straddle
+frame boundaries. A no-input 520-frame replay stays LCD-equal from frame 89 onward. The origin of
+the IRQ-path offset remains open; see the
+[Insect War investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#insect-wars-late-initial-match-and-input-triggered-frame-split).
+
 To regenerate the table with the current source, build the experimental firmware and comparison
 tool, then run the corpus driver. The directory must contain `gamate_bios_umc.bin` and the
 cartridges; the driver prints Markdown to standard output and progress to standard error.
@@ -428,8 +435,14 @@ IRQ-visible boundaries, and callback behavior. Validate the Witty replay plus ex
 wrapped, selector, and IRQ-phase matrices before attributing any frame-level improvement to it.
 The first cursor-only rewrite is rejected: it improved row spacing and first-data timing but left the
 earliest Witty divergence unchanged, worsened maximum pixel difference, and missed a tested IRQ
-boundary by two master clocks. See the development log for the full scope and metrics. A follow-up
-must also correct first-address setup timing and pass the IRQ grid before a corpus sweep.
+boundary by two master clocks. A paired 62-cartridge, 1,000-frame-per-title corpus comparison
+confirmed mixed results: aggregate raw LCD matches fell by 5 frames (5 titles improved, 6 regressed),
+while raw VRAM matches rose by 6 (9 improved, 3 regressed). Under the `$F000`-controlled comparison,
+LCD matches fell by 6 and VRAM matches rose by 8. Maximum pixel difference increased by 16 in Devil
+Castle and by 11 in Witty Apee; Witty's earliest LCD/VRAM divergences stayed at frames 11/23. The
+two-clock IRQ miss and these cross-title tradeoffs reject this rewrite. Full per-title totals are in
+the development log. A follow-up must correct first-address setup timing and pass the IRQ grid before
+another corpus sweep.
 
 | Event | SWK | UMC |
 | --- | ---: | ---: |
