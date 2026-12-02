@@ -111,7 +111,7 @@ if(SUPERWHIZKID_EXPERIMENTAL_BIOS)
 		VERBATIM)
 	add_custom_target(gamate-experimental-bios DEPENDS "${EXPERIMENTAL_BIOS}")
 	add_executable(gamatebiosprototypetest tests/gamatebiosprototypetest.c)
-	target_link_libraries(gamatebiosprototypetest superwhizkid)
+	target_link_libraries(gamatebiosprototypetest superwhizkid_diagnostics)
 	target_compile_options(gamatebiosprototypetest PRIVATE -UNDEBUG)
 	add_dependencies(gamatebiosprototypetest gamate-experimental-bios)
 	add_test(NAME gamate-bios-prototype

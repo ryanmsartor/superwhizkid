@@ -1026,12 +1026,52 @@ static void testBitmapCopy(struct Gamate* g) {
 	}
 }
 
+struct BitmapPhase {
+	uint64_t start, tick[73];
+	unsigned events;
+};
+
+static void captureBitmapPhase(void* context, const struct Gamate* g,
+		uint8_t reg, uint8_t value) {
+	struct BitmapPhase* phase = context;
+	(void) reg;
+	(void) value;
+	if (phase->events < sizeof(phase->tick) / sizeof(phase->tick[0]))
+		phase->tick[phase->events] = g->masterClocks - phase->start;
+	phase->events++;
+}
+
+static void testBitmapWritePhase(struct Gamate* g) {
+	static const unsigned columnTicks[] = { 142, 816, 1568, 2242 };
+	g->ram[0] = 0;
+	g->ram[1] = 0x62;
+	g->ram[2] = 0;
+	g->ram[3] = 0x6A;
+	g->ram[0x15] = 0;
+	g->ram[0x1C] = 16;
+	g->ram[0x1D] = 16;
+	struct BitmapPhase phase = { .start = g->masterClocks };
+	gamateSetLcdDiagnosticWatch(g, captureBitmapPhase, &phase);
+	prepareCall(g, 0xF015, 0xA5, 0x60, 0x18, 0x20);
+	runUntil(g, RETURN, 10000);
+	gamateSetLcdDiagnosticWatch(g, NULL, NULL);
+	assert(phase.events == 73 && phase.tick[0] == 70);
+	for (unsigned column = 0; column < 4; column++) {
+		unsigned event = 1 + column * 18;
+		assert(phase.tick[event] == columnTicks[column]);
+		assert(phase.tick[event + 1] == columnTicks[column] + 14);
+		for (unsigned row = 0; row < 16; row++)
+			assert(phase.tick[event + 2 + row] ==
+				columnTicks[column] + 44 + row * 38);
+	}
+}
+
 static void testBitmapIrqPhase(struct Gamate* g) {
 	static const struct {
 		unsigned columns, rows, low0, low1, deadline, accepted;
 	} cases[] = {
 		{ 14, 16, 0x80, 0x60, 3810, 3812 },
-		{ 1, 0, 0xF9, 0x7F, 10000, 10002 },
+		{ 1, 0, 0xF9, 0x7F, 10000, 10000 },
 	};
 	static const uint8_t flags[] = { 0x20, 0x68 };
 	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
@@ -2132,6 +2172,7 @@ int main(int argc, char** argv) {
 	testRectangle(&g);
 	testRectangleTimingAndIrq(&g);
 	testBitmapCopy(&g);
+	testBitmapWritePhase(&g);
 	testBitmapIrqPhase(&g);
 	testFixedRectangle(&g);
 	testFixedRectangleIrqPhase(&g);

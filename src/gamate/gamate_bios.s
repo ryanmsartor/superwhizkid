@@ -525,24 +525,29 @@ copy_bitmap:
 	sta $01F
 	sta $018
 	sty $019
+	lda $01E
 	lda LCD_CONTROL_BASE
 	ora #$40
 	sta LCD_CONTROL
-	lda $01C
+	ldy #$02
+@control_delay:
+	dey
+	bne @control_delay
+	lda a:$001C
 	lsr a
 	lsr a
 	lsr a
 	sta $01C
 	sta $01A
-	ldy #$00
-@column:
+	; Carry marks the first plane; the transition clears it for the final return.
+	sec
+copy_bitmap_column:
 	lda $018
 	sta LCD_VRAM_ADDR_LO
 	lda $019
 	sta LCD_VRAM_ADDR_HI
-	nop
-	ldx $01D
-	beq @copy_bitmap_256
+	ldx a:$001D
+	beq copy_bitmap_256_dispatch
 @row:
 	lda ($00),y
 	sta LCD_VRAM_WRITE
@@ -552,11 +557,17 @@ copy_bitmap:
 :
 	dex
 	bne @row
-	inc $018
+	inc a:$0018
 	dec $01A
-	bne @column
-	lda $018
-	bmi @finish
+	bne copy_bitmap_column
+	bcs copy_bitmap_second_plane
+copy_bitmap_finish:
+	ldx $01E
+	rts
+copy_bitmap_second_plane:
+	clc
+	nop
+	nop
 	lda $002
 	sta $000
 	lda $003
@@ -567,16 +578,8 @@ copy_bitmap:
 	lda $01C
 	sta $01A
 	ldy #$00
-	jmp @column
-@finish:
-	; The fixed timing budget is split between entry and return to preserve IRQ acceptance.
-	.repeat 6
-	nop
-	.endrepeat
-	cmp $000
-	ldx $01E
-	rts
-@copy_bitmap_256:
+	bpl copy_bitmap_column
+copy_bitmap_256_dispatch:
 	jmp copy_bitmap_256
 object_record_delay:
 	; Called cost: 49 CPU cycles; active records spend this fixed work after capture.
@@ -1356,8 +1359,12 @@ copy_bitmap_256_tail:
 	inc $018
 	dec $01A
 	bne copy_bitmap_256_column
-	lda $018
-	bmi copy_bitmap_256_finish
+	; The ordinary entry establishes the same first/final-plane marker for this helper.
+	bcs copy_bitmap_256_second
+	ldx a:$001E
+	rts
+copy_bitmap_256_second:
+	clc
 	lda $002
 	sta $000
 	lda $003
@@ -1368,7 +1375,7 @@ copy_bitmap_256_tail:
 	lda $01C
 	sta $01A
 	ldy #$00
-	jmp copy_bitmap_256_column
+	bpl copy_bitmap_256_column
 copy_bitmap_256_column:
 	lda $018
 	sta LCD_VRAM_ADDR_LO
@@ -1380,14 +1387,7 @@ copy_bitmap_256_column:
 copy_bitmap_256_count:
 	dex
 	bne copy_bitmap_256
-copy_bitmap_256_finish:
-	lda $003
-	sta $001
-	ldx a:$001E
-	lda #$00
-	clc
-	rts
-
+	jmp copy_bitmap_256_tail
 startup_art_delay:
 	ldy #$37
 @timing:

@@ -4401,6 +4401,27 @@ identical write order and final VRAM. This directly explains the first visible m
 `$F015`'s internal LCD event phase as the culprit. The event log retained only timestamps and derived
 LCD fields, not cartridge/BIOS payloads.
 
+#### `$F015` ordinary-path phase correction
+
+- The replacement routine now moves fixed work from its return tail into the service entry and
+  column/plane transitions. The control write, each address pair and every data write in the first
+  frame-22 LDK call have the same call-relative master-clock timestamp as UMC. The call still
+  completes in 2,994 master clocks with 73 ordered LCD writes, 64 VRAM writes and matching final
+  VRAM. A synthetic two-column, 16-row case records the same 73-event UMC-derived cadence through
+  both graphics planes and is now asserted in the firmware prototype suite.
+- The redesign preserves the existing ordinary-copy formula and the exact 1-4-column, 256-row
+  encoded-copy durations. It also retains the replacement status/scratch policy: X/Y/V/D/I are
+  checked, while A/N/Z/C and final `$000-$001`/`$018-$01F` residue are not treated as caller
+  requirements. The separate 256-row helper's bounded synthetic IRQ acceptance is now two clocks
+  earlier than UMC at the existing 10,000-clock deadline; this does not affect the ordinary
+  two-column/16-row LDK timing lock but remains an open phase edge.
+- A 22-frame controller-cycle LDK comparison changed from baseline SWK equality on 20/7 LCD/VRAM
+  frames with the next LCD mismatch at frame 22 to 21/18 equal frames and no later mismatch in
+  that window. At 30 frames the counts changed from 25/11 to 29/26. These runs exclude audio
+  samples, AY phase and master-clock equality and do not prove full gameplay equivalence. The
+  focused probe retained only address/timing/value observations; no BIOS or cartridge payload was
+  retained.
+
 ### Plane-0 rectangle fill: `$F02A`
 
 A controlled Baseball call identifies `$F02A` as a column-major rectangle fill with a caller
