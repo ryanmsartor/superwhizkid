@@ -1315,7 +1315,7 @@ static void testRowLiteralCrossings(struct Gamate* g) {
 		prepareCallWithStack(g, 0xF021, 0x42, 0x55, 0x71, cases[i].p, cases[i].returnS);
 		uint64_t start = g->masterClocks;
 		runUntil(g, RETURN, 100000);
-		assert(g->masterClocks - start == 15892);
+		assert(g->masterClocks - start == 15848);
 		assert(!memcmp(g->vram, expected, sizeof(expected)));
 		assert(g->cpu.a == 0xFE && g->cpu.x == 0 && g->cpu.y == 7);
 		assert(g->cpu.s == cases[i].returnS && g->cpu.p == cases[i].status);
@@ -1337,7 +1337,7 @@ static void testRowLiteralCrossings(struct Gamate* g) {
 	prepareCall(g, 0xF021, 0, 0, 0, 0x24);
 	uint64_t start = g->masterClocks;
 	runUntil(g, RETURN, 100000);
-	assert(g->masterClocks - start == 33088);
+	assert(g->masterClocks - start == 33044);
 	assert(!memcmp(g->vram, expected, sizeof(expected)));
 	assert(g->cpu.a == 0xFE && g->cpu.x == 0 && g->cpu.y == 4 && g->cpu.p == 0x27);
 	assert(g->cpu.s == 0xFF);
@@ -1345,9 +1345,36 @@ static void testRowLiteralCrossings(struct Gamate* g) {
 
 	g->rom[0x2FC] = 0xFE;
 	g->ram[1] = 0x62;
+	start = g->masterClocks;
 	call(g, 0xF021, 0, 0, 0, 0x64, 100000);
+	assert(g->masterClocks - start == 15362);
 	assert(g->cpu.p == 0x67);
 	memcpy(g->rom + 0x2FC, saved, sizeof(saved));
+}
+
+static void testRowLiteralIrq(struct Gamate* g) {
+	static const uint8_t stream[] = { 2, 0x11, 0x22, 0xFF, 0xFE };
+	static const uint8_t callback[] = { 0xA2, 0x44, 0xA0, 0x77, 0xA9, 0xB3, 0x60 };
+	uint8_t savedCallback[sizeof(callback)];
+	memcpy(savedCallback, g->rom + 0x26, sizeof(savedCallback));
+	memcpy(g->rom + 0x26, callback, sizeof(callback));
+	memcpy(g->ram + 0x300, stream, sizeof(stream));
+	g->ram[0] = 0;
+	g->ram[1] = 3;
+	g->ram[0x0B] = 0;
+	g->ram[0x0C] = 1;
+	memset(g->ram + 0x0E, 0, 4);
+	g->ram[0x15] = 0;
+	prepareCall(g, 0xF021, 0x42, 0x55, 0x71, 0x20);
+	g->irqClocks = GAMATE_IRQ_PERIOD - 15310;
+	uint64_t writes = g->diagnostics.vramWrites;
+	uint64_t irqs = g->diagnostics.irqsTaken;
+	runUntil(g, RETURN, 100000);
+	assert(g->diagnostics.irqsTaken == irqs + 1);
+	assert(g->diagnostics.vramWrites == writes + 802);
+	assert(g->cpu.a == 0xFE && g->cpu.x == 0x44 && g->cpu.y == 4);
+	assert(g->cpu.s == 0xFF && g->cpu.p == 0x23);
+	memcpy(g->rom + 0x26, savedCallback, sizeof(savedCallback));
 }
 
 static uint8_t vramAt(const uint8_t* vram, unsigned column, unsigned row) {
@@ -2049,6 +2076,7 @@ int main(int argc, char** argv) {
 	testRowRuns(&g);
 	testRowLiterals(&g);
 	testRowLiteralCrossings(&g);
+	testRowLiteralIrq(&g);
 	testCompositor(&g);
 	testLargeRedrawIrqPhase(&g);
 	testObjectBackgroundPhase(&g);

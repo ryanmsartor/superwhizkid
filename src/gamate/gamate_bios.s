@@ -1283,8 +1283,9 @@ draw_row_runs:
 
 ; Clears plane-0 rows $E6-$FE, then writes literal stream bytes on absolute row offsets.
 draw_row_literals:
-	php
-	lda LCD_CONTROL_BASE
+	; Keep the clear-loop entry timing while avoiding a saved status byte.
+	nop
+	lda a:LCD_CONTROL_BASE
 	sta LCD_CONTROL
 	ldy #$E6
 @clear_row:
@@ -1302,12 +1303,17 @@ draw_row_literals:
 	ldy #$00
 @offset:
 	lda ($00),y
-	; Keep the measured per-read timing without changing V or the indexed pointer.
-	.repeat 6
+	cmp #$FE
+	bne @row
+	; The clear loop leaves X zero unless an interrupt callback changes it afterward.
+	rts
+@row:
+	; Balance the taken row branch without delaying the terminator.
+	.repeat 4
 	nop
 	.endrepeat
-	cmp #$FE
-	beq @end
+	jmp :+
+:
 	clc
 	adc #$E6
 	sta LCD_VRAM_ADDR_HI
@@ -1333,12 +1339,7 @@ draw_row_literals:
 	inc $01
 :
 	jmp @offset
-@end:
-	pla
-	; CMP already set C/Z and retained V; restoring A and X leaves those flags intact.
-	lda #$FE
-	ldx #$00
-	rts
+	.res $5B - (* - draw_row_literals), $EA
 
 ; Independently drawn, column-major 32x8 SWK mark, used for both LCD planes.
 startup_art:

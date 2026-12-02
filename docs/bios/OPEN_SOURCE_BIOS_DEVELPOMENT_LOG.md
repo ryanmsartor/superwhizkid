@@ -39,6 +39,47 @@ This log contains the project’s development history, provenance, validation, d
   isolated frame followed by a matching frame; this does not establish CPU/audio reconvergence.
   Those measurements predate the new artwork and are not current validation.
 
+## `$F021` completed-call timing
+
+- Local, read-only cartridge runs and controlled comparisons with both authentic BIOS revisions
+  informed an independent change to the row-literal service. The previous SWK implementation was
+  44 master clocks slow in the tested uninterrupted streams. No authentic firmware code or image
+  bytes were copied.
+- The new terminator dispatch avoids a redundant status push/pull and does not reload X after the
+  clear loop. It retains the previous clear-loop entry timing and balances the nonterminating row
+  path to preserve its measured cost. The 4 KiB image, startup artwork and later service placements
+  remain unchanged; changed image bytes are confined to the `$F021` implementation.
+- An independent model checked 320 purpose-written streams under SWK, UMC and Bit, including
+  empty streams, RAM and cartridge pointers, indexed crossings, Y wraps, decimal mode and row
+  overflow. All matched duration, port values, registers, status, checked RAM and peripherals.
+  SWK uses no additional stack bytes in those masked cases, versus up to two for the authentic
+  implementations; this is not a claim about arbitrary stack aliases or callbacks.
+- Authentic-entry replays covered 25 Volcano Panic and two Devil Castle calls against each authentic
+  BIOS, both masked and live: all 108 candidate variants matched elapsed duration, IRQ count,
+  ordered LCD values, VRAM, captured frames, LCD accumulation and checked return state. Masked LCD
+  timestamps still ranged from two clocks early to 26 late; live Volcano Panic timestamps ranged
+  from two early to 254 late.
+- A purpose-written callback changing A/X/Y and a disabled-callback case were each tested at 8,000
+  two-clock IRQ deadlines for one two-literal stream against each authentic BIOS. Compared results
+  included returned A/X/Y/P/S, VRAM, LCD position/plane, write and IRQ counts; durations were not
+  part of the match criterion. Disabled-callback matches improved from 7,978 to 8,000; enabled
+  matches improved from 6,896 to 7,075, with no previously matching case regressing. A callback
+  occurring after the clear can leave its X value visible at return, as in the tested authentic
+  cases. Other stream shapes, callback mutations, NMI and general IRQ phase remain unproven.
+- Eight previous/current SWK no-input runs spanning 16-512 KiB and the 4-in-1 completed 1,000
+  frames without an unsupported-opcode report or persistent self-loop. Final video and VRAM hashes
+  matched in all eight; frame-1,000 audio hashes differed in Devil Castle, QuizFighter and Volcano
+  Panic. Endpoint PCs also differed in those three titles; RAM hashes differed in QuizFighter
+  and Volcano Panic. These comparisons do not establish continuous audio equivalence or complete
+  gameplay.
+- Against either authentic BIOS in separate 1,000-frame no-input comparisons, Volcano Panic's
+  matching video frames changed from 915 to 911 and VRAM frames from 903 to 894. Under a
+  controller-cycle schedule they changed from 911 to 908 and from 893 to 883 respectively.
+  Devil Castle's video/VRAM matching counts were unchanged in both schedules. QuizFighter's
+  no-input video matches changed from 124 to 122 and VRAM matches from 15 to 14. These frame
+  comparisons expose timing-dependent differences rather than proving a gameplay regression;
+  audio samples were excluded from this particular comparison tool.
+
 ## Dinosaur Park bank-switch interruption and rectangle timing
 
 - Local, read-only runs of the user-supplied cartridge and BIOSes showed the previous SWK build
@@ -3675,7 +3716,8 @@ the same port sequence; the BIOS does not alter the sequence.
 
 Returns and side effects:
 
-- A=`$FE` and X=`$00`. Y is the low byte of the terminator's stream index. S is restored.
+- Without callback interference, A=`$FE` and X=`$00`. Y is the low byte of the terminator's
+  stream index. S is restored.
 - `$001` advances by `index >> 8` and is written only when the index wraps.
 - No other RAM below `$400` is written outside the stack page. Unlike `$F01B`, `$F021` does not
   write `$01A`.
@@ -3704,13 +3746,15 @@ Timing in master clocks, with CPU cycles in parentheses:
 - `literal_bytes` counts bytes written after row commands.
 - Crossing reads and Y wraps are defined as in `$F01B`.
 - `$015` and decimal mode do not affect timing.
-- Interrupts add only handler time.
+- In the observed cartridge calls, interrupts added only handler time.
 
 Interrupts:
 
 - The service does not mask interrupts, and authentic calls enter with I clear.
-- An interrupt changes neither the port sequence nor the register and status results. This assumes
-  the game's handler does not use the LCD ports, which held in the corpus.
+- In the observed cartridge calls, whose handlers did not use the LCD ports, interrupts changed
+  neither the port sequence nor the returned register and status results. The tested synthetic
+  callback can instead leave its X value at return when it interrupts after the clear loop;
+  arbitrary callback mutations are not characterized.
 
 #### Validation
 
