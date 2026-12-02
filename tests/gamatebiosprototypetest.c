@@ -135,11 +135,28 @@ static void testBoot(struct Gamate* g) {
 			sizeof(ayRegisterWrites));
 		runUntil(g, ENTRY, BOOT_LIMIT);
 		checkEntry(g);
-		assert(g->masterClocks == 30239300);
+		assert(g->masterClocks == 30239372);
 		assert(g->diagnostics.ayWrites - ayWrites == 16);
 		for (unsigned i = 0; i < 16; i++)
 			assert(g->diagnostics.ayRegisterWrites[i] - ayRegisterWrites[i] == 1);
 	}
+
+	for (unsigned pattern = 0; pattern < 3; pattern++) {
+		memset(g->rom + 0x1000, pattern == 1 ? 0xFF : 0, 0x1000);
+		if (pattern == 2) {
+			memset(g->rom + 0x1000, 0xFF, 256);
+			memset(g->rom + 0x1100, 0x01, 256);
+		}
+		unsigned checksum = 0;
+		for (unsigned i = 0x1000; i < 0x2000; i++) checksum += g->rom[i];
+		g->rom[0] = (uint8_t) checksum;
+		g->rom[1] = (uint8_t) (checksum >> 8);
+		gamateReset(g);
+		runUntil(g, ENTRY, BOOT_LIMIT);
+		checkEntry(g);
+		assert(g->masterClocks == 30239372);
+	}
+	makeCartridge(g->rom, g->romSize);
 
 	gamateReset(g);
 	g->protectionFailed = true;
@@ -157,6 +174,12 @@ static void testBoot(struct Gamate* g) {
 	runUntil(g, BAD_CHECKSUM, 100000);
 	assert(g->protectionPassed);
 	g->rom[0x1000] ^= 1;
+
+	g->rom[1] ^= 1;
+	gamateReset(g);
+	runUntil(g, BAD_CHECKSUM, 100000);
+	assert(g->protectionPassed);
+	g->rom[1] ^= 1;
 
 	gamateReset(g);
 	runUntil(g, ENTRY, BOOT_LIMIT);

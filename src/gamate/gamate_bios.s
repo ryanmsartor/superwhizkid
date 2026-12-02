@@ -145,7 +145,7 @@ reset:
 	lda #$00
 	sta $00
 	sta $01
-	sta $02
+	; $02 is still zero from the low-RAM clear.
 	lda #$70
 	sta $03
 	ldy #$00
@@ -154,9 +154,10 @@ reset:
 	clc
 	adc $00
 	sta $00
-	bcc :+
-	inc $01
-:
+	; Propagate carry without a cartridge-dependent branch.
+	lda $01
+	adc #$00
+	sta $01
 	iny
 	bne @checksum_byte
 	inc $03
@@ -248,7 +249,7 @@ animate_logo:
 	jsr wait_24_irqs
 	dex
 	bne @wait_block
-	jsr wait_20_irqs
+	jsr wait_19_irqs
 	rts
 
 clear_plane:
@@ -316,10 +317,10 @@ wait_24_irqs:
 	sta WAIT_COUNTER
 	rts
 
-wait_20_irqs:
+wait_19_irqs:
 	lda WAIT_COUNTER
-	cmp #$14
-	bcc wait_20_irqs
+	cmp #$13
+	bcc wait_19_irqs
 	lda #$00
 	sta WAIT_COUNTER
 	sec
@@ -2238,10 +2239,10 @@ fill_rectangle_common:
 	.res 2, $EA
 
 finalize_boot:
-	; The shortened delay accounts for both startup-art draws before the final IRQ.
+	; Balance the constant-time checksum and startup-art draws before the final IRQ.
 	lda #$00
 	sta WAIT_COUNTER
-	ldx #$01
+	ldx #$04
 @final_irq_delay_outer:
 	ldy #$00
 @final_irq_delay_inner:
@@ -2249,13 +2250,14 @@ finalize_boot:
 	bne @final_irq_delay_inner
 	dex
 	bne @final_irq_delay_outer
-	ldy #$F3
+	ldy #$3A
 @final_irq_delay_tail:
 	dey
 	bne @final_irq_delay_tail
 	nop
 	nop
-	bit $00
+	; X is zero; the indexed load keeps A zero and provides four-cycle padding.
+	lda $00,x
 	sta IRQ_COUNTER_31_24
 	sta IRQ_COUNTER_23_16
 	lda #$03

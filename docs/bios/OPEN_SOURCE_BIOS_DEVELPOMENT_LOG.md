@@ -113,6 +113,58 @@ This log contains the project’s development history, provenance, validation, d
   and entry phase remain unmodified. The changed VRAM may affect subsequent execution, so these
   counts are supplementary counterfactuals, not raw observations.
 
+## Baseball entry-phase investigation
+
+- Local read-only Baseball runs under UMC and SWK used the 1,000-frame controller-cycle schedule.
+  Raw LCD/VRAM equality was 768/746 frames; the longest consecutive LCD mismatch was three frames.
+  SWK entered 3,232 master clocks before UMC, although both entered 218 clocks after their last
+  boot IRQ. Aligning only SWK's entry frame and LCD phase in memory raised equality to 993/994.
+  This is a phase intervention, not proof of complete game-state or audio equivalence.
+- SWK's first boot IRQ was accepted at 206,866 clocks for Baseball and 210,098 for Brick Blaster;
+  that same 3,232-clock difference remained at cartridge entry. UMC's first two IRQ acceptance
+  clocks matched between those cartridges. The independent SWK checksum's carry-dependent branch
+  varies execution time before interrupts are enabled. A constant-time 16-bit accumulation and
+  recalibrated boot-only waits now target UMC entry timing without moving resident services.
+  The first constant-time prototype was 5,868 clocks early for both games; the final delay was
+  adjusted to remove that measured difference. No authentic firmware code or cartridge data was
+  copied.
+- Synthetic cartridges with zero bytes, all `$FF` bytes and a 16-bit-wrapping sum of zero reach
+  entry at 30,239,372 master clocks, IRQ age 218, with the existing checked entry state. The
+  earlier synthetic test pattern and failed low- and high-byte checksums also pass. All five
+  configured tests pass. The checksum pointer's low byte remains zero from the earlier RAM clear.
+- With the same 1,000-frame controller-cycle input, Baseball now matches UMC for 993 LCD and 994
+  VRAM frames, compared with 768/746 before. With no input, matches rise from 664/668 to 997/995.
+  Brick Blaster's UMC comparison remains 716/717 raw and 980/983 `$F000`-controlled frames.
+  For Baseball, Bit versus the new SWK gives 972/976; UMC versus Bit gave 975/979 in the same
+  input campaign. The alternative phase alignment above changes input sampling and is only a
+  causal experiment, not a firmware implementation.
+- A 62-cartridge UMC/input comparison at 1,000 post-entry frames completed with the new firmware.
+  Raw LCD/VRAM matches increased from 51,997/51,662 to 54,797/54,915 of 62,000; separate
+  `$F000`-controlled matches increased from 55,862/55,536 to 58,781/58,981. Raw LCD counts
+  improved in 58 games, stayed equal in one and decreased in three; VRAM improved in 57,
+  stayed equal in three and decreased in two. In the controlled runs Enchanted Bricks decreased
+  by 4/2 frames, Tennis by 6/3 and Witty Apee by 3/3. These are real metric regressions even
+  though exact entry phase matches UMC; aggregate improvement is not a proof of non-regression.
+- Both authentic revisions and SWK were also checked for Cube Up (16 KiB), Brick Blaster
+  (32 KiB), Baseball (64 KiB), Fantasy Travel (128 KiB), the 4-in-1 mapper, Basketball
+  (256 KiB) and Dinosaur Park (512 KiB). All seven SWK entries match UMC's master, frame, LCD
+  and IRQ phase; Bit is 58 master clocks later. Their no-input 1,000-frame endpoint
+  comparisons include video, VRAM, CPU, activity and sampled audio hashes. SWK's frame-1000
+  video and VRAM hashes were unchanged in six games; Baseball's video changed to UMC's hash
+  while its VRAM hash stayed the same. Audio hashes and some PCs/counters changed; Brick
+  Blaster's sampled video, audio, PC and final RAM/VRAM hashes stayed the same.
+- For the three controlled-count decreases, additional no-input 1,000-frame checks found
+  unchanged old/new SWK frame-1000 video and VRAM hashes and unchanged final RAM hashes, with
+  sampled audio hashes changing for Enchanted Bricks and Witty Apee. In diagnostic input-driven
+  runs, setting new SWK's entry frame and LCD phase to old SWK's made all 1,000 LCD and VRAM
+  frames match between the two SWK versions in each of those three games and Baseball. This
+  implicates phase-dependent sampling, not a proof of complete state equivalence. The overall
+  correction is retained despite the small individual count decreases.
+- Entry RAM comparisons for Baseball, Brick Blaster, Dinosaur Park and Tennis found only two
+  differing stack-residue bytes (`$01F8-$01F9`); their significance to other cartridges is not
+  established. Timing of the startup animation and sampled audio can change. These local emulator
+  runs do not establish complete gameplay, continuous-audio or physical-hardware equivalence.
+
 ## `$F021` completed-call timing
 
 - Local, read-only cartridge runs and controlled comparisons with both authentic BIOS revisions
