@@ -1031,6 +1031,22 @@ struct BitmapPhase {
 	unsigned events;
 };
 
+struct FixedRectangleTrace {
+	uint8_t registers[838], values[838];
+	unsigned events;
+};
+
+static void captureFixedRectangle(void* context, const struct Gamate* g,
+		uint8_t reg, uint8_t value) {
+	struct FixedRectangleTrace* trace = context;
+	(void) g;
+	if (trace->events < sizeof(trace->registers)) {
+		trace->registers[trace->events] = reg;
+		trace->values[trace->events] = value;
+	}
+	trace->events++;
+}
+
 static void captureBitmapPhase(void* context, const struct Gamate* g,
 		uint8_t reg, uint8_t value) {
 	struct BitmapPhase* phase = context;
@@ -1141,9 +1157,12 @@ static void testFixedRectangle(struct Gamate* g) {
 			uint64_t writes = g->diagnostics.vramWrites;
 			uint64_t lcd = g->diagnostics.lcdWrites;
 			uint64_t clocks = g->masterClocks;
+			struct FixedRectangleTrace trace = { 0 };
+			gamateSetLcdDiagnosticWatch(g, captureFixedRectangle, &trace);
 			prepareCall(g, 0xF00F, 0xA5, 0x35, 0x68, ps[p]);
 			for (unsigned instruction = 0; instruction < 20000 && g->cpu.pc != RETURN; instruction++)
 				step(g);
+			gamateSetLcdDiagnosticWatch(g, NULL, NULL);
 			assert(g->cpu.pc == RETURN);
 			for (unsigned row = 0xE6; row <= 0xFE; row++) {
 				for (unsigned column = 0; column < 31; column++)
@@ -1151,7 +1170,16 @@ static void testFixedRectangle(struct Gamate* g) {
 			}
 			assert(!memcmp(g->vram, expected, sizeof(g->vram)));
 			assert(g->diagnostics.vramWrites - writes == 775);
-			assert(g->diagnostics.lcdWrites - lcd == 829);
+			assert(g->diagnostics.lcdWrites - lcd == 838);
+			assert(trace.events == 838);
+			assert(trace.registers[0] == 1 && trace.values[0] == (uint8_t) (controls[c] | 0x40));
+			for (unsigned column = 0; column < 31; column++) {
+				unsigned event = 1 + column * 27;
+				assert(trace.registers[event] == 5 && trace.values[event] == 0xE6);
+				assert(trace.registers[event + 1] == 4 && trace.values[event + 1] == column);
+				for (unsigned row = 0; row < 25; row++)
+					assert(trace.registers[event + 2 + row] == 7);
+			}
 			assert(g->masterClocks - clocks == 15930);
 			assert(g->cpu.a == 0 && g->cpu.x == 0 && g->cpu.y == 0);
 			assert(g->cpu.p == (uint8_t) ((ps[p] & 0x7C) | 0x03));

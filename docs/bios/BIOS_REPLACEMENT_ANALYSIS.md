@@ -200,7 +200,7 @@ stay under temporary local storage.
 | `$F006` counter wait | Exact | 42-clock ready path, 5-n IRQ wait and zeroed `$00B` |
 | `$F009` long wait | Exact isolated; live phase partial | 42-clock ready path, 24-n IRQ wait and callback-modified X preserved; Brick Blaster IRQ 109 matches UMC |
 | `$F00C` plane clear | Exact controlled/lived scope | 247,326-master-clock uninterrupted duration, 12,800 VRAM writes and 13,602 LCD writes; Brick Blaster 7/8-IRQ calls match |
-| `$F00F` fixed clear | Exact controlled | 775 VRAM writes, 829 LCD writes and 15,930 master clocks |
+| `$F00F` fixed clear | Exact tested write order and duration | 775 VRAM writes, 838 ordered LCD writes and 15,930 master clocks |
 | `$F012` glyph run | Exact tested duration; phase partial | Exact tested selector, crossing, width and first Brick Blaster live call; LCD-write timestamps and wider callback contexts remain open |
 | `$F015` bitmap copy | Exact tested duration; ordinary write phase matched | 1x256-4x256 durations 19,822/39,410/58,998/78,586 remain exact. The first frame-22 LDK call now matches all 73 UMC LCD-write timestamps and its 2,994-clock duration while retaining ordered writes and final VRAM. Synthetic 2-column/16-row phase coverage holds all 73 writes at the UMC-derived cadence. A/N/Z/C remain observed residue, not a caller requirement. The encoded 256-row helper accepts the bounded synthetic IRQ two clocks earlier than UMC; broader source-wrap, IRQ and callback phase remain open |
 | `$F018` pair stream | Exact tested duration; partial IRQ/write phase | Exact in 1,373 boundary/layout, 1,280 live-status and 131,072 decimal/flag cases; all five IRQs in Brick Blaster's first call match UMC; broader event phase remains open |
@@ -410,6 +410,22 @@ the differing `$F000` artwork positions in both in-memory machines.
 ### Current F027 event-phase deficiencies
 
 First-call measurements below use masked IRQs and call-relative master clocks, except where noted.
+
+Witty Apee is the next measured target. After correcting `$F00F`'s LCD write order, its 1,000-frame
+UMC/SWK comparison remains at 2 LCD-matching frames before the next difference at frame 11, and 6
+VRAM-matching frames before the next difference at frame 23. Same-entry replay of Witty's third
+`$F027` call (frame 8) gives equal masked duration (138,014 clocks), ordered LCD values (1,912
+events), and VRAM output, but not event phase: the first control write is at 164 SWK / 166 UMC, the
+first selector high-address write at 260 / 226, the final selector low-address write at 1,016 / 694,
+and the first redraw data write at 1,328 / 934. Selector rows are spaced 84 SWK / 50 UMC clocks.
+This call also produces a captured-frame mismatch in the masked same-entry replay. These results
+make the large-redraw selector traversal the next correction target; they do not yet prove that it
+alone causes the uninterrupted frame-11 divergence.
+
+The correction should reduce work inside the selector-row traversal and move any balancing work
+after the redraw writes, preserving the call duration, selector order, source reads, scratch effects,
+IRQ-visible boundaries, and callback behavior. Validate the Witty replay plus existing large/small,
+wrapped, selector, and IRQ-phase matrices before attributing any frame-level improvement to it.
 
 | Event | SWK | UMC |
 | --- | ---: | ---: |

@@ -2,6 +2,37 @@
 
 This log contains the project’s development history, provenance, validation, design decisions, and limitations for the independently authored experimental Gamate BIOS. It is not an authenticity or hardware-accuracy claim; consult the individual findings for their stated evidence and limits.
 
+## Witty Apee `$F00F` write-order correction and next desync target
+
+- Local black-box comparison used the user-supplied UMC BIOS and Witty Apee cartridge read in place,
+  with the project-authored `gamatebiosprobe`, `gamatebioscalls`, and `gamatebioscompare` tools.
+  No firmware or cartridge bytes were retained. The BIOS was treated as a black box; no code was
+  disassembled, translated, or copied.
+- Witty Apee's first `$F00F` call showed 838 UMC LCD writes versus 829 in SWK, despite equal
+  15,930-master-clock duration and 775 cleared VRAM bytes. The ordered UMC behavior is one control
+  write with row increment enabled, then 31 columns, each selecting row `$E6` and its column before
+  25 zero data writes. This covers plane 0, rows `$E6-$FE`, columns 0-30 and ends at `$1FFE`.
+- SWK now emits that ordered sequence and retains the measured VRAM coverage, scratch results,
+  return state and 15,930-clock duration. The synthetic prototype test checks all 838 register
+  events and their order. The UMC/SWK Witty 1,000-frame comparison did not improve: it still matches
+  LCD through frame 2 before differing at frame 11, and VRAM through frame 6 before differing at
+  frame 23. Therefore `$F00F`'s prior ordering discrepancy was real but was not sufficient to
+  explain the observed desync.
+- Same-entry replay identified the next target in Witty's third `$F027` call, entered at frame 8.
+  With IRQs masked, UMC and SWK both take 138,014 clocks, emit the same 1,912 ordered LCD values,
+  and produce the same VRAM output, but the redraw event phase differs: first control 166/164,
+  first selector high-address 226/260, last selector low-address 694/1,016, and first redraw data
+  write 934/1,328 master clocks (UMC/SWK). Selector-row spacing is 50/84 clocks. The captured
+  frame differs in this same-entry replay. This supports the large-redraw selector traversal as the
+  next correction target, while not proving it is the only cause of the uninterrupted frame-11
+  divergence.
+- Next work: reduce selector-row traversal overhead, retain the selector/address/read/store order,
+  and move any duration-balancing work after the redraw writes. Require synthetic selector and
+  wrap matrices, exact ordered event timestamps, IRQ-boundary checks, the Witty same-entry replay,
+  and a fresh 1,000-frame Witty comparison before claiming a desync improvement. The current
+  replacement still has known broader `$F027` event-phase limitations; do not add a Witty-specific
+  delay or compensate in CPU/IRQ emulation.
+
 ## Independently authored startup presentation
 
 - First-frame follow-up using local UMC and Bit BIOSes and four cartridges read in place:

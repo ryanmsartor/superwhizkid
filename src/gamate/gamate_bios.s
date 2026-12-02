@@ -598,7 +598,7 @@ small_source_entry:
 
 clear_fixed_rectangle:
 	lda LCD_CONTROL_BASE
-	and #$BF
+	ora #$40
 	sta LCD_CONTROL
 	lda #$00
 	sta $A8
@@ -611,35 +611,32 @@ clear_fixed_rectangle:
 	sta $1C
 	lda #$19
 	sta $1D
-	lda #$00
-	ldy #$E6
-@row:
-	sta LCD_VRAM_ADDR_LO
-	tya
-	sta LCD_VRAM_ADDR_HI
-	ldx #31
-	lda #$00
+	ldx #$00
 @column:
-	sta LCD_VRAM_WRITE
-	dex
-	bne @column
-	iny
-	cpy #$FF
-	bne @row
-	lda LCD_CONTROL_BASE
-	ora #$40
-	sta LCD_CONTROL
-	lda #$1E
-	sta LCD_VRAM_ADDR_LO
-	lda #$FF
+	lda #$E6
 	sta LCD_VRAM_ADDR_HI
+	txa
+	sta LCD_VRAM_ADDR_LO
+	ldy #25
+	lda #$00
+@row:
+	sta LCD_VRAM_WRITE
+	dey
+	bne @row
+	inx
+	cpx #31
+	bne @column
+	ldx #$00
+	jmp fixed_rectangle_after_pad
+	.res 12, $EA
+fixed_rectangle_after_pad:
 fixed_rectangle_space:
-	; 412 CPU cycles, preserving V and the hardware-write phase; IRQ boundaries differ.
-	ldy #$51
+	; Keep the measured duration and V while matching the row/column port sequence.
+	ldy #$31
 @delay:
 	dey
 	bne @delay
-	.repeat 3
+	.repeat 1
 	nop
 	.endrepeat
 	lda #$00
