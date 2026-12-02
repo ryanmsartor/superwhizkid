@@ -32,6 +32,18 @@ This log contains the project’s development history, provenance, validation, d
   and a fresh 1,000-frame Witty comparison before claiming a desync improvement. The current
   replacement still has known broader `$F027` event-phase limitations; do not add a Witty-specific
   delay or compensate in CPU/IRQ emulation.
+- Rejected large-redraw cursor-loop experiment: a temporary rewrite used the current row address in
+  Y and precomputed each column address, then restored the 138,014-clock masked duration with 67
+  CPU cycles after capture. It reduced selector-row spacing from 84 to 60 clocks and moved the
+  first redraw data write from 1,328 to 1,194 clocks, but moved the first selector high-address
+  write later (260 to 286, versus UMC's 226). Witty's first LCD/VRAM divergence frames stayed 11/23.
+  In the 1,000-frame controller-cycle pair, raw video/VRAM matching counts changed 789/822 to
+  789/825, maximum pixel difference rose 123 to 134, and `$F000`-controlled matching counts changed
+  937/971 to 936/974. The masked frame mismatch and 1,132-clock maximum event-time difference in
+  the same-entry `$F027` replay remained; a focused IRQ case also accepted at 844 instead of UMC's
+  842 master clocks. The rewrite was discarded because the results were mixed and it regressed a
+  tested IRQ boundary. This does not invalidate the measured selector traversal mismatch; it shows
+  that moving arithmetic alone is not a sufficient correction.
 
 ## Independently authored startup presentation
 

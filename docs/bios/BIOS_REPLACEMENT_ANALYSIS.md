@@ -426,6 +426,10 @@ The correction should reduce work inside the selector-row traversal and move any
 after the redraw writes, preserving the call duration, selector order, source reads, scratch effects,
 IRQ-visible boundaries, and callback behavior. Validate the Witty replay plus existing large/small,
 wrapped, selector, and IRQ-phase matrices before attributing any frame-level improvement to it.
+The first cursor-only rewrite is rejected: it improved row spacing and first-data timing but left the
+earliest Witty divergence unchanged, worsened maximum pixel difference, and missed a tested IRQ
+boundary by two master clocks. See the development log for the full scope and metrics. A follow-up
+must also correct first-address setup timing and pass the IRQ grid before a corpus sweep.
 
 | Event | SWK | UMC |
 | --- | ---: | ---: |
