@@ -3972,6 +3972,31 @@ caller-RAM scratch byte.
   equality. A route to zero needs both a new state layout and a deliberately calibrated internal
   event phase, not only a shorter endpoint.
 
+#### `$F01E` redesign space preparation
+
+- The independent firmware now shares the `BIT CORPORATION` suffix of its cartridge identity
+  string with the protection handshake. This frees 15 bytes for the unchanged `$F018` add-four
+  helper, which formerly occupied the same-page gap immediately before the `$F01E` body. The gap
+  is now available for a new pass wrapper, and a linker assertion keeps its end in the terminator
+  branch's page. Another assertion keeps the indexed protection-string reads within one page.
+  Existing segment and service-body addresses are unchanged; the helper's instructions and their
+  execution time are unchanged. Firmware bytes in the old string location are no longer the same,
+  so arbitrary callers using those internal bytes as graphics remain outside this validation.
+- This is preparation, not a new `$F01E` implementation: its masked residual remains **+22 master
+  clocks**. The previously attempted pass-state design overflowed by 27 bytes; the recovered
+  15-byte contiguous gap does not by itself establish that the design will fit, nor that it will
+  preserve callbacks or improve frame equality. Its location and helper relocation also leave
+  IRQ/NMI return-address observations and arbitrary callback behavior open.
+- All five CTest targets passed, including synthetic boot timing and `$F01E` callback cases.
+  `$F01E` boundary, entry-status and transparent/decimal/overflow matrices retained +22 clocks
+  and matching checked outputs in 838, 1,280 and 1,024 cases respectively. The relocated `$F018`
+  helper passed its 1,373 boundary and 1,280 entry-status cases.
+- Old/new SWK controller-cycle comparisons ran 1,000 frames each in Time Warrior, Volcano Panic,
+  Brick Blaster and the 4-in-1 cartridge. All 1,000 LCD and VRAM frames matched in each game.
+  These comparisons exclude audio samples, AY phase and absolute clock equality and do not prove
+  arbitrary gameplay or physical-hardware equivalence. The synthetic replay used the local
+  Time Warrior and Brick Blaster contexts; no BIOS or cartridge payload was retained.
+
 ### Plane-0 row-literal stream service: `$F021`
 
 `$F021` is fully defined for every observed calling context and for the synthetic edge classes

@@ -947,17 +947,8 @@ tile_stream_end:
 	rts
 	.res $F3 - (* - draw_glyph_run), $EA
 tile_stream_start:
-f018_add_four:
-	nop
-	nop
-	ldx $03
-	inx
-	inx
-	inx
-	inx
-	stx $03
-	jmp f018_bit7_done
-	.res 15 - (* - f018_add_four), $EA
+; Adjacent space for a redesigned pass wrapper without moving the timed stream body.
+	.res 15, $EA
 draw_tile_stream:
 	lda LCD_CONTROL_BASE
 	ora #$40
@@ -973,6 +964,8 @@ draw_tile_stream:
 @terminator_branch:
 	beq tile_stream_end
 	.assert .hibyte(@terminator_branch + 2) = .hibyte(tile_stream_end), lderror, "F01E terminator branch must stay within a page"
+	.assert .hibyte(@terminator_branch + 2) = .hibyte(tile_stream_start), lderror, "F01E wrapper space must stay on the branch page"
+	.assert .hibyte(tile_stream_start) = .hibyte(tile_stream_start + 14), lderror, "F01E wrapper space must not cross a page"
 	sta $19
 	txa
 	pha
@@ -2395,10 +2388,22 @@ overflow_flag:
 	.byte $40
 zero_flag:
 	.byte $00
+f018_add_four:
+	nop
+	nop
+	ldx $03
+	inx
+	inx
+	inx
+	inx
+	stx $03
+	jmp f018_bit7_done
+	.res 15 - (* - f018_add_four), $EA
+cartridge_identity:
+	.byte "COPYRIGHT "
 protection_identifier:
 	.byte "BIT CORPORATION"
-cartridge_identity:
-	.byte "COPYRIGHT BIT CORPORATION"
+	.assert .hibyte(protection_identifier) = .hibyte(protection_identifier + 14), lderror, "protection identifier must not cross a page"
 
 .segment "SMALL_REDRAW"
 copy_object_record_middle:
