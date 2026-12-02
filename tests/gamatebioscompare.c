@@ -141,6 +141,73 @@ static void recordPairFrame(struct PairMetrics* m, const struct Gamate* a,
 	}
 }
 
+struct F000Control {
+	bool active, slotExecuted, overflow;
+	unsigned interruptDepth, writeCount;
+	uint16_t returnPc, writes[4];
+	uint8_t returnStack;
+};
+
+static void recordF000Write(void* context, const struct Gamate* g, uint8_t reg, uint8_t value) {
+	struct F000Control* control = context;
+	(void) value;
+	if (!control->active || control->interruptDepth || reg != 7 ||
+			g->diagnostics.diagnosticInstructionPc < 0xE000) return;
+	if (control->writeCount == sizeof(control->writes) / sizeof(control->writes[0])) {
+		control->overflow = true;
+		return;
+	}
+	control->writes[control->writeCount++] = (g->vramAddress << 1) | g->vramPlane;
+}
+
+static bool stepF000Controlled(struct Gamate* g, struct F000Control* control) {
+	uint16_t pc = g->cpu.pc;
+	if (pc == 0xF000) {
+		if (control->active && (control->slotExecuted || control->interruptDepth)) {
+			fprintf(stderr, "nested $F000 call cannot be controlled\n");
+			return false;
+		}
+		if (!control->active) {
+			uint8_t s = g->cpu.s;
+			control->active = true;
+			control->returnPc = (uint16_t) ((g->ram[0x100 | (uint8_t) (s + 1)] |
+				(uint16_t) g->ram[0x100 | (uint8_t) (s + 2)] << 8) + 1);
+			control->returnStack = (uint8_t) (s + 2);
+		}
+	}
+	uint8_t opcode = control->active ? gamatePeek(g, pc) : 0;
+	uint64_t irqs = g->diagnostics.irqsTaken, nmis = g->diagnostics.nmisTaken;
+	control->writeCount = 0;
+	unsigned cycles = gamateCpuStep(g);
+	if (control->overflow) {
+		fprintf(stderr, "too many $F000 writes in one instruction\n");
+		return false;
+	}
+	/* CPU bus writes precede device-clock advancement in the diagnostic runner. */
+	for (unsigned i = 0; i < control->writeCount; i++) g->vram[control->writes[i]] = 0;
+	bool interrupted = g->diagnostics.irqsTaken != irqs || g->diagnostics.nmisTaken != nmis;
+	if (control->active) {
+		if (interrupted || opcode == 0x00) control->interruptDepth++;
+		else if (opcode == 0x40 && control->interruptDepth) control->interruptDepth--;
+		if (pc == 0xF000 && !interrupted) control->slotExecuted = true;
+		if (!interrupted && !control->interruptDepth && opcode == 0x60 &&
+				g->cpu.s == control->returnStack) {
+			if (g->cpu.pc != control->returnPc) {
+				fprintf(stderr, "$F000 returned to an unexpected address\n");
+				return false;
+			}
+			control->active = false;
+			control->slotExecuted = false;
+		}
+		if (control->active && !control->interruptDepth && g->cpu.pc < 0xE000) {
+			fprintf(stderr, "$F000 left BIOS without its expected return\n");
+			return false;
+		}
+	}
+	gamateRunClocks(g, cycles * 2);
+	return true;
+}
+
 static int comparePair(int argc, char** argv) {
 	if (argc < 5 || argc > 6) {
 		fprintf(stderr, "usage: %s --pair cartridge umc_bios swk_bios [frames=1000]\n", argv[0]);
@@ -161,42 +228,49 @@ static int comparePair(int argc, char** argv) {
 	size_t romSize = 0, biosSize[2] = { 0, 0 };
 	uint8_t* rom = readFile(argv[2], &romSize);
 	uint8_t* bios[2] = { readFile(argv[3], &biosSize[0]), readFile(argv[4], &biosSize[1]) };
-	struct Gamate* g = calloc(2, sizeof(*g));
+	struct Gamate* g = calloc(4, sizeof(*g));
 	if (!rom || !bios[0] || !bios[1] || !g) {
 		fprintf(stderr, "could not read inputs or allocate machines\n");
 		free(rom); free(bios[0]); free(bios[1]); free(g);
 		return 2;
 	}
-	for (unsigned i = 0; i < 2; i++) gamateInit(&g[i]);
+	for (unsigned i = 0; i < 4; i++) gamateInit(&g[i]);
 	int status = 1;
-	for (unsigned i = 0; i < 2; i++) {
-		if (!gamateLoad(&g[i], rom, romSize, bios[i], biosSize[i]) || !boot(&g[i])) {
+	for (unsigned i = 0; i < 4; i++) {
+		if (!gamateLoad(&g[i], rom, romSize, bios[i % 2], biosSize[i % 2]) || !boot(&g[i])) {
 			fprintf(stderr, "machine %u did not reach cartridge entry\n", i);
 			goto cleanup;
 		}
 	}
+	struct F000Control control[2] = { 0 };
+	for (unsigned i = 0; i < 2; i++) gamateSetLcdDiagnosticWatch(&g[i + 2], recordF000Write, &control[i]);
 	uint64_t pressed[2] = { g[0].diagnostics.pressedControllerReads,
 		g[1].diagnostics.pressedControllerReads };
-	struct PairMetrics metrics = { 0 };
+	struct PairMetrics metrics = { 0 }, controlled = { 0 };
 	for (unsigned n = 0; n < frames; n++) {
 		unsigned frame = n + 1;
-		for (unsigned i = 0; i < 2; i++) {
+		for (unsigned i = 0; i < 4; i++) {
 			g[i].buttons = buttonsForFrame(frame, true);
 			g[i].frameDone = false;
 			unsigned instructions = 0;
 			while (!g[i].frameDone) {
 				uint16_t pc = g[i].cpu.pc;
 				if (g[i].cpu.stopped || ++instructions > 100000 ||
-						(i == 1 && (pc == 0xF036 || pc == 0xF039 ||
+						(i % 2 == 1 && (pc == 0xF036 || pc == 0xF039 ||
 							pc == 0xF03C || pc == 0xF03F))) {
 					fprintf(stderr, "machine %u stopped at frame %u, PC=$%04X\n", i, frame, pc);
 					goto cleanup;
 				}
-				unsigned cycles = gamateCpuStep(&g[i]);
-				gamateRunClocks(&g[i], cycles * 2);
+				if (i >= 2) {
+					if (!stepF000Controlled(&g[i], &control[i - 2])) goto cleanup;
+				} else {
+					unsigned cycles = gamateCpuStep(&g[i]);
+					gamateRunClocks(&g[i], cycles * 2);
+				}
 			}
 		}
 		recordPairFrame(&metrics, &g[0], &g[1], frame);
+		recordPairFrame(&controlled, &g[2], &g[3], frame);
 	}
 	printf("%u\t%u\t%u\t%u\t%u\t%u\t",
 		metrics.firstMatch[0], metrics.nextDifference[0],
@@ -204,12 +278,13 @@ static int comparePair(int argc, char** argv) {
 		metrics.matches[0], metrics.matches[1]);
 	if (frames == 1) printf("-\t-\t-\t");
 	else printf("%u\t%u\t%u\t", metrics.maxPixels, metrics.maxPixelsFrame, metrics.maxVramBytes);
-	printf("%llu\t%llu\n",
+	printf("%llu\t%llu\t%u\t%u\n",
 		(unsigned long long) (g[0].diagnostics.pressedControllerReads - pressed[0]),
-		(unsigned long long) (g[1].diagnostics.pressedControllerReads - pressed[1]));
+		(unsigned long long) (g[1].diagnostics.pressedControllerReads - pressed[1]),
+		controlled.matches[0], controlled.matches[1]);
 	status = 0;
 cleanup:
-	for (unsigned i = 0; i < 2; i++) gamateFree(&g[i]);
+	for (unsigned i = 0; i < 4; i++) gamateFree(&g[i]);
 	free(rom); free(bios[0]); free(bios[1]); free(g);
 	return status;
 }

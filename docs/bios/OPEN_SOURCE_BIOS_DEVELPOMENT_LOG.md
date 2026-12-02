@@ -67,6 +67,52 @@ This log contains the project’s development history, provenance, validation, d
   isolated frame followed by a matching frame; this does not establish CPU/audio reconvergence.
   Those measurements predate the new artwork and are not current validation.
 
+## Bomb Blaster display comparison diagnosis
+
+- Local, read-only runs of both Bomb Blaster dumps and the UMC, Bit and SWK BIOSes used the
+  1,000-frame controller-cycle schedule in the
+  [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md#umc-versus-swk-62-cartridge-input-comparison).
+  They used the emulator and experimental firmware at commit `277863e`. Only derived counts,
+  coordinates, addresses and timing were retained; no cartridge or authentic BIOS bytes were
+  retained or copied into the firmware.
+- For the ordinary dump, UMC versus SWK matches 166 LCD and 161 VRAM frames. Frame 7 already
+  differs by 70 LCD pixels despite identical frame-boundary VRAM. At frame 8, the cartridge
+  calls `$F000` from `$816B` and the two BIOSes draw their different 64-byte marks. Their
+  uninterrupted completed calls both take 3,278 master clocks. The call repeats at frame 337.
+  At frames 10-16 the only difference is 123 pixels within x=64-94, y=140-147, corresponding
+  to 64 VRAM bytes in four byte columns and eight rows. Across the run, 678 differing LCD frames
+  have differences confined to x=64-95, y=140-147; ignoring that rectangle gives 844 matching
+  frames. Ignoring the corresponding VRAM rectangle gives 829 matches. This deliberately
+  ignores any other differences inside that rectangle too.
+- In a separate causal control, immediately after frames 8 and 337 the diagnostic copied only
+  those 64 VRAM bytes from the UMC machine to the SWK machine in memory. It did not alter either
+  BIOS or cartridge file or retain the copied data. The ordinary dump then had 843 matching LCD
+  and 829 matching VRAM frames; the alternate had 842 and 829, versus 166 and 161 without the
+  intervention. This intervention is not a proposed firmware change. For the ordinary dump, the
+  longest consecutive LCD mismatch run fell from 498 frames to three. Without input, the original
+  comparison had five matching LCD frames, but 819 other frames differed only inside that same
+  rectangle. These results identify the artwork as the dominant cause of the low raw match count.
+- A separate phase control aligned SWK's entry frame-clock and LCD row/pass/clock with UMC, in
+  addition to the two in-memory mark substitutions. SWK normally entered 1,024 master clocks
+  earlier for the ordinary dump: frame-clock values were 57,748 SWK and 58,772 UMC; both IRQ
+  timers had age 218. With both phase adjustments the ordinary dump matched 903 LCD and 930
+  VRAM frames. Adjusting frame phase alone gave 838/930; adjusting LCD phase alone gave 897/829.
+  These artificial phase changes can affect both frame sampling and when the scheduled input is
+  applied; they do not prove an appropriate hardware or firmware fix.
+- The original runs completed the same sequence of 6,228 cartridge-to-BIOS service calls. The
+  first `$F000` call began 26 post-entry master clocks later under SWK; the second began 36 clocks
+  later. At frame 809, even after mark substitution, VRAM matches while 196 progressively captured
+  pixels differ. These observations support remaining transient timing/scan effects, but do not
+  isolate every residual mismatch or prove full game-state or audio synchronization. As a context
+  check, UMC versus Bit matched 911 LCD and 934 VRAM frames in the same input campaign. No
+  physical-hardware or complete-playthrough validation was performed.
+- The retained corpus comparison uses a different control from the frame-boundary substitution
+  above: separate machines zero BIOS-side `$F000` data writes after each writing instruction, while
+  leaving interrupt-handler writes intact. In the 1,000-frame controller-cycle run this yields
+  844 LCD and 829 VRAM matches for Bomb Blaster, and 843/829 for its alternate dump. Boot artwork
+  and entry phase remain unmodified. The changed VRAM may affect subsequent execution, so these
+  counts are supplementary counterfactuals, not raw observations.
+
 ## `$F021` completed-call timing
 
 - Local, read-only cartridge runs and controlled comparisons with both authentic BIOS revisions

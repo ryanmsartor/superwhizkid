@@ -242,88 +242,96 @@ Up/Down/Left/Right/A/B/Start/Select are `$01/$02/$04/$08/$10/$20/$40/$80`. The s
 where each entry gives the first frame, hexadecimal mask and duration in frames.
 
 LCD equality compares all 160x150 progressively rendered pixel values exactly; VRAM equality
-compares all 16,384 bytes at the frame boundary. No startup artwork is removed or normalized:
-the different authentic and SWK logos can therefore cause initial and persistent differences.
+compares all 16,384 bytes at the frame boundary. The raw comparison does not remove or normalize
+startup artwork: the different authentic and SWK logos can cause initial and persistent differences.
 In four sampled titles, the first boundary also retains already-rendered boot pixels: at entry
 the authentic framebuffer has 1,225 nonblank pixels where SWK's framebuffer is blank. Suppressing
 SWK's late VRAM-clear writes did not remove this mismatch; see the
 [startup presentation investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#independently-authored-startup-presentation).
 “First match” is the first matching frame, “next diff” is the first differing frame after it,
-and “equal” counts all matching frames out of 1,000. “Max pixels” gives the largest
+and “equal” counts all matching frames out of 1,000. In each equal cell the number in parentheses
+is a separate `$F000`-controlled run: both machines zero that service's VRAM data bytes after each
+writing instruction, before advancing device clocks; interrupt-handler writes are unchanged. The
+controlled run does not normalize boot artwork or entry phase, and altered VRAM can itself change
+execution. It is a counterfactual, not a measure of correctness or proof that remaining differences
+are unintentional. The other columns describe the raw run. “Max pixels” gives the largest
 differing-pixel count and its first frame; “max VRAM” is the largest number of differing VRAM
 bytes. Both maxima exclude frame 1; the other metrics include it. A dash means no such frame or
 no maximum is available (as in a one-frame run). Pressed reads are controller reads while any
 button is held, shown as UMC/SWK. These scripted inputs are not complete gameplay or physical-hardware
 validation.
 
-| Cartridge | First LCD match | Next LCD diff | First VRAM match | Next VRAM diff | LCD equal | VRAM equal | Max pixels (frame) | Max VRAM bytes | Pressed reads UMC/SWK |
+| Cartridge | First LCD match | Next LCD diff | First VRAM match | Next VRAM diff | LCD equal (F000) | VRAM equal (F000) | Max pixels (frame) | Max VRAM bytes | Pressed reads UMC/SWK |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 4-in-1 (Mini Golf, Cube-Up, Brick Blaster, and Vindicators) | 2 | 5 | 332 | 340 | 674 | 668 | 126 (6) | 698 | 165328/165323 |
-| Bao Qing Tian | 2 | 6 | 9 | 40 | 980 | 975 | 384 (741) | 698 | 551/552 |
-| Baseball | 2 | 8 | 6 | 7 | 768 | 746 | 1101 (702) | 698 | 82/82 |
-| Basketball | 2 | 17 | 5 | 17 | 855 | 786 | 1400 (715) | 698 | 79149/79085 |
-| Bomb Blaster (Alt) | 2 | 7 | 7 | 8 | 166 | 161 | 320 (795) | 698 | 55/55 |
-| Bomb Blaster | 2 | 7 | 7 | 8 | 166 | 161 | 319 (809) | 698 | 55/55 |
-| Boom | 2 | 5 | 5 | 6 | 859 | 629 | 114 (596) | 698 | 20/20 |
-| Box Forum | 2 | 35 | 5 | 44 | 967 | 974 | 104 (717) | 698 | 35/35 |
-| Brick Blaster | 2 | 116 | 5 | 114 | 716 | 717 | 123 (116) | 698 | 49/49 |
-| Cosmic Fighter | 2 | 13 | 7 | 10 | 935 | 923 | 182 (337) | 698 | 3030/3028 |
-| Cube Up | 2 | 6 | 326 | — | 681 | 675 | 123 (9) | 698 | 27/27 |
-| Devil Castle | 2 | 7 | 6 | 7 | 892 | 879 | 377 (875) | 698 | 50/50 |
-| Dino Ball | 2 | 45 | 5 | 44 | 980 | 982 | 281 (318) | 687 | 8/8 |
-| Dino Bibo | 2 | 9 | 5 | 324 | 905 | 941 | 1005 (710) | 698 | 712/713 |
-| Dinosaur Park | 2 | 22 | 5 | 13 | 878 | 749 | 1080 (334) | 698 | 32/32 |
-| Enchanted Bricks | 2 | 8 | 6 | 8 | 239 | 235 | 139 (317) | 698 | 17/17 |
-| Famous 7 | 553 | 563 | 555 | 562 | 446 | 442 | 1347 (2) | 698 | 16596/16595 |
-| Fantasy Travel | 2 | 13 | 5 | 11 | 820 | 957 | 295 (388) | 698 | 5/5 |
-| Fist of Thunder | 2 | 13 | 6 | 84 | 986 | 971 | 95 (56) | 698 | 197753/197761 |
-| Flipuzzle | 2 | 5 | 6 | 195 | 960 | 957 | 886 (5) | 671 | 45/45 |
-| Flying Goblin | 2 | 5 | 6 | 23 | 984 | 977 | 913 (23) | 683 | 208063/208082 |
-| Fortress of Fierceness | 2 | 5 | 7 | 249 | 961 | 969 | 1288 (944) | 698 | 25/25 |
-| Fortune 'n Luck | 2 | 6 | 9 | 17 | 958 | 956 | 444 (9) | 698 | 517/513 |
-| Further Adventures of Hannibal The Cat | 2 | 6 | 9 | 44 | 966 | 952 | 606 (723) | 698 | 542/540 |
-| GP Race | 2 | 6 | 5 | 6 | 978 | 966 | 368 (709) | 698 | 9131/9161 |
-| Galaxy Invaders | 7 | 11 | 11 | 21 | 830 | 858 | 560 (347) | 698 | 34/34 |
-| Hot Hero | 2 | 6 | 15 | 22 | 952 | 931 | 310 (328) | 698 | 542/545 |
-| Incantational Couple | 2 | 8 | 5 | 6 | 942 | 956 | 342 (55) | 698 | 23/23 |
-| Insect War | 90 | 93 | 88 | 89 | 723 | 739 | 1783 (78) | 724 | 537/538 |
-| Jewelriss | 2 | 17 | 5 | 13 | 963 | 967 | 390 (741) | 693 | 68068/68130 |
-| Kiki Inland | 2 | 6 | 6 | 44 | 929 | 909 | 520 (499) | 698 | 3539/3545 |
-| Kill Shot | 2 | 9 | 5 | 9 | 984 | 984 | 288 (9) | 698 | 297933/297997 |
-| Kung-Fu Fighter | 2 | 10 | 5 | 9 | 958 | 950 | 502 (618) | 695 | 26/26 |
-| Legend of Dragon Knight | 2 | 19 | 173 | 174 | 756 | 737 | 576 (778) | 698 | 1/1 |
-| Magic Jigsaw | 2 | 10 | 5 | 8 | 911 | 952 | 628 (321) | 698 | 52864/53170 |
-| Marauder | 2 | 5 | 6 | 8 | 922 | 924 | 1883 (708) | 687 | 3/3 |
-| Mars Voyage | 2 | 5 | 6 | 8 | 781 | 858 | 187 (163) | 698 | 45/44 |
-| Mighty Boxer | 2 | 5 | 6 | 70 | 882 | 921 | 773 (571) | 698 | 43332/43333 |
-| Mighty Tank | 2 | 7 | 5 | 31 | 969 | 973 | 123 (343) | 698 | 163713/163714 |
-| Mini Golf | 2 | 65 | 5 | 61 | 970 | 969 | 305 (316) | 679 | 185688/185764 |
-| Money Maze | 2 | 12 | 5 | 10 | 975 | 962 | 339 (331) | 698 | 47/46 |
-| Monster Pitfall | 2 | 6 | 9 | 10 | 967 | 972 | 120 (391) | 695 | 40/40 |
-| Myth of Asamia | 2 | 7 | 6 | 7 | 900 | 929 | 67 (537) | 698 | 42/42 |
-| Nightmare of Santa Claus | 2 | 502 | 5 | 7 | 973 | 978 | 23 (951) | 698 | 8/8 |
-| One Million Whys | 553 | 560 | 555 | 559 | 434 | 432 | 1347 (2) | 698 | 195548/195622 |
-| Pharaoh Revenger | 2 | 13 | 6 | 320 | 966 | 983 | 1168 (383) | 679 | 195573/195859 |
-| Pipemania | 2 | 6 | 5 | 6 | 887 | 893 | 647 (770) | 683 | 138154/138229 |
-| Punk Boy | 4 | 12 | 4 | 11 | 925 | 919 | 1298 (2) | 349 | 61/61 |
-| QuizFighter | 553 | 560 | 555 | 559 | 250 | 206 | 1327 (2) | 698 | 23/23 |
-| Riddle of the Ancient Tomb | 2 | 6 | 10 | 88 | 947 | 850 | 584 (419) | 698 | 557/556 |
-| Robin Hood | 2 | 12 | 5 | 12 | 874 | 828 | 175 (762) | 698 | 217/216 |
-| Snowman Legend | 2 | 6 | 7 | 391 | 955 | 964 | 281 (390) | 698 | 24716/24715 |
-| Tennis | 2 | 39 | 5 | 7 | 975 | 986 | 16 (48) | 698 | 275503/275504 |
-| The Golden Pyramid | 2 | 6 | 8 | 9 | 970 | 969 | 98 (7) | 698 | 542/543 |
-| Time Warrior | 2 | 7 | 6 | 7 | 606 | 600 | 229 (326) | 691 | 173214/173207 |
-| Tornado | 2 | 7 | 5 | 6 | 972 | 965 | 96 (7) | 698 | 12/12 |
-| Tough Guy | 2 | 6 | 10 | 324 | 976 | 962 | 264 (324) | 698 | 88/88 |
-| Treasure Hunter | 2 | 163 | 5 | 708 | 975 | 981 | 31 (712) | 698 | 62/62 |
-| Vindicators | 2 | 7 | 7 | 31 | 606 | 612 | 123 (343) | 698 | 34/34 |
-| Volcano Panic | 2 | 20 | 5 | 9 | 908 | 883 | 356 (271) | 698 | 8/8 |
-| Witty Apee | 2 | 11 | 5 | 18 | 792 | 824 | 137 (172) | 698 | 54079/54078 |
-| World Cup Soccer | 2 | 5 | 7 | 714 | 972 | 988 | 568 (714) | 698 | 223528/224048 |
+| 4-in-1 (Mini Golf, Cube-Up, Brick Blaster, and Vindicators) | 2 | 5 | 332 | 340 | 674 (996) | 668 (992) | 126 (6) | 698 | 165328/165323 |
+| Bao Qing Tian | 2 | 6 | 9 | 40 | 980 (980) | 975 (975) | 384 (741) | 698 | 551/552 |
+| Baseball | 2 | 8 | 6 | 7 | 768 (768) | 746 (746) | 1101 (702) | 698 | 82/82 |
+| Basketball | 2 | 17 | 5 | 17 | 855 (855) | 786 (786) | 1400 (715) | 698 | 79149/79085 |
+| Bomb Blaster (Alt) | 2 | 7 | 7 | 8 | 166 (843) | 161 (829) | 320 (795) | 698 | 55/55 |
+| Bomb Blaster | 2 | 7 | 7 | 8 | 166 (844) | 161 (829) | 319 (809) | 698 | 55/55 |
+| Boom | 2 | 5 | 5 | 6 | 859 (859) | 629 (629) | 114 (596) | 698 | 20/20 |
+| Box Forum | 2 | 35 | 5 | 44 | 967 (967) | 974 (974) | 104 (717) | 698 | 35/35 |
+| Brick Blaster | 2 | 116 | 5 | 114 | 716 (980) | 717 (983) | 123 (116) | 698 | 49/49 |
+| Cosmic Fighter | 2 | 13 | 7 | 10 | 935 (935) | 923 (923) | 182 (337) | 698 | 3030/3028 |
+| Cube Up | 2 | 6 | 326 | — | 681 (994) | 675 (989) | 123 (9) | 698 | 27/27 |
+| Devil Castle | 2 | 7 | 6 | 7 | 892 (892) | 879 (879) | 377 (875) | 698 | 50/50 |
+| Dino Ball | 2 | 45 | 5 | 44 | 980 (980) | 982 (982) | 281 (318) | 687 | 8/8 |
+| Dino Bibo | 2 | 9 | 5 | 324 | 905 (905) | 941 (941) | 1005 (710) | 698 | 712/713 |
+| Dinosaur Park | 2 | 22 | 5 | 13 | 878 (878) | 749 (749) | 1080 (334) | 698 | 32/32 |
+| Enchanted Bricks | 2 | 8 | 6 | 8 | 239 (969) | 235 (980) | 139 (317) | 698 | 17/17 |
+| Famous 7 | 553 | 563 | 555 | 562 | 446 (446) | 442 (442) | 1347 (2) | 698 | 16596/16595 |
+| Fantasy Travel | 2 | 13 | 5 | 11 | 820 (820) | 957 (957) | 295 (388) | 698 | 5/5 |
+| Fist of Thunder | 2 | 13 | 6 | 84 | 986 (986) | 971 (971) | 95 (56) | 698 | 197753/197761 |
+| Flipuzzle | 2 | 5 | 6 | 195 | 960 (960) | 957 (957) | 886 (5) | 671 | 45/45 |
+| Flying Goblin | 2 | 5 | 6 | 23 | 984 (984) | 977 (977) | 913 (23) | 683 | 208063/208082 |
+| Fortress of Fierceness | 2 | 5 | 7 | 249 | 961 (961) | 969 (969) | 1288 (944) | 698 | 25/25 |
+| Fortune 'n Luck | 2 | 6 | 9 | 17 | 958 (958) | 956 (956) | 444 (9) | 698 | 517/513 |
+| Further Adventures of Hannibal The Cat | 2 | 6 | 9 | 44 | 966 (966) | 952 (952) | 606 (723) | 698 | 542/540 |
+| GP Race | 2 | 6 | 5 | 6 | 978 (978) | 966 (966) | 368 (709) | 698 | 9131/9161 |
+| Galaxy Invaders | 7 | 11 | 11 | 21 | 830 (830) | 858 (858) | 560 (347) | 698 | 34/34 |
+| Hot Hero | 2 | 6 | 15 | 22 | 952 (952) | 931 (931) | 310 (328) | 698 | 542/545 |
+| Incantational Couple | 2 | 8 | 5 | 6 | 942 (942) | 956 (956) | 342 (55) | 698 | 23/23 |
+| Insect War | 90 | 93 | 88 | 89 | 723 (723) | 739 (739) | 1783 (78) | 724 | 537/538 |
+| Jewelriss | 2 | 17 | 5 | 13 | 963 (963) | 967 (967) | 390 (741) | 693 | 68068/68130 |
+| Kiki Inland | 2 | 6 | 6 | 44 | 929 (929) | 909 (909) | 520 (499) | 698 | 3539/3545 |
+| Kill Shot | 2 | 9 | 5 | 9 | 984 (984) | 984 (984) | 288 (9) | 698 | 297933/297997 |
+| Kung-Fu Fighter | 2 | 10 | 5 | 9 | 958 (958) | 950 (950) | 502 (618) | 695 | 26/26 |
+| Legend of Dragon Knight | 2 | 19 | 173 | 174 | 756 (756) | 737 (737) | 576 (778) | 698 | 1/1 |
+| Magic Jigsaw | 2 | 10 | 5 | 8 | 911 (911) | 952 (952) | 628 (321) | 698 | 52864/53170 |
+| Marauder | 2 | 5 | 6 | 8 | 922 (922) | 924 (924) | 1883 (708) | 687 | 3/3 |
+| Mars Voyage | 2 | 5 | 6 | 8 | 781 (781) | 858 (858) | 187 (163) | 698 | 45/44 |
+| Mighty Boxer | 2 | 5 | 6 | 70 | 882 (882) | 921 (921) | 773 (571) | 698 | 43332/43333 |
+| Mighty Tank | 2 | 7 | 5 | 31 | 969 (973) | 973 (978) | 123 (343) | 698 | 163713/163714 |
+| Mini Golf | 2 | 65 | 5 | 61 | 970 (970) | 969 (969) | 305 (316) | 679 | 185688/185764 |
+| Money Maze | 2 | 12 | 5 | 10 | 975 (975) | 962 (962) | 339 (331) | 698 | 47/46 |
+| Monster Pitfall | 2 | 6 | 9 | 10 | 967 (967) | 972 (972) | 120 (391) | 695 | 40/40 |
+| Myth of Asamia | 2 | 7 | 6 | 7 | 900 (900) | 929 (929) | 67 (537) | 698 | 42/42 |
+| Nightmare of Santa Claus | 2 | 502 | 5 | 7 | 973 (973) | 978 (978) | 23 (951) | 698 | 8/8 |
+| One Million Whys | 553 | 560 | 555 | 559 | 434 (434) | 432 (432) | 1347 (2) | 698 | 195548/195622 |
+| Pharaoh Revenger | 2 | 13 | 6 | 320 | 966 (966) | 983 (983) | 1168 (383) | 679 | 195573/195859 |
+| Pipemania | 2 | 6 | 5 | 6 | 887 (887) | 893 (893) | 647 (770) | 683 | 138154/138229 |
+| Punk Boy | 4 | 12 | 4 | 11 | 925 (925) | 919 (919) | 1298 (2) | 349 | 61/61 |
+| QuizFighter | 553 | 560 | 555 | 559 | 250 (250) | 206 (206) | 1327 (2) | 698 | 23/23 |
+| Riddle of the Ancient Tomb | 2 | 6 | 10 | 88 | 947 (947) | 850 (850) | 584 (419) | 698 | 557/556 |
+| Robin Hood | 2 | 12 | 5 | 12 | 874 (874) | 828 (828) | 175 (762) | 698 | 217/216 |
+| Snowman Legend | 2 | 6 | 7 | 391 | 955 (955) | 964 (964) | 281 (390) | 698 | 24716/24715 |
+| Tennis | 2 | 39 | 5 | 7 | 975 (975) | 986 (986) | 16 (48) | 698 | 275503/275504 |
+| The Golden Pyramid | 2 | 6 | 8 | 9 | 970 (970) | 969 (969) | 98 (7) | 698 | 542/543 |
+| Time Warrior | 2 | 7 | 6 | 7 | 606 (974) | 600 (971) | 229 (326) | 691 | 173214/173207 |
+| Tornado | 2 | 7 | 5 | 6 | 972 (972) | 965 (965) | 96 (7) | 698 | 12/12 |
+| Tough Guy | 2 | 6 | 10 | 324 | 976 (976) | 962 (962) | 264 (324) | 698 | 88/88 |
+| Treasure Hunter | 2 | 163 | 5 | 708 | 975 (975) | 981 (981) | 31 (712) | 698 | 62/62 |
+| Vindicators | 2 | 7 | 7 | 31 | 606 (968) | 612 (975) | 123 (343) | 698 | 34/34 |
+| Volcano Panic | 2 | 20 | 5 | 9 | 908 (908) | 883 (883) | 356 (271) | 698 | 8/8 |
+| Witty Apee | 2 | 11 | 5 | 18 | 792 (939) | 824 (974) | 137 (172) | 698 | 54079/54078 |
+| World Cup Soccer | 2 | 5 | 7 | 714 | 972 (972) | 988 (988) | 568 (714) | 698 | 223528/224048 |
 
-Across 62,000 sampled frames, 51,997 LCD frames and 51,662 VRAM frames matched. All 62
+Across 62,000 sampled frames, 51,997 LCD frames and 51,662 VRAM frames matched in the raw runs;
+the controlled runs matched 55,862 and 55,536 respectively. All 62
 cartridges had matching LCD and VRAM frames; all 62 later diverged in LCD, and 61 later diverged
-in VRAM.
+in VRAM. A [Bomb Blaster investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-display-comparison-diagnosis)
+found that the different BIOS marks dominate its raw mismatch count, with additional phase-sensitive
+transient differences.
 
 To regenerate the table with the current source, build the experimental firmware and comparison
 tool, then run the corpus driver. The directory must contain `gamate_bios_umc.bin` and the

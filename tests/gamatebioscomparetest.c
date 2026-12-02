@@ -7,6 +7,46 @@
 
 #include <assert.h>
 
+static void testF000Control(void) {
+	struct Gamate* g = calloc(1, sizeof(*g));
+	assert(g);
+	for (unsigned atEntry = 0; atEntry < 2; atEntry++) {
+		gamateInit(g);
+		struct F000Control control = { 0 };
+		gamateSetLcdDiagnosticWatch(g, recordF000Write, &control);
+		g->bios[0x000] = 0x8D; g->bios[0x001] = 0x07; g->bios[0x002] = 0x50;
+		g->bios[0x003] = 0x60;
+		g->bios[0x100] = 0x8D; g->bios[0x101] = 0x07; g->bios[0x102] = 0x50;
+		g->bios[0x103] = 0x40;
+		g->bios[0xFFE] = 0x00; g->bios[0xFFF] = 0xF1;
+		g->cpu.pc = 0xF000;
+		g->cpu.s = 0xFD;
+		g->cpu.a = 0x5A;
+		g->ram[0x1FE] = 0x22; g->ram[0x1FF] = 0x60;
+		if (!atEntry) {
+			assert(stepF000Controlled(g, &control));
+			assert(g->vram[0] == 0);
+		}
+		g->irq = true;
+		assert(stepF000Controlled(g, &control));
+		assert(control.active && control.interruptDepth == 1);
+		assert(stepF000Controlled(g, &control));
+		assert(g->vram[atEntry ? 0 : 2] == 0x5A);
+		assert(stepF000Controlled(g, &control));
+		assert(g->cpu.pc == (atEntry ? 0xF000 : 0xF003) && control.interruptDepth == 0);
+		if (atEntry) {
+			assert(stepF000Controlled(g, &control));
+			assert(g->vram[2] == 0);
+		}
+		assert(stepF000Controlled(g, &control));
+		assert(!control.active && g->cpu.pc == 0x6023);
+		gamateWrite(g, 0x5007, 0x33);
+		assert(g->vram[4] == 0x33);
+	}
+	gamateFree(g);
+	free(g);
+}
+
 int main(void) {
 	struct Gamate* machines = calloc(2, sizeof(*machines));
 	assert(machines);
@@ -63,6 +103,7 @@ int main(void) {
 	assert(!metrics.nextDifference[0] && !metrics.nextDifference[1]);
 	assert(!metrics.matches[0] && !metrics.matches[1]);
 	free(machines);
+	testF000Control();
 	puts("BIOS pair comparison tests passed");
 	return 0;
 }
