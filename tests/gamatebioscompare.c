@@ -132,11 +132,13 @@ static void recordPairFrame(struct PairMetrics* m, const struct Gamate* a,
 			m->nextDifference[i] = frame;
 		}
 	}
-	if (different[0] > m->maxPixels) {
-		m->maxPixels = different[0];
-		m->maxPixelsFrame = frame;
+	if (frame > 1) {
+		if (different[0] > m->maxPixels) {
+			m->maxPixels = different[0];
+			m->maxPixelsFrame = frame;
+		}
+		if (different[1] > m->maxVramBytes) m->maxVramBytes = different[1];
 	}
-	if (different[1] > m->maxVramBytes) m->maxVramBytes = different[1];
 }
 
 static int comparePair(int argc, char** argv) {
@@ -196,11 +198,13 @@ static int comparePair(int argc, char** argv) {
 		}
 		recordPairFrame(&metrics, &g[0], &g[1], frame);
 	}
-	printf("%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%llu\t%llu\n",
+	printf("%u\t%u\t%u\t%u\t%u\t%u\t",
 		metrics.firstMatch[0], metrics.nextDifference[0],
 		metrics.firstMatch[1], metrics.nextDifference[1],
-		metrics.matches[0], metrics.matches[1], metrics.maxPixels,
-		metrics.maxPixelsFrame, metrics.maxVramBytes,
+		metrics.matches[0], metrics.matches[1]);
+	if (frames == 1) printf("-\t-\t-\t");
+	else printf("%u\t%u\t%u\t", metrics.maxPixels, metrics.maxPixelsFrame, metrics.maxVramBytes);
+	printf("%llu\t%llu\n",
 		(unsigned long long) (g[0].diagnostics.pressedControllerReads - pressed[0]),
 		(unsigned long long) (g[1].diagnostics.pressedControllerReads - pressed[1]));
 	status = 0;

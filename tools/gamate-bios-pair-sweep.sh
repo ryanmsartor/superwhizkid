@@ -59,19 +59,31 @@ for cartridge in "${cartridges[@]}"; do
 		echo "unexpected comparator field count for $filename" >&2
 		exit 1
 	fi
-	for field in "${fields[@]}"; do
-		if [[ ! $field =~ ^[0-9]+$ ]]; then
+	for index in 0 1 2 3 4 5 9 10; do
+		if [[ ! ${fields[index]} =~ ^[0-9]+$ ]]; then
 			echo "invalid comparator value for $filename" >&2
 			exit 1
 		fi
 	done
-	for index in 0 1 2 3 7; do
+	for index in 0 1 2 3; do
 		[[ ${fields[index]} != 0 ]] || fields[index]=—
 	done
+	if [[ ${fields[6]} == - && ${fields[7]} == - && ${fields[8]} == - ]]; then
+		max_pixels=—
+		max_vram=—
+	elif [[ ${fields[6]} =~ ^[0-9]+$ && ${fields[7]} =~ ^[0-9]+$ &&
+			${fields[8]} =~ ^[0-9]+$ ]]; then
+		[[ ${fields[7]} != 0 ]] || fields[7]=—
+		max_pixels="${fields[6]} (${fields[7]})"
+		max_vram=${fields[8]}
+	else
+		echo "invalid comparator maximum for $filename" >&2
+		exit 1
+	fi
 	title=${title//|/\\|}
-	printf '| %s | %s | %s | %s | %s | %s | %s | %s (%s) | %s | %s/%s |\n' \
+	printf '| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s/%s |\n' \
 		"$title" "${fields[0]}" "${fields[1]}" "${fields[2]}" "${fields[3]}" \
-		"${fields[4]}" "${fields[5]}" "${fields[6]}" "${fields[7]}" "${fields[8]}" \
+		"${fields[4]}" "${fields[5]}" "$max_pixels" "$max_vram" \
 		"${fields[9]}" "${fields[10]}"
 done
 printf 'completed %d cartridges\n' "${#cartridges[@]}" >&2
