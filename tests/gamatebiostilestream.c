@@ -345,7 +345,7 @@ static struct Result check(struct Gamate* g, struct Capture* capture, struct Mod
 		if (i < sizeof(expected->ram)) {
 			// Authentic firmware rewrites $00 with its unchanged value. The write is not observable
 			// to software, so SWK may omit it; only the preserved value is required. Final
-			// $18-$1B scratch values were never consumed by callers in the corpus audit.
+			// The F01E consumer audit found no read-before-write use of final $18-$1B values.
 			if (i >= 0x18) continue;
 			bool writeOptional = i == 0;
 			if ((!writeOptional && written != (expected->written[i] != 0)) ||

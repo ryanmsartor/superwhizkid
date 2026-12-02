@@ -3861,6 +3861,37 @@ caller-RAM scratch byte.
   authentic-reference matches and fail against the rejected candidates. The firmware remains
   unchanged at the +26-clock residual while a safer reduction is investigated.
 
+#### `$F01E` post-return consumer audit
+
+- A reusable `gamatebiosf01econsumers` diagnostic now separates authentic return residue from
+  demonstrated cartridge requirements. It runs each authentic call to its matching return,
+  traces cartridge reads of `$000-$003` and `$018-$01B` until the next `$F01E` entry or 60 frame
+  boundaries, and forks selected returns for independent A, X, Y, status-bit and RAM perturbations.
+  The deliberately perturbed field is normalized before serialized-state comparison so unchanged
+  residue alone does not count as consumption.
+- The direct trace covered 442 completed calls across all 62 cartridges, both authentic BIOSes,
+  and the 1,000-frame no-input and controller-cycle schedules. Every call wrote each of
+  `$000-$003` and `$018-$01B`. No cartridge instruction read any of those bytes before an
+  intervening write in the traced window. This includes and strengthens the earlier narrower
+  `$001`, `$1E` and `$1F` ownership observations; it remains a finite execution result rather than
+  a universal clobber guarantee.
+- The perturbation audit sampled up to three returns per cartridge/BIOS/schedule case, totaling
+  160 returns with a 60-frame horizon. A, N, Z and C produced no framebuffer or serialized-state
+  difference after normalizing the perturbed field. The eight tested RAM bytes likewise produced
+  no downstream difference. X, Y and V are actual compatibility outputs: X affected 14 samples,
+  Y affected 12 and V affected 10. The effects occurred in One Million Whys and Riddle of the
+  Ancient Tomb under both schedules and BIOSes; Fortune 'n Luck also consumed Y without input.
+  D affected all 160 samples and I affected 148 because changing preserved CPU mode directly
+  changes arithmetic or interrupt execution; they are machine context, not disposable residue.
+- Compatibility policy from this bounded audit: retain X, Y, V, D and I. A, N, Z, C and final
+  `$000-$003`/`$018-$01B` values are not demonstrated caller requirements in the tested paths.
+  Authentic values remain part of the descriptive hardware contract, but replacement-firmware
+  tests may relax them only when the corresponding write or residue is not otherwise observable.
+  Callback/NMI observation during the call, longer horizons and unexercised game paths remain open.
+  In particular, removing the final `CMP #$FE` would preserve A, X, Y, C, V, D and I while changing
+  only N/Z and shortening every uninterrupted call by four master clocks; its IRQ-boundary and
+  corpus effects have not yet been validated.
+
 ### Plane-0 row-literal stream service: `$F021`
 
 `$F021` is fully defined for every observed calling context and for the synthetic edge classes
