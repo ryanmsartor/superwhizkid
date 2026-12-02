@@ -4910,6 +4910,35 @@ and access counts; the combined and selector cases additionally checked ordered 
 cartridge reads, returned status and exact timing with varied LCD controls and source-page offsets.
 No mismatches were found.
 
+#### Magic Jigsaw's transient compositor frame split
+
+A current-source 1,000-frame controller-cycle comparison of Magic Jigsaw under UMC and SWK
+reproduces the documented replacement mismatch: after first matching at frame 2, video diverges
+again at frame 14 and matches on 928 frames; after first matching at frame 5, VRAM diverges again
+at frame 13 and matches on 978 frames. Entry master clocks and the `$012-$013` random state are
+identical (`$358A`). The controller-cycle call trace reaches `$F030` first at frame 846, well after
+this split, so the random service cannot cause its first occurrence.
+
+The frame-12 `$F027` call accounts for the split. Both runs enter it at the same master clock with
+the same CPU registers and LCD state, take 107,034 master clocks, accept three IRQs, and issue 720
+VRAM data writes. Their ordered address, plane, and value sequences are identical. Their event
+timing is not: SWK's first data write is 394 clocks later than UMC's, and the event offset ranges
+from 612 clocks late to 458 clocks early over the call. The frame-13 boundary falls 100,334 clocks
+after call entry. UMC performs seven plane-0 writes immediately before that boundary, at call
+offsets 100,026 through 100,302; SWK performs the corresponding writes after it, at offsets 100,462
+through 100,642. The boundary therefore captures seven differing VRAM bytes. Those bytes converge
+by frame 14, where progressive LCD rendering shows an 11-pixel difference; pixels match again at
+frame 15.
+
+In this campaign, UMC's 66 `$F027` calls all pass the independent output model. SWK produces the
+same output and total timing in the 66 isolated replays, while differing in the model's expected
+stack write set; the live IRQ comparison reports no VRAM, scratch, input, register, LCD, or mapper
+difference between masked and interrupt-enabled replays. These checks do not negate the event-phase
+evidence from the full run: the model checks ordered LCD values and total duration, not the complete
+per-write timing schedule. This is an emulator observation from the local black-box BIOS/cartridge
+comparison, not a physical-hardware measurement. No firmware or cartridge bytes were retained, and
+no authentic implementation was disassembled or copied.
+
 The four standard 1,000-frame campaigns covered 62 cartridges and both BIOSes. Of 28,518 service
 entries, 28,516 matched the predicted final VRAM, access counts, ordered LCD writes, ordered
 cartridge reads, registers, bounded RAM side effects, selected peripheral state, and exact
