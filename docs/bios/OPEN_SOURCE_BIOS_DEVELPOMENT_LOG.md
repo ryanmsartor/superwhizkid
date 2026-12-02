@@ -165,6 +165,36 @@ This log contains the project’s development history, provenance, validation, d
   established. Timing of the startup animation and sampled audio can change. These local emulator
   runs do not establish complete gameplay, continuous-audio or physical-hardware equivalence.
 
+## Volcano Panic display divergence investigation
+
+- The 1,000-frame controller-cycle UMC/SWK comparison has 922 matching LCD frames and 917
+  matching VRAM frames, unchanged by the separate `$F000` control. Both enter with the same
+  master, frame, LCD and IRQ phase. The first later LCD mismatch is frame 80: eight pixels differ
+  while VRAM matches. The mismatches are mostly transient; they do not establish persistent
+  gameplay desynchronization.
+- Paired completed-call reports show all 23 `$F01E` calls taking 26 master clocks longer under
+  SWK, with identical IRQ counts for each paired call. The drift accumulates: the fourth call
+  begins 78 clocks late. A diagnostic-only counterfactual held the UMC CPU for 26 clocks after
+  each `$F01E` return, while advancing its devices normally. LCD/VRAM equality rose to 947/955.
+  This implicates the repeated overhead as a substantial contributor, not the sole cause; the
+  intervention changes interrupt and device scheduling and is not an implementation.
+- Another 26 `$F015` calls each ran 16 clocks long with 256 source bytes per plane. Adding a
+  16-clock UMC delay after those calls as well changed the counterfactual to 946/955, so that
+  correction did not provide an additional benefit in this run. Later waits and interrupt
+  placement also differ; their elapsed differences cannot simply be attributed to wait-service
+  overhead. Exact internal write phases remain outside the completed-call comparison.
+- Rebuilt the earlier +22-clock `$F01E` pass-marker candidate on the current boot firmware.
+  Against UMC, Volcano Panic improved to 926/925 with input; against Bit it changed from 920/922
+  to 921/928. In the no-input comparison against either authentic BIOS, matches changed from
+  925/933 to 927/941. Baseball and Brick Blaster's input-driven UMC counts were unchanged.
+  However, synthetic callback/IRQ deadline grids against each authentic BIOS reproduced eight
+  previously matching cases with different VRAM contents. The candidate is not retained: a few
+  additional matching frames do not justify introducing known incorrect callback results.
+- Inputs were read locally and only derived timing, address and equality data were recorded;
+  no authentic implementation code or image data was copied. These emulator observations do not
+  establish continuous audio, complete gameplay or physical-hardware behavior. A safer reduction
+  of the fixed `$F01E` overhead without losing the callback cases remains open.
+
 ## `$F021` completed-call timing
 
 - Local, read-only cartridge runs and controlled comparisons with both authentic BIOS revisions
