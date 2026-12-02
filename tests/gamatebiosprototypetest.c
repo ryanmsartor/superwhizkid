@@ -673,7 +673,7 @@ static void testTileStream(struct Gamate* g) {
 	uint64_t writes = g->diagnostics.vramWrites;
 	uint64_t clocks = g->masterClocks;
 	call(g, 0xF01E, 0x42, 0x55, 0x71, 0x64, 100000);
-	assert(g->masterClocks - clocks == 5858 + 34);
+	assert(g->masterClocks - clocks == 5858 + 26);
 	assert(!memcmp(g->vram, expected, sizeof(expected)));
 	assert(g->diagnostics.vramWrites - writes == 64);
 	assert(g->cpu.a == 0xFE && g->cpu.x == 0xFF && g->cpu.y == 9 && g->cpu.p == 0x27);
@@ -688,7 +688,7 @@ static void testTileStream(struct Gamate* g) {
 	writes = g->diagnostics.vramWrites;
 	clocks = g->masterClocks;
 	call(g, 0xF01E, 0x42, 0x55, 0x71, 0x64, 10000);
-	assert(g->masterClocks - clocks == 144 + 34);
+	assert(g->masterClocks - clocks == 144 + 26);
 	assert(g->cpu.a == 0xFE && g->cpu.x == 0x55 && g->cpu.y == 0 && g->cpu.p == 0x67);
 	assert(g->diagnostics.vramWrites == writes && g->ram[2] == 0xA5 && g->ram[3] == 0xA5);
 	for (unsigned i = 0x18; i <= 0x1B; i++) assert(g->ram[i] == 0xA5);
@@ -700,7 +700,7 @@ static void testTileStream(struct Gamate* g) {
 	g->ram[0x300] = 0xFE;
 	clocks = g->masterClocks;
 	call(g, 0xF01E, 0, 0x55, 0, 0x64, 200000);
-	assert(g->masterClocks - clocks == 144 + 260 + 392 * 254 + 16 + 34);
+	assert(g->masterClocks - clocks == 144 + 260 + 392 * 254 + 16 + 26);
 	assert(g->ram[0] == 0 && g->ram[1] == 3 && g->cpu.y == 0 && g->cpu.x == 0x55);
 	assert(g->cpu.a == 0xFE && g->cpu.p == 0x27 && g->ram[0x18] == 0x7E);
 
@@ -711,7 +711,7 @@ static void testTileStream(struct Gamate* g) {
 	g->ram[0x301] = 0xFE;
 	clocks = g->masterClocks;
 	call(g, 0xF01E, 0, 0x55, 0, 0x6C, 200000);
-	assert(g->masterClocks - clocks == 144 + 260 + 392 * 255 + 16 + 34);
+	assert(g->masterClocks - clocks == 144 + 260 + 392 * 255 + 16 + 26);
 	assert(g->ram[1] == 3 && g->cpu.y == 1 && g->cpu.x == 0x55);
 
 	g->ram[0] = 0;
@@ -737,11 +737,12 @@ static void testTileStream(struct Gamate* g) {
 		}
 		g->ram[0x301] = (uint8_t) selector;
 		g->ram[0x1E] = 0xA5;
+		g->ram[0x1F] = 0x5A;
 		clocks = g->masterClocks;
 		call(g, 0xF01E, 0, 0x55, 0, 0x64, 10000);
 		assert(g->masterClocks - clocks == 144 + 260 + 392 + 64 * (selector >> 5) +
-			(selector ? 660 : 0) + 2 * crossings + 34);
-		assert(g->ram[0x1E] == 0xA5);
+			(selector ? 660 : 0) + 2 * crossings + 26);
+		assert(g->ram[0x1E] == 0xA5 && g->ram[0x1F] == 0x5A);
 	}
 }
 

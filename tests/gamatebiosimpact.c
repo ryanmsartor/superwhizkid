@@ -5,6 +5,10 @@
 #include "gamatebiosf027.c"
 #undef main
 
+#ifndef GAMATE_BIOS_IMPACT_ENTRY
+#define GAMATE_BIOS_IMPACT_ENTRY 0xF027
+#endif
+
 enum { CAPACITY = 8192, FRAME_CAPACITY = 16 };
 
 struct Effects {
@@ -112,7 +116,7 @@ int main(int argc, char** argv) {
 		while (!base->frameDone) {
 			unsigned cycles = gamateCpuStep(base);
 			gamateRunClocks(base, cycles * 2);
-			if (base->cpu.pc != 0xF027) continue;
+			if (base->cpu.pc != GAMATE_BIOS_IMPACT_ENTRY) continue;
 			calls++;
 			for (unsigned variant = 0; variant < 2; variant++) {
 				bool mask = variant == 1;
@@ -120,8 +124,8 @@ int main(int argc, char** argv) {
 				memcpy(g[1].bios, candidate, biosSize);
 				if (!runImpact(&g[0], &effects[0], mask) ||
 						!runImpact(&g[1], &effects[1], mask)) {
-					fprintf(stderr, "F027 replay failed at call=%u frame=%u masked=%u\n",
-						calls, frameIndex, mask);
+					fprintf(stderr, "F%03X replay failed at call=%u frame=%u masked=%u\n",
+						GAMATE_BIOS_IMPACT_ENTRY & 0xFFF, calls, frameIndex, mask);
 					gamateFree(base);
 					free(candidate); free(base); free(g); free(effects);
 					return 1;

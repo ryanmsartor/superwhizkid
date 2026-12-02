@@ -3467,6 +3467,50 @@ caller-RAM scratch byte.
       two-pass marker behavior, final A/X/Y/P, stack balance or mutable caller scratch.
       The existing +34 result remains preferable to a partial timing shape improvement.
 
+#### `$F01E` same-page terminator dispatch
+
+- Local experiment, with UMC as a black-box reference: placing the existing stack-based terminator
+  handler in an already reserved code gap permits a same-page conditional branch instead of a
+  branch-over-jump on both terminators. The two middle F027 record-copy steps move to the
+  vacated handler space without changing their instructions or the IRQ and later segment addresses.
+  The row-marker conversion uses shifts instead of a page-crossing branch, and the zero known
+  from the selector-group loop clears `$1B`; both preserve the measured per-row and per-selector
+  costs. No caller RAM scratch is added.
+- An earlier placement after the tile loop crossed a page and saved only four clocks. The first
+  marker-conversion trial also used only one shift before rotation, losing the second-plane column
+  bit and failing LCD values. Both were corrected before retaining this version.
+- The masked residual drops from +34 to **+26 master clocks** for all 838 boundary, 1,280
+  entry-status, and 1,024 transparent/decimal/overflow cases, including wrapped streams. All
+  checked port values, cartridge-read order, registers/status, RAM and peripheral results match
+  the model. The same residual holds for all 78 masked calls reached in 1,000-frame no-input runs
+  of Time Warrior, Famous 7, Volcano Panic and Robin Hood; all 78 live-entry checks span interrupts
+  and pass their output and return-state checks. The prototype regression covers all selectors
+  and all 256 stack-pointer values, and verifies that `$1E/$1F` remain unchanged. The earlier image
+  fails its new timing assertion.
+- Identical-entry F027 replay of Brick Blaster covered 142 calls, masked and live: all 284
+  variants matched the previous SWK image in duration, LCD event values and timestamps, frame and
+  accumulation hashes, VRAM and checked return state. The adjacent `$F018` 1,373-case boundary
+  and 1,280-case status matrices and all four CTest tests passed. The BIOS remains 4 KiB.
+- UMC-relative, identical-entry F01E replay across the same four titles compared 156 masked/live
+  variants. Frame equality improved in two variants and LCD accumulation equality in five; neither
+  measure lost equality in the other sampled variants. Ordered LCD values matched in all cases.
+  Time Warrior's first live call remains +26 clocks, with event offsets from -24 to +306 clocks;
+  this is not full event-phase alignment. The reusable `gamatebiosf01eimpact` diagnostic retains
+  the replay method; the existing `gamatebiosf027impact` uses the same implementation.
+- In independent 1,000-frame no-input runs of those four titles, video matches against UMC were
+  unchanged. Time Warrior's per-frame audio matches changed from 359 to 357; all ten lost matches
+  had different per-frame sample counts, while eight were gained. Its continuous audio stream also
+  changed: with a 19-stereo-sample offset inferred from the first-frame counts, 11 channel samples
+  gained exact UMC equality and 18 lost it, out of 1,577,432 compared; total absolute sample error
+  decreased. This offset is an approximation, not proof of identical sample phase.
+  These finite comparisons do not establish an overall audio improvement or rule out gameplay or
+  callback regressions. Intermediate flags and instruction/IRQ boundaries changed, and arbitrary
+  callback mutation, NMI interference, aliases and physical-hardware behavior remain unverified.
+- Additional 1,000-frame no-input baseline/candidate boots covered 32, 64, 128, 256 and 512 KiB
+  cartridges and the 4-in-1 mapper. Five reports were identical; GP Race retained its displayed
+  final video/audio hashes, RAM/VRAM hashes and activity counts but differed in final PC and AY
+  active-sample counts. This is a bounded diagnostic comparison, not a full collection sweep.
+
 ### Plane-0 row-literal stream service: `$F021`
 
 `$F021` is fully defined for every observed calling context and for the synthetic edge classes

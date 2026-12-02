@@ -936,17 +936,21 @@ draw_glyph_run:
 @delay:
 	rts
 
-	; Keep later services at their calibrated addresses, including their branch-page timing.
-copy_object_record_middle:
-	.repeat 2, byte
-	lda a:$0021,x
-	sta $0304 + byte
-	inx
-	.endrepeat
-	jmp copy_object_record_penultimate
+tile_stream_end:
+	pla
+	bne @return
+	pla
+	sta $01
+	lda #$02
+	pha
+	ldy #$00
+	jmp tile_stream_row
+@return:
+	lda #$FE
+	cmp #$FE
+	rts
 	.res $F3 - (* - draw_glyph_run), $EA
 tile_stream_start:
-	; Place the first-pass marker branch across a page for its measured per-row cost.
 f018_add_four:
 	nop
 	nop
@@ -964,28 +968,26 @@ draw_tile_stream:
 	sta LCD_CONTROL
 	lda $01
 	pha
-	lda #$00
-	pha
 	ldy #$00
+	tya
+	pha
 @row:
 	lda ($00),y
 	cmp #$FE
-	bne :+
-	jmp tile_stream_end
-:
-	sta a:$0019
+@terminator_branch:
+	beq tile_stream_end
+	.assert .hibyte(@terminator_branch + 2) = .hibyte(tile_stream_end), lderror, "F01E terminator branch must stay within a page"
+	sta $19
 	txa
 	pha
 	tsx
 	inx
 	inx
 	lda $0100,x
-@marker_branch:
-	beq :+
-	lda #$80
-:
-@marker_ready:
-	.assert .hibyte(@marker_branch + 2) <> .hibyte(@marker_ready), lderror, "F01E marker branch must cross a page"
+	; Convert stack marker 0/2 to column 0/$80 with equal timing for both passes.
+	lsr a
+	lsr a
+	ror a
 	sta $18
 	pla
 	tax
@@ -1033,8 +1035,9 @@ draw_tile_stream:
 	asl a
 	asl a
 	sta $1A
-	lda #$00
-	sta a:$001B
+	; The selector-group loop leaves X zero on both paths.
+	stx a:$001B
+	nop
 	lda $18
 	sta LCD_VRAM_ADDR_LO
 	lda $19
@@ -1077,14 +1080,13 @@ draw_tile_stream:
 	jmp @row
 tile_stream_row = @row
 
-; Two-pass row stream of (tile, count) pairs; tile zero advances the column by count.
-	; Preserve the calibrated addresses of the following services.
 copy_object_record_penultimate:
 	lda a:$0021,x
 	sta $0306
 	inx
 	jmp copy_object_record_last
 	.res $C4 - (* - tile_stream_start), $EA
+; Two-pass row stream of (tile, count) pairs; tile zero advances the column by count.
 f018_end:
 	pla
 	sta $01
@@ -2412,19 +2414,14 @@ cartridge_identity:
 	.byte "COPYRIGHT BIT CORPORATION"
 
 .segment "SMALL_REDRAW"
-tile_stream_end:
-	pla
-	bne @return
-	pla
-	sta $01
-	lda #$02
-	pha
-	ldy #$00
-	jmp tile_stream_row
-@return:
-	lda #$FE
-	cmp #$FE
-	rts
+copy_object_record_middle:
+	.repeat 2, byte
+	lda a:$0021,x
+	sta $0304 + byte
+	inx
+	.endrepeat
+	jmp copy_object_record_penultimate
+	.res 2, $EA
 
 .segment "IRQ"
 irq:
