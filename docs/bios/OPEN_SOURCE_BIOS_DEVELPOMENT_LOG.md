@@ -5336,12 +5336,28 @@ A targeted observational LCD-write trace resolves the first transient VRAM diffe
 writes the same `$FF` value to logical VRAM byte 220 at master clock 66,776,380; SWK writes it at
 66,776,412, 32 clocks later. The frame-502 boundary is at 66,776,402, between these events. The
 same 32-clock offset recurs for the `$E7` write to byte 3,844 around frame 503. These writes execute
-at BIOS PCs `$F464` (UMC) and `$F65C` (SWK), in the IRQ path while `$F006` is active. The byte
-differences clear by frame 504; progressive LCD rendering then exposes eight differing pixels at
-that boundary before the pixels match again at frame 505. The evidence points to IRQ-path LCD write
-phase under input-driven activity, not differing written values or a different completed `$F006`
-duration. The trace does not yet isolate whether the 32-clock offset originates before IRQ entry or
-inside the handler.
+at BIOS PCs `$F464` (UMC) and `$F65C` (SWK). The byte differences clear by frame 504; progressive
+LCD rendering then exposes eight differing pixels at that boundary before the pixels match again at
+frame 505.
+
+A follow-up instruction-boundary trace localized the phase error. The preceding IRQ is accepted at
+clock 66,746,634 in both runs, and both enter the cartridge's `$6026` callback at 66,746,742.
+`$F006` completes on the same clock schedule. Both then enter `$F01E` from cartridge PC `$A047` at
+66,768,612. Relative to that common service entry, UMC/SWK write LCD control at clocks 40/16,
+the first low address at 254/286, the first high address at 280/312, and the first data byte at
+308/340. The first twelve data writes have equal values and 32-clock spacing within each BIOS,
+with SWK consistently 32 clocks later; the offset is already present at the first data write.
+This is an `$F01E` setup/outer-shape phase mismatch, not an IRQ acceptance offset or a different
+completed `$F006` duration. The same entry-state replay still needs to separate the service's
+intrinsic phase from any caller-state dependency.
+
+The next candidate should shift 32 master clocks of work from before `$F01E`'s first address/data
+writes to after the affected output, while preserving the measured complete service duration,
+ordered LCD/source values, scratch and return state, and IRQ-visible boundaries. First compare
+synthetic one-row and multi-row streams plus this Insect War call under matched entry state; then
+exercise IRQ deadlines around the moved work. Any candidate passing those gates needs the full
+62-cartridge, 1,000-frame controller-cycle comparison before acceptance, because `$F01E` also has
+cross-service layout and audio-phase tradeoffs in earlier experiments.
 
 ### Separate mapper investigation
 

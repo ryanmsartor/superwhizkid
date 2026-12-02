@@ -341,9 +341,10 @@ transient differences.
 
 For Insect War, VRAM first matches at frame 88 and LCD pixels at frame 89 as its startup display is
 replaced. The later frame-502 VRAM and frame-504 LCD differences occur during a scripted Right+A
-press; two equal-value BIOS IRQ-path VRAM writes are 32 master clocks later under SWK and straddle
-frame boundaries. A no-input 520-frame replay stays LCD-equal from frame 89 onward. The origin of
-the IRQ-path offset remains open; see the
+press; two equal-value `$F01E` VRAM writes are 32 master clocks later under SWK and straddle frame
+boundaries. A no-input 520-frame replay stays LCD-equal from frame 89 onward. The preceding IRQ,
+cartridge callback, `$F006` return and `$F01E` entry align; the phase offset develops inside
+`$F01E`. See the
 [Insect War investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#insect-wars-late-initial-match-and-input-triggered-frame-split).
 
 To regenerate the table with the current source, build the experimental firmware and comparison
