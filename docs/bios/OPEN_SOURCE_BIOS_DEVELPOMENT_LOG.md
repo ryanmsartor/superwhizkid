@@ -1758,6 +1758,62 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       than a commercial-caller snapshot. The record-position fix does not establish
       callback, NMI, interrupt or authentic gameplay behavior for every record-7 caller.
 
+- `$F027`-adjacent AY envelope-entry hypothesis (rejected local experiment):
+
+    - SWK's resident reset cleared all 16 AY registers at master clock 206,468-206,768;
+      register 13 reset the modeled envelope from its naturally running state. At cartridge
+      entry UMC had performed no AY writes and had period 1,024, counter 652 and step 5;
+      SWK had counter 992 and step 0, with hold/holding set by shape zero.
+    - Replacing all AY clears with an equal-duration 159-CPU-cycle delay made the boot image
+      write no AY registers and produced exact UMC entry envelope state while retaining
+      30,239,372 master clocks. The prototype's deliberately dirtied pre-boot AY matrix then
+      failed because the replacement no longer restored known-zero registers. This exposes
+      the tradeoff: exact UMC startup-bus behavior versus the replacement's reset policy of
+      establishing known silent hardware state after reset.
+    - Continuous Brick Blaster comparison showed no runtime gain. The first differing stereo
+      sample remained 106,420, frame 136, and hashes remained UMC `A5A77276` / SWK
+      `4B9E4FDA` over 788,716 samples. Frame-level hashes changed no more than the existing
+      F027 runtime divergence. The cartridge establishes envelope state through its own
+      post-entry writes before the first audio difference; matching the pre-cartridge envelope
+      state alone does not fix it.
+    - The AY no-write reset was therefore rejected and reverted. The replacement retains
+      its documented known-silent reset policy. Future boot-audio work should first identify
+      which cartridge write sequence or runtime service phase produces the sample-106,420
+      divergence, rather than retrying register-13 initialization solely to match entry state.
+    - Provenance: local UMC black-box/SWK Brick Blaster boot and diagnostic-only AY/envelope
+      captures. No commercial firmware or sample data was retained or copied.
+
+- `$F027` IRQ-256 local shift-loop correction (rejected local experiments):
+
+    - Fresh first-call tracing from the same UMC boot state isolates the edge without
+      firmware disassembly: UMC accepts IRQ 256 at call clock 33,614 while at BIOS PC
+      `$F8BF`; SWK accepts at 33,618 at compositor PC `$FC74`, inside the paired large-shift
+      loop. IRQs 257/258 are then 66,388/99,160 versus 66,382/99,152 UMC. SWK and UMC
+      complete the call at 121,284 clocks live / 120,052 masked.
+    - The controlled non-wrapped and wrapped deadlines are different instruction sites.
+      The 15,604 deadline is exact for both at the selector helper's `$FA23` RTS boundary;
+      the 20,432 wrapped shape is exact at the same logical source transition but also
+      depends on its source-wrap path. Moving fixed work out of `begin_large_source`
+      therefore fixed the later live shift edge by four clocks but moved the controlled
+      tile boundary by four/eight clocks and caused the 15,604 case to miss its polling
+      instruction. That ordering change is not retained.
+    - Replacing the large-shift entry `BIT $00` with two NOPs can make the live IRQ edge
+      33,614 and preserve both controlled deadlines, but adds one CPU cycle per horizontal
+      shift. A matching tail NOP then adds another; the combined call becomes 36 master
+      clocks long. Replacing tail `BIT`/NOP work with `CLV` variants preserved byte/cycle
+      totals but still regressed the wrapped deadline by 2-12 clocks and did not hold all
+      live edges simultaneously.
+    - Zero-page `LDA $1C`, CPX-based large/small dispatch, LDX/STX reordering and CLV-only
+      substitutions were also rejected. They changed code/page alignment, shifted a synthetic
+      IRQ boundary into the next instruction, changed P/selector phase, or shortened a
+      combined duration despite nominal per-path accounting. The root defect is an
+      instruction-position disagreement accumulated across the paired-row iterations, not
+      the periodic IRQ timer or wrapper.
+    - No firmware candidate is retained. Corrective work must preserve the selector-helper
+      RTS boundaries, per-shift instruction phase, source-wrap cost, 4 KiB addresses,
+      full durations and stacked P/N/Z/V state together. Padding or a selector/source-wrap
+      conditional is not an acceptable isolated IRQ fix.
+
 - `$F027` high-selector timing correction (local experiment; both authentic BIOS revisions as
   black boxes): the shared object-timed tile lookup was one CPU cycle fast when selector bit 7
   was set. A carry-preserving branch adds that cycle only on the affected path. The synthetic
@@ -3364,6 +3420,52 @@ caller-RAM scratch byte.
 - The full four-test CTest suite passed. The neighboring `$F018` 1,373-case boundary and
   1,280-case entry-status matrices also passed. These are bounded emulator observations, not
   physical measurements or proof of complete gameplay equivalence.
+
+- `$F01E` fixed-overhead phase probe (rejected local experiment):
+
+    - A diagnostic-only synthetic stream compared LCD/source events for immediate termination,
+      one transparent selector, and one opaque selector. The measured behavior confirms that
+      the +34-clock residual is constant wrapper work rather than selector/data cadence.
+      For immediate termination, UMC's first/second terminator reads are at 52/108 and return
+      is 144; SWK is 50/120 and returns at 178. The two local deltas are therefore a 70-clock
+      versus 56-clock first-pass transition and 58-clock versus 36-clock second-pass return.
+    - For the transparent one-row stream, UMC returns at 796 and SWK at 830 while ordered ROM
+      reads and LCD values remain identical. Opaque streams show the same 34-clock endpoint
+      residual with their eight-byte source cadence otherwise intact. This rules out tile
+      selector-group arithmetic, source-byte costs and LCD write costs as the origin of the
+      fixed overhead.
+    - The remaining excess is in the two-pass wrapper: the pass marker and original `$001`
+      pointer high are pushed, recovered with stack inspection during rows/tiles, then popped
+      at termination. Removing branch-local work only shortened part of the first transition
+      while leaving 11 CPU cycles around final marker removal and status-preserving return.
+      Replacing marker/bit-stack behavior would require a new persistent scratch value or
+      self-modifying firmware state; the corpus has not established such storage as safe.
+    - A corrected 1,000-frame `$1E/$1F` ownership audit covered 110 completed `$F01E` calls
+      across the local cartridge collection and excluded BIOS-internal accesses by instruction
+      owner. No cartridge code accessed either byte while `$F01E` was active, and no audited
+      post-return path read either byte before the observation window ended. The same audit saw
+      108 post-call writes of `$001` and no post-call read. This is bounded liveness evidence for
+      the sampled calls, not permission to change the final authentic scratch value or arbitrary
+      interrupted callbacks.
+    - A minimal black-box stack trace used an empty synthetic stream: UMC returned in 404 master
+      clocks and SWK in 438. UMC pushed the original stream-low and stream-high bytes at clocks
+      12 and 24, then pulled both around the pass boundary; SWK instead pushed stream-high and a
+      zero marker at clocks 30 and 40, popped them, pushed marker `$02`, and removed it at final
+      return. This confirms that the exact fixed-cost boundary is bookkeeping, not the row,
+      selector or tile-source path.
+    - Replacing the row's stack-inspection sequence with `PLA/PHA` preserved output and state but
+      changed the per-row coefficient: an ordinary one-row case became 16 clocks faster than
+      UMC rather than just removing the fixed 34 clocks, and long streams accumulated large
+      underflow. It was rejected.
+    - A direct `$1F` pass-marker trial kept the 4 KiB service layout only by compacting the
+      wrapper. Without preserving the entry byte it changed final `$1F`, return status in
+      multi-column cases and non-constant timing; preserving the byte restored the state checks
+      but retained the fixed residual after the added setup/restoration work and needed extra
+      image space. Neither form was retained.
+    - No F01E firmware candidate is retained. A correction must remove the fixed wrapper
+      cost without changing the 144-clock empty-stream boundary, ordered stream/tile reads,
+      two-pass marker behavior, final A/X/Y/P, stack balance or mutable caller scratch.
+      The existing +34 result remains preferable to a partial timing shape improvement.
 
 ### Plane-0 row-literal stream service: `$F021`
 

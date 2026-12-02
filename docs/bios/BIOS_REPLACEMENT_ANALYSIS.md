@@ -318,11 +318,15 @@ First-call measurements below use masked IRQs and call-relative master clocks, e
 
 1. Establish the complete F027 source-fetch/composite schedule across both object sizes and wrapped
    source bases. Preserve the measured capture contract, output cadence and complete durations.
-   Treat IRQ 256's delay as an integration symptom, not an isolated padding target.
+   Treat IRQ 256's delay as an integration symptom. Its acceptance is inside the paired large-shift
+   loop, but source-tile RTS and wrapped shift deadlines must remain exact; attempted local
+   substitutions regressed those boundaries or accumulated duration and were rejected.
 2. Resolve the small-object composite cadence and assess the `$F00F` ready-delay IRQ tradeoff.
 3. Validate record 7 across authentic snapshots and callback/IRQ mutation.
 4. Recheck continuous audio/video and frame-389 entry phase after timing changes; diagnose the
-   AY-envelope entry mismatch independently of runtime IRQ drift.
+   first post-entry AY write/period divergence independently of runtime IRQ drift. Matching
+   entry envelope state alone was tested and does not change Brick Blaster's first audio
+   difference.
 5. Extend gameplay, callback/NMI, alias and cartridge coverage before claiming drop-in equivalence.
 
 ### Validation matrix
