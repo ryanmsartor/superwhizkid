@@ -4,6 +4,34 @@ This log contains the project’s development history, provenance, validation, d
 
 ## Independently authored startup presentation
 
+- First-frame follow-up using local UMC and Bit BIOSes and four cartridges read in place:
+  Brick Blaster, Famous 7, Insect War and Dinosaur Park. At `$6020`, the authentic progressive
+  framebuffer has 1,225 nonblank pixels where SWK's framebuffer is blank, and entry VRAM differs
+  in 698 bytes. These are derived counts only; no authentic display or VRAM payload is retained.
+  The first post-entry frame includes this already-rendered boot output, not just pixels generated
+  after cartridge entry.
+- A diagnostic-only intervention suppressed the 16,384 writes in SWK's two late boot clears,
+  while retaining their instruction timing, LCD-address updates and all other execution. With
+  normal zeroed reset VRAM, this preserved the same entry VRAM as the existing SWK boot but
+  left 73 additional SWK artwork pixels in the entry framebuffer. Against either authentic
+  revision, first-frame pixel differences increased by 73 for each of the four sampled games:
+  Brick Blaster 1,392 to 1,465; Famous 7 and Insect War 1,225 to 1,298; Dinosaur Park 1,271 to
+  1,344. Thus the late clear contributes to SWK's blank entry framebuffer, but removing its
+  writes does not eliminate the measured mismatch: the independent artwork differs from the
+  authentic boot display. This intervention is not a literal firmware deletion or a timing
+  validation of one.
+- In-memory entry-state substitutions further separated the sampled Brick Blaster first frame:
+  replacing only SWK's framebuffer with UMC's reduced 1,392 differing pixels to 167; replacing
+  only VRAM reduced it to 1,225; replacing framebuffer, LCD accumulation and VRAM together
+  yielded zero. The same combined substitution left 37 differing pixels in Dinosaur Park,
+  so pre-entry display contents do not explain every first-frame difference in every title.
+  Replaying an identical UMC entry state with only the resident BIOS changed to SWK produced
+  identical first frames for all four titles; this does not isolate which of the other entry
+  state or phase differences caused Dinosaur Park's remaining 37 pixels. Starting SWK with a
+  diagnostic nonzero VRAM fill and suppressing its clear left 16,320 bytes different from normal
+  SWK at entry. The existing clear is retained: arbitrary VRAM contents have previously changed
+  cartridge behavior, and neither its removal nor these limited counterfactuals establish
+  hardware compatibility.
 - Local experiments with the previously blank SWK artwork found no nonblank output in the first
   100 post-entry frames of Famous 7, One Million Whys and QuizFighter; both authentic revisions
   produced nonblank output in all 100. The tests used the local user-supplied cartridges and

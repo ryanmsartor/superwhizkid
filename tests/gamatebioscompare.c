@@ -5,6 +5,8 @@
  * It reports derived hashes and state summaries without retaining ROM, BIOS, RAM, VRAM or pixels. */
 #include "gamate/gamate.h"
 
+#include <errno.h>
+#include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -110,7 +112,106 @@ static bool activityEqual(const struct Snapshot* a, const struct Snapshot* b) {
 		a->controllerReads == b->controllerReads;
 }
 
+struct PairMetrics {
+	unsigned firstMatch[2], nextDifference[2], matches[2];
+	unsigned maxPixels, maxPixelsFrame, maxVramBytes;
+};
+
+static void recordPairFrame(struct PairMetrics* m, const struct Gamate* a,
+		const struct Gamate* b, unsigned frame) {
+	unsigned different[2] = { 0, 0 };
+	for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++)
+		different[0] += a->frameBuffer[i] != b->frameBuffer[i];
+	for (size_t i = 0; i < sizeof(a->vram); i++)
+		different[1] += a->vram[i] != b->vram[i];
+	for (unsigned i = 0; i < 2; i++) {
+		if (!different[i]) {
+			m->matches[i]++;
+			if (!m->firstMatch[i]) m->firstMatch[i] = frame;
+		} else if (m->firstMatch[i] && !m->nextDifference[i]) {
+			m->nextDifference[i] = frame;
+		}
+	}
+	if (different[0] > m->maxPixels) {
+		m->maxPixels = different[0];
+		m->maxPixelsFrame = frame;
+	}
+	if (different[1] > m->maxVramBytes) m->maxVramBytes = different[1];
+}
+
+static int comparePair(int argc, char** argv) {
+	if (argc < 5 || argc > 6) {
+		fprintf(stderr, "usage: %s --pair cartridge umc_bios swk_bios [frames=1000]\n", argv[0]);
+		return 2;
+	}
+	unsigned frames = 1000;
+	if (argc == 6) {
+		char* end;
+		errno = 0;
+		unsigned long value = strtoul(argv[5], &end, 10);
+		if (errno || *argv[5] == '-' || *end || !value || value > UINT_MAX) {
+			fprintf(stderr, "frames must be a positive integer\n");
+			return 2;
+		}
+		frames = (unsigned) value;
+	}
+
+	size_t romSize = 0, biosSize[2] = { 0, 0 };
+	uint8_t* rom = readFile(argv[2], &romSize);
+	uint8_t* bios[2] = { readFile(argv[3], &biosSize[0]), readFile(argv[4], &biosSize[1]) };
+	struct Gamate* g = calloc(2, sizeof(*g));
+	if (!rom || !bios[0] || !bios[1] || !g) {
+		fprintf(stderr, "could not read inputs or allocate machines\n");
+		free(rom); free(bios[0]); free(bios[1]); free(g);
+		return 2;
+	}
+	for (unsigned i = 0; i < 2; i++) gamateInit(&g[i]);
+	int status = 1;
+	for (unsigned i = 0; i < 2; i++) {
+		if (!gamateLoad(&g[i], rom, romSize, bios[i], biosSize[i]) || !boot(&g[i])) {
+			fprintf(stderr, "machine %u did not reach cartridge entry\n", i);
+			goto cleanup;
+		}
+	}
+	uint64_t pressed[2] = { g[0].diagnostics.pressedControllerReads,
+		g[1].diagnostics.pressedControllerReads };
+	struct PairMetrics metrics = { 0 };
+	for (unsigned n = 0; n < frames; n++) {
+		unsigned frame = n + 1;
+		for (unsigned i = 0; i < 2; i++) {
+			g[i].buttons = buttonsForFrame(frame, true);
+			g[i].frameDone = false;
+			unsigned instructions = 0;
+			while (!g[i].frameDone) {
+				uint16_t pc = g[i].cpu.pc;
+				if (g[i].cpu.stopped || ++instructions > 100000 ||
+						(i == 1 && (pc == 0xF036 || pc == 0xF039 ||
+							pc == 0xF03C || pc == 0xF03F))) {
+					fprintf(stderr, "machine %u stopped at frame %u, PC=$%04X\n", i, frame, pc);
+					goto cleanup;
+				}
+				unsigned cycles = gamateCpuStep(&g[i]);
+				gamateRunClocks(&g[i], cycles * 2);
+			}
+		}
+		recordPairFrame(&metrics, &g[0], &g[1], frame);
+	}
+	printf("%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%llu\t%llu\n",
+		metrics.firstMatch[0], metrics.nextDifference[0],
+		metrics.firstMatch[1], metrics.nextDifference[1],
+		metrics.matches[0], metrics.matches[1], metrics.maxPixels,
+		metrics.maxPixelsFrame, metrics.maxVramBytes,
+		(unsigned long long) (g[0].diagnostics.pressedControllerReads - pressed[0]),
+		(unsigned long long) (g[1].diagnostics.pressedControllerReads - pressed[1]));
+	status = 0;
+cleanup:
+	for (unsigned i = 0; i < 2; i++) gamateFree(&g[i]);
+	free(rom); free(bios[0]); free(bios[1]); free(g);
+	return status;
+}
+
 int main(int argc, char** argv) {
+	if (argc >= 2 && !strcmp(argv[1], "--pair")) return comparePair(argc, argv);
 	if (argc < 5 || argc > 7) {
 		fprintf(stderr, "usage: %s cartridge umc_bios bit_bios swk_bios "
 			"[no_input|controller_cycle] [frames=1000]\n", argv[0]);

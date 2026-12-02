@@ -48,6 +48,11 @@ target_link_libraries(gamatebiosprobe superwhizkid_diagnostics)
 add_executable(gamatebioscompare tests/gamatebioscompare.c)
 target_link_libraries(gamatebioscompare superwhizkid_diagnostics)
 
+add_executable(gamatebioscomparetest tests/gamatebioscomparetest.c)
+target_link_libraries(gamatebioscomparetest superwhizkid_diagnostics)
+target_compile_options(gamatebioscomparetest PRIVATE -UNDEBUG)
+add_test(NAME gamate-bios-compare COMMAND gamatebioscomparetest)
+
 add_executable(gamatebiosf00c tests/gamatebiosf00c.c)
 target_link_libraries(gamatebiosf00c superwhizkid_diagnostics)
 

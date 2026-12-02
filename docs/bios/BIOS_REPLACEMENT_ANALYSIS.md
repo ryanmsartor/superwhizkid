@@ -231,6 +231,115 @@ stay under temporary local storage.
 | Broad cartridge validation | In progress | All 62 cartridges completed 1,000 unattended frames under current SWK; the previous build failed in Dinosaur Park. Endpoint timing and audio differences remain |
 | Complete gameplay/link | Open | Cube Up qualitative gameplay run; no complete playthrough or live link/network validation |
 
+### UMC versus SWK: 62-cartridge input comparison
+
+The following numerical comparison uses the current firmware at commit `3588468` and the same
+emulator core for both BIOSes. Each cartridge independently boots to `$6020`, then runs for
+1,000 frame boundaries with the same `controller_cycle` input schedule. Frame 1 is the first
+boundary after entry and can contain part of the boot display. The input masks are active-high:
+Up/Down/Left/Right/A/B/Start/Select are `$01/$02/$04/$08/$10/$20/$40/$80`. The schedule is
+`80:01:12,120:02:12,160:04:12,200:08:12,240:10:12,280:20:12,320:40:60,400:80:20,460:11:12,500:18:12,540:21:12,580:28:12,700:40:60,800:10:12,840:20:12`,
+where each entry gives the first frame, hexadecimal mask and duration in frames.
+
+LCD equality compares all 160x150 progressively rendered pixel values exactly; VRAM equality
+compares all 16,384 bytes at the frame boundary. No startup artwork is removed or normalized:
+the different authentic and SWK logos can therefore cause initial and persistent differences.
+In four sampled titles, the first boundary also retains already-rendered boot pixels: at entry
+the authentic framebuffer has 1,225 nonblank pixels where SWK's framebuffer is blank. Suppressing
+SWK's late VRAM-clear writes did not remove this mismatch; see the
+[startup presentation investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#independently-authored-startup-presentation).
+“First match” is the first matching frame, “next diff” is the first differing frame after it,
+and “equal” counts all matching frames out of 1,000. “Max pixels” gives the largest
+differing-pixel count and its first frame; “max VRAM” is the largest number of differing VRAM
+bytes. A dash means no such frame. Pressed reads are controller reads while any button is held,
+shown as UMC/SWK. These scripted inputs are not complete gameplay or physical-hardware validation.
+
+| Cartridge | First LCD match | Next LCD diff | First VRAM match | Next VRAM diff | LCD equal | VRAM equal | Max pixels (frame) | Max VRAM bytes | Pressed reads UMC/SWK |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4-in-1 (Mini Golf, Cube-Up, Brick Blaster, and Vindicators) | 2 | 5 | 332 | 340 | 674 | 668 | 1225 (1) | 698 | 165328/165323 |
+| Bao Qing Tian | 2 | 6 | 9 | 40 | 980 | 975 | 1279 (1) | 698 | 551/552 |
+| Baseball | 2 | 8 | 6 | 7 | 768 | 746 | 1225 (1) | 698 | 82/82 |
+| Basketball | 2 | 17 | 5 | 17 | 855 | 786 | 1400 (715) | 698 | 79149/79085 |
+| Bomb Blaster (Alt) | 2 | 7 | 7 | 8 | 166 | 161 | 1225 (1) | 698 | 55/55 |
+| Bomb Blaster | 2 | 7 | 7 | 8 | 166 | 161 | 1225 (1) | 698 | 55/55 |
+| Boom | 2 | 5 | 5 | 6 | 859 | 629 | 1225 (1) | 698 | 20/20 |
+| Box Forum | 2 | 35 | 5 | 44 | 967 | 974 | 1392 (1) | 698 | 35/35 |
+| Brick Blaster | 2 | 116 | 5 | 114 | 716 | 717 | 1392 (1) | 698 | 49/49 |
+| Cosmic Fighter | 2 | 13 | 7 | 10 | 935 | 923 | 1384 (1) | 698 | 3030/3028 |
+| Cube Up | 2 | 6 | 326 | — | 681 | 675 | 1225 (1) | 698 | 27/27 |
+| Devil Castle | 2 | 7 | 6 | 7 | 892 | 879 | 1225 (1) | 698 | 50/50 |
+| Dino Ball | 2 | 45 | 5 | 44 | 980 | 982 | 1225 (1) | 698 | 8/8 |
+| Dino Bibo | 2 | 9 | 5 | 324 | 905 | 941 | 1225 (1) | 698 | 712/713 |
+| Dinosaur Park | 2 | 22 | 5 | 13 | 878 | 749 | 1271 (1) | 698 | 32/32 |
+| Enchanted Bricks | 2 | 8 | 6 | 8 | 239 | 235 | 1392 (1) | 698 | 17/17 |
+| Famous 7 | 553 | 563 | 555 | 562 | 446 | 442 | 1347 (2) | 698 | 16596/16595 |
+| Fantasy Travel | 2 | 13 | 5 | 11 | 820 | 957 | 1225 (1) | 698 | 5/5 |
+| Fist of Thunder | 2 | 13 | 6 | 84 | 986 | 971 | 1225 (1) | 698 | 197753/197761 |
+| Flipuzzle | 2 | 5 | 6 | 195 | 960 | 957 | 1225 (1) | 698 | 45/45 |
+| Flying Goblin | 2 | 5 | 6 | 23 | 984 | 977 | 1225 (1) | 698 | 208063/208082 |
+| Fortress of Fierceness | 2 | 5 | 7 | 249 | 961 | 969 | 1353 (1) | 698 | 25/25 |
+| Fortune 'n Luck | 2 | 6 | 9 | 17 | 958 | 956 | 1225 (1) | 698 | 517/513 |
+| Further Adventures of Hannibal The Cat | 2 | 6 | 9 | 44 | 966 | 952 | 1225 (1) | 698 | 542/540 |
+| GP Race | 2 | 6 | 5 | 6 | 978 | 966 | 1225 (1) | 698 | 9131/9161 |
+| Galaxy Invaders | 7 | 11 | 11 | 21 | 830 | 858 | 1392 (1) | 698 | 34/34 |
+| Hot Hero | 2 | 6 | 15 | 22 | 952 | 931 | 1225 (1) | 698 | 542/545 |
+| Incantational Couple | 2 | 8 | 5 | 6 | 942 | 956 | 1225 (1) | 698 | 23/23 |
+| Insect War | 90 | 93 | 88 | 89 | 723 | 739 | 1783 (78) | 748 | 537/538 |
+| Jewelriss | 2 | 17 | 5 | 13 | 963 | 967 | 1225 (1) | 698 | 68068/68130 |
+| Kiki Inland | 2 | 6 | 6 | 44 | 929 | 909 | 1367 (1) | 698 | 3539/3545 |
+| Kill Shot | 2 | 9 | 5 | 9 | 984 | 984 | 1225 (1) | 698 | 297933/297997 |
+| Kung-Fu Fighter | 2 | 10 | 5 | 9 | 958 | 950 | 1225 (1) | 698 | 26/26 |
+| Legend of Dragon Knight | 2 | 19 | 173 | 174 | 756 | 737 | 1225 (1) | 698 | 1/1 |
+| Magic Jigsaw | 2 | 10 | 5 | 8 | 911 | 952 | 1225 (1) | 698 | 52864/53170 |
+| Marauder | 2 | 5 | 6 | 8 | 922 | 924 | 1883 (708) | 698 | 3/3 |
+| Mars Voyage | 2 | 5 | 6 | 8 | 781 | 858 | 1225 (1) | 698 | 45/44 |
+| Mighty Boxer | 2 | 5 | 6 | 70 | 882 | 921 | 1225 (1) | 698 | 43332/43333 |
+| Mighty Tank | 2 | 7 | 5 | 31 | 969 | 973 | 1225 (1) | 698 | 163713/163714 |
+| Mini Golf | 2 | 65 | 5 | 61 | 970 | 969 | 1225 (1) | 698 | 185688/185764 |
+| Money Maze | 2 | 12 | 5 | 10 | 975 | 962 | 1392 (1) | 698 | 47/46 |
+| Monster Pitfall | 2 | 6 | 9 | 10 | 967 | 972 | 1225 (1) | 698 | 40/40 |
+| Myth of Asamia | 2 | 7 | 6 | 7 | 900 | 929 | 1225 (1) | 698 | 42/42 |
+| Nightmare of Santa Claus | 2 | 502 | 5 | 7 | 973 | 978 | 1225 (1) | 698 | 8/8 |
+| One Million Whys | 553 | 560 | 555 | 559 | 434 | 432 | 1347 (2) | 698 | 195548/195622 |
+| Pharaoh Revenger | 2 | 13 | 6 | 320 | 966 | 983 | 1225 (1) | 698 | 195573/195859 |
+| Pipemania | 2 | 6 | 5 | 6 | 887 | 893 | 1225 (1) | 698 | 138154/138229 |
+| Punk Boy | 4 | 12 | 4 | 11 | 925 | 919 | 1298 (2) | 698 | 61/61 |
+| QuizFighter | 553 | 560 | 555 | 559 | 250 | 206 | 1327 (2) | 716 | 23/23 |
+| Riddle of the Ancient Tomb | 2 | 6 | 10 | 88 | 947 | 850 | 1225 (1) | 698 | 557/556 |
+| Robin Hood | 2 | 12 | 5 | 12 | 874 | 828 | 1376 (1) | 698 | 217/216 |
+| Snowman Legend | 2 | 6 | 7 | 391 | 955 | 964 | 1225 (1) | 698 | 24716/24715 |
+| Tennis | 2 | 39 | 5 | 7 | 975 | 986 | 1225 (1) | 698 | 275503/275504 |
+| The Golden Pyramid | 2 | 6 | 8 | 9 | 970 | 969 | 1352 (1) | 698 | 542/543 |
+| Time Warrior | 2 | 7 | 6 | 7 | 606 | 600 | 1225 (1) | 698 | 173214/173207 |
+| Tornado | 2 | 7 | 5 | 6 | 972 | 965 | 1225 (1) | 698 | 12/12 |
+| Tough Guy | 2 | 6 | 10 | 324 | 976 | 962 | 1225 (1) | 698 | 88/88 |
+| Treasure Hunter | 2 | 163 | 5 | 708 | 975 | 981 | 1392 (1) | 698 | 62/62 |
+| Vindicators | 2 | 7 | 7 | 31 | 606 | 612 | 1225 (1) | 698 | 34/34 |
+| Volcano Panic | 2 | 20 | 5 | 9 | 908 | 883 | 1225 (1) | 698 | 8/8 |
+| Witty Apee | 2 | 11 | 5 | 18 | 792 | 824 | 1392 (1) | 698 | 54079/54078 |
+| World Cup Soccer | 2 | 5 | 7 | 714 | 972 | 988 | 1225 (1) | 698 | 223528/224048 |
+
+Across 62,000 sampled frames, 51,997 LCD frames and 51,662 VRAM frames matched. All 62
+cartridges had matching LCD and VRAM frames; all 62 later diverged in LCD, and 61 later diverged
+in VRAM.
+
+To regenerate the table with the current source, build the experimental firmware and comparison
+tool, then run the corpus driver. The directory must contain `gamate_bios_umc.bin` and the
+cartridges; the driver prints Markdown to standard output and progress to standard error.
+
+```sh
+cmake -S . -B build-bios -DSUPERWHIZKID_EXPERIMENTAL_BIOS=ON
+cmake --build build-bios --parallel --target gamate-experimental-bios gamatebioscompare
+tools/gamate-bios-pair-sweep.sh path/to/cartridges build-bios/gamate_bios_swk.bin \
+  1000 build-bios/gamatebioscompare > path/to/temporary/bios-pair-table.md
+```
+
+The driver compares all `.bin` files in the directory, excluding the named UMC, Bit and SWK BIOS
+images and the supplied SWK image, and exits with an error if a cartridge fails or its display name
+would duplicate another row. Its results contain numerical summaries only; it does not retain BIOS,
+cartridge, RAM, VRAM or pixel data. Use temporary storage outside the repository for generated
+reports. When replacing the table, update its firmware revision and scope as well.
+
 ### Numerical timing residuals
 
 Continuous Brick Blaster measurements in this table predate the startup-art change; isolated
