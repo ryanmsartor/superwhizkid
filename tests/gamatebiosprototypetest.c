@@ -826,8 +826,7 @@ static void testRectangle(struct Gamate* g) {
 			uint64_t writes = g->diagnostics.vramWrites, lcd = g->diagnostics.lcdWrites;
 			uint64_t clocks = g->masterClocks;
 			call(g, plane ? 0xF02D : 0xF02A, 0x5A, 0xF8, 0xFE, 0x64, 100000);
-			/* SWK plane 1 remains two master clocks short for ordinary nonzero dimensions. */
-			unsigned baseline = plane ? 118u : 126u;
+			unsigned baseline = plane ? 120u : 126u;
 			assert(g->masterClocks - clocks ==
 				baseline + columns * 58u + columns * rows * 18u);
 			assert(!memcmp(g->vram, expected, sizeof(expected)));
@@ -837,6 +836,60 @@ static void testRectangle(struct Gamate* g) {
 			assert(g->ram[0xA8] == 0x80 * plane && g->ram[0x19] == 0xFE && g->ram[0x1A] == 0x5A);
 		}
 	}
+}
+
+static void testRectangleTimingAndIrq(struct Gamate* g) {
+	static const uint8_t callback[] = { 0xA2, 0x44, 0xA0, 0x77, 0xA9, 0xB3, 0x60 };
+	uint8_t savedCallback[sizeof(callback)];
+	memcpy(savedCallback, g->rom + 0x26, sizeof(savedCallback));
+	memcpy(g->rom + 0x26, callback, sizeof(callback));
+
+	for (unsigned plane = 0; plane < 2; plane++) {
+		uint16_t service = plane ? 0xF02D : 0xF02A;
+		g->ram[0x15] = 0;
+		g->ram[0x1C] = 8;
+		g->ram[0x1D] = 1;
+		g->vramAddress = 0;
+		g->vramPlane = false;
+		prepareCall(g, service, 0x5A, 0x13, 0xF8, 0x24);
+		uint64_t start = g->masterClocks, lcd = g->diagnostics.lcdWrites;
+		for (unsigned event = 0; event < 4; event++) {
+			uint64_t tick = 0;
+			for (unsigned instruction = 0; instruction < 1000 &&
+					g->diagnostics.lcdWrites == lcd + event; instruction++) {
+				tick = g->masterClocks - start;
+				step(g);
+			}
+			assert(g->diagnostics.lcdWrites == lcd + event + 1);
+			if (event == 1) {
+				assert(tick == (plane ? 116u : 122u));
+				assert(g->vramAddress == 0x1F00 && !g->vramPlane);
+			} else if (event == 2) {
+				assert(tick == (plane ? 130u : 136u));
+				assert(g->vramAddress == 0x1F02 && g->vramPlane == (plane != 0));
+			} else if (event == 3) {
+				assert(tick == (plane ? 150u : 156u));
+			}
+		}
+		runUntil(g, RETURN, 10000);
+
+		memset(g->vram, 0xA5, sizeof(g->vram));
+		g->ram[0x0B] = 0;
+		g->ram[0x0C] = 1;
+		memset(g->ram + 0x0E, 0, 4);
+		g->ram[0x1C] = 8;
+		g->ram[0x1D] = 1;
+		prepareCall(g, service, 0x5A, 0x13, 0xF8, 0x20);
+		g->irqClocks = GAMATE_IRQ_PERIOD - (plane ? 94 : 102);
+		uint64_t writes = g->diagnostics.vramWrites, irqs = g->diagnostics.irqsTaken;
+		runUntil(g, RETURN, 10000);
+		assert(g->diagnostics.irqsTaken == irqs + 1);
+		assert(g->diagnostics.vramWrites == writes + 1);
+		assert(g->vram[(0x1F02 << 1) | plane] == 0x5A);
+		assert(g->cpu.a == 0x5A && g->cpu.x == 0 && g->cpu.y == 0);
+		assert(g->cpu.s == 0xFF && g->cpu.p == 0x22);
+	}
+	memcpy(g->rom + 0x26, savedCallback, sizeof(savedCallback));
 }
 
 static void testBitmapCopy(struct Gamate* g) {
@@ -1984,6 +2037,7 @@ int main(int argc, char** argv) {
 	testGlyphs(&g);
 	testTileStream(&g);
 	testRectangle(&g);
+	testRectangleTimingAndIrq(&g);
 	testBitmapCopy(&g);
 	testBitmapIrqPhase(&g);
 	testFixedRectangle(&g);

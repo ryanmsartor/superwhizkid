@@ -1346,7 +1346,7 @@ startup_art:
 	.byte $42, $42, $42, $5A, $5A, $66, $42, $00
 	.byte $42, $44, $48, $70, $48, $44, $42, $00
 	.byte $00, $18, $5A, $3C, $3C, $5A, $18, $00
-	.res 4, $EA
+	.res 3, $EA
 
 .segment "BITMAP_256"
 
@@ -2190,13 +2190,12 @@ point_object_tile:
 .segment "CODE"
 
 fill_rectangle:
-	; The authentic plane-0 entry is one CPU cycle longer than the plane-1 entry. Force absolute
-	; addressing for this otherwise-zero-page scratch write to preserve that measured difference.
+	; Absolute scratch writes preserve the measured entry timing in both plane paths.
 	sta a:$001A
 	lda #$00
 	beq fill_rectangle_common
 fill_rectangle_plane1:
-	sta $1A
+	sta a:$001A
 	lda #$80
 fill_rectangle_common:
 	sta $A8
@@ -2207,6 +2206,9 @@ fill_rectangle_common:
 	ora $A8
 	sta $18
 	sty $19
+	; Place the address and data writes at the measured rectangle-fill phase.
+	nop
+	nop
 	lda LCD_CONTROL_BASE
 	ora #$40
 	sta LCD_CONTROL
@@ -2215,11 +2217,12 @@ fill_rectangle_common:
 	lsr a
 	lsr a
 	tax
+	clc
 @column:
-	lda $18
-	sta LCD_VRAM_ADDR_LO
 	lda $19
 	sta LCD_VRAM_ADDR_HI
+	lda $18
+	sta LCD_VRAM_ADDR_LO
 	ldy $1D
 	lda $1A
 @row:
@@ -2229,10 +2232,9 @@ fill_rectangle_common:
 	inc $18
 	dex
 	bne @column
-	clc
-	ldx #$00
-	ldy #$00
+	; The completed row and column loops already leave Y and X at zero.
 	rts
+	.res 2, $EA
 
 finalize_boot:
 	; The shortened delay accounts for both startup-art draws before the final IRQ.

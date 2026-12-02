@@ -39,6 +39,60 @@ This log contains the project’s development history, provenance, validation, d
   isolated frame followed by a matching frame; this does not establish CPU/audio reconvergence.
   Those measurements predate the new artwork and are not current validation.
 
+## Dinosaur Park bank-switch interruption and rectangle timing
+
+- Local, read-only runs of the user-supplied cartridge and BIOSes showed the previous SWK build
+  entering unsupported cartridge instructions in frame 889. UMC and Bit both completed the
+  1,000-frame no-input window. Clearing SWK entry VRAM, reconstructing entry RAM, and normalizing
+  entry oscillator/display phase independently did not prevent the failure.
+- Address-only execution and IRQ traces located the first incorrect return after an IRQ interrupted
+  a cartridge bank switch: the IRQ callback returned with bank `$01` selected instead of the
+  interrupted bank `$12`. Replaying that exact in-memory state under UMC produced the same bank
+  result as SWK. This identifies a timing-sensitive cartridge interaction in this emulator, not a
+  general rule that the IRQ wrapper should restore banks or evidence about physical hardware.
+- Completed-call comparisons showed repeated `$F02D` fills were two master clocks short. Correcting
+  that duration alone did not prevent the failure: IRQ acceptance within the fill and other
+  interrupt boundaries still differed. Controlled UMC and Bit probes of Dinosaur Park's 16×64
+  rectangle showed high-address, low-address and data writes in that order. SWK previously wrote
+  low before high and its writes were 12 clocks early even after the duration correction. The
+  comparisons informed the independent implementation; no authentic firmware code or image bytes
+  were copied.
+- Both independent fill routines now issue high before low and move fixed work before the write
+  loop. For the captured masked calls, every address/data-write timestamp matches UMC and Bit;
+  the control write remains four clocks early. The completed loop already leaves X and Y zero,
+  so the redundant final loads were removed. The plane-1 scratch store uses absolute addressing
+  to recover its missing CPU cycle. The 4 KiB image and later service placements remain unchanged;
+  three bytes remain in the artwork reservation.
+- Synthetic IRQ probes compared UMC and Bit with previous and current SWK at every two-clock
+  deadline before completion of 1×1 and 2×3 fills, with the callback disabled and with a
+  purpose-written callback that changes A/X/Y. Compared output included returned registers/status,
+  LCD position/plane and all VRAM. Disabled cases matched in both builds. With callbacks enabled,
+  plane-0 matching deadlines improved from 79/100 to 89/100 and 147/174 to 163/174; plane-1
+  improved from 72/97 to 86/97 and 139/171 to 160/171. No previously matching case regressed in
+  this grid. General IRQ acceptance, other shapes, NMI and arbitrary callback mutations remain
+  unproven.
+- The candidate completed 1,000 and 3,000 no-input frames without an unsupported opcode, and the
+  latter run ended with the same video and VRAM hashes as both authentic BIOSes. A separate
+  1,000-frame input schedule also completed under the previous and current SWK builds with the
+  same final video hash. These bounded runs do not establish complete gameplay or continuous
+  audio/video equivalence.
+- A 62-cartridge, 1,000-frame no-input previous/current SWK sweep completed all 62 current runs;
+  the previous build failed only in Dinosaur Park. Among the other 61 pairs, entry phase and
+  sampled frame-1 video/audio matched. Sampled frame-1000 video and final VRAM differed only in
+  Baseball; final PCs differed in 14 cases, RAM hashes in six, and frame-1000 audio hashes in 15.
+  Final mapper/scroll state and AY registers matched; LCD/VRAM write counts differed in Baseball
+  and Mini Golf. These are endpoint observations, not proof of identical intermediate execution.
+- A 1,000-frame controller-cycle schedule covered seven titles spanning 16-512 KiB, including
+  the 4-in-1, under previous/current SWK and both authentic BIOSes. Every run completed without an
+  unsupported-opcode report or persistent self-loop; final video and VRAM hashes matched between
+  SWK builds in all seven. Both SWK builds differed from the authentic BIOSes at that boundary in
+  Basketball, while the other six matched both authentic BIOSes. Intermediate displays, audio,
+  and complete interactive play were not established by these endpoint comparisons.
+- In Baseball's 1,000-frame no-input comparison, matching video frames against either authentic
+  BIOS increased from 190 to 664 and matching VRAM frames from 171 to 668. The candidate's final
+  VRAM hash matched both authentic BIOSes; frame-boundary video, audio and CPU state still differed.
+  These emulator comparisons do not establish perceptual or physical-hardware equivalence.
+
 ## Entry-state research informing the replacement
 
 ### Authentic BIOS cartridge-entry state sweep
@@ -4675,9 +4729,9 @@ For `columns = $01C >> 3` and `rows = $01D`, interpreted with zero as 256 for th
 | Scratch | `$018` is the raw plane/column byte and finishes one column past the last start; `$019` caches Y, `$01A` caches A, and `$0A8` receives the plane-1 selector. |
 | Other hardware | Scroll, AY, mapper, and UART state are preserved. |
 
-For a derived 256-loop count in the replacement implementation, plane 1 adds `118` instead of
-`120` in both 256×1 and 1×256 controlled shapes. The observed synthetic clocks are 19,574 and
-4,784 respectively; the corresponding plane-0 values are 19,582 and 4,792.
+In the current replacement, the synthetic 256×1 and 1×256 plane-1 shapes take 19,576 and 4,786
+clocks respectively; the corresponding plane-0 values are 19,582 and 4,792. Earlier SWK builds
+were two master clocks short on plane 1.
 
 The most common observed shape is 1×1 byte (205,796 clean calls), but the corpus includes widths up
 to 21 byte columns and heights up to 200 rows. Mighty Boxer's first authentic call demonstrates a

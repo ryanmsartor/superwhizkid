@@ -637,13 +637,7 @@ the PSG runs at 4.433 MHz / 4; channel A goes left, B right, and C to both sides
 ### Open-source BIOS replacement development
 
 - See [the open-source BIOS development log](../../docs/bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md).
-- Local experiment: the user-supplied Famous 7, One Million Whys and QuizFighter cartridges and
-  both authentic BIOS revisions were run read-only in the emulator for the first 100 post-entry
-  frames. A blank SWK placeholder produced no nonblank frames while both authentic revisions
-  produced 100. This motivated a purpose-drawn SWK mark at boot and in `$F000`; no authentic
-  artwork or firmware code was copied. The new mark produced 99 nonblank frames in each title.
-  These unattended emulator observations do not establish gameplay or physical-hardware behavior;
-  the development log records the broader checks and timing limits.
+
 
 ## Local emulator validation (files not distributed)
 

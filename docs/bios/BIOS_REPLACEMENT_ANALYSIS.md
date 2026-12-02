@@ -144,10 +144,10 @@ GAMATEBOOT_EXPERIMENTAL_BIOS=1 build-bios/gamateboot \
 Each candidate BIOS must remain exactly 4 KiB. SWK's loading policy is frontend-only; reset retains
 the loaded BIOS and content reload applies the selected priority.
 
-The startup mark uses 32 of the previously reserved 36 bytes at `$F823-$F846`. Four contiguous
-bytes remain there, and one byte remains at `$FFF9`; the former seven-byte alignment gap at
-`$F9F9-$F9FF` now holds a timing helper. Other padding may protect timing or placement and is not
-automatically available.
+The startup mark uses 32 of the previously reserved 36 bytes at `$F823-$F846`. Three contiguous
+bytes remain there after the rectangle timing correction, and one byte remains at `$FFF9`; the former
+seven-byte alignment gap at `$F9F9-$F9FF` now holds a timing helper. Other padding may protect timing
+or placement and is not automatically available.
 
 Modern and legacy core options use UMC priority as the default. UMC priority tries UMC, Bit, then
 SWK; Bit priority tries Bit, UMC, then SWK; SWK priority tries SWK, UMC, then Bit. Invalid values
@@ -209,8 +209,8 @@ stay under temporary local storage.
 | `$F021` literal row stream | Functional contract matched; timing partial | Indexed crossings and empty-stream V corrected; 320 synthetic cases match UMC/Bit outputs, with SWK 44 clocks long |
 | `$F024` record initialization | Exact controlled | 824 clocks and 32 `$FF` writes in D-clear synthetic calls; D-set/interrupt spans remain open |
 | `$F027` compositor | Exact measured ordinary masked durations; partial IRQ/event phase | Brick Blaster first-call IRQs 255-258 match UMC at clocks 842/33,614/66,382/99,152; second-call IRQs 259/260 match at 10,022/42,790. Background high/low address writes are eight clocks apart. Record-7 size boundary remains open |
-| `$F02A` plane-0 fill | Exact controlled | `126 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 202/350/19,582/4,792 |
-| `$F02D` plane-1 fill | Partial | Ordinary formula and 256×1/1×256 19,574/4,784; 1×1 remains 194 SWK versus 196 authentic |
+| `$F02A` plane-0 fill | Exact controlled duration; IRQ phase partial | `126 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 202/350/19,582/4,792; address/data write phase matches the measured Dinosaur Park call |
+| `$F02D` plane-1 fill | Exact controlled duration; IRQ phase partial | `120 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 196/344/19,576/4,786; address/data write phase matches the measured Dinosaur Park call |
 | `$F030` pseudorandom step | Exact uninterrupted | 174 clocks for nonzero input, 188 for zero |
 | `$F033` packed formatter | Exact documented matrix | 526,848 input combinations match |
 
@@ -228,7 +228,7 @@ stay under temporary local storage.
 | Decimal/aliased sources | Open | D-set behavior and mutable I/O, scratch and stack aliases remain outside ordinary contracts |
 | Startup presentation | Partial | Independently authored mark during boot and at entry; interactive validation and broad gameplay remain open |
 | Startup boot timing/audio | Open | Entry master-clock phase is preserved against the previous SWK build; continuous UMC audio comparison predates the startup-art change |
-| Broad cartridge validation | In progress | Previous/current SWK sweep: 61 of 62 cartridges completed 1,000 unattended frames; Dinosaur Park hit the same unsupported opcode in both |
+| Broad cartridge validation | In progress | All 62 cartridges completed 1,000 unattended frames under current SWK; the previous build failed in Dinosaur Park. Endpoint timing and audio differences remain |
 | Complete gameplay/link | Open | Cube Up qualitative gameplay run; no complete playthrough or live link/network validation |
 
 ### Numerical timing residuals
@@ -246,7 +246,7 @@ service measurements characterize their tested inputs rather than current gamepl
 | `$F027` background capture | Four ordinary/wrapped large/small shapes match every high/low write, VRAM read and buffer-store timestamp; first masked Brick Blaster capture and following control also match | IRQ boundaries and subsequent source/composite scheduling remain partial; arbitrary callbacks, NMI and aliases remain open |
 | `$F027` composite phase | Descending buffer order and 30-clock plane-pair separation; large-object pair cadence matches UMC at 90 clocks | Small-object pair cadence is 90 SWK / 92 UMC; general callback, alias and stack behavior remains open |
 | `$F01E` | Constant +26 clocks in the tested synthetic and 78-call corpus scopes | Remove remaining fixed overhead without adding unverified caller-RAM clobbers; test event phase, aliases and live mutations |
-| `$F02D` 1x1 | 2 clocks short: 194 SWK versus 196 authentic | Broader interrupt combinations |
+| `$F02A/$F02D` fill | Matched address/data-write timestamps in one captured Dinosaur Park shape; 1x1 and 2x3 synthetic IRQ output comparisons improve without regressions in the tested deadline grid | Control write remains four clocks early; arbitrary callbacks, NMI and general IRQ acceptance remain open |
 | Reset/entry | Brick Blaster SWK and UMC at 30,239,372 master clocks with matching sample/tone/noise phase in the earlier measurement; Bit at 30,239,430 | Entry envelope differs; current audio phase and physical phase remain open |
 | Brick Blaster excluding artwork, before startup art | First IRQ drift: IRQ 256 in frame 116 (+4 clocks); first audio/video/VRAM differences: frames 136/389/615 (video 5 pixels, VRAM 2 bytes) | Source/composite scheduling and general IRQ acceptance; frame 387's compositor starts 112 clocks early |
 
@@ -342,10 +342,10 @@ First-call measurements below use masked IRQs and call-relative master clocks, e
 | `$F015` IRQ timing | Two synthetic geometries x two D/V statuses; five-shape/5,839-deadline probe; four authentic calls in 16 masked/live/entry-lag replays | Focused regressions pass UMC/SWK; replay durations, ordered LCD values and final VRAM match; broader phase remains partial |
 | `$F018` | 1,373 boundary/layout, 1,280 live-status, 131,072 flag cases | All matched non-timing behavior and duration |
 | `$F027` | Synthetic selector/redraw/object matrix plus authentic-snapshot replays | Masked replay duration exact in the listed scopes |
-| `$F027` IRQ/event timing | Three redraw and three object IRQ deadlines with two entry statuses; 256 complete captured-row sequences across four shapes; three composite-order cases; four-shape/10,508-deadline capture-window probe; 674 authentic replays | Focused regressions pass UMC/SWK; capture bus schedule exact in tested scope; first continuous IRQ difference is IRQ 256 (+4 clocks); general phase partial |
+| `$F027` IRQ/event timing | Three redraw and three object IRQ deadlines with two entry statuses; 256 complete captured-row sequences across four shapes; three composite-order cases; four-shape/10,508-deadline capture-window probe; 674 authentic replays | Focused regressions pass UMC/SWK; capture bus schedule exact in tested scope; historical first continuous IRQ difference was IRQ 256 (+4 clocks); general phase partial |
 | `$F00F` layout dependency | Masked control/status matrix; four late IRQ deadlines with two entry statuses; 465-deadline tail grid | Duration, hardware phase and checked return ABI preserved; IRQ acceptance partial |
 | Cube Up campaigns | Not current for the latest timing changes | Scripted/qualitative gameplay evidence is in the development log; complete gameplay remains unvalidated |
-| Cartridge sweep | 62 titles, previous/current SWK, no input, 1,000-frame target | 61 completed; Dinosaur Park hit the same unsupported opcode in both. Entry phase and recorded endpoint PC/RAM match across all 62; sampled audio matches for all completed runs. Seven completed titles retain different final video/VRAM |
+| Cartridge sweep | 62 titles, previous/current SWK, no input, 1,000-frame target | All 62 current runs completed; the previous build failed in Dinosaur Park. Among the 61 completed pairs, sampled frame-1000 video and VRAM differed only in Baseball; PC, RAM and sampled audio also changed in some titles |
 | Physical/link/playthrough | Not covered | Open |
 
 ## Entry-memory policy
