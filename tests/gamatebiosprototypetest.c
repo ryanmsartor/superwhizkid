@@ -1386,6 +1386,31 @@ static void testPairStreamIrqPhase(struct Gamate* g) {
 	}
 }
 
+static void testPairStreamWritePhase(struct Gamate* g) {
+	static const uint8_t stream[] = { 3, 32, 1, 0xFF, 0xFE };
+	static const unsigned umcDataStart[] = { 380, 1164 };
+	g->ram[0] = 0;
+	g->ram[1] = 3;
+	g->ram[6] = 0;
+	g->ram[7] = 0x62;
+	g->ram[8] = 0;
+	g->ram[9] = 0x6A;
+	g->ram[0x15] = 0;
+	memcpy(g->ram + 0x300, stream, sizeof(stream));
+	struct LcdWritePhase phase = { .start = g->masterClocks };
+	gamateSetLcdDiagnosticWatch(g, captureLcdWritePhase, &phase);
+	call(g, 0xF018, 0x42, 0x55, 0x71, 0x24, 10000);
+	gamateSetLcdDiagnosticWatch(g, NULL, NULL);
+	assert(phase.events == 21 && phase.tick[0] == 38);
+	for (unsigned plane = 0; plane < 2; plane++) {
+		// The first plane still starts four clocks after UMC.
+		unsigned start = umcDataStart[plane] + (plane == 0 ? 4 : 0);
+		for (unsigned byte = 0; byte < 8; byte++)
+			assert(phase.tick[3 + plane * 10 + byte] == start + byte * 32);
+	}
+	assert(g->masterClocks - phase.start == 1600);
+}
+
 static void putLinear(uint8_t* vram, unsigned address, uint8_t value) {
 	vram[(address & 0x1FFF) << 1] = value;
 }
@@ -2234,6 +2259,7 @@ int main(int argc, char** argv) {
 	testDigits(&g);
 	testPairStream(&g);
 	testPairStreamIrqPhase(&g);
+	testPairStreamWritePhase(&g);
 	testRowRuns(&g);
 	testRowLiterals(&g);
 	testRowLiteralCrossings(&g);

@@ -5395,6 +5395,82 @@ VRAM-byte difference increased. Insect War stays matched after its initial sync 
 frame 1,000, gaining three LCD and two VRAM matches. The candidate is retained based on the
 frame and service timing gains across that corpus.
 
+### Devil Castle's LCD and VRAM split frames
+
+The 1,000-frame controller-cycle comparison after the `$F01E` phase correction has 930 LCD
+matches and 956 VRAM matches. The correction gained two of each and moved the first VRAM split
+after sync from frame 8 to 10. The first LCD split stays at frame 7.
+
+Replays from the same UMC call entry state reproduce four boundaries in the continuous run.
+The compared calls have equal return durations, ordered LCD values and final VRAM.
+
+| Frame | UMC-entry replay with IRQs enabled | Replay with IRQs masked |
+| --- | --- | --- |
+| 7 | First `$F018` call starts in frame 5 and produces the same eight differing pixels as the continuous run. SWK's first data write is at clock 540 versus UMC's 476 | 16 differing pixels. The first data write times retain the same 64-clock gap |
+| 10 | First `$F021` call reproduces the one-byte VRAM difference. It clears by frame 11 | Equal VRAM at the boundary |
+| 418 | Eighth `$F027` call reproduces the 22-pixel difference | 20 differing pixels |
+| 892 | A `$F027` call starting in frame 891 reproduces the eight-byte VRAM difference. It clears by frame 893 | Equal VRAM at the boundary |
+
+In the frame-418 `$F027` call, the first two selector high-address writes are at 226/276 clocks
+for UMC and 260/344 for SWK, the same 50 versus 84 clock row cadence observed in Witty Apee.
+Across 64 live `$F027` replays, 36 differ in at least one captured LCD frame, with equal final
+VRAM in all 64. In the first `$F018` call, control is 24 clocks early on SWK and the first address
+and data writes are 64 clocks late. The first `$F01B` call matches every LCD timestamp, and the
+first `$F01E` call matches the three sampled LCD and VRAM boundaries. The `$F021` and frame-892
+results depend on the IRQ condition in these replays. They do not isolate the specific IRQ
+acceptance or handler timing involved.
+
+#### `$F018` row and tile write timing
+
+The first Devil Castle and Brick Blaster pair streams have the same 64-clock SWK lag at the
+first address and data writes. In a purpose-written four-row stream, each additional row widens
+the lag by four clocks on plane 0 and narrows it by four clocks on plane 1. Moving two CPU
+cycles per row from plane 0 to plane 1 corrects that drift. The candidate also moves timing work
+from the row and tile setup to the ends of rows, tiles, and the first pass. It computes the plane
+column from X with fewer shifts and moves the corresponding cycle cost after the row output.
+Saving the caller state before setting LCD control brings that write from 24 clocks early to
+two clocks early. The firmware footprint and tested complete call durations stay the same.
+
+For the first Devil Castle call, the largest absolute masked LCD timestamp error falls from
+104 to eight master clocks. For the first Brick Blaster call it falls from 132 to eight. The
+first plane's data starts four clocks late and the second plane's data aligns for the sampled
+synthetic streams. The address writes still lag by eight and four clocks respectively. The
+first Devil Castle call's captured LCD frames and accumulation now match UMC in both live
+and masked replays. Brick Blaster retains its five exact live IRQ acceptance clocks and
+152,264-clock call duration. Devil Castle's six live IRQ acceptance clocks differ by two to
+four clocks. Previously one matched exactly and one was ten clocks late. Across six synthetic
+shapes and 5,250 IRQ deadlines, exact IRQ acceptance matches fell from 1,957 to 1,705. The
+candidate matches all complete durations in that grid.
+
+The prototype adds a synthetic test for the control and data write times. All 1,373 boundary,
+1,280 live-status and 131,072 decimal/flag cases pass the existing checks. Opaque result and
+count bookkeeping occur later, so arbitrary live mutations and aliases remain open. In the
+1,000-frame controller-cycle audio checks, UMC frame matches rise from 670 to 698 in Devil Castle
+and from 670 to 672 in Brick Blaster. The before and after frame-1,000 video hashes, RAM and
+VRAM hashes, and IRQ, AY, LCD, and VRAM activity counts agree in both titles. Brick Blaster's
+ending PC changes from `$74BE` to `$74BA` and its ending audio hash also changes.
+
+Four candidates advanced to the full comparison with the same baseline. Each ran 1,000
+controller-cycle frames per title across all 62 cartridges. The simpler six-clock trial
+advanced opaque writes. The next trial also balanced row costs between planes. The 44-clock trial
+moved other setup work past the writes and removed the frame-7 split, but missed a prototype
+IRQ acceptance check. The retained version also reschedules first-pass entry and column work.
+
+| Candidate | Raw LCD match gain | Raw VRAM match gain | Devil Castle LCD/VRAM matches | First Devil Castle LCD split |
+| --- | ---: | ---: | --- | ---: |
+| Opaque setup moved by six clocks | +14 | +9 | 928 / 957 | 7 |
+| Six-clock move with row costs balanced | +16 | +12 | 931 / 958 | 7 |
+| Row and tile setup moved by 44 clocks | +21 | +11 | 932 / 957 | 396 |
+| Retained version | +28 | +22 | 932 / 960 | 396 |
+
+In the retained comparison, 14 titles gain LCD matches and two lose one each (Nightmare of
+Santa Claus and Tennis). Thirteen titles gain VRAM matches and two lose two each (Mighty Tank
+and Nightmare of Santa Claus). The `$F000`-controlled totals gain the same number of frames.
+Maximum pixel error decreases in eight titles and increases in none. Maximum VRAM error
+increases by one byte in Kung-Fu Fighter and decreases in five titles. Mighty Tank's first
+VRAM split moves from frame 44 to 31. The frame results and focused replay gains support keeping
+the candidate despite the lower synthetic IRQ match count. All five project CTest targets pass.
+
 ### Separate mapper investigation
 
 Mapper activation is a separate question from the service ABI. Its hardware evidence, lazy-activation

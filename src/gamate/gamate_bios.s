@@ -1078,47 +1078,50 @@ tile_stream_row = @row
 
 	.res $C4 - (* - tile_stream_start), $EA
 ; Two-pass row stream of (tile, count) pairs; tile zero advances the column by count.
-f018_end:
-	pla
-	sta $01
-	ldx #$02
-	ldy #$00
-	jmp f018_row_second
 f018_return:
 	ldx $1E
 	rts
 draw_pair_stream:
-	lda LCD_CONTROL_BASE
-	ora #$40
-	sta LCD_CONTROL
+	; Save caller state before setting LCD control.
 	stx $1E
 	lda $01
 	pha
 	ldx #$00
+	lda LCD_CONTROL_BASE
+	ora #$40
+	sta LCD_CONTROL
+	ldy #$00
+f018_row_first:
+	lda ($00),y
+	cmp #$FE
+	bne f018_first_ordinary
+	; Restore the stream page and pay the first pass's deferred entry delay.
+	pla
+	sta a:$0001
+	ldx #$02
 	ldy #$00
 	.repeat 2
 	nop
 	.endrepeat
-f018_row_first:
-	lda ($00),y
-	cmp #$FE
-	beq f018_end
-	cmp $00
-	jmp f018_row_body
+	jmp f018_row_second
+	.res 1, $EA
+f018_first_ordinary:
+	; First-plane dispatch is two cycles shorter per row.
+	bne f018_row_body
 f018_row_second:
 	lda ($00),y
 	cmp #$FE
 	beq f018_return
+	; Return those two cycles per row on the second plane.
+	nop
 f018_row_body:
 	sta $19
 	txa
-	.repeat 6
-	asl a
-	.endrepeat
+	; X is 0 or 2. Move its plane bit into the high bit of the LCD column.
+	lsr a
+	lsr a
+	ror a
 	sta $18
-	.repeat 4
-	nop
-	.endrepeat
 f018_pair:
 	iny
 	bne :+
@@ -1127,6 +1130,10 @@ f018_pair:
 	lda ($00),y
 	cmp #$FF
 	bne @pair_body
+	; Match the row duration after emitting its columns.
+	.repeat 7
+	nop
+	.endrepeat
 	iny
 	bne :+
 	inc $01
@@ -1156,14 +1163,13 @@ f018_pair:
 	jmp f018_pair
 f018_opaque_pointer:
 	jmp f018_opaque_setup
-	.repeat 5
+	.repeat 4
 	nop
 	.endrepeat
 f018_opaque_tile_ready:
 	sta $1A
 	tya
 	pha
-	ldx $1B
 f018_repeat:
 	lda $18
 	sta LCD_VRAM_ADDR_LO
@@ -1173,7 +1179,6 @@ f018_repeat:
 	asl a
 	sta LCD_VRAM_ADDR_HI
 	ldy $1A
-	ldx #$00
 	; Advance the fifth row's fetch, retaining all eight LCD write phases and the other fetch phases.
 	lda ($02),y
 	sta LCD_VRAM_WRITE
@@ -1198,18 +1203,20 @@ f018_column_tail:
 	iny
 	nop
 	nop
+	; Clear X after the writes for this column.
+	ldx #$00
 	inc $18
 	dec $1B
 	bne f018_repeat
 	stx $1B
+	; Keep the count read and result bookkeeping after the tile's final column.
+	ldx $1B
 	pla
 	tay
+	lda #$FF
+	sta $1E
 	ldx $1F
 	jmp f018_pair
-	; Preserve the placement of following services.
-	.repeat 3
-	nop
-	.endrepeat
 
 ; Clears plane-0 rows $E6-$FE, then decodes (value, count) runs on rows relative to $E6.
 draw_row_runs:
@@ -2299,11 +2306,10 @@ f018_tile_low:
 :
 	jmp f018_opaque_tile_ready
 
+	; Leave the pointer paths at their calibrated addresses.
+	.res 4, $EA
 f018_opaque_setup:
-	; Opaque pairs return X=$FF, so the caller's X need not take the transparent preservation path.
 	stx $1F
-	lda #$FF
-	sta $1E
 	lda a:$001A
 	cmp #$20
 	bcc f018_tile_low
