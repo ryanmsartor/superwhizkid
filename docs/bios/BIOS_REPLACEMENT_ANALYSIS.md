@@ -461,14 +461,21 @@ another corpus sweep.
 | Small-object background row / column-transition spacing, uninterrupted | 74 / 94 | Same |
 | Object-background plane transition | 146 | 146 |
 | Post-capture large-object control write, event 449 | 22,676 | 22,676 |
-| First large-object source read / first buffer store | 9,878 / 9,892 | 9,632 / 9,642 |
-| Large-object source read spacing / tile transition | 56 / 460 | 52 / 422 |
+| First large-object source read / first buffer store | 9,836 / 9,850 | 9,632 / 9,642 |
+| Large-object source read spacing / tile transition | 52 / 456 | 52 / 422 |
+| First large-object data write (ordinary synthetic case) | 20,864 | 20,862 |
+| Large-object data write spacing within a column | 46 | 46 |
+| Large-object output column transitions | 78 / 78 / 82 / 78 / 78 | 76 / 70 / 76 / 76 / 70 |
 | First small-object source read / first buffer store | 6,978 / 6,988 | 6,862 / 6,872 |
 | Large-object composite pair spacing | 90 | 90 |
 | Small-object composite pair spacing | 90 | 92 |
 
 - Background capture precedes object-source fetches/shifts. Large objects rewrite control 148 clocks
   after the final captured buffer store, before source reads; the next control precedes output.
+- The large-object source and writer timing correction closes Magic Jigsaw's frame-13 VRAM and
+  frame-14 LCD differences. Its 1,000-frame UMC/SWK controller-cycle run next differs at frames
+  80 and 20, respectively. The later differences warrant separate traces. Prioritize the
+  remaining redraw and tile transition timing when a continuous replay ties them to output.
 - For selector `$80`, the 16×16 loader reads source-address blocks in the order base+`$00-$07`,
   base+`$10-$17`, base+`$08-$0F`, base+`$18-$1F`, then repeats for plane 1. This supports
   advancing the second tile of each block from the first rather than re-running complete tile

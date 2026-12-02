@@ -1578,6 +1578,20 @@ static unsigned compositorTileClocks(const struct Gamate* g, uint8_t selector) {
 	return clocks;
 }
 
+struct ObjectDataTrace {
+	uint64_t ticks[96];
+	unsigned count;
+};
+
+static void objectDataWrite(void* context, const struct Gamate* g, uint8_t reg, uint8_t value) {
+	struct ObjectDataTrace* trace = context;
+	(void) value;
+	if (reg != 7) return;
+	if (trace->count < sizeof(trace->ticks) / sizeof(trace->ticks[0]))
+		trace->ticks[trace->count] = g->masterClocks;
+	trace->count++;
+}
+
 static void modelRedraw(const struct Gamate* g, uint8_t* vram, const uint8_t* record, unsigned q) {
 	uint8_t selectors[9];
 	for (unsigned c = 0; c < q; c++) {
@@ -1688,8 +1702,11 @@ static void testLargeRedrawIrqPhase(struct Gamate* g) {
 
 static void testObjectBackgroundPhase(struct Gamate* g) {
 	static const struct {
-		unsigned record, x, y;
-	} cases[] = { { 0, 40, 104 }, { 6, 249, 255 }, { 8, 40, 104 }, { 15, 249, 255 } };
+		unsigned record, x, y, firstData;
+	} cases[] = {
+		{ 0, 40, 104, 20864 }, { 6, 249, 255, 24470 },
+		{ 8, 40, 104, 0 }, { 15, 249, 255, 0 },
+	};
 	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
 		bool large = cases[i].record < 8;
 		uint8_t record[8] = { cases[i].x, cases[i].y, 0x80, 0, 0, 0, 0, 0xFF };
@@ -1712,6 +1729,8 @@ static void testObjectBackgroundPhase(struct Gamate* g) {
 			clocks += compositorTileClocks(g, record[2] + tile);
 		prepareCall(g, 0xF027, 0xA5, 0x35, 0x68, 0x24);
 		uint64_t start = g->masterClocks, writes = g->diagnostics.lcdWrites, high = 0;
+		struct ObjectDataTrace dataTrace = { 0 };
+		if (large) gamateSetLcdDiagnosticWatch(g, objectDataWrite, &dataTrace);
 		unsigned control = 1132 + 340 * cases[i].record + (large ? 0 : 44);
 		unsigned height = large ? 16 : 8, columns = large ? 3 : 2;
 		unsigned rowClocks = large ? 82 : 74;
@@ -1769,6 +1788,24 @@ static void testObjectBackgroundPhase(struct Gamate* g) {
 		assert(g->cpu.pc == RETURN && g->cpu.s == 0xFF && pairs == capturedRows);
 		assert(reads == capturedRows && stores == capturedRows);
 		assert(g->masterClocks - start == clocks);
+		if (large) {
+			gamateSetLcdDiagnosticWatch(g, NULL, NULL);
+			assert(dataTrace.count == 96);
+			// The first write is two clocks after UMC. Within columns the
+			// cadence is exact, and the remaining delay is at column changes.
+			uint64_t tick = cases[i].firstData;
+			for (unsigned row = 0; row < dataTrace.count; row++) {
+				uint64_t actual = dataTrace.ticks[row] - start;
+				if (actual != tick)
+					fprintf(stderr, "F027 data case=%u row=%u tick=%llu target=%llu\n",
+						i, row, (unsigned long long) actual, (unsigned long long) tick);
+				assert(actual == tick);
+				unsigned next = row + 1;
+				if (next == 48) tick += 82;
+				else if (next % 16 == 0) tick += 78;
+				else tick += 46;
+			}
+		}
 		assert(!memcmp(g->vram, expected, sizeof(expected)));
 		assert(g->cpu.a == 0xA5 && g->cpu.x == 0x35 && g->cpu.y == 0x68);
 		assert(g->cpu.p == 0xA5);

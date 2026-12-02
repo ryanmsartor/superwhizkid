@@ -726,22 +726,19 @@ capture_small_plane:
 	rts
 
 finish_composite_timing:
-	ldx #$27
+	; Large objects use this shorter wait ahead of the slower LCD row loop.
+	ldx #$0B
 	lda $1C
 	cmp #$10
 	bne @small
-	pha
-	pla
-	nop
 	nop
 	nop
 	lda $1B
-	beq @delay
-	ldx #$20
-	bne @delay
+	beq @loop
+	ldx #$04
+	bne @loop
 @small:
 	ldx #$0D
-@delay:
 	nop
 	nop
 @loop:
@@ -1791,11 +1788,11 @@ draw_object:
 @source_plane:
 	lda #$00
 	sta $01
-@source_column:
 @source_row:
-	txa
+	; A retains the low four bits of the destination index between rows.
 	and #$07
 	bne @source_pointer_ready
+@source_column:
 	txa
 	and #$08
 	lsr a
@@ -1877,7 +1874,7 @@ draw_object:
 	bne @shift_small
 	beq @shifted
 @shift_large:
-	bit $00
+	nop
 	ldx #$10
 @shift_large_row:
 	dex
@@ -1897,7 +1894,7 @@ draw_object:
 	txa
 	bne @shift_large_row
 	; Pairing rows retains the measured shift slope; fixed work follows the paired loop.
-	bit $00
+	bit a:$0000
 	nop
 	dey
 	bne @shift_large
@@ -1954,6 +1951,8 @@ draw_object:
 	ldy a:$0019
 	lda $02
 	jmp capture_small_plane
+	; Keep the following composite loop within one page.
+	.res 1, $EA
 @composite_object:
 	ldx #$2F
 	ldy $1C
@@ -1985,61 +1984,56 @@ draw_object:
 	beq :+
 	jmp write_small_object
 :
-	lda LCD_CONTROL_BASE
-	ora #$40
-	bit a:$0000
-	ldx #$00
-	stx $00
-@write_plane:
-	lda #$00
-	sta $01
-@write_column:
-	lda $19
-	sta LCD_VRAM_ADDR_HI
+	; Y holds the LCD column and plane. X steps through both 48-byte buffers.
 	lda $0300
 	lsr a
 	lsr a
 	lsr a
-	clc
-	adc $01
-	ora $00
-	sta LCD_VRAM_ADDR_LO
-	ldy $1C
+	tay
+	ora #$80
+	sta $18
+	lda #$B0
+	sta $00
+	lda #$03
+	sta $01
+	lda $08
+	sta $02
+	bit $00
+	nop
+	ldx #$00
+	beq @write_column
+@column_done:
+	cpx #$60
+	beq @write_done
+	iny
+	cpx #$30
+	bne @write_column
+	ldy $18
+@write_column:
+	lda $19
+	sta LCD_VRAM_ADDR_HI
+	sty LCD_VRAM_ADDR_LO
 @write_row:
 	lda $0368,x
 	sta LCD_VRAM_WRITE
 	inx
-	dey
-	bne @write_row
-	inc $01
-	lda $1C
-	lsr a
-	lsr a
-	lsr a
-	sec
-	adc #$00
-	cmp $01
-	bne @write_column
-	lda $00
-	bne :+
-	lda #$80
-	sta $00
-	ldx #$30
-	bne @write_plane
-:
-finish_object_state:
+	txa
+	and #$0F
+	beq @column_done
+	; The continuing row path takes 23 CPU cycles between LCD data writes.
+	bit a:$0000
+	jmp @write_row
+@write_done:
+	sta $1C                      ; A is zero at the end of each column.
+	lda #$01
+	sta $1B
+	rts
+finish_small_object_state:
 	ldy $1C
 	lda #$A0
+	; Preserve the small writer entry phase after splitting large finalization.
 	cpy #$10
 	bne :+
-	lda #$B0
-	; Preserve the measured large-object fixed cost after the writer dispatch.
-	ldy #$23
-@large_object_timing:
-	dey
-	bne @large_object_timing
-	nop
-	nop
 :
 	sta $00
 	lda #$03
@@ -2058,10 +2052,19 @@ finish_object_state:
 	sta $02
 	rts
 
+large_source_delay:
+	; The large source traversal needs less setup delay than the small path.
+	ldy #$03
+@wait:
+	dey
+	bne @wait
+	nop
+	rts
+
 	.segment "SMALL_OBJECT"
 write_small_object:
 	; Scratch finalization precedes the measured 38-clock row writes, not their return.
-	jsr finish_object_state
+	jsr finish_small_object_state
 	lda $18
 	eor #$80
 	tay
@@ -2494,7 +2497,7 @@ begin_large_source:
 	sta LCD_CONTROL
 	ldx #$00
 	stx $00
-	jsr object_record_delay
+	jsr large_source_delay
 	rts
 
 .segment "VECTORS"

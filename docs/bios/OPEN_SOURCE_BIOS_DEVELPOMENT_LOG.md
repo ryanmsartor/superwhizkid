@@ -4910,35 +4910,6 @@ and access counts; the combined and selector cases additionally checked ordered 
 cartridge reads, returned status and exact timing with varied LCD controls and source-page offsets.
 No mismatches were found.
 
-#### Magic Jigsaw's transient compositor frame split
-
-A current-source 1,000-frame controller-cycle comparison of Magic Jigsaw under UMC and SWK
-reproduces the documented replacement mismatch: after first matching at frame 2, video diverges
-again at frame 14 and matches on 928 frames; after first matching at frame 5, VRAM diverges again
-at frame 13 and matches on 978 frames. Entry master clocks and the `$012-$013` random state are
-identical (`$358A`). The controller-cycle call trace reaches `$F030` first at frame 846, well after
-this split, so the random service cannot cause its first occurrence.
-
-The frame-12 `$F027` call accounts for the split. Both runs enter it at the same master clock with
-the same CPU registers and LCD state, take 107,034 master clocks, accept three IRQs, and issue 720
-VRAM data writes. Their ordered address, plane, and value sequences are identical. Their event
-timing is not: SWK's first data write is 394 clocks later than UMC's, and the event offset ranges
-from 612 clocks late to 458 clocks early over the call. The frame-13 boundary falls 100,334 clocks
-after call entry. UMC performs seven plane-0 writes immediately before that boundary, at call
-offsets 100,026 through 100,302; SWK performs the corresponding writes after it, at offsets 100,462
-through 100,642. The boundary therefore captures seven differing VRAM bytes. Those bytes converge
-by frame 14, where progressive LCD rendering shows an 11-pixel difference; pixels match again at
-frame 15.
-
-In this campaign, UMC's 66 `$F027` calls all pass the independent output model. SWK produces the
-same output and total timing in the 66 isolated replays, while differing in the model's expected
-stack write set; the live IRQ comparison reports no VRAM, scratch, input, register, LCD, or mapper
-difference between masked and interrupt-enabled replays. These checks do not negate the event-phase
-evidence from the full run: the model checks ordered LCD values and total duration, not the complete
-per-write timing schedule. This is an emulator observation from the local black-box BIOS/cartridge
-comparison, not a physical-hardware measurement. No firmware or cartridge bytes were retained, and
-no authentic implementation was disassembled or copied.
-
 The four standard 1,000-frame campaigns covered 62 cartridges and both BIOSes. Of 28,518 service
 entries, 28,516 matched the predicted final VRAM, access counts, ordered LCD writes, ordered
 cartridge reads, registers, bounded RAM side effects, selected peripheral state, and exact
@@ -4965,6 +4936,93 @@ The model does not yet establish behavior for side-effectful graphics sources.
 Galaxy Invaders reads its inherited
 `$021` before later setting it for its first service call; the entry-state implications are in
 [`BIOS_ENTRY_RAM_ANALYSIS.md`](BIOS_ENTRY_RAM_ANALYSIS.md).
+
+#### Magic Jigsaw's transient compositor frame split
+
+A baseline 1,000-frame controller-cycle comparison of Magic Jigsaw under UMC and SWK
+reproduced the documented replacement mismatch. After first matching at frame 2, video diverged
+again at frame 14 and matched on 928 frames. After first matching at frame 5, VRAM diverged again
+at frame 13 and matched on 978 frames. Entry master clocks and the `$012-$013` random state are
+identical (`$358A`). The controller-cycle call trace reaches `$F030` first at frame 846, well after
+this split, so the random service cannot cause its first occurrence.
+
+The frame-12 `$F027` call accounts for the split. Both runs enter it at the same master clock with
+the same CPU registers and LCD state, take 107,034 master clocks, accept three IRQs, and issue 720
+VRAM data writes. Their ordered address, plane, and value sequences are identical. Their event
+timing is not: SWK's first data write is 394 clocks later than UMC's, and the event offset ranges
+from 612 clocks late to 458 clocks early over the call. The frame-13 boundary falls 100,334 clocks
+after call entry. UMC performs seven plane-0 writes immediately before that boundary, at call
+offsets 100,026 through 100,302; SWK performs the corresponding writes after it, at offsets 100,462
+through 100,642. The boundary therefore captures seven differing VRAM bytes. Those bytes converge
+by frame 14, where progressive LCD rendering shows an 11-pixel difference; pixels match again at
+frame 15.
+
+In this campaign, UMC's 66 `$F027` calls all pass the independent output model. SWK produces the
+same output and total timing in the 66 isolated replays, while differing in the model's expected
+stack write set; the live IRQ comparison reports no VRAM, scratch, input, register, LCD, or mapper
+difference between masked and interrupt-enabled replays. These checks do not negate the event-phase
+evidence from the full run: the model checks ordered LCD values and total duration, not the complete
+per-write timing schedule. This is an emulator observation from the local black-box BIOS/cartridge
+comparison, not a physical-hardware measurement. No firmware or cartridge bytes were retained, and
+no authentic implementation was disassembled or copied.
+
+An initial wait-only retiming moved the boundary writes earlier and left the frame-14 video
+difference in place. The subsequent implementation reuses the large-object source cursor's
+low index bits between rows, reduces the waits before output, and keeps the LCD column and
+plane in Y while writing both buffers. SWK now matches UMC's 52-clock source reads within each
+tile and 46-clock writes within each column. The source tile transition is 456 SWK / 422 UMC
+clocks in the ordinary synthetic case. The first LCD data write follows UMC by two clocks in
+both the ordinary and wrapped cases. The five transitions between write columns take
+78/78/82/78/78 SWK versus 76/70/76/76/70 UMC clocks. All 96 write timestamps and exact total
+duration are asserted in both cases, and the existing synthetic object IRQ checks still pass.
+The evidence comes from the emulator's LCD and cartridge-bus callbacks with synthetic data
+under both BIOSes.
+
+The continuous Magic Jigsaw replay now shows equal VRAM at frame 13 and equal pixels at frame 14.
+The changed frame-12 call enters 20 clocks earlier than UMC and still takes 107,034 clocks,
+accepts three IRQs, and issues the same 720 data writes in order.
+In the 1,000-frame paired controller-cycle run, the first subsequent differences moved from
+frame 14 to 20 for video and from frame 13 to 80 for VRAM. Frame 20 differs by three pixels.
+The paired run matches 927 of 1,000 video frames (baseline 928)
+and 978 VRAM frames (unchanged). Its maximum differences grew from 99 to 120 pixels and from
+9 to 11 VRAM bytes. These later differences remain outside the original seven-write split.
+
+Starting both BIOSes from the same UMC entry snapshot also removes the captured-frame mismatch
+in Magic Jigsaw's third live `$F027` replay. The min/max offsets across its 1,434 ordered LCD
+events narrow from −458/+612 to −258/+394 master clocks. The 1,000-frame controller-cycle
+campaign yields these counts of calls with a captured-frame mismatch:
+
+| Cartridge | Calls per IRQ mode | IRQ enabled, baseline → revised | IRQ masked, baseline → revised |
+| --- | ---: | ---: | ---: |
+| Magic Jigsaw | 66 | 24 → 11 | 23 → 11 |
+| Witty Apee | 60 | 38 → 28 | 40 → 25 |
+| Brick Blaster | 195 | 0 → 0 | 0 → 0 |
+
+Across these 642 replays per build, ordered LCD values, final VRAM, and total call duration
+match UMC. Scratch writes during a call and arbitrary callback or NMI behavior remain open.
+
+On the same input schedule, the boot diagnostic samples equal SWK video hashes at frames 1,
+60, and 1,000 before and after the change. The 1,000-frame runs end with equal VRAM hashes, AY
+registers, and IRQ, LCD, VRAM, and AY write counts. Audio hashes at frames 60 and 1,000, the
+final PC and RAM hash, and the number of controller reads differ. Both runs have 613 audible
+frames. These comparisons leave the later LCD and audio phase differences open.
+
+A paired sweep of all 62 local cartridges compared 1,000 controller-cycle frames per title
+against UMC before and after the change. The collection includes 16–512 KiB images and the
+4-in-1 mapper.
+
+| Matching frames | Baseline | Revised | Titles improved / regressed |
+| --- | ---: | ---: | ---: |
+| LCD | 55,147 | 55,284 | 17 / 3 |
+| VRAM | 55,208 | 55,261 | 15 / 3 |
+| LCD with `$F000` art controlled | 59,201 | 59,343 | 17 / 3 |
+| VRAM with `$F000` art controlled | 59,307 | 59,364 | 15 / 3 |
+
+Magic Jigsaw, Legend of Dragon Knight, and Myth of Asamia lose 1, 3, and 3 matching LCD
+frames respectively. Cosmic Fighter, Legend of Dragon Knight, and Myth of Asamia lose 4, 3,
+and 2 matching VRAM frames. Witty Apee gains 30 LCD matches, with its maximum difference
+growing from 123 to 134 pixels. Mars Voyage has no later LCD divergence after first matching
+at frame 2 in the revised run.
 
 ### IRQ-gated counter wait: `$F003`
 

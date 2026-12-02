@@ -7,8 +7,12 @@
 
 struct ObjectPhase {
 	uint64_t start, romTicks[128], ramTicks[256], lcdTicks[8];
+	uint64_t dataTicks[256];
 	unsigned romCount, ramCount, lcdCount;
+	unsigned dataCount;
 	uint16_t romAddresses[128], ramAddresses[256];
+	uint16_t dataAddresses[256];
+	uint8_t dataPlanes[256], dataValues[256];
 };
 
 static void objectRomRead(void* context, const struct Gamate* g, uint16_t address, size_t offset) {
@@ -23,10 +27,15 @@ static void objectRomRead(void* context, const struct Gamate* g, uint16_t addres
 
 static void objectLcdWrite(void* context, const struct Gamate* g, uint8_t reg, uint8_t value) {
 	struct ObjectPhase* phase = context;
-	(void) value;
 	if (reg == 1 && phase->lcdCount < 8) {
 		phase->lcdTicks[phase->lcdCount] = g->masterClocks - phase->start;
 		phase->lcdCount++;
+	} else if (reg == 7 && phase->dataCount < 256) {
+		unsigned i = phase->dataCount++;
+		phase->dataTicks[i] = g->masterClocks - phase->start;
+		phase->dataAddresses[i] = g->vramAddress;
+		phase->dataPlanes[i] = g->vramPlane;
+		phase->dataValues[i] = value;
 	}
 }
 
@@ -82,6 +91,10 @@ static bool runObjectPhase(struct Gamate* base, unsigned shape, unsigned variant
 	for (unsigned i = 0; i < phase.lcdCount; i++)
 		printf("shape=%u variant=%u lcd=%u tick=%llu\n", shape, variant, i,
 			(unsigned long long) phase.lcdTicks[i]);
+	for (unsigned i = 0; i < phase.dataCount; i++)
+		printf("shape=%u variant=%u data=%u tick=%llu address=%04X plane=%u value=%02X\n",
+			shape, variant, i, (unsigned long long) phase.dataTicks[i],
+			phase.dataAddresses[i], phase.dataPlanes[i], phase.dataValues[i]);
 	for (unsigned i = 0; i < phase.romCount && i < 128; i++)
 		printf("shape=%u variant=%u rom=%u address=%04X tick=%llu\n", shape, variant, i,
 			phase.romAddresses[i], (unsigned long long) phase.romTicks[i]);
