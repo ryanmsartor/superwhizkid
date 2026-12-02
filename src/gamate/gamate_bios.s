@@ -944,7 +944,6 @@ tile_stream_end:
 	jmp tile_stream_row
 @return:
 	lda #$FE
-	cmp #$FE
 	rts
 	.res $F3 - (* - draw_glyph_run), $EA
 tile_stream_start:

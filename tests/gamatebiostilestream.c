@@ -334,10 +334,11 @@ static struct Result check(struct Gamate* g, struct Capture* capture, struct Mod
 	r.rom = capture->romCount == expected->ports.romCount && capture->romCount <= MAX_EVENTS &&
 		!memcmp(capture->romReads, expected->ports.romReads,
 			capture->romCount * sizeof(capture->romReads[0]));
-	// The $F018 compatibility policy permits deviations in A and N/Z/C.
+	// Post-return audits permit N/Z deviations for F01E, and A/N/Z/C for F018.
 	r.registers = r.returned && g->cpu.x == expected->x && g->cpu.y == expected->y &&
 		(g->cpu.p & 0x7C) == (expected->p & 0x7C) &&
-		(!LITERAL || (g->cpu.a == expected->a && g->cpu.p == expected->p));
+		(!LITERAL || (g->cpu.a == expected->a &&
+		(g->cpu.p & 0x7D) == (expected->p & 0x7D)));
 	r.ram = true;
 	for (unsigned i = 0; i < 0x400; i++) {
 		if (i >= 0x100 && i < 0x200) continue;

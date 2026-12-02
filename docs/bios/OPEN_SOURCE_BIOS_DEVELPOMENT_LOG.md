@@ -3890,7 +3890,31 @@ caller-RAM scratch byte.
   Callback/NMI observation during the call, longer horizons and unexercised game paths remain open.
   In particular, removing the final `CMP #$FE` would preserve A, X, Y, C, V, D and I while changing
   only N/Z and shortening every uninterrupted call by four master clocks; its IRQ-boundary and
-  corpus effects have not yet been validated.
+  corpus effects are evaluated below.
+
+#### `$F01E` return epilogue timing correction
+
+- The replacement epilogue no longer executes its final `CMP #$FE`. The preceding terminator
+  comparison already sets C; `LDA #$FE` preserves C, V, D and I and sets the required A while
+  changing N/Z to the unused values identified by the consumer audit. The stack, X/Y, graphics,
+  RAM accesses and all earlier instruction boundaries are unchanged. This is a replacement
+  compatibility policy, not a claim about authentic firmware status flags.
+- The masked residual is +22 instead of +26 master clocks in all 36 Time Warrior calls in a
+  1,000-frame run; its ordered ROM and LCD values, checked RAM, retained registers/status and
+  peripheral results matched. The synthetic prototype suite, including its three IRQ callback
+  cases, and all five CTest targets passed. This is a narrower change than the rejected `$FE`
+  pass-marker candidate, whose callback regressions involved changed intermediate execution.
+- A 1,000-frame no-input paired comparison covered all 62 local cartridges against UMC, comparing
+  the previous and revised SWK firmware. Summed matching LCD frames improved from 54,797 to
+  54,818 (+21); matching VRAM frames improved from 54,915 to 54,926 (+11). Gains and losses both
+  occurred: Volcano Panic gained 4/8 LCD/VRAM matching frames, Mars Voyage 10/5 and QuizFighter
+  8/5; Insect War lost 4/8, Mighty Boxer 1/4, and GP Race lost three LCD matches while gaining
+  one VRAM match. The largest per-title losses are smaller than the aggregate gains. These are
+  frame equality counts, not proof of complete gameplay or audio equivalence. The same paired
+  runs also compared the 1,000-frame controller-cycle schedule across all 62 cartridges: LCD
+  matches rose from 58,781 to 58,796 (+15), and VRAM matches rose from 58,981 to 58,986 (+5).
+  The two Bomb Blaster variants each lost three LCD and three VRAM matches under this schedule;
+  these losses are included in the net figures. Exhaustive IRQ deadlines and NMI remain open.
 
 ### Plane-0 row-literal stream service: `$F021`
 
