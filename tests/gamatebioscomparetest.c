@@ -102,6 +102,26 @@ int main(void) {
 	assert(!metrics.firstMatch[0] && !metrics.firstMatch[1]);
 	assert(!metrics.nextDifference[0] && !metrics.nextDifference[1]);
 	assert(!metrics.matches[0] && !metrics.matches[1]);
+	assert(!metrics.maxPixels && !metrics.maxPixelsFrame && !metrics.maxVramBytes &&
+		!metrics.maxVramBytesFrame);
+
+	memset(&metrics, 0, sizeof(metrics));
+	memset(machines[1].frameBuffer, 0, sizeof(machines[1].frameBuffer));
+	memset(machines[1].vram, 0, sizeof(machines[1].vram));
+	machines[1].frameBuffer[0] = 1;
+	machines[1].vram[0] = 1;
+	recordPairFrame(&metrics, machines, machines + 1, 1);
+	memset(machines[1].frameBuffer, 0, sizeof(machines[1].frameBuffer));
+	recordPairFrame(&metrics, machines, machines + 1, 2);
+	machines[1].frameBuffer[0] = 1;
+	machines[1].vram[0] = 0;
+	recordPairFrame(&metrics, machines, machines + 1, 3);
+	machines[1].frameBuffer[0] = 0;
+	machines[1].vram[0] = 1;
+	recordPairFrame(&metrics, machines, machines + 1, 4);
+	assert(metrics.firstMatch[0] == 2 && metrics.firstMatch[1] == 3);
+	assert(metrics.maxPixels == 1 && metrics.maxPixelsFrame == 3);
+	assert(metrics.maxVramBytes == 1 && metrics.maxVramBytesFrame == 4);
 	free(machines);
 	testF000Control();
 	puts("BIOS pair comparison tests passed");

@@ -132,15 +132,13 @@ static void recordPairFrame(struct PairMetrics* m, const struct Gamate* a,
 			m->nextDifference[i] = frame;
 		}
 	}
-	if (frame > 1) {
-		if (different[0] > m->maxPixels) {
-			m->maxPixels = different[0];
-			m->maxPixelsFrame = frame;
-		}
-		if (different[1] > m->maxVramBytes) {
-			m->maxVramBytes = different[1];
-			m->maxVramBytesFrame = frame;
-		}
+	if (m->firstMatch[0] && frame > m->firstMatch[0] && different[0] > m->maxPixels) {
+		m->maxPixels = different[0];
+		m->maxPixelsFrame = frame;
+	}
+	if (m->firstMatch[1] && frame > m->firstMatch[1] && different[1] > m->maxVramBytes) {
+		m->maxVramBytes = different[1];
+		m->maxVramBytesFrame = frame;
 	}
 }
 

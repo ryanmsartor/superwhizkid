@@ -35,7 +35,7 @@ if (( ${#cartridges[@]} == 0 )); then
 	exit 2
 fi
 
-printf '| Cartridge | First LCD match | Next LCD diff | First VRAM match | Next VRAM diff | LCD equal (F000) | VRAM equal (F000) | Max pixels (frame) | Max VRAM bytes (frame) | Pressed reads UMC/SWK |\n'
+printf '| Cartridge | First LCD match | Next LCD diff | First VRAM match | Next VRAM diff | LCD equal (F000) | VRAM equal (F000) | Max pixels [frame] | Max VRAM bytes [frame] | Pressed reads UMC/SWK |\n'
 printf '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n'
 titles=()
 for cartridge in "${cartridges[@]}"; do
@@ -72,16 +72,17 @@ for cartridge in "${cartridges[@]}"; do
 		max_pixels=—
 		max_vram=—
 	elif [[ ${fields[6]} =~ ^[0-9]+$ && ${fields[7]} =~ ^[0-9]+$ &&
-			${fields[8]} =~ ^[0-9]+$ ]]; then
-		[[ ${fields[7]} != 0 ]] || fields[7]=—
-		max_pixels="${fields[6]} (${fields[7]})"
-		max_vram="${fields[8]} (${fields[9]})"
+			${fields[8]} =~ ^[0-9]+$ && ${fields[9]} =~ ^[0-9]+$ ]]; then
+		[[ ${fields[7]} != 0 ]] && fields[7]="[${fields[7]}]" || fields[7]=—
+		[[ ${fields[9]} != 0 ]] && fields[9]="[${fields[9]}]" || fields[9]=—
+		max_pixels="${fields[6]}<br>${fields[7]}"
+		max_vram="${fields[8]}<br>${fields[9]}"
 	else
 		echo "invalid comparator maximum for $filename" >&2
 		exit 1
 	fi
 	title=${title//|/\\|}
-	printf '| %s | %s | %s | %s | %s | %s (%s) | %s (%s) | %s | %s | %s/%s |\n' \
+	printf '| %s | %s | %s | %s | %s | %s<br>(%s) | %s<br>(%s) | %s | %s | %s<br>%s |\n' \
 		"$title" "${fields[0]}" "${fields[1]}" "${fields[2]}" "${fields[3]}" \
 		"${fields[4]}" "${fields[12]}" "${fields[5]}" "${fields[13]}" "$max_pixels" "$max_vram" \
 		"${fields[10]}" "${fields[11]}"
