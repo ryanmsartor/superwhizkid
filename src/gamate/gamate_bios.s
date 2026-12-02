@@ -933,53 +933,54 @@ draw_glyph_run:
 @delay:
 	rts
 
-tile_stream_end:
-	pla
-	bne @return
-	pla
-	sta $01
-	lda #$02
-	pha
-	ldy #$00
-	jmp tile_stream_row
-@return:
-	lda #$FE
-	rts
 	.res $F3 - (* - draw_glyph_run), $EA
 tile_stream_start:
-; Adjacent space for a redesigned pass wrapper without moving the timed stream body.
-	.res 15, $EA
+copy_object_record_penultimate:
+	lda a:$0021,x
+	sta $0306
+	inx
+	jmp copy_object_record_last
+f01e_return:
+	rts
+	.res 15 - (* - copy_object_record_penultimate), $EA
 draw_tile_stream:
 	lda LCD_CONTROL_BASE
 	ora #$40
 	sta LCD_CONTROL
 	lda $01
-	pha
+	sta $1E
 	ldy #$00
-	tya
-	pha
+	sty $1F
 @row:
 	lda ($00),y
 	cmp #$FE
 @terminator_branch:
-	beq tile_stream_end
-	.assert .hibyte(@terminator_branch + 2) = .hibyte(tile_stream_end), lderror, "F01E terminator branch must stay within a page"
+	bne @row_body
+	cmp $1F
+@return_branch:
+	beq f01e_return
+	.assert .hibyte(@return_branch + 2) = .hibyte(f01e_return), lderror, "F01E return branch must stay within a page"
+	sta $1F
+	lda $1E
+	sta $01
+	ldy #$00
+	jmp @row
+@row_body:
+	.assert .hibyte(@terminator_branch + 2) = .hibyte(@row_body), lderror, "F01E row branch must stay within a page"
 	.assert .hibyte(@terminator_branch + 2) = .hibyte(tile_stream_start), lderror, "F01E wrapper space must stay on the branch page"
 	.assert .hibyte(tile_stream_start) = .hibyte(tile_stream_start + 14), lderror, "F01E wrapper space must not cross a page"
 	sta $19
-	txa
-	pha
-	tsx
-	inx
-	inx
-	lda $0100,x
-	; Convert stack marker 0/2 to column 0/$80 with equal timing for both passes.
-	lsr a
-	lsr a
+	lda $1F
+	; Convert marker 0/$FE to column 0/$80 with equal timing for both passes.
+	asl a
+	lda #$00
 	ror a
 	sta $18
+	; Preserve the former row cadence without using X or overwriting callback state.
+	pha
 	pla
-	tax
+	nop
+	nop
 @next_tile:
 	iny
 	bne @tile
@@ -989,16 +990,14 @@ draw_tile_stream:
 	cmp #$FF
 	beq @end_row
 	sta $1A
-	txa
+	tya
 	pha
-	tsx
-	inx
-	inx
-	lda $0100,x
-	tax
-	lda $06,x
+	lda $1F
+	and #$02
+	tay
+	lda $06,y
 	sta $02
-	lda $07,x
+	lda $07,y
 	sta $03
 	lda $1A
 	lsr a
@@ -1006,7 +1005,7 @@ draw_tile_stream:
 	lsr a
 	lsr a
 	lsr a
-	tax
+	tay
 	beq :+
 	clv
 @page:
@@ -1015,7 +1014,7 @@ draw_tile_stream:
 	.repeat 3
 	nop
 	.endrepeat
-	dex
+	dey
 	bne @page
 :
 	lda $1A
@@ -1024,8 +1023,8 @@ draw_tile_stream:
 	asl a
 	asl a
 	sta $1A
-	; The selector-group loop leaves X zero on both paths.
-	stx a:$001B
+	; The selector-group loop leaves Y zero on both paths.
+	sty a:$001B
 	nop
 	lda $18
 	sta LCD_VRAM_ADDR_LO
@@ -1034,8 +1033,6 @@ draw_tile_stream:
 	asl a
 	asl a
 	sta LCD_VRAM_ADDR_HI
-	tya
-	pha
 	ldy $1A
 	ldx #$08
 @tile_row:
@@ -1046,9 +1043,15 @@ draw_tile_stream:
 	bne @tile_row
 	pla
 	tay
-	pla
 	ldx #$FF
 	inc $18
+	; Opaque tiles retain the former selector cadence after restoring stream Y.
+	cmp $00
+	pha
+	pla
+	nop
+@tile_done:
+	nop
 	jmp @next_tile
 @skip_tile:
 	nop
@@ -1059,21 +1062,19 @@ draw_tile_stream:
 	adc #$01
 	sta $18
 	pla
-	tax
-	jmp @next_tile
+	tay
+	jmp @tile_done
 @end_row:
 	iny
 	bne :+
 	inc $01
 :
+	.repeat 3
+	nop
+	.endrepeat
 	jmp @row
 tile_stream_row = @row
 
-copy_object_record_penultimate:
-	lda a:$0021,x
-	sta $0306
-	inx
-	jmp copy_object_record_last
 	.res $C4 - (* - tile_stream_start), $EA
 ; Two-pass row stream of (tile, count) pairs; tile zero advances the column by count.
 f018_end:

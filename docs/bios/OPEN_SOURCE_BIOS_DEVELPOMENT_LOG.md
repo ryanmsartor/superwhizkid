@@ -3997,6 +3997,33 @@ caller-RAM scratch byte.
   arbitrary gameplay or physical-hardware equivalence. The synthetic replay used the local
   Time Warrior and Brick Blaster contexts; no BIOS or cartridge payload was retained.
 
+#### `$F01E` zero-delta pass-state redesign
+
+- The replacement service now stores the entry stream page and a pass sentinel in `$01E-$01F`
+  instead of keeping its high page and marker on the CPU stack. Terminator dispatch is inline,
+  and the final `RTS` shares a reclaimed same-page gap with the relocated F027 record-copy
+  helper. The parser uses Y for stream/tile indexing, preserving X across transparent selectors
+  and reserving `X=$FF` for opaque output. Timing-only work is placed after row and selector state
+  has been restored so the established coefficients remain exact without overwriting callback X.
+- The F01E independent model now reports **zero master-clock residual** for all 838 boundary,
+  1,280 entry-status and 1,024 transparent/decimal/overflow cases. The prototype's exact empty,
+  crossing, wrapping, all-selector and stack-pointer cases also use the authentic model term with
+  no fixed addition. The model checks ordered ports and cartridge reads, A/X/Y, retained V/D/I,
+  checked RAM/peripherals and stack balance; the replacement policy permits N/Z/C differences
+  and writes `$01E-$01F` as pass scratch.
+- Three synthetic IRQ callback cases span opaque and transparent paths. The redesign preserves
+  callback A/X/Y and the retained V/D/I policy while maintaining its exact endpoint and checked
+  LCD/VRAM output. A 1,000-frame Time Warrior replay completed all 36 calls with zero masked
+  residual, all checked live-entry values matching, and no open mismatch. All 36 live replays span
+  an IRQ; this remains a bounded phase result, not general callback/NMI or alias validation.
+- F018's relocated helper passed its 1,373 boundary and 1,280 entry-status matrices, and all five
+  CTest targets passed. In 1,000-frame UMC comparisons, ordinary LCD/VRAM equality changed:
+  Time Warrior from 617/609 to 625/615, Volcano Panic from 926/925 to 962/956, while Brick Blaster
+  remained 716/717 and the 4-in-1 remained 675/669. The controlled LCD/VRAM counts likewise rose
+  from 984/980 to 993/986 in Time Warrior and from 926/925 to 962/956 in Volcano Panic, with the
+  other two titles unchanged. These exclude audio samples, AY phase and absolute master-clock
+  equality and do not establish full gameplay or hardware equivalence.
+
 ### Plane-0 row-literal stream service: `$F021`
 
 `$F021` is fully defined for every observed calling context and for the synthetic edge classes
