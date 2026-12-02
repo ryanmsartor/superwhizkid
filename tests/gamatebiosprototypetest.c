@@ -1026,7 +1026,7 @@ static void testBitmapCopy(struct Gamate* g) {
 	}
 }
 
-struct BitmapPhase {
+struct LcdWritePhase {
 	uint64_t start, tick[73];
 	unsigned events;
 };
@@ -1047,14 +1047,39 @@ static void captureFixedRectangle(void* context, const struct Gamate* g,
 	trace->events++;
 }
 
-static void captureBitmapPhase(void* context, const struct Gamate* g,
+static void captureLcdWritePhase(void* context, const struct Gamate* g,
 		uint8_t reg, uint8_t value) {
-	struct BitmapPhase* phase = context;
+	struct LcdWritePhase* phase = context;
 	(void) reg;
 	(void) value;
 	if (phase->events < sizeof(phase->tick) / sizeof(phase->tick[0]))
 		phase->tick[phase->events] = g->masterClocks - phase->start;
 	phase->events++;
+}
+
+static void testTileStreamWritePhase(struct Gamate* g) {
+	static const uint8_t stream[] = { 3, 1, 0xFF, 0xFE };
+	// UMC address and data timestamps for one opaque tile in each plane.
+	static const unsigned ticks[] = {
+		254, 280, 310, 344, 378, 412, 446, 480, 514, 548,
+		982, 1008, 1036, 1068, 1100, 1132, 1164, 1196, 1228, 1260,
+	};
+	g->ram[0] = 0;
+	g->ram[1] = 3;
+	g->ram[6] = 0xF9;
+	g->ram[7] = 0x62;
+	g->ram[8] = 0x7F;
+	g->ram[9] = 0x6B;
+	g->ram[0x15] = 0;
+	memcpy(g->ram + 0x300, stream, sizeof(stream));
+	struct LcdWritePhase phase = { .start = g->masterClocks };
+	gamateSetLcdDiagnosticWatch(g, captureLcdWritePhase, &phase);
+	call(g, 0xF01E, 0x42, 0x55, 0x71, 0x24, 10000);
+	gamateSetLcdDiagnosticWatch(g, NULL, NULL);
+	assert(phase.events == 1 + sizeof(ticks) / sizeof(ticks[0]));
+	for (unsigned i = 0; i < sizeof(ticks) / sizeof(ticks[0]); i++)
+		assert(phase.tick[i + 1] == ticks[i]);
+	assert(g->masterClocks - phase.start == 1472);
 }
 
 static void testBitmapWritePhase(struct Gamate* g) {
@@ -1066,8 +1091,8 @@ static void testBitmapWritePhase(struct Gamate* g) {
 	g->ram[0x15] = 0;
 	g->ram[0x1C] = 16;
 	g->ram[0x1D] = 16;
-	struct BitmapPhase phase = { .start = g->masterClocks };
-	gamateSetLcdDiagnosticWatch(g, captureBitmapPhase, &phase);
+	struct LcdWritePhase phase = { .start = g->masterClocks };
+	gamateSetLcdDiagnosticWatch(g, captureLcdWritePhase, &phase);
 	prepareCall(g, 0xF015, 0xA5, 0x60, 0x18, 0x20);
 	runUntil(g, RETURN, 10000);
 	gamateSetLcdDiagnosticWatch(g, NULL, NULL);
@@ -2197,6 +2222,7 @@ int main(int argc, char** argv) {
 	testStartupArtService(&g);
 	testGlyphs(&g);
 	testTileStream(&g);
+	testTileStreamWritePhase(&g);
 	testRectangle(&g);
 	testRectangleTimingAndIrq(&g);
 	testBitmapCopy(&g);

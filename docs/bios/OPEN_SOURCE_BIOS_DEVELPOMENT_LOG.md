@@ -5347,17 +5347,53 @@ clock 66,746,634 in both runs, and both enter the cartridge's `$6026` callback a
 the first low address at 254/286, the first high address at 280/312, and the first data byte at
 308/340. The first twelve data writes have equal values and 32-clock spacing within each BIOS,
 with SWK consistently 32 clocks later; the offset is already present at the first data write.
-This is an `$F01E` setup/outer-shape phase mismatch, not an IRQ acceptance offset or a different
-completed `$F006` duration. The same entry-state replay still needs to separate the service's
-intrinsic phase from any caller-state dependency.
+This localizes the phase mismatch to setup inside `$F01E`. The trace alone left open whether
+differences in caller state contributed to the offset.
 
-The next candidate should shift 32 master clocks of work from before `$F01E`'s first address/data
-writes to after the affected output, while preserving the measured complete service duration,
-ordered LCD/source values, scratch and return state, and IRQ-visible boundaries. First compare
-synthetic one-row and multi-row streams plus this Insect War call under matched entry state; then
-exercise IRQ deadlines around the moved work. Any candidate passing those gates needs the full
-62-cartridge, 1,000-frame controller-cycle comparison before acceptance, because `$F01E` also has
-cross-service layout and audio-phase tradeoffs in earlier experiments.
+The follow-up compared synthetic one-row and multi-row streams with the Insect War call under
+matched entry state. It used the full corpus to weigh any frame gains against regressions.
+
+#### `$F01E` address and data write timing
+
+Moving 22 master clocks of work from the start of each stream row to its end and 10 clocks of
+work past each opaque tile's data writes closes the 32-clock gap. The opaque path clears `$01B`
+with X after the eight writes, when the row loop has left X at zero. The changed load and store
+timings balance each other. The service keeps its complete duration and uses the same firmware
+footprint. A smaller trial moved 26 clocks. It delayed Insect War's first LCD split to frame 705,
+but lost 18 LCD matches and increased the worst difference from 8 to 42 pixels in the 1,000-frame
+controller run.
+
+In a replay of the frame-502 Insect War call from the same UMC entry state, all 7,680 address and
+data writes now match UMC in value and time with IRQs either enabled or masked. Both BIOSes
+complete in 454,864 clocks with IRQs enabled and 450,548 clocks with IRQs masked. The LCD control
+write remains 24 clocks early, and all eight captured frames match in both replays. In Time
+Warrior, all 18 controller-cycle call replays match the complete duration and captured frames.
+Address and data timestamps match throughout the masked replays. A few live address or data
+writes still differ in time.
+
+The synthetic prototype now checks all 20 address and data timestamps for one opaque tile per
+plane, using UMC observations from a purpose-written stream. It fails on the previous SWK image.
+The 838 boundary, 1,280 entry-status and 1,024 flag cases retain exact masked durations and pass
+their output checks. Across one-row and two-row streams at 425 IRQ deadlines each, acceptance
+clock matches increased from 216 to 485, and complete data-write timestamp matches from zero to
+584. The checked return registers matched UMC in all 850 live cases before and after the change.
+Moving the scratch clear changes when an interrupting callback can observe it.
+
+In the 1,000-frame controller-cycle boot diagnostics, previous and candidate SWK end at the same
+PC, RAM and VRAM hashes, with equal IRQ, AY and LCD activity counts in both Insect War and Time
+Warrior. Time Warrior's samples shift in some frames. Using 48 kHz sample counts and stereo
+sample hashes per video frame, its UMC matches fell from 680 to 676. This check covers one title
+and one input schedule for audio, and all five project CTest targets passed.
+
+The full 62-cartridge baseline and candidate comparisons used 1,000 controller-cycle frames
+per title. Raw LCD matches rose from 55,069 to 55,119, with 15 titles gaining and one losing.
+Raw VRAM matches rose from 55,136 to 55,186, with 18 gaining and one losing. The
+`$F000`-controlled counts also gained 50 frames each. The largest LCD gains were Hot Hero
+(13) and Volcano Panic (10). QuizFighter lost two LCD matches and its first split moved from
+frame 563 to 560. Legend of Dragon Knight lost two VRAM matches. No title's maximum pixel or
+VRAM-byte difference increased. Insect War stays matched after its initial sync through
+frame 1,000, gaining three LCD and two VRAM matches. The candidate is retained based on the
+frame and service timing gains across that corpus.
 
 ### Separate mapper investigation
 

@@ -976,11 +976,6 @@ draw_tile_stream:
 	lda #$00
 	ror a
 	sta $18
-	; Preserve the former row cadence without using X or overwriting callback state.
-	pha
-	pla
-	nop
-	nop
 @next_tile:
 	iny
 	bne @tile
@@ -1023,10 +1018,8 @@ draw_tile_stream:
 	asl a
 	asl a
 	sta $1A
-	; The selector-group loop leaves Y zero on both paths.
-	sty a:$001B
-	nop
-	lda $18
+	; The absolute load balances the shorter scratch store after the writes.
+	lda a:$0018
 	sta LCD_VRAM_ADDR_LO
 	lda $19
 	asl a
@@ -1041,12 +1034,15 @@ draw_tile_stream:
 	iny
 	dex
 	bne @tile_row
+	; The opaque row loop leaves X zero.
+	stx $1B
 	pla
 	tay
 	ldx #$FF
 	inc $18
 	; Opaque tiles retain the former selector cadence after restoring stream Y.
 	cmp $00
+	nop
 	pha
 	pla
 	nop
@@ -1065,6 +1061,11 @@ draw_tile_stream:
 	tay
 	jmp @tile_done
 @end_row:
+	; Pay back row setup cycles after the last selector.
+	pha
+	pla
+	nop
+	nop
 	iny
 	bne :+
 	inc $01
