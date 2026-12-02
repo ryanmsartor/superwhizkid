@@ -114,7 +114,7 @@ static bool activityEqual(const struct Snapshot* a, const struct Snapshot* b) {
 
 struct PairMetrics {
 	unsigned firstMatch[2], nextDifference[2], matches[2];
-	unsigned maxPixels, maxPixelsFrame, maxVramBytes;
+	unsigned maxPixels, maxPixelsFrame, maxVramBytes, maxVramBytesFrame;
 };
 
 static void recordPairFrame(struct PairMetrics* m, const struct Gamate* a,
@@ -137,7 +137,10 @@ static void recordPairFrame(struct PairMetrics* m, const struct Gamate* a,
 			m->maxPixels = different[0];
 			m->maxPixelsFrame = frame;
 		}
-		if (different[1] > m->maxVramBytes) m->maxVramBytes = different[1];
+		if (different[1] > m->maxVramBytes) {
+			m->maxVramBytes = different[1];
+			m->maxVramBytesFrame = frame;
+		}
 	}
 }
 
@@ -277,7 +280,8 @@ static int comparePair(int argc, char** argv) {
 		metrics.firstMatch[1], metrics.nextDifference[1],
 		metrics.matches[0], metrics.matches[1]);
 	if (frames == 1) printf("-\t-\t-\t");
-	else printf("%u\t%u\t%u\t", metrics.maxPixels, metrics.maxPixelsFrame, metrics.maxVramBytes);
+	else printf("%u\t%u\t%u\t%u\t", metrics.maxPixels, metrics.maxPixelsFrame,
+		metrics.maxVramBytes, metrics.maxVramBytesFrame);
 	printf("%llu\t%llu\t%u\t%u\n",
 		(unsigned long long) (g[0].diagnostics.pressedControllerReads - pressed[0]),
 		(unsigned long long) (g[1].diagnostics.pressedControllerReads - pressed[1]),

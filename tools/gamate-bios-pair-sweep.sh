@@ -35,7 +35,7 @@ if (( ${#cartridges[@]} == 0 )); then
 	exit 2
 fi
 
-printf '| Cartridge | First LCD match | Next LCD diff | First VRAM match | Next VRAM diff | LCD equal (F000) | VRAM equal (F000) | Max pixels (frame) | Max VRAM bytes | Pressed reads UMC/SWK |\n'
+printf '| Cartridge | First LCD match | Next LCD diff | First VRAM match | Next VRAM diff | LCD equal (F000) | VRAM equal (F000) | Max pixels (frame) | Max VRAM bytes (frame) | Pressed reads UMC/SWK |\n'
 printf '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n'
 titles=()
 for cartridge in "${cartridges[@]}"; do
@@ -55,11 +55,11 @@ for cartridge in "${cartridges[@]}"; do
 		exit 1
 	fi
 	IFS=$'\t' read -r -a fields <<< "$result"
-	if (( ${#fields[@]} != 13 )); then
+	if (( ${#fields[@]} != 14 )); then
 		echo "unexpected comparator field count for $filename" >&2
 		exit 1
 	fi
-	for index in 0 1 2 3 4 5 9 10 11 12; do
+	for index in 0 1 2 3 4 5 10 11 12 13; do
 		if [[ ! ${fields[index]} =~ ^[0-9]+$ ]]; then
 			echo "invalid comparator value for $filename" >&2
 			exit 1
@@ -68,14 +68,14 @@ for cartridge in "${cartridges[@]}"; do
 	for index in 0 1 2 3; do
 		[[ ${fields[index]} != 0 ]] || fields[index]=—
 	done
-	if [[ ${fields[6]} == - && ${fields[7]} == - && ${fields[8]} == - ]]; then
+	if [[ ${fields[6]} == - && ${fields[7]} == - && ${fields[8]} == - && ${fields[9]} == - ]]; then
 		max_pixels=—
 		max_vram=—
 	elif [[ ${fields[6]} =~ ^[0-9]+$ && ${fields[7]} =~ ^[0-9]+$ &&
 			${fields[8]} =~ ^[0-9]+$ ]]; then
 		[[ ${fields[7]} != 0 ]] || fields[7]=—
 		max_pixels="${fields[6]} (${fields[7]})"
-		max_vram=${fields[8]}
+		max_vram="${fields[8]} (${fields[9]})"
 	else
 		echo "invalid comparator maximum for $filename" >&2
 		exit 1
@@ -83,7 +83,7 @@ for cartridge in "${cartridges[@]}"; do
 	title=${title//|/\\|}
 	printf '| %s | %s | %s | %s | %s | %s (%s) | %s (%s) | %s | %s | %s/%s |\n' \
 		"$title" "${fields[0]}" "${fields[1]}" "${fields[2]}" "${fields[3]}" \
-		"${fields[4]}" "${fields[11]}" "${fields[5]}" "${fields[12]}" "$max_pixels" "$max_vram" \
-		"${fields[9]}" "${fields[10]}"
+		"${fields[4]}" "${fields[12]}" "${fields[5]}" "${fields[13]}" "$max_pixels" "$max_vram" \
+		"${fields[10]}" "${fields[11]}"
 done
 printf 'completed %d cartridges\n' "${#cartridges[@]}" >&2
