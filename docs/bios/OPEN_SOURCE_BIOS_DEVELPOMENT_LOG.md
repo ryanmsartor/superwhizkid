@@ -5453,6 +5453,97 @@ increases by one byte in Kung-Fu Fighter and decreases in five titles. Mighty Ta
 VRAM split moves from frame 44 to 31. The frame results and focused replay gains support keeping
 the candidate despite the lower synthetic IRQ match count. All five project CTest targets pass.
 
+### Mighty Tank frame and VRAM timing
+
+Ran Mighty Tank for 1,000 post-entry frames under UMC and SWK using the standard controller-cycle
+schedule. SWK uses the firmware recorded in the current 62-cartridge comparison. The call reports,
+LCD write traces, and same-entry replays use read-only local inputs. The raw run matches 986 LCD
+and 977 VRAM frames. The `$F000` control raises those counts to 990 and 982.
+
+- **Frame 31 VRAM.** The third `$F027` call takes 115,654 master clocks with three IRQs and 720
+  VRAM data writes in both runs. For the one differing byte, plane 0 at logical address `$1036`,
+  SWK writes at clock 32,440,490 and UMC at 32,440,522. The frame ends between those writes at
+  32,440,500. The write has the same call-relative time in both runs. The 32-clock lead at call
+  entry first appears at the return from the wait at `$F009` in frame 12. The interrupt trace below
+  shows how the wait inherits the drift from the opening graphics calls.
+- **Frame 260 LCD.** The 19th `$F027` call starts 64 clocks early in SWK and has the same 115,654
+  clocks, three IRQs, and 720 data writes as UMC. Nine pixels differ at rows 126 and 129 while
+  frame-boundary VRAM agrees. Two plane-1 writes in SWK's large background redraw cross the final
+  LCD pass for their row. A replay from the same UMC service entry still produces a captured-frame
+  mismatch with IRQs enabled and with them masked. Final VRAM and all 1,413 ordered LCD register
+  writes agree in those replays. That isolates a write-phase difference within the service in
+  addition to the early entry in the continuous run.
+- **Frames 343–349.** All 123 differing pixels on frames 343–346 lie inside the `$F000` mark.
+  The frame-347 VRAM peak includes 64 differing bytes even with both timing paths substituted.
+  The subsequent `$F00C` clear from the same UMC entry state matches all 13,602 LCD timestamps,
+  the captured frames and the 253,140-clock live return. The clear itself is a low priority.
+
+| LCD row | Logical plane-1 address | SWK write clock | Final LCD pass | UMC write clock |
+| ---: | --- | ---: | ---: | ---: |
+| 126 | `$0FD2` | 49,123,312 | 49,123,422 | 49,123,440 |
+| 129 | `$1033` | 49,124,854 | 49,124,880 | 49,125,146 |
+
+For a causal control, booted SWK normally, substituted the UMC BIOS in memory at each selected
+service entry, and restored SWK on return. This includes any resident IRQ wrapper executed during
+the substituted call. The comparison keeps each BIOS's own startup and `$F000` artwork.
+
+| UMC services used in the SWK run | LCD matches | VRAM matches | First LCD / VRAM split after initial match |
+| --- | ---: | ---: | ---: |
+| None | 986 | 977 | 260 / 31 |
+| `$F018` | 985 | 978 | 260 / 44 |
+| `$F027` | 991 | 981 | 260 / 31 |
+| `$F018` and `$F027` | 995 | 989 | 343 / 343 |
+
+Substituting `$F00F`, the `$F003`/`$F009` waits, or `$F00C` produced the same match counts as
+unmodified SWK. At frame 260, `$F027` alone reduces the pixel difference from nine to five. The
+combined control clears both early splits and reaches the intentional mark difference before the
+next split. These counts measure the diagnostic substitutions. A replacement firmware change
+needs its own validation across callers and the corpus.
+
+#### Mighty Tank frame 31 IRQ trace
+
+Traced the first 32 post-entry frames with the same BIOS images and input schedule. IRQ numbers
+below count from `$6020`. The trace records acceptance at the emulator's instruction boundary.
+Each acceptance resets the period timer, so delays between a timer deadline and acceptance
+carry forward to the next deadline. Both BIOSes enter the opening `$F018` at master clock
+30,505,422 and return at 30,700,014. All six IRQ handlers during the stream take 308 clocks each.
+At return, the timer age is 2,068 clocks in UMC and 2,094 in SWK.
+
+| Post-entry IRQ | Service | Deadline to acceptance, UMC / SWK (clocks) | SWK acceptance relative to UMC (clocks) |
+| ---: | --- | ---: | ---: |
+| 8 | `$F00F` | 2 / 0 | −2 |
+| 9 | `$F018` | 2 / 2 | −2 |
+| 10 | `$F018` | 4 / 2 | −4 |
+| 11 | `$F018` | 8 / 0 | −12 |
+| 12 | `$F018` | 6 / 0 | −18 |
+| 13 | `$F018` | 2 / 0 | −20 |
+| 14 | `$F018` | 6 / 0 | −26 |
+| 15 | `$F01B` | 0 / 2 | −24 |
+| 16 | First `$F027` | 4 / 2 | −26 |
+| 17 | First `$F027` | 8 / 0 | −34 |
+| 18 | First `$F009` | 0 / 2 | −32 |
+| 19–24 | First `$F009` | 4 / 4 | −32 |
+
+Replacing only the frame-5 `$F00F` call with UMC aligns IRQ 8 and the timer age at `$F018` entry.
+With that common deadline, SWK still accepts IRQ 9 at 30,534,078 after a `NOP` in the opaque column
+writer. UMC accepts it two clocks later. Subsequent `$F018` boundaries match the unmodified SWK
+trace, including acceptance points in the tile pointer setup and column writer. This locates the
+main drift in `$F018`'s instruction scheduling. Its equal wall-clock return and LCD write order
+hide the difference in timer age.
+
+The first `$F009` starts at the same clock in both runs. The 34-clock timer lead at entry becomes
+a 32-clock acceptance lead on its first IRQ. The remaining six IRQs preserve the lead. Both
+wrappers take 308 clocks on the final IRQ and both waits return 46 clocks after `RTI` resumes
+the poll loop, so their absolute return clocks differ by 32. The frame-30 `$F027` then enters 32 clocks
+early, with the same timer age of 822 clocks in both runs.
+
+Two controls cleared the entire frame-31 VRAM difference. Substituting UMC only for the opening
+`$F018`, or setting only the SWK timer age to 2,068 on that call's return, both move the later
+`$F027` entry 16 clocks toward UMC. The write to plane 0 `$1036` moves to 32,440,506, six clocks
+after the frame boundary. The timer adjustment was an in-memory diagnostic. A firmware remedy
+should change IRQ acceptance within `$F018` while preserving its total duration and LCD write
+phase, then check the frame-31 boundary and other callers.
+
 ### Separate mapper investigation
 
 Mapper activation is a separate question from the service ABI. Its hardware evidence, lazy-activation
