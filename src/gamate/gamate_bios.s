@@ -594,6 +594,9 @@ small_source_entry:
 	jsr object_record_delay
 	nop
 	jmp prepare_small_object_source
+; Keep the page loop and its exit branch in the same page.
+large_tile_finish_jump:
+	jmp large_tile_finish
 	.res 20 - (* - object_record_delay), $EA
 
 clear_fixed_rectangle:
@@ -628,7 +631,19 @@ clear_fixed_rectangle:
 	bne @column
 	ldx #$00
 	jmp fixed_rectangle_after_pad
-	.res 12, $EA
+; Y holds the source page and X holds selector >> 5. Each group adds 16 CPU cycles.
+large_tile_page_loop:
+	beq @done
+@increment:
+	iny
+	pha
+	pla
+	nop
+	dex
+	bne @increment
+	nop
+@done:
+	beq large_tile_finish_jump  ; X is zero on either exit.
 fixed_rectangle_after_pad:
 fixed_rectangle_space:
 	; Keep the measured duration and V while matching the row/column port sequence.
@@ -726,8 +741,8 @@ capture_small_plane:
 	rts
 
 finish_composite_timing:
-	; Large objects use this shorter wait ahead of the slower LCD row loop.
-	ldx #$0B
+	; Large objects spend their remaining fixed source cost before the LCD row loop.
+	ldx #$12
 	lda $1C
 	cmp #$10
 	bne @small
@@ -735,7 +750,7 @@ finish_composite_timing:
 	nop
 	lda $1B
 	beq @loop
-	ldx #$04
+	ldx #$0B
 	bne @loop
 @small:
 	ldx #$0D
@@ -745,6 +760,10 @@ finish_composite_timing:
 	dex
 	bne @loop
 	rts
+large_tile_group_end:
+	lsr a
+	tax
+	jmp large_tile_page_loop
 	.res 212 - (* - fixed_rectangle_space), $EA
 
 draw_startup_art:
@@ -1520,8 +1539,11 @@ composite_objects:
 @inactive_object:
 	jsr object_record_delay
 	jmp @object_next
-	; Retain the calibrated redraw address and its branch-page timing.
-	.res 7, $EA
+	; The pointer helper uses reserved gaps to keep redraw and later entry addresses.
+large_tile_pointer:
+	lda $06,x
+	sta $02
+	jmp large_tile_high
 
 ; Redraws a 3x3 tile area from selectors captured in the plane-0 map rows.
 redraw_record:
@@ -1636,7 +1658,11 @@ redraw_record:
 	sta $1C
 	sta $1D
 	rts
-	; Reserve the reader's seven control-flow bytes without moving the composite loop.
+	; Read the active plane's base high byte once before applying the selector group.
+large_tile_high:
+	ldy $07,x
+	lda $1A
+	jmp large_tile_group
 	.res $C5 - (* - redraw_record), $EA
 
 .segment "SMALL_REDRAW"
@@ -1824,7 +1850,7 @@ draw_object:
 	pha
 	ldx $00
 	lda $1A
-	jsr point_object_tile
+	jsr large_tile_pointer
 	tay
 	pla
 	tax
@@ -1841,20 +1867,21 @@ draw_object:
 	; There are exactly two source columns.
 	lsr a
 	bcs @source_column
-	ldy $1C
-	lda #$00
-@zero_column:
-	sta $0368,x
-	inx
-	dey
-	bne @zero_column
 	lda $00
-	bne :+
+	bne @clear_spill
 	lda #$02
 	sta $00
 	ldx #$30
 	bne @source_plane
-:
+@clear_spill:
+	; Fill both spill columns after the second plane has fetched its source.
+	ldx #$0F
+	lda #$00
+@clear_spill_row:
+	sta $0388,x
+	sta $03B8,x
+	dex
+	bpl @clear_spill_row
 @source_ready:
 	ldy $1B
 	bne @shift_nonzero
@@ -1864,7 +1891,6 @@ draw_object:
 	jmp @shifted
 @large_zero_shift:
 	ldx #$2F
-	nop
 	nop
 	jmp @composite
 @shift_nonzero:
@@ -1892,6 +1918,9 @@ draw_object:
 	bne @shift_small
 	beq @shifted
 @shift_large:
+	; Keep this fixed delay outside the repeated per-shift body.
+	bit $00
+@shift_large_again:
 	nop
 	ldx #$10
 @shift_large_row:
@@ -1915,15 +1944,12 @@ draw_object:
 	bit a:$0000
 	nop
 	dey
-	bne @shift_large
+	bne @shift_large_again
 	ldx #$03
 @large_shift_timing:
 	dex
 	bne @large_shift_timing
-	nop
-	nop
-	nop
-	nop
+	bit $00
 @shifted:
 	jmp @composite_object
 @read_background:
@@ -1970,7 +1996,6 @@ draw_object:
 	lda $02
 	jmp capture_small_plane
 	; Keep the following composite loop within one page.
-	.res 1, $EA
 @composite_object:
 	ldx #$2F
 	ldy $1C
@@ -2070,13 +2095,12 @@ finish_small_object_state:
 	sta $02
 	rts
 
-large_source_delay:
-	; The large source traversal needs less setup delay than the small path.
-	ldy #$03
-@wait:
-	dey
-	bne @wait
-	nop
+large_tile_finish:
+	sty $03
+	lda $1A
+	asl a
+	asl a
+	asl a
 	rts
 
 	.segment "SMALL_OBJECT"
@@ -2206,7 +2230,6 @@ point_object_tile:
 	.endrepeat
 :
 	rts
-	.res 1, $EA
 
 .segment "CODE"
 
@@ -2408,6 +2431,12 @@ f018_bit7_clear:
 @low_bit5_clear:
 	clv
 	jmp f018_opaque_tile_ready
+large_tile_group:
+	lsr a
+	lsr a
+	lsr a
+	lsr a
+	jmp large_tile_group_end
 	.res $B3 - (* - f018_tile_low), $EA
 
 overflow_flag:
@@ -2515,7 +2544,8 @@ begin_large_source:
 	sta LCD_CONTROL
 	ldx #$00
 	stx $00
-	jsr large_source_delay
+	bit a:$0000
+	nop
 	rts
 
 .segment "VECTORS"

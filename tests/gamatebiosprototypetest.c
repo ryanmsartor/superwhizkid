@@ -1740,6 +1740,45 @@ static void testLargeRedrawIrqPhase(struct Gamate* g) {
 	}
 }
 
+struct ObjectFetchTrace {
+	uint64_t start, tileStarts[8];
+	unsigned reads;
+};
+
+static void recordObjectFetch(void* context, const struct Gamate* g, uint16_t address, size_t offset) {
+	struct ObjectFetchTrace* trace = context;
+	(void) address;
+	(void) offset;
+	if (trace->reads < 64 && trace->reads % 8 == 0)
+		trace->tileStarts[trace->reads / 8] = g->masterClocks - trace->start;
+	trace->reads++;
+}
+
+static void testLargeObjectSelectorTiming(struct Gamate* g) {
+	struct ObjectFetchTrace traces[2] = { 0 };
+	for (unsigned i = 0; i < 2; i++) {
+		uint8_t record[8] = { 40, 104, i ? 0x80 : 0, 0, 0, 0, 0, 0xFF };
+		memset(g->ram + 0x21, 0xFF, 0x80);
+		memcpy(g->ram + 0x21, record, sizeof(record));
+		g->ram[6] = 0;
+		g->ram[7] = 0x70;
+		g->ram[8] = 0;
+		g->ram[9] = 0x78;
+		g->ram[0x15] = 0;
+		prepareCall(g, 0xF027, 0, 0, 0, 0x24);
+		traces[i].start = g->masterClocks;
+		gamateResetRomDiagnostics(g);
+		gamateSetRomDiagnosticWatch(g, recordObjectFetch, &traces[i]);
+		runUntil(g, RETURN, 100000);
+		gamateSetRomDiagnosticWatch(g, NULL, NULL);
+		assert(g->cpu.pc == RETURN && g->cpu.s == 0xFF);
+		assert(traces[i].reads >= 64);
+	}
+	// A four-group selector increase adds 128 master clocks at every tile start, on either plane.
+	for (unsigned tile = 0; tile < 8; tile++)
+		assert(traces[1].tileStarts[tile] - traces[0].tileStarts[tile] == 128 * (tile + 1));
+}
+
 static void testObjectBackgroundPhase(struct Gamate* g) {
 	static const struct {
 		unsigned record, x, y, firstData;
@@ -2345,6 +2384,7 @@ int main(int argc, char** argv) {
 	testCompositor(&g);
 	testLargeRedrawIrqPhase(&g);
 	testObjectBackgroundPhase(&g);
+	testLargeObjectSelectorTiming(&g);
 	testObjectIrqPhase(&g);
 	testObjectCompositePhase(&g);
 	testSmallRedrawPhase(&g);

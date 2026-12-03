@@ -5,6 +5,8 @@
 #include "gamatebiosprototypetest.c"
 #undef main
 
+#include <errno.h>
+
 struct ObjectPhase {
 	uint64_t start, romTicks[128], ramTicks[256], lcdTicks[8];
 	uint64_t dataTicks[256];
@@ -52,7 +54,7 @@ static void objectRamWrite(void* context, const struct Gamate* g, bool write, bo
 	}
 }
 
-static bool runObjectPhase(struct Gamate* base, unsigned shape, unsigned variant) {
+static bool runObjectPhase(struct Gamate* base, unsigned shape, unsigned variant, uint8_t selector) {
 	static const struct { bool large, wrap; } shapes[] = {
 		{ true, false }, { true, true }, { false, false }, { false, true }
 	};
@@ -61,7 +63,7 @@ static bool runObjectPhase(struct Gamate* base, unsigned shape, unsigned variant
 		(shapes[shape].wrap ? 15 : 8);
 	uint8_t object[8] = {
 		shapes[shape].wrap ? 249 : 40, shapes[shape].wrap ? 255 : 104,
-		0x80, 0, 0, 0, 0, 0xFF
+		selector, 0, 0, 0, 0, 0xFF
 	};
 	memset(g.ram + 0x21, 0xFF, 0x80);
 	memcpy(g.ram + 0x21 + record * 8, object, sizeof(object));
@@ -105,9 +107,20 @@ static bool runObjectPhase(struct Gamate* base, unsigned shape, unsigned variant
 }
 
 int main(int argc, char** argv) {
-	if (argc != 3) {
-		fprintf(stderr, "usage: %s reference-bios candidate-bios\n", argv[0]);
+	if (argc != 3 && argc != 4) {
+		fprintf(stderr, "usage: %s reference-bios candidate-bios [selector]\n", argv[0]);
 		return 2;
+	}
+	uint8_t selector = 0x80;
+	if (argc == 4) {
+		char* end;
+		errno = 0;
+		unsigned long value = strtoul(argv[3], &end, 0);
+		if (errno || end == argv[3] || *end || value > UINT8_MAX) {
+			fprintf(stderr, "selector must be a byte (for example, 0x80)\n");
+			return 2;
+		}
+		selector = (uint8_t) value;
 	}
 	uint8_t rom[0x4000], bios[GAMATE_BIOS_SIZE];
 	struct Gamate base;
@@ -133,7 +146,7 @@ int main(int argc, char** argv) {
 			return 1;
 		}
 		for (unsigned shape = 0; shape < 4; shape++) {
-			if (!runObjectPhase(&base, shape, variant)) {
+			if (!runObjectPhase(&base, shape, variant, selector)) {
 				gamateFree(&base);
 				return 1;
 			}

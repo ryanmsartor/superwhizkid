@@ -99,6 +99,96 @@ See the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md) for current status 
   adjustment, is the next evidence-driven route; event phase, all caller shapes and the full corpus
   still need validation.
 
+### Large-object tile fetch timing
+
+The optional byte selector in `gamatebiosf027phase` varies the synthetic object while preserving
+the default `$80` probe. Use a local UMC image as the reference. The diagnostic records address and
+clock events from black-box execution and does not inspect the authentic implementation.
+
+| UMC boundary in the synthetic large-object probe | Base master clocks |
+| --- | ---: |
+| Service entry to first plane-0 tile, ordinary fixture | 9,504 |
+| Service entry to first plane-0 tile, wrapped fixture | 11,544 |
+| Each subsequent plane-0 tile | 658 |
+| Last plane-0 tile to first plane-1 tile | 676 |
+| Each subsequent plane-1 tile | 680 |
+
+Each interval ends at the first source read of its destination tile. Add 32 master clocks per
+group of 32 in that tile's wrapped eight-bit selector. For intervals between tile starts, also add
+two master clocks per indexed page crossing among the previous tile's eight source reads. The
+tile order is `s, s+2, s+1, s+3` on each plane. The fixture's initial offsets include the
+different record indices and capture geometry. The model predicted all 4,080 tile starts, covering
+255 active selectors in each of the two IRQ-masked fixtures. A starting selector of `$FF` disables
+the record and is excluded. A later tile selector can still wrap through `$FF`.
+
+A trial cleared both spill columns after both source fetches and moved the saved time to the
+post-fetch interval, preserving the tested call duration. With selector `$80` it narrowed the
+first plane-1 read's lateness from 614 to 218 clocks, but the final plane-1 tile started 264 clocks
+early. This exposes the cost distribution within each plane, which moving the spill clear alone
+cannot reproduce.
+
+The version that passed the existing firmware prototype suite brought Box Forum's frame-35
+IRQ from 14 clocks early to six clocks early, after which the next cartridge IRQ matched UMC.
+The first audio mismatch moved from frame 42 to 82 and audio matches rose from 337 to 352 over
+1,000 controller-cycle frames. The ten differing LCD pixels in frame 45 remained. Mars Voyage
+fell from 764 to 341 matching audio frames and developed controlled LCD and VRAM differences at
+frames 363 and 343. A variant preserved Mars Voyage's audio count at 764 but still introduced
+LCD and VRAM differences and missed an existing synthetic IRQ boundary by four clocks.
+No spill-clear change was retained.
+
+The prototype-passing trial (SHA-256
+`8b4bdc2340b085bfa04664ad74330d530ed9708e557929e95978249302ef7447`) completed all 62 cartridges
+for 1,000 controller-cycle frames against UMC. Audio matches fell from 40,913 to 40,686, with
+eight titles gaining and five losing. Nightmare of Santa Claus gained 159 and Magic Jigsaw gained
+68, while Mars Voyage lost 423 and Devil Castle lost 88. Raw LCD/VRAM matches moved from
+55,283/55,266 to 55,269/55,258 and controlled matches from 61,152/61,350 to 61,138/61,342.
+Magic Jigsaw gained 20 LCD and four VRAM matches, while Mars Voyage lost 21 and 13, respectively.
+
+### Distributing the large-object selector cost across both planes
+
+A separate large-object prototype uses the selector's upper three bits to advance the graphics
+page once per 16 CPU cycles on either plane. It clears the two spill columns after the fetches and
+redistributes fixed work before the composite and writer. Small objects and background redraws
+still use their existing tile lookup. The split helper fits into gaps in the 4 KiB layout.
+
+An initial loop was two CPU cycles short for every nonzero selector group because both the entering
+branch and the final iteration took the shorter path. Balancing those exits removed the
+selector-dependent timing error. The prototype then matched total duration and ordered source reads
+and VRAM writes in the four IRQ-masked synthetic shapes for all 255 active selectors. For the
+ordinary large object, the eight tile-start offsets became independent of selector. With the
+subsequent IRQ timing adjustments they are +102, +82, +78, +58, +82, +40, +14 and −28 master clocks
+relative to UMC. For comparison, the baseline ranges from +132 to +614 at selector `$80`.
+
+Two follow-up adjustments moved a setup boundary by two master clocks and moved six clocks from
+after the horizontal shift to its single entry. Placing the latter adjustment inside the repeat
+loop initially changed the per-shift duration and failed the combined compositor test. Moving it
+outside the loop preserved that duration and passed all existing firmware prototype tests,
+including the large-object IRQ cases at 15,604 and 20,432 master clocks.
+
+In 1,000-frame controller-cycle runs, the revised prototype moved Box Forum's first audio
+difference from frame 42 to 123 and raised matching frames from 337 to 393. Box Forum lost one
+LCD match and gained one VRAM match. Mars Voyage retained its raw and controlled display
+matches and lost six audio matches (764 to 758). From identical UMC call entries, the existing
+impact diagnostic produced identical baseline and candidate reports for all 128 masked/live
+Box Forum replays and all 16 Mars Voyage replays. Those reports cover ordered LCD activity,
+captured display and checked return state. They do not measure IRQ acceptance timestamps or
+audio during continuous execution.
+
+All three firmware variants completed the 62-cartridge, 1,000-frame controller-cycle sweep.
+The first timing variant lost 420 matching audio frames, including 497 in Mars Voyage. The
+variant with only the source setup adjustment gained 121 audio matches overall but missed the
+20,432-clock synthetic IRQ boundary. The final version passes that boundary and is retained.
+Its SHA-256 is `9bbee029d3b5b3edc87d08ed1919e607512c74708ac8214b8609daef977fed62`.
+
+The retained version increases matching audio frames from 40,913 to 41,122. Seven cartridges
+gain and nine lose. Nightmare of Santa Claus gains 161, Box Forum gains 56 and Kill Shot gains
+52, while Devil Castle loses 81. Raw LCD/VRAM totals rise from 55,283/55,266 to 55,290/55,291
+and controlled totals from 61,152/61,350 to 61,155/61,375. Brick Blaster gains eight raw LCD
+matches and Galaxy Invaders loses eight. The prototype regression checks that an increase of
+four selector groups adds 128 clocks per tile on both planes. It passes with the new firmware
+and fails with the baseline. The remaining ordinary tile-start offsets and cross-title output
+differences leave fixed setup and general IRQ phase open.
+
 ## Entry display neutralization in paired comparisons
 
 The paired UMC/SWK comparison now clears VRAM and progressive LCD history at cartridge entry in
