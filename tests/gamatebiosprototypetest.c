@@ -1334,6 +1334,13 @@ static void testPairStreamIrqPhase(struct Gamate* g) {
 		{ 128, 1, 324, 324 },
 		{ 224, 1, 328, 328 },
 		{ 1, 4, 3432, 3434 },
+		// UMC accepts these deadlines at the column-tail comparison boundary.
+		{ 1, 1, 558, 562 },
+		{ 1, 1, 560, 562 },
+		{ 1, 1, 562, 562 },
+		{ 32, 1, 590, 594 },
+		{ 32, 1, 592, 594 },
+		{ 32, 1, 594, 594 },
 	};
 	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
 		unsigned selector = cases[i].selector, rows = cases[i].rows;

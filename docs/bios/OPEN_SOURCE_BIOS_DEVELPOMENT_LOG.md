@@ -5544,6 +5544,45 @@ after the frame boundary. The timer adjustment was an in-memory diagnostic. A fi
 should change IRQ acceptance within `$F018` while preserving its total duration and LCD write
 phase, then check the frame-31 boundary and other callers.
 
+#### F018 column-tail IRQ correction
+
+The replacement's opaque column writer now executes its comparison before the padding `NOP`
+between the seventh and eighth data writes. The two instructions retain their combined cost,
+source-fetch phase, and LCD-write phase. The change follows black-box UMC deadline measurements
+with purpose-written streams and the Mighty Tank timer trace above.
+
+For Mighty Tank's opening `$F018`, the timer age at return is 2,078 clocks, versus 2,094 before
+the correction and 2,068 in UMC. The following `$F01B` accepts its IRQ at the same clock as UMC.
+The frame-30 `$F027` enters at 32,337,328, versus 32,337,312 before and 32,337,344 in UMC.
+The disputed write moves from 32,440,490 to 32,440,506, after the frame boundary at 32,440,500.
+The frame-31 VRAM difference is cleared. General IRQ phase remains partial.
+
+A synthetic grid uses selectors 1 and 32, plane-0 source low bytes `$00` and `$F9`, plane-1 base
+`$6A00`, one opaque column, and disabled callbacks. It covers 501 deadlines from 300 through 1,300
+master clocks at two-clock intervals in each shape. Exact UMC acceptance matches rise from 807
+to 819 of 2,004, gaining 12 and losing zero. Six deadline cases are retained in the prototype
+regression for the two selectors with aligned sources. UMC and revised SWK pass those checks.
+The previous SWK fails the acceptance assertion. Existing 1,373 boundary, 1,280 live-status,
+and 131,072 flag cases pass, as do all five CTest targets.
+
+The controller-cycle campaign also replays all `$F018` calls from Mighty Tank, Brick Blaster,
+and Devil Castle using UMC entry states. All 16 masked/live replays match ordered LCD values,
+complete duration, final VRAM, and captured frames before and after the correction. Broader
+live timing remains partial. Before/after SWK boot diagnostics for the same three titles cover
+1,000 frames each. Brick Blaster and Devil Castle have identical sampled output and activity
+reports. Mighty Tank retains its sampled video hashes, final RAM and VRAM hashes, and all
+reported activity counts. Its frame-60 audio hash and final polling-loop PC change, while its
+frame-1,000 audio hash agrees. Continuous sample-aligned audio has not been compared here.
+
+The complete paired UMC/SWK sweep covers 62 cartridges, including 16–512 KiB images and the
+4-in-1 mapper, for 1,000 controller-cycle frames each. All complete. Mighty Tank gains three
+VRAM matches (977 to 980 raw, 982 to 985 with `$F000` controlled), and its first later VRAM
+split moves from frame 31 to 44. Its maximum VRAM difference falls from 66 to 65 bytes. Its
+986 raw LCD matches and frame-260 first later LCD split are unchanged. Every other title's
+comparison row is unchanged. Aggregate raw LCD/VRAM matches are 55,284/55,264, and controlled
+matches are 59,343/59,367. No title loses matching frames in either measure. The firmware SHA-256
+is `4faf9391f580e058ae53998a97f743b9ba879d36ddb48a2ca2671873ace4569a`.
+
 ### Separate mapper investigation
 
 Mapper activation is a separate question from the service ABI. Its hardware evidence, lazy-activation

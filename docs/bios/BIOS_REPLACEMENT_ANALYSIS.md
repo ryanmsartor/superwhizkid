@@ -244,7 +244,7 @@ stay under temporary local storage.
 ### UMC versus SWK: current 62-cartridge input comparison
 
 This comparison uses the current experimental SWK firmware image with SHA-256
-`0c4284b7d6e6c52039536f7c675450c8c7342b9c16b94ea2b9ce7ecac16d0c80` and the same emulator core
+`4faf9391f580e058ae53998a97f743b9ba879d36ddb48a2ca2671873ace4569a` and the same emulator core
 for both BIOSes.
 Each cartridge independently boots to `$6020`, then runs for
 1,000 frame boundaries with the same `controller_cycle` input schedule. Frame 1 is the first
@@ -314,7 +314,7 @@ frame. Pressed reads count controller reads while any button is held.
 | Marauder | 2 | 23 | 5 | 35 | 964<br>(964) | 971<br>(971) | 150<br>[708] | 4<br>[711] | 3<br>3 |
 | Mars Voyage | 2 | — | 5 | 995 | 999<br>(999) | 995<br>(995) | 0<br>— | 1<br>[995] | 45<br>45 |
 | Mighty Boxer | 2 | 82 | 5 | 81 | 971<br>(971) | 979<br>(979) | 62<br>[503] | 2<br>[722] | 43332<br>43333 |
-| Mighty Tank | 2 | 260 | 5 | 31 | 986<br>(990) | 977<br>(982) | 123<br>[343] | 66<br>[347] | 163713<br>163714 |
+| Mighty Tank | 2 | 260 | 5 | 44 | 986<br>(990) | 980<br>(985) | 123<br>[343] | 65<br>[347] | 163713<br>163712 |
 | Mini Golf | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 185688<br>185688 |
 | Money Maze | 2 | 210 | 5 | 151 | 993<br>(993) | 988<br>(988) | 10<br>[331] | 7<br>[173] | 47<br>47 |
 | Monster Pitfall | 2 | 198 | 5 | 209 | 993<br>(993) | 993<br>(993) | 10<br>[327] | 1<br>[209] | 40<br>40 |
@@ -338,8 +338,9 @@ frame. Pressed reads count controller reads while any button is held.
 | Volcano Panic | 2 | 433 | 5 | 229 | 974<br>(974) | 968<br>(968) | 23<br>[806] | 8<br>[554] | 8<br>8 |
 | Witty Apee | 2 | 16 | 5 | 23 | 819<br>(966) | 830<br>(979) | 134<br>[172] | 65<br>[172] | 54079<br>54079 |
 | World Cup Soccer | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 223528<br>223528 |
-Across 62,000 sampled frames, 55,284 LCD frames and 55,261 VRAM frames matched in the raw runs.
-The controlled runs matched 59,343 and 59,364 respectively. All 62 cartridges matched at least
+
+Across 62,000 sampled frames, 55,284 LCD frames and 55,264 VRAM frames matched in the raw runs.
+The controlled runs matched 59,343 and 59,367 respectively. All 62 cartridges matched at least
 one LCD and VRAM frame; after their first match, 42 later diverged in LCD and 41 in VRAM. A
 [Bomb Blaster investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-display-comparison-diagnosis)
 found that the differing BIOS marks account for many of its raw mismatches. Current residuals
@@ -373,7 +374,7 @@ in the [runtime API](BIOS_RUNTIME_API_ANALYSIS.md); experiment history is in the
 | Area | Current gap | Next work |
 | --- | --- | --- |
 | `$F027` output timing | Magic Jigsaw first diverges again at LCD frame 20 and VRAM frame 80; Witty Apee at LCD frame 16 and VRAM frame 23. | Trace event differences tied to these frame outputs; preserve exact call-duration contracts and avoid regressions across the corpus. |
-| Mighty Tank frame sync | IRQ acceptance during the opening `$F018` stream leaves the timer 26 clocks ahead at return. The first `$F009` wait carries that drift into the frame-31 VRAM split. The large `$F027` background redraw crosses two LCD row passes at frame 260. | Correct `$F018` IRQ acceptance while preserving duration and LCD write timing. Match the `$F027` redraw write phase for frame 260. [Mighty Tank traces and controls](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#mighty-tank-frame-and-vram-timing) |
+| Mighty Tank frame sync | The opening `$F018` returns with its timer 10 clocks ahead of UMC. The first later VRAM split is frame 44. The large `$F027` background redraw crosses two LCD row passes at frame 260. | Trace the remaining frame-44 VRAM split and match the `$F027` redraw write phase for frame 260. [Mighty Tank traces and controls](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#mighty-tank-frame-and-vram-timing) |
 | Service interrupt phase | `$F015`, `$F018`, `$F027`, and `$F00F` have measured IRQ-boundary or live-event residuals outside their exact tested cases. | Extend representative caller, source-wrap, IRQ, and callback cases where output depends on the boundary; do not infer success from isolated IRQ matches alone. |
 | Callback and alias behavior | Arbitrary callback mutation, nested IRQ/NMI, D-set paths, and mutable I/O/stack aliases are not fully specified. | Add caller-shaped probes for demonstrated cases and document the supported boundary in each service contract. |
 | Startup display and audio | The independent mark is implemented, but interactive presentation and continuous sample-aligned UMC audio comparison remain incomplete. | Validate startup and gameplay interactively; compare continuous audio after the current artwork and timing changes. |

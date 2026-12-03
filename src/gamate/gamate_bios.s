@@ -1193,8 +1193,10 @@ f018_column_tail:
 	lda ($02),y
 	sta LCD_VRAM_WRITE
 	iny
-	nop
+	; Match the measured IRQ boundary between the seventh and eighth writes.
+	; The comparison and padding retain their combined cost and the next fetch phase.
 	cmp $1B
+	nop
 	lda ($02),y
 	sta LCD_VRAM_WRITE
 	iny
