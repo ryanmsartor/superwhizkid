@@ -120,6 +120,47 @@ boundaries, not just the final redraw output, part of the timing target.
 The synthetic probes establish a retiming target and test surface, not a claim about physical
 hardware. UMC remains an opaque timing reference; no firmware internals were inspected.
 
+### Retiming the large background redraw
+
+The replacement now captures the three selector rows in each column with the measured 50-clock
+spacing and 80-clock column transitions. The first selector store is at clock 250 in the isolated
+record 0 probe, and the last is at 710. The LCD control and map address writes also match their
+measured offsets. At the 260- and 550-clock IRQ deadlines, SWK and UMC accept at clocks 260 and 552
+with one and six selectors stored, respectively. The wrapped record 7 case accepts at clock 822
+with five selectors stored. IRQ acceptance in the render setup still differs by up to six clocks
+in the probed cases.
+
+Each redraw tile now uses the 32-clock write cadence, with the extra two clocks for a source page
+crossing where applicable. Each selector group contributes 32 clocks per plane, so the residual
+between UMC and SWK tile starts is independent of the tested selectors and source page crossings.
+For an isolated record, the first-write residuals are +62, +74 and +86 clocks in the three plane 0
+columns. On plane 1 they range from +76 to -76 clocks. The total call time and final VRAM match
+the isolated reference. The shared large-object page stepping still uses its existing entry.
+The 4 KiB layout moves the full-page bitmap helper within its page and the IRQ and small-object
+segments back one byte. The all-service synthetic suite covers the replacement's tested timing
+contracts, including the full-page bitmap path and small redraw.
+
+In Box Forum, the controlled frame 45 now matches UMC with entry phase preserved. The SWK writes
+at `$0211` and `$0272` occur at 3,156,618 and 3,158,072 post-entry clocks, 148 and 152 clocks
+before the respective row samples. UMC writes 62 and 74 clocks earlier than SWK. The live
+`$F027` call still takes 96,814 clocks and two IRQs on each side. The frame 42 and 44–46 audio
+samples match. The evidence is from the same emulator traces against the local opaque UMC BIOS
+and the purpose-written synthetic cartridge used by the prototype suite.
+
+The 62-cartridge, 1,000-frame controller-cycle sweep used SWK firmware SHA-256
+`08c1aac614d343bdead1a43a2082561cfe50b18f669ab8e1107521ea7fd6230f`. Raw LCD and VRAM matches
+gain 70 and 27 frames. With startup display and `$F000` controlled, they gain 75 and 28 frames.
+Box Forum gains seven LCD matches and one VRAM match, with the first LCD difference moving to
+frame 67 and 393 audio matches at the same first difference, frame 123. Galaxy Invaders gains
+27 controlled LCD matches, Witty Apee gains 17, and Devil Castle loses 17. Mighty Tank's first
+VRAM difference moves from frame 44 to 160, while its LCD difference at frame 260 persists.
+
+Exact audio matches drop from 41,122 to 40,956. Tough Guy loses 127 matches and first differs at
+frame 208 instead of 372. Devil Castle loses 21 matches, Galaxy Invaders loses 20, and Witty Apee
+loses 14. Magic Jigsaw gains 22 matches. These are frame audio comparisons under scripted inputs.
+The differing redraw and interrupt boundaries in those games need separate traces to identify
+the source of each audio change. The current tables record the per-cartridge outcomes.
+
 
 - Local experiment: Box Forum, UMC versus SWK firmware SHA-256
   `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard

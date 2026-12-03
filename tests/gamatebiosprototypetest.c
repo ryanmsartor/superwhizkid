@@ -1619,7 +1619,9 @@ static unsigned compositorTileClocks(const struct Gamate* g, uint8_t selector) {
 }
 
 struct ObjectDataTrace {
-	uint64_t ticks[96];
+	uint64_t ticks[144];
+	uint16_t addresses[144];
+	uint8_t planes[144];
 	unsigned count;
 };
 
@@ -1627,8 +1629,11 @@ static void objectDataWrite(void* context, const struct Gamate* g, uint8_t reg, 
 	struct ObjectDataTrace* trace = context;
 	(void) value;
 	if (reg != 7) return;
-	if (trace->count < sizeof(trace->ticks) / sizeof(trace->ticks[0]))
+	if (trace->count < sizeof(trace->ticks) / sizeof(trace->ticks[0])) {
 		trace->ticks[trace->count] = g->masterClocks;
+		trace->addresses[trace->count] = g->vramAddress;
+		trace->planes[trace->count] = g->vramPlane;
+	}
 	trace->count++;
 }
 
@@ -1681,11 +1686,14 @@ static void modelObject(const struct Gamate* g, uint8_t* vram, const uint8_t* re
 
 static void testLargeRedrawIrqPhase(struct Gamate* g) {
 	static const struct {
-		unsigned record, x, y, low0, low1, deadline, accepted;
+		unsigned record, x, y, low0, low1, deadline, accepted, captured;
 	} cases[] = {
-		{ 0, 40, 104, 0, 0, 842, 842 },
-		{ 7, 0xF9, 0xFF, 0xF9, 0x7F, 820, 822 },
-		{ 0, 40, 104, 0, 0, 890, 894 },
+		{ 0, 40, 104, 0, 0, 260, 260, 1 },
+		{ 0, 40, 104, 0, 0, 550, 552, 6 },
+		{ 7, 0xF9, 0xFF, 0xF9, 0x7F, 820, 822, 5 },
+		// UMC accepts the two render setup IRQs at 842 and 894.
+		{ 0, 40, 104, 0, 0, 842, 848, 9 },
+		{ 0, 40, 104, 0, 0, 890, 892, 9 },
 	};
 	static const uint8_t flags[] = { 0x20, 0x61 };
 	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
@@ -1708,6 +1716,7 @@ static void testLargeRedrawIrqPhase(struct Gamate* g) {
 						0xE6 + (record[6] >> 3) + r, 0);
 			memcpy(g->vram, expected, sizeof(expected));
 			modelRedraw(g, expected, record, 3);
+			memset(g->ram + 0x308, 0x5A, 9);
 			unsigned clocks = 6326 + 9084 + 9 * compositorTileClocks(g, 0) + 142;
 			prepareCall(g, 0xF027, 0xA5, 0x35, 0x68, flags[p]);
 			g->irqClocks = 32768 - cases[i].deadline;
@@ -1716,7 +1725,12 @@ static void testLargeRedrawIrqPhase(struct Gamate* g) {
 					instruction++) {
 				uint64_t before = g->masterClocks;
 				step(g);
-				if (g->diagnostics.irqsTaken != irqs && !accepted) accepted = before - start;
+				if (g->diagnostics.irqsTaken != irqs && !accepted) {
+					accepted = before - start;
+					for (unsigned selector = 0; selector < 9; selector++)
+						assert(g->ram[0x308 + selector] ==
+							(selector < cases[i].captured ? 0 : 0x5A));
+				}
 			}
 			assert(g->cpu.pc == RETURN && g->cpu.s == 0xFF);
 			if (accepted != cases[i].accepted || g->diagnostics.irqsTaken != irqs + 1)
@@ -1737,6 +1751,75 @@ static void testLargeRedrawIrqPhase(struct Gamate* g) {
 			assert(g->ram[0x1E] == record[5] >> 3);
 			assert(g->ram[0x1F] == (uint8_t) (0xE6 + (record[6] >> 3)));
 		}
+	}
+}
+
+static void testLargeRedrawWritePhase(struct Gamate* g) {
+	static const uint8_t selectors[] = { 0x1F, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE0, 0xFF };
+	static const uint8_t sourceLows[] = { 0, 1, 0x7F, 0xF8, 0xFF };
+	static const unsigned captureTicks[] = { 250, 300, 350, 430, 480, 530, 610, 660, 710 };
+	static const unsigned referenceStarts[] = {
+		934, 1366, 1798, 2280, 2712, 3144, 3626, 4058, 4490,
+		5042, 5496, 5950, 6454, 6908, 7362, 7866, 8320, 8774,
+	};
+	static const int startResiduals[] = {
+		62, 62, 62, 74, 74, 74, 86, 86, 86, 76, 54, 32, 22, 0, -22, -32, -54, -76,
+	};
+	for (unsigned i = 0; i < sizeof(sourceLows); i++) {
+		bool wrap = (i & 1) != 0;
+		uint8_t record[8] = { 0, 0, 0xFF, 0, 0, wrap ? 0xF8 : 0x50, wrap ? 0xF8 : 0x58, 0 };
+		uint8_t expected[sizeof(g->vram)];
+		memset(g->ram + 0x21, 0xFF, 0x80);
+		memcpy(g->ram + 0x21, record, sizeof(record));
+		memset(g->ram + 0x308, 0x5A, 9);
+		g->ram[6] = sourceLows[i];
+		g->ram[7] = 0x70;
+		g->ram[8] = sourceLows[sizeof(sourceLows) - 1 - i];
+		g->ram[9] = 0x78;
+		g->ram[0x15] = 0;
+		memset(expected, 0xA5, sizeof(expected));
+		for (unsigned tile = 0; tile < 9; tile++)
+			putExpected(expected, (record[5] >> 3) + tile / 3,
+				0xE6 + (record[6] >> 3) + tile % 3, selectors[tile]);
+		memcpy(g->vram, expected, sizeof(expected));
+		modelRedraw(g, expected, record, 3);
+
+		struct ObjectDataTrace trace = { 0 };
+		prepareCall(g, 0xF027, 0xA5, 0x35, 0x68, 0x24);
+		gamateSetLcdDiagnosticWatch(g, objectDataWrite, &trace);
+		uint64_t start = g->masterClocks;
+		unsigned captured = 0;
+		for (unsigned instruction = 0; instruction < 100000 && g->cpu.pc != RETURN; instruction++) {
+			uint64_t before = g->masterClocks;
+			step(g);
+			if (captured < 9 && g->ram[0x308 + captured] != 0x5A) {
+				assert(g->ram[0x308 + captured] == selectors[captured]);
+				assert(before - start == captureTicks[captured]);
+				captured++;
+			}
+		}
+		gamateSetLcdDiagnosticWatch(g, NULL, NULL);
+		assert(g->cpu.pc == RETURN && g->cpu.s == 0xFF && captured == 9);
+		assert(trace.count == 144);
+		unsigned extra = 0;
+		for (unsigned group = 0; group < 18; group++) {
+			unsigned plane = group / 9, tile = group % 9;
+			uint8_t selector = selectors[tile];
+			unsigned sourceLow = g->ram[6 + 2 * plane] + 8 * (selector & 31);
+			unsigned column = ((record[5] >> 3) + tile / 3) & 31;
+			unsigned firstRow = (record[6] & 0xF8) + 8 * (tile % 3);
+			unsigned tileStart = (unsigned) ((int) referenceStarts[group] + startResiduals[group]);
+			extra += 32 * (selector >> 5);
+			for (unsigned row = 0; row < 8; row++) {
+				unsigned write = group * 8 + row;
+				extra += sourceLow + row > 0xFF ? 2 : 0;
+				assert(trace.ticks[write] - start == tileStart + 32 * row + extra);
+				assert(trace.addresses[write] == ((firstRow + row) & 0xFF) * 32 + column);
+				assert(trace.planes[write] == plane);
+			}
+		}
+		assert(g->masterClocks - start == 15410 + extra);
+		assert(!memcmp(g->vram, expected, sizeof(expected)));
 	}
 }
 
@@ -2383,6 +2466,7 @@ int main(int argc, char** argv) {
 	testRowLiteralIrq(&g);
 	testCompositor(&g);
 	testLargeRedrawIrqPhase(&g);
+	testLargeRedrawWritePhase(&g);
 	testObjectBackgroundPhase(&g);
 	testLargeObjectSelectorTiming(&g);
 	testObjectIrqPhase(&g);

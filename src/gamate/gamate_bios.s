@@ -588,7 +588,9 @@ object_record_delay:
 	dey
 	bne @loop
 	bit $00
+object_short_delay:
 	bit $00
+object_delay_return:
 	rts
 small_source_entry:
 	jsr object_record_delay
@@ -1383,7 +1385,13 @@ startup_art:
 	.byte $42, $42, $42, $5A, $5A, $66, $42, $00
 	.byte $42, $44, $48, $70, $48, $44, $42, $00
 	.byte $00, $18, $5A, $3C, $3C, $5A, $18, $00
-	.res 3, $EA
+	.res 2, $EA
+
+; Use the gap before the compositor's page alignment for the object fetch entry.
+large_tile_high:
+	ldy $07,x
+	lda $1A
+	jmp large_tile_group
 
 .segment "BITMAP_256"
 
@@ -1485,13 +1493,14 @@ composite_objects:
 	sta $0306
 	txa
 	pha
-	ldy #$03
 	cpx #$40
-	bcc :+
-	ldy #$02
-:
-	sty $1C
-	jsr redraw_record_dispatch
+	bcs @small_redraw
+	jsr redraw_record
+	; The final selector-index comparison sets carry through the redraw return.
+	bcs @redraw_return
+@small_redraw:
+	jsr redraw_small_record
+@redraw_return:
 	pla
 	tax
 @redraw_next:
@@ -1547,16 +1556,16 @@ large_tile_pointer:
 
 ; Redraws a 3x3 tile area from selectors captured in the plane-0 map rows.
 redraw_record:
-	; Nine indexed stores reach $0308-$0310 and leave X zero for plane initialization.
-	ldx #$F7
-	lda LCD_CONTROL_BASE
-	ora #$40
-	sta LCD_CONTROL
+	; The indexed stores cover $0308-$0310 and wrap X to zero.
 	lda $0305
 	lsr a
 	lsr a
 	lsr a
 	sta $1E
+	ldx #$F7
+	lda a:LCD_CONTROL_BASE
+	ora #$40
+	sta LCD_CONTROL
 	lda $0306
 	lsr a
 	lsr a
@@ -1564,119 +1573,112 @@ redraw_record:
 	clc
 	adc #$E6
 	sta $1F
-	lda #$00
-	sta $18
+	tay
+	bit $00
 @capture_column:
-	ldy #$00
-@capture_row:
-	tya
-	clc
-	adc $1F
-	sta LCD_VRAM_ADDR_HI
-	lda $1E
-	clc
-	adc $18
+	; Drive the LCD address ports eight master clocks apart. The three stores
+	; are 50 clocks apart within a column and 80 across columns.
+	.repeat 3, row
+	lda a:$001E
+	sty LCD_VRAM_ADDR_HI
 	sta LCD_VRAM_ADDR_LO
 	lda LCD_VRAM_READ
-	iny
 	sta $0211,x
+	.if row < 2
 	inx
-	cpy $1C
-	bne @capture_row
-	; Preserve the 14-cycle column step with the measured IRQ-visible boundaries.
-	inc $18
-	lda a:$0018
-	cmp #$03
-	bne @capture_column
+	iny
+	.endif
+	.endrepeat
+	inx
+	beq @capture_done
+	dey
+	dey
+	inc $1E
+	bit $00
+	jmp @capture_column
+@capture_done:
 	lda $0306
 	and #$F8
 	sta $19
 	stx $1D
+	; Restore the starting column after stepping across the map.
+	dec $1E
+	dec $1E
 @plane:
 	ldy #$00
-	sty $18
-@column:
 	lda $1E
-	clc
-	adc $18
 	ldx $1D
-	beq :+
+	beq @column
 	ora #$80
-:
+@column:
+	sta $18
 	sta LCD_VRAM_ADDR_LO
 	lda $19
 	sta LCD_VRAM_ADDR_HI
-	lda #$00
-	sta $1B
+	lda #$03
+	sta $1C
 @tile:
-	tya
-	pha
+	; Each selector group adds 32 clocks on each plane. Enter the shared
+	; page step directly to keep the redraw's fixed setup out of that cost.
+	sty $1B
 	lda $0308,y
+	sta $1A
 	ldx $1D
-	jsr point_object_tile
+	ldy $07,x
+	lda $06,x
+	sta $02
+	lda $1A
+	.repeat 5
+	lsr a
+	.endrepeat
+	tax
+	jsr large_tile_page_loop
 	tay
-	ldx #$04
+	ldx #$08
 @tile_row:
-	lda ($02),y
-	sta LCD_VRAM_WRITE
-	iny
+	; A single write per iteration gives the 32-clock cadence, plus any
+	; source page crossing on the indexed load.
 	lda ($02),y
 	sta LCD_VRAM_WRITE
 	iny
 	dex
 	bne @tile_row
-	pla
-	tay
+	ldy $1B
 	iny
-	inc $1B
-	lda $1B
-	cmp $1C
+	dec $1C
 	bne @tile
 	inc $18
 	lda $18
-	cmp $1C
+	cpy #$09
 	bne @column
 	lda $1D
 	bne :+
 	lda #$02
 	sta $1D
-	jmp @plane
+	bne @plane
 :
-	lda $1E
-	ora #$80
-	sta $18
-	; Balance selector traversal and the fixed entry cost at return.
-	ldy #$16
-@large_timing_loop:
-	dey
-	bne @large_timing_loop
-	.repeat 6
-	nop
-	.endrepeat
-	lda #$00
-	sta $1B
-	sta $1C
-	sta $1D
-	rts
-	; Read the active plane's base high byte once before applying the selector group.
-large_tile_high:
-	ldy $07,x
-	lda $1A
-	jmp large_tile_group
-	.res $C5 - (* - redraw_record), $EA
+	jmp finish_large_redraw
+	.res $15F - (* - point_tile), $EA
 
 .segment "SMALL_REDRAW"
 
-redraw_record_dispatch:
-	cpx #$40
-	bcs :+
-	jmp redraw_record
-:
-	jmp redraw_small_record
+finish_large_redraw:
+	; Balance the fixed scan and traversal cost after both planes.
+	ldy #$04
+@timing:
+	dey
+	bne @timing
+	jmp finish_redraw
 
 ; Fixed 2x2 redraw path for records 8-15. It preserves the generic path's column-major capture,
 ; ordered LCD activity, scratch results and plane order while using the selector-timed object lookup.
 redraw_small_record:
+	ldy #$02
+	sty $1C
+	; Preserve the small record's entry phase after selecting the path above.
+	pha
+	pla
+	nop
 	lda LCD_CONTROL_BASE
 	ora #$40
 	sta LCD_CONTROL
@@ -1771,30 +1773,24 @@ redraw_small_record:
 	lda $1D
 	bne :+
 	; Move 19 of the 33 fixed traversal cycles ahead of the second-plane writes.
-	ldx #$03
-@plane_timing:
-	dex
-	bne @plane_timing
-	beq @plane_ready
-@plane_ready:
+	jsr object_short_delay
+	nop
+	nop
 	lda #$02
 	sta $1D
 	jmp @plane
 :
+	nop
+finish_redraw:
 	lda $1E
 	ora #$80
 	sta $18
-	; Split the fixed traversal cost around the plane boundary rather than batching it at return.
-	ldx #$02
-@fixed_timing:
-	dex
-	bne @fixed_timing
-	beq @timing_done
-@timing_done:
-	lda #$00
-	sta $1B
-	sta $1C
-	sta $1D
+	; Complete the fixed traversal cost with X already zero.
+	jsr object_delay_return
+	nop
+	stx $1B
+	stx $1C
+	stx $1D
 	rts
 
 .segment "COMPOSITOR"
