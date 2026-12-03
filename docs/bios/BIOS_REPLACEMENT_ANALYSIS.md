@@ -361,75 +361,78 @@ waveforms. The first frame can contain only part of a frame after cartridge entr
 match”, “next audio diff”, and “audio equal” use the same definitions as the video columns; a
 dash means no such frame was found. Equality includes silence and does not establish that
 non-matching audio is audibly different or measure the offset between similar waveforms.
+“Longest audio diff” counts the longest consecutive run of nonmatching frames, with its first
+frame shown below in brackets; ties use the earliest run. Zero and a dash mean every frame
+matched. This measures exact disagreement duration, not a time offset or perceptual difference.
 
 “Audio active” counts frames containing at least one nonzero output sample for each BIOS,
 including filter tails. Pressed reads count controller reads while any button is held. Both cells
 show UMC above SWK. These counts describe the scripted input window, not complete gameplay.
 
-| Cartridge | First audio match | Next audio diff | Audio equal | Audio active UMC/SWK | Pressed reads UMC/SWK |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 4-in-1 (Mini Golf, Cube-Up, Brick Blaster, and Vindicators) | 1 | 352 | 628 | 738<br>738 | 165328<br>165328 |
-| Bao Qing Tian | 1 | — | 1000 | 651<br>651 | 551<br>551 |
-| Baseball | 1 | 42 | 74 | 969<br>969 | 82<br>82 |
-| Basketball | 1 | 717 | 785 | 784<br>784 | 79149<br>79149 |
-| Bomb Blaster (Alt) | 1 | 17 | 626 | 837<br>837 | 55<br>55 |
-| Bomb Blaster | 1 | 17 | 626 | 837<br>837 | 55<br>55 |
-| Boom | 1 | 502 | 560 | 892<br>892 | 20<br>20 |
-| Box Forum | 1 | 42 | 337 | 729<br>729 | 35<br>35 |
-| Brick Blaster | 1 | 122 | 687 | 390<br>390 | 49<br>49 |
-| Cosmic Fighter | 1 | 435 | 699 | 632<br>632 | 3030<br>3030 |
-| Cube Up | 1 | 343 | 875 | 408<br>408 | 27<br>27 |
-| Devil Castle | 1 | 464 | 785 | 780<br>780 | 50<br>50 |
-| Dino Ball | 1 | 970 | 998 | 808<br>808 | 8<br>8 |
-| Dino Bibo | 1 | — | 1000 | 322<br>322 | 712<br>712 |
-| Dinosaur Park | 1 | 157 | 354 | 773<br>773 | 32<br>32 |
-| Enchanted Bricks | 1 | 28 | 391 | 637<br>637 | 17<br>17 |
-| Famous 7 | 1 | — | 1000 | 479<br>479 | 16596<br>16596 |
-| Fantasy Travel | 1 | 348 | 805 | 966<br>966 | 5<br>5 |
-| Fist of Thunder | 1 | — | 1000 | 182<br>182 | 197753<br>197753 |
-| Flipuzzle | 1 | 797 | 998 | 627<br>627 | 45<br>45 |
-| Flying Goblin | 1 | 52 | 452 | 648<br>651 | 208063<br>208082 |
-| Fortress of Fierceness | 1 | — | 1000 | 510<br>510 | 25<br>25 |
-| Fortune 'n Luck | 1 | 17 | 16 | 996<br>996 | 517<br>517 |
-| Further Adventures of Hannibal The Cat | 1 | — | 1000 | 292<br>292 | 542<br>542 |
-| GP Race | 1 | 9 | 866 | 597<br>597 | 9131<br>9131 |
-| Galaxy Invaders | 1 | 33 | 508 | 540<br>541 | 34<br>34 |
-| Hot Hero | 1 | — | 1000 | 681<br>681 | 542<br>542 |
-| Incantational Couple | 1 | 156 | 227 | 992<br>992 | 23<br>23 |
-| Insect War | 1 | — | 1000 | 558<br>558 | 537<br>537 |
-| Jewelriss | 1 | 763 | 990 | 600<br>600 | 68068<br>68070 |
-| Kiki Inland | 1 | — | 1000 | 481<br>481 | 3539<br>3539 |
-| Kill Shot | 1 | 71 | 158 | 918<br>918 | 297933<br>297876 |
-| Kung-Fu Fighter | 1 | 85 | 327 | 784<br>784 | 26<br>26 |
-| Legend of Dragon Knight | 1 | 34 | 125 | 929<br>929 | 1<br>1 |
-| Magic Jigsaw | 1 | 17 | 391 | 612<br>613 | 52864<br>52898 |
-| Marauder | 1 | 36 | 324 | 703<br>701 | 3<br>3 |
-| Mars Voyage | 1 | 14 | 764 | 749<br>749 | 45<br>45 |
-| Mighty Boxer | 1 | 86 | 276 | 728<br>728 | 43332<br>43333 |
-| Mighty Tank | 1 | 46 | 597 | 452<br>453 | 163713<br>163712 |
-| Mini Golf | 1 | 329 | 706 | 740<br>740 | 185688<br>185688 |
-| Money Maze | 1 | 17 | 27 | 999<br>999 | 47<br>47 |
-| Monster Pitfall | 1 | 32 | 373 | 996<br>996 | 40<br>40 |
-| Myth of Asamia | 1 | 15 | 34 | 980<br>980 | 42<br>42 |
-| Nightmare of Santa Claus | 1 | 513 | 837 | 662<br>662 | 8<br>8 |
-| One Million Whys | 1 | 565 | 584 | 553<br>553 | 195548<br>195549 |
-| Pharaoh Revenger | 1 | 458 | 869 | 936<br>936 | 195573<br>195573 |
-| Pipemania | 1 | 902 | 930 | 534<br>535 | 138154<br>138154 |
-| Punk Boy | 1 | — | 1000 | 542<br>542 | 61<br>61 |
-| QuizFighter | 1 | 277 | 484 | 510<br>510 | 23<br>23 |
-| Riddle of the Ancient Tomb | 1 | 16 | 313 | 760<br>760 | 557<br>557 |
-| Robin Hood | 1 | 871 | 911 | 741<br>741 | 217<br>217 |
-| Snowman Legend | 1 | — | 1000 | 702<br>702 | 24716<br>24716 |
-| Tennis | 1 | 22 | 531 | 463<br>463 | 275503<br>275509 |
-| The Golden Pyramid | 1 | — | 1000 | 856<br>856 | 542<br>542 |
-| Time Warrior | 1 | 43 | 705 | 366<br>365 | 173214<br>173214 |
-| Tornado | 1 | 325 | 762 | 407<br>407 | 12<br>12 |
-| Tough Guy | 1 | 372 | 658 | 596<br>596 | 88<br>88 |
-| Treasure Hunter | 1 | 797 | 984 | 555<br>555 | 62<br>62 |
-| Vindicators | 1 | 46 | 925 | 453<br>453 | 34<br>34 |
-| Volcano Panic | 1 | 139 | 237 | 1000<br>1000 | 8<br>8 |
-| Witty Apee | 1 | 17 | 837 | 195<br>195 | 54079<br>54079 |
-| World Cup Soccer | 1 | 733 | 957 | 968<br>968 | 223528<br>223528 |
+| Cartridge | First audio match | Next audio diff | Audio equal | Longest audio diff [start] | Audio active UMC/SWK | Pressed reads UMC/SWK |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4-in-1 (Mini Golf, Cube-Up, Brick Blaster, and Vindicators) | 1 | 352 | 628 | 298<br>[447] | 738<br>738 | 165328<br>165328 |
+| Bao Qing Tian | 1 | — | 1000 | 0<br>— | 651<br>651 | 551<br>551 |
+| Baseball | 1 | 42 | 74 | 506<br>[310] | 969<br>969 | 82<br>82 |
+| Basketball | 1 | 717 | 785 | 103<br>[859] | 784<br>784 | 79149<br>79149 |
+| Bomb Blaster (Alt) | 1 | 17 | 626 | 266<br>[572] | 837<br>837 | 55<br>55 |
+| Bomb Blaster | 1 | 17 | 626 | 266<br>[572] | 837<br>837 | 55<br>55 |
+| Boom | 1 | 502 | 560 | 436<br>[565] | 892<br>892 | 20<br>20 |
+| Box Forum | 1 | 42 | 337 | 648<br>[82] | 729<br>729 | 35<br>35 |
+| Brick Blaster | 1 | 122 | 687 | 105<br>[293] | 390<br>390 | 49<br>49 |
+| Cosmic Fighter | 1 | 435 | 699 | 226<br>[507] | 632<br>632 | 3030<br>3030 |
+| Cube Up | 1 | 343 | 875 | 29<br>[581] | 408<br>408 | 27<br>27 |
+| Devil Castle | 1 | 464 | 785 | 27<br>[692] | 780<br>780 | 50<br>50 |
+| Dino Ball | 1 | 970 | 998 | 2<br>[970] | 808<br>808 | 8<br>8 |
+| Dino Bibo | 1 | — | 1000 | 0<br>— | 322<br>322 | 712<br>712 |
+| Dinosaur Park | 1 | 157 | 354 | 96<br>[317] | 773<br>773 | 32<br>32 |
+| Enchanted Bricks | 1 | 28 | 391 | 320<br>[28] | 637<br>637 | 17<br>17 |
+| Famous 7 | 1 | — | 1000 | 0<br>— | 479<br>479 | 16596<br>16596 |
+| Fantasy Travel | 1 | 348 | 805 | 67<br>[463] | 966<br>966 | 5<br>5 |
+| Fist of Thunder | 1 | — | 1000 | 0<br>— | 182<br>182 | 197753<br>197753 |
+| Flipuzzle | 1 | 797 | 998 | 2<br>[797] | 627<br>627 | 45<br>45 |
+| Flying Goblin | 1 | 52 | 452 | 141<br>[179] | 648<br>651 | 208063<br>208082 |
+| Fortress of Fierceness | 1 | — | 1000 | 0<br>— | 510<br>510 | 25<br>25 |
+| Fortune 'n Luck | 1 | 17 | 16 | 984<br>[17] | 996<br>996 | 517<br>517 |
+| Further Adventures of Hannibal The Cat | 1 | — | 1000 | 0<br>— | 292<br>292 | 542<br>542 |
+| GP Race | 1 | 9 | 866 | 42<br>[34] | 597<br>597 | 9131<br>9131 |
+| Galaxy Invaders | 1 | 33 | 508 | 290<br>[139] | 540<br>541 | 34<br>34 |
+| Hot Hero | 1 | — | 1000 | 0<br>— | 681<br>681 | 542<br>542 |
+| Incantational Couple | 1 | 156 | 227 | 298<br>[589] | 992<br>992 | 23<br>23 |
+| Insect War | 1 | — | 1000 | 0<br>— | 558<br>558 | 537<br>537 |
+| Jewelriss | 1 | 763 | 990 | 2<br>[763] | 600<br>600 | 68068<br>68070 |
+| Kiki Inland | 1 | — | 1000 | 0<br>— | 481<br>481 | 3539<br>3539 |
+| Kill Shot | 1 | 71 | 158 | 329<br>[421] | 918<br>918 | 297933<br>297876 |
+| Kung-Fu Fighter | 1 | 85 | 327 | 462<br>[539] | 784<br>784 | 26<br>26 |
+| Legend of Dragon Knight | 1 | 34 | 125 | 393<br>[302] | 929<br>929 | 1<br>1 |
+| Magic Jigsaw | 1 | 17 | 391 | 334<br>[23] | 612<br>613 | 52864<br>52898 |
+| Marauder | 1 | 36 | 324 | 195<br>[188] | 703<br>701 | 3<br>3 |
+| Mars Voyage | 1 | 14 | 764 | 108<br>[59] | 749<br>749 | 45<br>45 |
+| Mighty Boxer | 1 | 86 | 276 | 714<br>[86] | 728<br>728 | 43332<br>43333 |
+| Mighty Tank | 1 | 46 | 597 | 241<br>[96] | 452<br>453 | 163713<br>163712 |
+| Mini Golf | 1 | 329 | 706 | 290<br>[455] | 740<br>740 | 185688<br>185688 |
+| Money Maze | 1 | 17 | 27 | 541<br>[374] | 999<br>999 | 47<br>47 |
+| Monster Pitfall | 1 | 32 | 373 | 535<br>[32] | 996<br>996 | 40<br>40 |
+| Myth of Asamia | 1 | 15 | 34 | 567<br>[15] | 980<br>980 | 42<br>42 |
+| Nightmare of Santa Claus | 1 | 513 | 837 | 161<br>[513] | 662<br>662 | 8<br>8 |
+| One Million Whys | 1 | 565 | 584 | 241<br>[760] | 553<br>553 | 195548<br>195549 |
+| Pharaoh Revenger | 1 | 458 | 869 | 66<br>[487] | 936<br>936 | 195573<br>195573 |
+| Pipemania | 1 | 902 | 930 | 36<br>[926] | 534<br>535 | 138154<br>138154 |
+| Punk Boy | 1 | — | 1000 | 0<br>— | 542<br>542 | 61<br>61 |
+| QuizFighter | 1 | 277 | 484 | 209<br>[277] | 510<br>510 | 23<br>23 |
+| Riddle of the Ancient Tomb | 1 | 16 | 313 | 202<br>[707] | 760<br>760 | 557<br>557 |
+| Robin Hood | 1 | 871 | 911 | 21<br>[885] | 741<br>741 | 217<br>217 |
+| Snowman Legend | 1 | — | 1000 | 0<br>— | 702<br>702 | 24716<br>24716 |
+| Tennis | 1 | 22 | 531 | 148<br>[309] | 463<br>463 | 275503<br>275509 |
+| The Golden Pyramid | 1 | — | 1000 | 0<br>— | 856<br>856 | 542<br>542 |
+| Time Warrior | 1 | 43 | 705 | 171<br>[156] | 366<br>365 | 173214<br>173214 |
+| Tornado | 1 | 325 | 762 | 145<br>[702] | 407<br>407 | 12<br>12 |
+| Tough Guy | 1 | 372 | 658 | 328<br>[413] | 596<br>596 | 88<br>88 |
+| Treasure Hunter | 1 | 797 | 984 | 12<br>[801] | 555<br>555 | 62<br>62 |
+| Vindicators | 1 | 46 | 925 | 13<br>[152] | 453<br>453 | 34<br>34 |
+| Volcano Panic | 1 | 139 | 237 | 661<br>[340] | 1000<br>1000 | 8<br>8 |
+| Witty Apee | 1 | 17 | 837 | 70<br>[127] | 195<br>195 | 54079<br>54079 |
+| World Cup Soccer | 1 | 733 | 957 | 41<br>[733] | 968<br>968 | 223528<br>223528 |
 
 Across 62,000 sampled frames, 40,913 had exactly matching audio. All 62 cartridges had at
 least one matching frame; 12 matched for all 1,000 frames. Matching silence contributes to these

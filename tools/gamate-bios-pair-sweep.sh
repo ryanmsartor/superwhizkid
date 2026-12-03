@@ -56,11 +56,11 @@ for cartridge in "${cartridges[@]}"; do
 		exit 1
 	fi
 	IFS=$'\t' read -r -a fields <<< "$result"
-	if (( ${#fields[@]} != 23 )); then
+	if (( ${#fields[@]} != 25 )); then
 		echo "unexpected comparator field count for $filename" >&2
 		exit 1
 	fi
-	for index in 0 1 2 3 4 5 10 11 12 13 14 15 16 17 18 19 20 21 22; do
+	for index in 0 1 2 3 4 5 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do
 		if [[ ! ${fields[index]} =~ ^[0-9]+$ ]]; then
 			echo "invalid comparator value for $filename" >&2
 			exit 1
@@ -90,12 +90,13 @@ for cartridge in "${cartridges[@]}"; do
 	for index in 14 15; do
 		[[ ${fields[index]} != 0 ]] || fields[index]=—
 	done
-	printf -v row '| %s | %s | %s | %s | %s<br>%s | %s<br>%s |' \
+	[[ ${fields[24]} != 0 ]] && fields[24]="[${fields[24]}]" || fields[24]=—
+	printf -v row '| %s | %s | %s | %s | %s<br>%s | %s<br>%s | %s<br>%s |' \
 		"$title" "${fields[14]}" "${fields[15]}" "${fields[16]}" \
-		"${fields[17]}" "${fields[18]}" "${fields[10]}" "${fields[11]}"
+		"${fields[23]}" "${fields[24]}" "${fields[17]}" "${fields[18]}" "${fields[10]}" "${fields[11]}"
 	audio_rows+=("$row")
 done
-printf '\n| Cartridge | First audio match | Next audio diff | Audio equal | Audio active UMC/SWK | Pressed reads UMC/SWK |\n'
-printf '| --- | ---: | ---: | ---: | ---: | ---: |\n'
+printf '\n| Cartridge | First audio match | Next audio diff | Audio equal | Longest audio diff [start] | Audio active UMC/SWK | Pressed reads UMC/SWK |\n'
+printf '| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n'
 printf '%s\n' "${audio_rows[@]}"
 printf 'completed %d cartridges\n' "${#cartridges[@]}" >&2

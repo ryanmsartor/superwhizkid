@@ -63,6 +63,14 @@ static void testAudioComparison(void) {
 	recordAudioFrame(&metrics, machines, machines + 1, 3);
 	assert(metrics.firstMatch == 2 && metrics.nextDifference == 3 && metrics.matches == 1);
 	assert(metrics.active[0] == 2 && metrics.active[1] == 3);
+	recordAudioFrame(&metrics, machines, machines + 1, 4);
+	assert(metrics.longestDifference == 2 && metrics.longestDifferenceStart == 3);
+	machines[1].audioCount = 2;
+	recordAudioFrame(&metrics, machines, machines + 1, 5);
+	machines[1].audioCount = 1;
+	recordAudioFrame(&metrics, machines, machines + 1, 6);
+	recordAudioFrame(&metrics, machines, machines + 1, 7);
+	assert(metrics.longestDifference == 2 && metrics.longestDifferenceStart == 3);
 }
 
 static void testNeutralizeBootDisplay(void) {

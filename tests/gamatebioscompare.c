@@ -119,6 +119,7 @@ struct PairMetrics {
 
 struct AudioMetrics {
 	unsigned firstMatch, nextDifference, matches, active[2];
+	unsigned differenceRun, longestDifference, longestDifferenceStart;
 };
 
 static void recordAudioFrame(struct AudioMetrics* m, const struct Gamate* a,
@@ -134,7 +135,15 @@ static void recordAudioFrame(struct AudioMetrics* m, const struct Gamate* a,
 	if (equal) {
 		m->matches++;
 		if (!m->firstMatch) m->firstMatch = frame;
-	} else if (m->firstMatch && !m->nextDifference) m->nextDifference = frame;
+		m->differenceRun = 0;
+	} else {
+		if (m->firstMatch && !m->nextDifference) m->nextDifference = frame;
+		m->differenceRun++;
+		if (m->differenceRun > m->longestDifference) {
+			m->longestDifference = m->differenceRun;
+			m->longestDifferenceStart = frame - m->differenceRun + 1;
+		}
+	}
 }
 
 static void recordPairFrame(struct PairMetrics* m, const struct Gamate* a,
@@ -319,13 +328,14 @@ static int comparePair(int argc, char** argv) {
 	if (frames == 1) printf("-\t-\t-\t-\t");
 	else printf("%u\t%u\t%u\t%u\t", metrics.maxPixels, metrics.maxPixelsFrame,
 		metrics.maxVramBytes, metrics.maxVramBytesFrame);
-	printf("%llu\t%llu\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\n",
+	printf("%llu\t%llu\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\n",
 		(unsigned long long) (g[0].diagnostics.pressedControllerReads - pressed[0]),
 		(unsigned long long) (g[1].diagnostics.pressedControllerReads - pressed[1]),
 		controlled.matches[0], controlled.matches[1], audioMetrics.firstMatch,
 		audioMetrics.nextDifference, audioMetrics.matches, audioMetrics.active[0],
 		audioMetrics.active[1], controlled.firstMatch[0], controlled.nextDifference[0],
-		controlled.firstMatch[1], controlled.nextDifference[1]);
+		controlled.firstMatch[1], controlled.nextDifference[1], audioMetrics.longestDifference,
+		audioMetrics.longestDifferenceStart);
 	status = 0;
 cleanup:
 	for (unsigned i = 0; i < 4; i++) gamateFree(&g[i]);
