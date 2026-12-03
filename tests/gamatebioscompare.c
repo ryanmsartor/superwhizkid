@@ -169,6 +169,13 @@ struct F000Control {
 	uint8_t returnStack;
 };
 
+static void neutralizeBootDisplay(struct Gamate* g) {
+	/* Remove the entry display and its partially scanned history without changing timing. */
+	memset(g->vram, 0, sizeof(g->vram));
+	memset(g->lcdAccum, 0, sizeof(g->lcdAccum));
+	memset(g->frameBuffer, 0, sizeof(g->frameBuffer));
+}
+
 static void recordF000Write(void* context, const struct Gamate* g, uint8_t reg, uint8_t value) {
 	struct F000Control* control = context;
 	(void) value;
@@ -266,6 +273,7 @@ static int comparePair(int argc, char** argv) {
 			fprintf(stderr, "machine %u did not reach cartridge entry\n", i);
 			goto cleanup;
 		}
+		if (i >= 2) neutralizeBootDisplay(&g[i]);
 	}
 	struct F000Control control[2] = { 0 };
 	for (unsigned i = 0; i < 2; i++) gamateSetLcdDiagnosticWatch(&g[i + 2], recordF000Write, &control[i]);
@@ -311,12 +319,13 @@ static int comparePair(int argc, char** argv) {
 	if (frames == 1) printf("-\t-\t-\t-\t");
 	else printf("%u\t%u\t%u\t%u\t", metrics.maxPixels, metrics.maxPixelsFrame,
 		metrics.maxVramBytes, metrics.maxVramBytesFrame);
-	printf("%llu\t%llu\t%u\t%u\t%u\t%u\t%u\t%u\t%u\n",
+	printf("%llu\t%llu\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\n",
 		(unsigned long long) (g[0].diagnostics.pressedControllerReads - pressed[0]),
 		(unsigned long long) (g[1].diagnostics.pressedControllerReads - pressed[1]),
 		controlled.matches[0], controlled.matches[1], audioMetrics.firstMatch,
 		audioMetrics.nextDifference, audioMetrics.matches, audioMetrics.active[0],
-		audioMetrics.active[1]);
+		audioMetrics.active[1], controlled.firstMatch[0], controlled.nextDifference[0],
+		controlled.firstMatch[1], controlled.nextDifference[1]);
 	status = 0;
 cleanup:
 	for (unsigned i = 0; i < 4; i++) gamateFree(&g[i]);

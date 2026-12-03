@@ -35,7 +35,7 @@ if (( ${#cartridges[@]} == 0 )); then
 	exit 2
 fi
 
-printf '| Cartridge | First LCD match | Next LCD diff | First VRAM match | Next VRAM diff | LCD equal (F000) | VRAM equal (F000) | Max pixels [frame] | Max VRAM bytes [frame] |\n'
+printf '| Cartridge | First LCD match | Next LCD diff | First VRAM match | Next VRAM diff | LCD equal (controlled) | VRAM equal (controlled) | Max pixels [frame] | Max VRAM bytes [frame] |\n'
 printf '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n'
 titles=()
 audio_rows=()
@@ -56,17 +56,17 @@ for cartridge in "${cartridges[@]}"; do
 		exit 1
 	fi
 	IFS=$'\t' read -r -a fields <<< "$result"
-	if (( ${#fields[@]} != 19 )); then
+	if (( ${#fields[@]} != 23 )); then
 		echo "unexpected comparator field count for $filename" >&2
 		exit 1
 	fi
-	for index in 0 1 2 3 4 5 10 11 12 13 14 15 16 17 18; do
+	for index in 0 1 2 3 4 5 10 11 12 13 14 15 16 17 18 19 20 21 22; do
 		if [[ ! ${fields[index]} =~ ^[0-9]+$ ]]; then
 			echo "invalid comparator value for $filename" >&2
 			exit 1
 		fi
 	done
-	for index in 0 1 2 3; do
+	for index in 0 1 2 3 19 20 21 22; do
 		[[ ${fields[index]} != 0 ]] || fields[index]=—
 	done
 	if [[ ${fields[6]} == - && ${fields[7]} == - && ${fields[8]} == - && ${fields[9]} == - ]]; then
@@ -83,8 +83,9 @@ for cartridge in "${cartridges[@]}"; do
 		exit 1
 	fi
 	title=${title//|/\\|}
-	printf '| %s | %s | %s | %s | %s | %s<br>(%s) | %s<br>(%s) | %s | %s |\n' \
-		"$title" "${fields[0]}" "${fields[1]}" "${fields[2]}" "${fields[3]}" \
+	printf '| %s | %s<br>(%s) | %s<br>(%s) | %s<br>(%s) | %s<br>(%s) | %s<br>(%s) | %s<br>(%s) | %s | %s |\n' \
+		"$title" "${fields[0]}" "${fields[19]}" "${fields[1]}" "${fields[20]}" \
+		"${fields[2]}" "${fields[21]}" "${fields[3]}" "${fields[22]}" \
 		"${fields[4]}" "${fields[12]}" "${fields[5]}" "${fields[13]}" "$max_pixels" "$max_vram"
 	for index in 14 15; do
 		[[ ${fields[index]} != 0 ]] || fields[index]=—

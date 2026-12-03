@@ -23,6 +23,19 @@ See the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md) for current status 
   Uninterrupted service timing excludes IRQ and NMI handler work. Live call totals can include
   effects from cartridge callbacks.
 
+## Entry display neutralization in paired comparisons
+
+The paired UMC/SWK comparison now clears VRAM and progressive LCD history at cartridge entry in
+both controlled machines, in addition to controlling later `$F000` artwork writes. This preserves
+each machine's entry timing and scan phase but also removes any non-artwork entry VRAM contents.
+It is a changed diagnostic counterfactual, not a firmware change or an accuracy improvement.
+
+Across all 62 cartridges for 1,000 controller-cycle frames, raw video and audio results were
+unchanged. Controlled LCD matches rose from 59,344 to 61,152 and VRAM matches from 59,367 to
+61,350; all 62 cartridges gained matches in each measure, with no losses. The earlier figures
+controlled `$F000` only and remain valid for that narrower experiment. The current method and
+per-cartridge results are in the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md#umc-versus-swk-current-62-cartridge-input-comparison).
+
 ## Historical Witty Apee `$F00F` write-order correction and rejected cursor experiment
 
 - Compared UMC and SWK with Witty Apee using `gamatebiosprobe`, `gamatebioscalls`, and

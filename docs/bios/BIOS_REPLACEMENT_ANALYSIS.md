@@ -260,87 +260,90 @@ Startup artwork and entry phase are included in raw matches. The independent mar
 to match either authentic BIOS logo.
 “First match” is the first matching frame, “next diff” is the first differing frame after it, and
 “equal” counts all matching frames out of 1,000. Multi-value cells use an intentional line break:
-raw equality is stacked above the parenthesized `$F000`-controlled count; maximum values are
-stacked above their bracketed frame.
+raw first-match, next-difference, and equality values are stacked above their parenthesized
+artwork-controlled counterparts; maximum values are stacked above their bracketed frame.
 
-The `$F000`-controlled run zeros that service's VRAM data bytes after each writing instruction in
-both machines, before advancing device clocks; interrupt-handler writes are unchanged. It does not
-normalize boot artwork or entry phase, and altered VRAM can itself change execution. It is a
-counterfactual, not a correctness metric or proof that remaining differences are unintentional.
+In the artwork-controlled run, each machine reaches cartridge entry normally, then its entire VRAM,
+progressive LCD accumulator and framebuffer are cleared. This removes the initial boot display and
+any other entry VRAM contents, including partially scanned pixels; CPU, LCD scan position, clock
+counters and entry phase are left as they were. Later `$F000` VRAM data writes are zeroed after
+each writing instruction, before advancing device clocks; interrupt-handler writes are unchanged.
+The altered display state can itself change execution. This is a counterfactual, not a correctness
+metric or proof that remaining differences are unintentional.
 
-The other columns describe the raw run. LCD and VRAM maxima begin only after that channel's first
+The maximum columns describe the raw run. LCD and VRAM maxima begin only after that channel's first
 matching frame; a large startup-only difference therefore does not enter either maximum. The lower
 line identifies the first frame at which the maximum occurred. A dash means that no match,
 difference or later maximum frame was found; zero is a measured maximum with no later differing
 frame.
 
-| Cartridge | First LCD match | Next LCD diff | First VRAM match | Next VRAM diff | LCD equal (F000) | VRAM equal (F000) | Max pixels [frame] | Max VRAM bytes [frame] |
+| Cartridge | First LCD match | Next LCD diff | First VRAM match | Next VRAM diff | LCD equal (controlled) | VRAM equal (controlled) | Max pixels [frame] | Max VRAM bytes [frame] |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 4-in-1 (Mini Golf, Cube-Up, Brick Blaster, and Vindicators) | 2 | 6 | 5 | 6 | 676<br>(999) | 670<br>(996) | 123<br>[6] | 64<br>[6] |
-| Bao Qing Tian | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— |
-| Baseball | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— |
-| Basketball | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— |
-| Bomb Blaster (Alt) | 2 | 8 | 5 | 8 | 168<br>(941) | 172<br>(950) | 171<br>[802] | 68<br>[765] |
-| Bomb Blaster | 2 | 8 | 5 | 8 | 168<br>(941) | 172<br>(950) | 171<br>[802] | 68<br>[765] |
-| Boom | 2 | 475 | 5 | 514 | 973<br>(973) | 975<br>(975) | 8<br>[971] | 1<br>[514] |
-| Box Forum | 2 | 45 | 5 | 152 | 986<br>(986) | 990<br>(990) | 10<br>[45] | 4<br>[152] |
-| Brick Blaster | 2 | 116 | 5 | 116 | 721<br>(985) | 719<br>(985) | 123<br>[116] | 64<br>[116] |
-| Cosmic Fighter | 2 | 472 | 5 | 477 | 987<br>(987) | 983<br>(983) | 8<br>[617] | 4<br>[674] |
-| Cube Up | 2 | 9 | 5 | 9 | 685<br>(998) | 679<br>(995) | 123<br>[9] | 64<br>[9] |
-| Devil Castle | 2 | 396 | 5 | 10 | 958<br>(958) | 970<br>(970) | 16<br>[587] | 8<br>[555] |
-| Dino Ball | 2 | 786 | 5 | — | 997<br>(997) | 996<br>(996) | 5<br>[959] | 0<br>— |
-| Dino Bibo | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— |
-| Dinosaur Park | 2 | 244 | 5 | 200 | 995<br>(995) | 967<br>(967) | 6<br>[497] | 2<br>[497] |
-| Enchanted Bricks | 2 | 8 | 5 | 8 | 239<br>(973) | 238<br>(985) | 139<br>[161] | 70<br>[13] |
-| Famous 7 | 553 | — | 555 | — | 448<br>(448) | 446<br>(446) | 0<br>— | 0<br>— |
-| Fantasy Travel | 2 | — | 5 | 334 | 999<br>(999) | 995<br>(995) | 0<br>— | 1<br>[334] |
-| Fist of Thunder | 2 | 731 | 5 | — | 997<br>(997) | 996<br>(996) | 3<br>[731] | 0<br>— |
-| Flipuzzle | 2 | — | 5 | 452 | 999<br>(999) | 995<br>(995) | 0<br>— | 1<br>[452] |
-| Flying Goblin | 2 | 49 | 5 | 70 | 991<br>(991) | 992<br>(992) | 241<br>[769] | 40<br>[769] |
-| Fortress of Fierceness | 2 | 6 | 5 | — | 998<br>(998) | 996<br>(996) | 12<br>[6] | 0<br>— |
-| Fortune 'n Luck | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— |
-| Further Adventures of Hannibal The Cat | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— |
-| GP Race | 2 | 6 | 5 | — | 998<br>(998) | 996<br>(996) | 5<br>[6] | 0<br>— |
-| Galaxy Invaders | 7 | 22 | 10 | 83 | 947<br>(947) | 966<br>(966) | 23<br>[49] | 12<br>[313] |
-| Hot Hero | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— |
-| Incantational Couple | 2 | 254 | 5 | 155 | 993<br>(993) | 986<br>(986) | 20<br>[288] | 3<br>[319] |
-| Insect War | 89 | — | 88 | — | 912<br>(912) | 913<br>(913) | 0<br>— | 0<br>— |
-| Jewelriss | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— |
-| Kiki Inland | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— |
-| Kill Shot | 2 | 404 | 5 | 380 | 992<br>(992) | 987<br>(987) | 36<br>[409] | 11<br>[724] |
-| Kung-Fu Fighter | 2 | 89 | 5 | 64 | 989<br>(989) | 988<br>(988) | 18<br>[594] | 8<br>[649] |
-| Legend of Dragon Knight | 2 | 98 | 5 | 173 | 929<br>(929) | 940<br>(940) | 176<br>[778] | 19<br>[744] |
-| Magic Jigsaw | 2 | 20 | 5 | 80 | 927<br>(927) | 978<br>(978) | 120<br>[760] | 11<br>[322] |
-| Marauder | 2 | 23 | 5 | 35 | 964<br>(964) | 971<br>(971) | 150<br>[708] | 4<br>[711] |
-| Mars Voyage | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— |
-| Mighty Boxer | 2 | 82 | 5 | 81 | 971<br>(971) | 979<br>(979) | 62<br>[503] | 2<br>[722] |
-| Mighty Tank | 2 | 260 | 5 | 44 | 986<br>(990) | 980<br>(985) | 123<br>[343] | 65<br>[347] |
-| Mini Golf | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— |
-| Money Maze | 2 | 210 | 5 | 151 | 993<br>(993) | 988<br>(988) | 10<br>[331] | 7<br>[173] |
-| Monster Pitfall | 2 | 198 | 5 | 209 | 993<br>(993) | 993<br>(993) | 10<br>[327] | 1<br>[209] |
-| Myth of Asamia | 2 | 70 | 5 | 447 | 957<br>(957) | 966<br>(966) | 28<br>[447] | 8<br>[750] |
-| Nightmare of Santa Claus | 2 | 618 | 5 | 650 | 982<br>(982) | 980<br>(980) | 17<br>[672] | 8<br>[650] |
-| One Million Whys | 553 | 764 | 555 | 760 | 447<br>(447) | 445<br>(445) | 4<br>[764] | 1<br>[760] |
-| Pharaoh Revenger | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— |
-| Pipemania | 2 | 969 | 5 | — | 997<br>(997) | 996<br>(996) | 5<br>[996] | 0<br>— |
-| Punk Boy | 4 | — | 4 | — | 997<br>(997) | 997<br>(997) | 0<br>— | 0<br>— |
-| QuizFighter | 553 | 560 | 555 | 565 | 362<br>(362) | 376<br>(376) | 15<br>[566] | 1<br>[565] |
-| Riddle of the Ancient Tomb | 2 | 96 | 5 | 95 | 996<br>(996) | 981<br>(981) | 3<br>[96] | 1<br>[95] |
-| Robin Hood | 2 | — | 5 | 120 | 999<br>(999) | 994<br>(994) | 0<br>— | 10<br>[120] |
-| Snowman Legend | 2 | — | 5 | 548 | 999<br>(999) | 994<br>(994) | 0<br>— | 1<br>[548] |
-| Tennis | 2 | 48 | 5 | 324 | 965<br>(965) | 982<br>(982) | 16<br>[48] | 2<br>[713] |
-| The Golden Pyramid | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— |
-| Time Warrior | 2 | 331 | 5 | 332 | 627<br>(995) | 623<br>(994) | 123<br>[332] | 64<br>[332] |
-| Tornado | 2 | 557 | 5 | 98 | 988<br>(988) | 974<br>(974) | 32<br>[557] | 2<br>[556] |
-| Tough Guy | 2 | 124 | 5 | 9 | 997<br>(997) | 989<br>(989) | 4<br>[515] | 1<br>[9] |
-| Treasure Hunter | 2 | 770 | 5 | 765 | 985<br>(985) | 983<br>(983) | 14<br>[824] | 12<br>[859] |
-| Vindicators | 2 | 332 | 5 | 44 | 627<br>(989) | 628<br>(993) | 123<br>[343] | 64<br>[343] |
-| Volcano Panic | 2 | 433 | 5 | 229 | 974<br>(974) | 968<br>(968) | 23<br>[806] | 8<br>[554] |
-| Witty Apee | 2 | 16 | 5 | 23 | 819<br>(966) | 830<br>(979) | 134<br>[172] | 65<br>[172] |
-| World Cup Soccer | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— |
+| 4-in-1 (Mini Golf, Cube-Up, Brick Blaster, and Vindicators) | 2<br>(1) | 6<br>(—) | 5<br>(1) | 6<br>(—) | 676<br>(1000) | 670<br>(1000) | 123<br>[6] | 64<br>[6] |
+| Bao Qing Tian | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
+| Baseball | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
+| Basketball | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
+| Bomb Blaster (Alt) | 2<br>(1) | 8<br>(550) | 5<br>(1) | 8<br>(39) | 168<br>(942) | 172<br>(954) | 171<br>[802] | 68<br>[765] |
+| Bomb Blaster | 2<br>(1) | 8<br>(550) | 5<br>(1) | 8<br>(39) | 168<br>(942) | 172<br>(954) | 171<br>[802] | 68<br>[765] |
+| Boom | 2<br>(1) | 475<br>(475) | 5<br>(1) | 514<br>(514) | 973<br>(974) | 975<br>(979) | 8<br>[971] | 1<br>[514] |
+| Box Forum | 2<br>(1) | 45<br>(45) | 5<br>(1) | 152<br>(152) | 986<br>(987) | 990<br>(994) | 10<br>[45] | 4<br>[152] |
+| Brick Blaster | 2<br>(1) | 116<br>(791) | 5<br>(1) | 116<br>(382) | 721<br>(986) | 719<br>(989) | 123<br>[116] | 64<br>[116] |
+| Cosmic Fighter | 2<br>(1) | 472<br>(472) | 5<br>(1) | 477<br>(477) | 987<br>(988) | 983<br>(987) | 8<br>[617] | 4<br>[674] |
+| Cube Up | 2<br>(1) | 9<br>(581) | 5<br>(1) | 9<br>(325) | 685<br>(999) | 679<br>(999) | 123<br>[9] | 64<br>[9] |
+| Devil Castle | 2<br>(1) | 396<br>(396) | 5<br>(1) | 10<br>(10) | 958<br>(959) | 970<br>(974) | 16<br>[587] | 8<br>[555] |
+| Dino Ball | 2<br>(1) | 786<br>(786) | 5<br>(1) | —<br>(—) | 997<br>(998) | 996<br>(1000) | 5<br>[959] | 0<br>— |
+| Dino Bibo | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
+| Dinosaur Park | 2<br>(1) | 244<br>(244) | 5<br>(1) | 200<br>(200) | 995<br>(996) | 967<br>(971) | 6<br>[497] | 2<br>[497] |
+| Enchanted Bricks | 2<br>(1) | 8<br>(8) | 5<br>(1) | 8<br>(13) | 239<br>(974) | 238<br>(989) | 139<br>[161] | 70<br>[13] |
+| Famous 7 | 553<br>(1) | —<br>(—) | 555<br>(1) | —<br>(—) | 448<br>(1000) | 446<br>(1000) | 0<br>— | 0<br>— |
+| Fantasy Travel | 2<br>(1) | —<br>(—) | 5<br>(1) | 334<br>(334) | 999<br>(1000) | 995<br>(999) | 0<br>— | 1<br>[334] |
+| Fist of Thunder | 2<br>(1) | 731<br>(731) | 5<br>(1) | —<br>(—) | 997<br>(998) | 996<br>(1000) | 3<br>[731] | 0<br>— |
+| Flipuzzle | 2<br>(1) | —<br>(—) | 5<br>(1) | 452<br>(452) | 999<br>(1000) | 995<br>(999) | 0<br>— | 1<br>[452] |
+| Flying Goblin | 2<br>(1) | 49<br>(49) | 5<br>(1) | 70<br>(70) | 991<br>(992) | 992<br>(996) | 241<br>[769] | 40<br>[769] |
+| Fortress of Fierceness | 2<br>(1) | 6<br>(6) | 5<br>(1) | —<br>(—) | 998<br>(999) | 996<br>(1000) | 12<br>[6] | 0<br>— |
+| Fortune 'n Luck | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
+| Further Adventures of Hannibal The Cat | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
+| GP Race | 2<br>(1) | 6<br>(6) | 5<br>(1) | —<br>(—) | 998<br>(999) | 996<br>(1000) | 5<br>[6] | 0<br>— |
+| Galaxy Invaders | 7<br>(1) | 22<br>(22) | 10<br>(1) | 83<br>(83) | 947<br>(953) | 966<br>(975) | 23<br>[49] | 12<br>[313] |
+| Hot Hero | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
+| Incantational Couple | 2<br>(1) | 254<br>(254) | 5<br>(1) | 155<br>(155) | 993<br>(994) | 986<br>(990) | 20<br>[288] | 3<br>[319] |
+| Insect War | 89<br>(1) | —<br>(—) | 88<br>(1) | —<br>(—) | 912<br>(1000) | 913<br>(1000) | 0<br>— | 0<br>— |
+| Jewelriss | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
+| Kiki Inland | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
+| Kill Shot | 2<br>(1) | 404<br>(404) | 5<br>(1) | 380<br>(380) | 992<br>(993) | 987<br>(991) | 36<br>[409] | 11<br>[724] |
+| Kung-Fu Fighter | 2<br>(1) | 89<br>(89) | 5<br>(1) | 64<br>(64) | 989<br>(990) | 988<br>(992) | 18<br>[594] | 8<br>[649] |
+| Legend of Dragon Knight | 2<br>(1) | 98<br>(98) | 5<br>(1) | 173<br>(173) | 929<br>(930) | 940<br>(944) | 176<br>[778] | 19<br>[744] |
+| Magic Jigsaw | 2<br>(1) | 20<br>(20) | 5<br>(1) | 80<br>(80) | 927<br>(928) | 978<br>(982) | 120<br>[760] | 11<br>[322] |
+| Marauder | 2<br>(1) | 23<br>(23) | 5<br>(1) | 35<br>(35) | 964<br>(965) | 971<br>(975) | 150<br>[708] | 4<br>[711] |
+| Mars Voyage | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
+| Mighty Boxer | 2<br>(1) | 82<br>(82) | 5<br>(1) | 81<br>(81) | 971<br>(972) | 979<br>(983) | 62<br>[503] | 2<br>[722] |
+| Mighty Tank | 2<br>(1) | 260<br>(260) | 5<br>(1) | 44<br>(44) | 986<br>(991) | 980<br>(989) | 123<br>[343] | 65<br>[347] |
+| Mini Golf | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
+| Money Maze | 2<br>(1) | 210<br>(210) | 5<br>(1) | 151<br>(151) | 993<br>(994) | 988<br>(992) | 10<br>[331] | 7<br>[173] |
+| Monster Pitfall | 2<br>(1) | 198<br>(198) | 5<br>(1) | 209<br>(209) | 993<br>(994) | 993<br>(997) | 10<br>[327] | 1<br>[209] |
+| Myth of Asamia | 2<br>(1) | 70<br>(70) | 5<br>(1) | 447<br>(447) | 957<br>(958) | 966<br>(970) | 28<br>[447] | 8<br>[750] |
+| Nightmare of Santa Claus | 2<br>(1) | 618<br>(618) | 5<br>(1) | 650<br>(650) | 982<br>(983) | 980<br>(984) | 17<br>[672] | 8<br>[650] |
+| One Million Whys | 553<br>(1) | 764<br>(764) | 555<br>(1) | 760<br>(760) | 447<br>(999) | 445<br>(999) | 4<br>[764] | 1<br>[760] |
+| Pharaoh Revenger | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
+| Pipemania | 2<br>(1) | 969<br>(969) | 5<br>(1) | —<br>(—) | 997<br>(998) | 996<br>(1000) | 5<br>[996] | 0<br>— |
+| Punk Boy | 4<br>(1) | —<br>(—) | 4<br>(1) | —<br>(—) | 997<br>(1000) | 997<br>(1000) | 0<br>— | 0<br>— |
+| QuizFighter | 553<br>(1) | 560<br>(345) | 555<br>(1) | 565<br>(263) | 362<br>(913) | 376<br>(928) | 15<br>[566] | 1<br>[565] |
+| Riddle of the Ancient Tomb | 2<br>(1) | 96<br>(96) | 5<br>(1) | 95<br>(95) | 996<br>(997) | 981<br>(985) | 3<br>[96] | 1<br>[95] |
+| Robin Hood | 2<br>(1) | —<br>(—) | 5<br>(1) | 120<br>(120) | 999<br>(1000) | 994<br>(998) | 0<br>— | 10<br>[120] |
+| Snowman Legend | 2<br>(1) | —<br>(—) | 5<br>(1) | 548<br>(548) | 999<br>(1000) | 994<br>(998) | 0<br>— | 1<br>[548] |
+| Tennis | 2<br>(1) | 48<br>(48) | 5<br>(1) | 324<br>(324) | 965<br>(966) | 982<br>(986) | 16<br>[48] | 2<br>[713] |
+| The Golden Pyramid | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
+| Time Warrior | 2<br>(1) | 331<br>(331) | 5<br>(1) | 332<br>(847) | 627<br>(996) | 623<br>(998) | 123<br>[332] | 64<br>[332] |
+| Tornado | 2<br>(1) | 557<br>(557) | 5<br>(1) | 98<br>(98) | 988<br>(989) | 974<br>(978) | 32<br>[557] | 2<br>[556] |
+| Tough Guy | 2<br>(1) | 124<br>(124) | 5<br>(1) | 9<br>(9) | 997<br>(998) | 989<br>(993) | 4<br>[515] | 1<br>[9] |
+| Treasure Hunter | 2<br>(1) | 770<br>(770) | 5<br>(1) | 765<br>(765) | 985<br>(986) | 983<br>(987) | 14<br>[824] | 12<br>[859] |
+| Vindicators | 2<br>(1) | 332<br>(332) | 5<br>(1) | 44<br>(44) | 627<br>(990) | 628<br>(997) | 123<br>[343] | 64<br>[343] |
+| Volcano Panic | 2<br>(1) | 433<br>(433) | 5<br>(1) | 229<br>(229) | 974<br>(975) | 968<br>(972) | 23<br>[806] | 8<br>[554] |
+| Witty Apee | 2<br>(1) | 16<br>(16) | 5<br>(1) | 23<br>(23) | 819<br>(967) | 830<br>(983) | 134<br>[172] | 65<br>[172] |
+| World Cup Soccer | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 
 Across 62,000 sampled frames, 55,283 LCD frames and 55,266 VRAM frames matched in the raw runs.
-The controlled runs matched 59,344 and 59,367 respectively. All 62 cartridges matched at least
+The controlled runs matched 61,152 and 61,350 respectively. All 62 cartridges matched at least
 one LCD and VRAM frame; after their first match, 41 later diverged in LCD and 40 in VRAM. A
 [Bomb Blaster investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-display-comparison-diagnosis)
 found that the differing BIOS marks account for many of its raw mismatches. Current residuals
@@ -458,7 +461,7 @@ in the [runtime API](BIOS_RUNTIME_API_ANALYSIS.md); experiment history is in the
 | --- | --- | --- |
 | `$F027` output timing | Magic Jigsaw first diverges again at LCD frame 20 and VRAM frame 80; Witty Apee at LCD frame 16 and VRAM frame 23. | Trace event differences tied to these frame outputs; preserve exact call-duration contracts and avoid regressions across the corpus. |
 | Mighty Tank frame sync | The opening `$F018` returns with its timer 10 clocks ahead of UMC. The first later VRAM split is frame 44. The large `$F027` background redraw crosses two LCD row passes at frame 260. | Trace the remaining frame-44 VRAM split and match the `$F027` redraw write phase for frame 260. [Mighty Tank traces and controls](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#mighty-tank-frame-and-vram-timing) |
-| Bomb Blaster frame sync | With `$F000` controlled, both dumps match LCD output through frame 549 and differ at frame 550. Each matches 941 LCD and 950 VRAM frames in the current 1,000-frame run. | Trace the frame-550 write and LCD sampling boundary. [Glyph write-phase evidence](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-frame-9-glyph-write-phase) |
+| Bomb Blaster frame sync | With entry display and `$F000` controlled, both dumps match LCD output through frame 549 and differ at frame 550. Each matches 942 LCD and 954 VRAM frames in the current 1,000-frame run. | Trace the frame-550 write and LCD sampling boundary. [Glyph write-phase evidence](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-frame-9-glyph-write-phase) |
 | Service interrupt phase | `$F015`, `$F018`, `$F027`, and `$F00F` have measured IRQ-boundary or live-event residuals outside their exact tested cases. | Extend representative caller, source-wrap, IRQ, and callback cases where output depends on the boundary; do not infer success from isolated IRQ matches alone. |
 | Callback and alias behavior | Arbitrary callback mutation, nested IRQ/NMI, D-set paths, and mutable I/O/stack aliases are not fully specified. | Add caller-shaped probes for demonstrated cases and document the supported boundary in each service contract. |
 | Startup display and audio | The independent mark is implemented, but interactive presentation and continuous sample-aligned UMC audio comparison remain incomplete. | Validate startup and gameplay interactively; compare continuous audio after the current artwork and timing changes. |

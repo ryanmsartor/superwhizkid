@@ -65,6 +65,24 @@ static void testAudioComparison(void) {
 	assert(metrics.active[0] == 2 && metrics.active[1] == 3);
 }
 
+static void testNeutralizeBootDisplay(void) {
+	struct Gamate* g = calloc(1, sizeof(*g));
+	assert(g);
+	g->vram[42] = 5;
+	g->lcdAccum[4] = 2;
+	g->frameBuffer[4] = 3;
+	g->frameClocks = 123;
+	g->lcdClock = 45;
+	g->lcdRowEvent = 67;
+	g->masterClocks = 98765;
+	g->cpu.pc = 0x6020;
+	neutralizeBootDisplay(g);
+	assert(!g->vram[42] && !g->lcdAccum[4] && !g->frameBuffer[4]);
+	assert(g->frameClocks == 123 && g->lcdClock == 45 && g->lcdRowEvent == 67);
+	assert(g->masterClocks == 98765 && g->cpu.pc == 0x6020);
+	free(g);
+}
+
 int main(void) {
 	struct Gamate* machines = calloc(2, sizeof(*machines));
 	assert(machines);
@@ -143,6 +161,7 @@ int main(void) {
 	free(machines);
 	testF000Control();
 	testAudioComparison();
+	testNeutralizeBootDisplay();
 	puts("BIOS pair comparison tests passed");
 	return 0;
 }
