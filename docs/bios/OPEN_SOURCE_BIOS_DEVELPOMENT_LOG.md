@@ -171,6 +171,29 @@ See the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md) for current status 
   and entry phase remain unmodified. The changed VRAM may affect subsequent execution, so these
   counts are supplementary counterfactuals, not raw observations.
 
+### Current Bomb Blaster frame-8 check
+
+Traced both Bomb Blaster dumps for the first 20 post-entry frames using UMC and the SWK image
+with SHA-256 `4faf9391f580e058ae53998a97f743b9ba879d36ddb48a2ca2671873ace4569a`.
+The controller-cycle schedule has its first press at frame 80, so these frames have released input.
+Both dumps give the same frame-8 and frame-9 observations. These runs supersede the earlier
+startup-phase and frame-7 mismatch observations for the current firmware.
+
+- Both BIOSes enter at master clock 30,239,372, IRQ age 218, frame phase 58,772, and LCD
+  row-event/clock 362/128. LCD pixels match from frame 2 through frame 7.
+- In the ordinary dump, the first `$F000` call from `$816B` enters at post-entry clock 473,068
+  and returns at 476,346 in both BIOSes. Each takes 3,278 clocks, writes 81 LCD registers and
+  64 VRAM data bytes, and spans zero IRQs. The preceding `$F00C`, `$F00F`, `$F01E`, and `$F021`
+  calls also match entry and return clocks, duration, and IRQ count.
+- Frame 8 differs by 123 pixels within x=64–94, y=140–147 and 64 VRAM bytes within the
+  four-column, eight-row mark rectangle on both planes. The existing diagnostic control that
+  zeros BIOS-side `$F000` data writes in both machines gives equal pixels and VRAM at frame 8.
+  The raw frame-8 difference comes from the independent artwork.
+- Frame 9 has four additional differing pixels within x=10–15, y=67. With `$F000` controlled,
+  those four pixels remain while VRAM agrees. Pixels match again at frame 10, and the controlled
+  runs match pixels and VRAM through frame 20. This transient is the next output-timing target.
+  Its producing service and precise write phase require a separate trace.
+
 ## Baseball entry-phase investigation
 
 - Local read-only Baseball runs under UMC and SWK used the 1,000-frame controller-cycle schedule.
@@ -4251,6 +4274,70 @@ set, so a replacement BIOS may treat D-set entry as undefined.
 stack balance, and unrelated hardware effects against the completed-call report. That report has no
 selector or glyph-address columns, so exact timing and glyph addressing are checked by
 `gamatebiosf012`. The validator reports zero mismatches across all 36,518 uninterrupted calls.
+
+#### Bomb Blaster frame-9 glyph write phase
+
+The first LCD difference after controlling `$F000` artwork occurs at frame 9 in both Bomb Blaster
+dumps. Four pixels within x=10–15, y=67 differ while frame-boundary VRAM agrees. In the ordinary
+dump, the `$F012` call from `$830C` enters at master clock 30,796,028 in both runs with destination
+X=8, Y=64. UMC writes plane 1, logical VRAM `$0861`, at 30,796,676. Previous SWK writes it at
+30,796,700. The LCD samples that row at 30,796,686 and again at 30,796,848, so SWK's write misses
+the first plane-1 sample. These timestamps come from observational LCD callbacks and row-event
+boundaries. No original glyph contents are retained.
+
+Replaying the call from an identical UMC entry state reproduces the captured-frame and LCD
+accumulation mismatch with IRQs enabled. Both calls take 862 clocks with one IRQ, 11 equal ordered
+LCD values and equal final VRAM. Masked calls take 524 clocks each. UMC's first four masked data
+writes occur at 214/246/278/310 clocks, versus 262/286/310/334 in previous SWK. SWK's setup delay
+and faster row cadence produce the difference.
+
+The replacement now uses a paired-row loop for the first half of selectors `$41–$60`,
+replacing the fixed setup wait with work between those row writes. An absolute zero-page-alias
+store preserves the complete duration. The remaining rows use the shared unrolled writer.
+The first four masked writes are now 214/244/278/308 clocks. The same-entry live and masked
+replays match the captured frame, accumulation, final VRAM, total duration and ordered LCD values.
+In continuous execution, the disputed write occurs at 30,796,674, twelve clocks before the first
+plane-1 sample. Both dumps now match controlled LCD pixels and VRAM at frame 9. Their controlled
+LCD output stays matched through frame 549, with the next difference at frame 550.
+
+Moving setup waits after the complete glyph or between the unrolled rows also cleared some early
+pixels, but introduced later pixel differences. Those broader trials were rejected. The paired-row
+schedule advances the first half of the glyph. Its first four writes alternate between the UMC
+timestamp and two clocks early for this page-crossing shape. The change targets the measured
+selector family. General LCD and IRQ timing remain partial, including the control/address writes
+and later row phases.
+
+Space for the paired-row loop comes from sharing the existing bare return instruction and
+computing the final selector family's V flag using its documented binary-mode predicate. For
+selectors above `$60`, adding `$9F` with carry clear overflows exactly for `$80–$E0`. The
+padded calculation retains that family's duration. Service and segment boundaries stay fixed.
+Decimal-mode entry remains outside the supported contract.
+
+The prototype adds a purpose-written glyph test with row-67 plane-1 samples at clocks 320 and 482.
+UMC and revised SWK capture both samples. The previous SWK fails the phase assertion. The test
+also checks the 524-clock duration and eight resulting pixels. All five CTest targets pass.
+The 73,445-case glyph diagnostic retains its before/after binary-mode summaries, including its
+existing relaxed flag/read-footprint results. Among the 256 unsupported decimal cases, the C/V
+mismatch count changes from 177 to 178, with other reported decimal counts unchanged. The
+prototype retains exact duration checks for all selectors, all 65,536 selector pairs, width-zero
+runs and wrapping descriptors.
+
+Before/after 1,000-frame controller-cycle boot diagnostics cover Bomb Blaster, Brick Blaster and
+Mighty Tank. Brick Blaster and Mighty Tank reports agree throughout. Bomb Blaster's frame-60 audio
+hash changes, while its sampled video, frame-1,000 audio, endpoint PC/RAM/VRAM and reported activity
+counts agree. Continuous sample-aligned audio has not been compared in this experiment.
+
+The full paired UMC/SWK comparison covers all 62 cartridges for 1,000 controller-cycle frames
+each, including 16–512 KiB images and the 4-in-1 mapper. Every run completes. Raw LCD/VRAM matches
+change from 55,284/55,264 to 55,283/55,266. With `$F000` controlled, the counts change from
+59,343/59,367 to 59,344/59,367. Both Bomb Blaster dumps gain one controlled LCD match (940 to
+941) and lose one controlled VRAM match (951 to 950). Their maximum pixel and VRAM differences
+are unchanged. Devil Castle loses three LCD matches and one VRAM match. Mars Voyage gains one
+VRAM match, Snowman Legend gains one LCD and two VRAM matches, and Tornado gains one LCD match.
+No title's maximum pixel or VRAM difference increases. Other comparison rows are unchanged.
+The retained correction fixes the demonstrated frame-9 sampling error and gives closer write
+timestamps, with these measured cross-title tradeoffs. The refreshed current table uses firmware
+SHA-256 `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`.
 
 ### Two-plane bitmap-copy contract: `$F015`
 

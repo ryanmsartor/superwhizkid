@@ -840,28 +840,45 @@ draw_glyph_run:
 @later_group:
 	cpx #$61
 	bcs @last_group
-	clv
-	jsr @delay
-	.repeat 3
-	nop
-	.endrepeat
 	lda #$79
 	sta $18
 	lda #$60
-	sta $19
-	jmp @indexed_group
-@last_group:
-	cpx #$80
-	bcc @last_low
-	cpx #$E1
-	bcs @last_high
-	bit overflow_flag
-	jmp @last_overflow_done
-@last_low:
-	clv
+	; Preserve the selector-family duration while advancing its first data write.
+	sta a:$0019
+	txa
+	asl a
+	asl a
+	asl a
+	tay
+	bne :+
+	inc $19
 	nop
-@last_high:
+	nop
+:
+	; Pair the first four rows to approach the measured 30/32-clock cadence.
+	ldx #$02
+@middle_rows:
+	lda ($18),y
+	sta LCD_VRAM_WRITE
+	iny
+	bit $18
+	lda ($18),y
+	sta LCD_VRAM_WRITE
+	iny
+	dex
+	bne @middle_rows
+	nop
+	nop
 	clv
+	jmp @last_four
+
+@last_group:
+	; In binary mode, adding -97 overflows exactly for selectors $80-$E0.
+	txa
+	clc
+	adc #$9F
+	cmp $18
+	nop
 	nop
 	nop
 @last_overflow_done:
@@ -896,6 +913,7 @@ draw_glyph_run:
 	lda ($18),y
 	sta LCD_VRAM_WRITE
 	iny
+@last_four:
 	lda ($18),y
 	sta LCD_VRAM_WRITE
 	iny
@@ -920,15 +938,13 @@ draw_glyph_run:
 	bne @continue
 	ldx $18
 	pla
+@delay:
 	rts
 @continue:
 	nop
 	nop
 	iny
 	jmp @tile
-
-@delay:
-	rts
 
 	.res $F3 - (* - draw_glyph_run), $EA
 tile_stream_start:

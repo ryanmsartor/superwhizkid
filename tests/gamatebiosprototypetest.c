@@ -1278,6 +1278,39 @@ static void testDigits(struct Gamate* g) {
 	}
 }
 
+static void testGlyphRowLatch(struct Gamate* original) {
+	struct Gamate* g = malloc(sizeof(*g));
+	assert(g);
+	*g = *original;
+	uint8_t savedGlyph[8];
+	unsigned source = glyphAddress(0x51) - 0x6000;
+	memcpy(savedGlyph, g->rom + source, sizeof(savedGlyph));
+	memset(g->rom + source, 0xFF, sizeof(savedGlyph));
+	memset(g->vram, 0, sizeof(g->vram));
+	memset(g->lcdAccum, 0, sizeof(g->lcdAccum));
+	memset(g->frameBuffer, 0, sizeof(g->frameBuffer));
+	g->ram[0] = 0;
+	g->ram[1] = 3;
+	g->ram[0x300] = 1;
+	g->ram[0x301] = 0x51;
+	g->ram[0x15] = 0;
+	g->scrollX = g->scrollY = 0;
+	g->window = g->swapPlanes = g->displayBlank = g->displayStopped = false;
+	// The plane-1 row-67 samples occur at clocks 320 and 482 after service entry.
+	// UMC writes this row at 310. The earlier SWK writer misses the first sample at 334.
+	g->lcdRowEvent = 67 * 3;
+	g->lcdClock = 4;
+	struct LcdWritePhase phase = { .start = g->masterClocks };
+	gamateSetLcdDiagnosticWatch(g, captureLcdWritePhase, &phase);
+	call(g, 0xF012, 0, 8, 64, 0x24, 1000);
+	assert(g->masterClocks - phase.start == 524);
+	assert(phase.events == 11 && phase.tick[3] == 214);
+	for (unsigned x = 8; x < 16; x++)
+		assert(g->frameBuffer[67 * GAMATE_WIDTH + x] == 2);
+	memcpy(g->rom + source, savedGlyph, sizeof(savedGlyph));
+	free(g);
+}
+
 static void testPairStream(struct Gamate* g) {
 	static const uint8_t stream[] = {
 		2, 0, 3, 0x21, 2, 0xFF, 5, 1, 1, 0xFF, 0xFE,
@@ -2290,6 +2323,7 @@ int main(int argc, char** argv) {
 	testClear(&g);
 	testStartupArtService(&g);
 	testGlyphs(&g);
+	testGlyphRowLatch(&g);
 	testTileStream(&g);
 	testTileStreamWritePhase(&g);
 	testRectangle(&g);

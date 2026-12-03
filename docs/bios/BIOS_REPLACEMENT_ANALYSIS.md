@@ -211,7 +211,7 @@ stay under temporary local storage.
 | `$F009` long wait | Exact isolated; live phase partial | 42-clock ready path, 24-n IRQ wait and callback-modified X preserved; Brick Blaster IRQ 109 matches UMC |
 | `$F00C` plane clear | Exact controlled/lived scope | 247,326-master-clock uninterrupted duration, 12,800 VRAM writes and 13,602 LCD writes; Brick Blaster 7/8-IRQ calls match |
 | `$F00F` fixed clear | Exact tested write order and duration | 775 VRAM writes, 838 ordered LCD writes and 15,930 master clocks |
-| `$F012` glyph run | Exact tested duration; phase partial | Exact tested selector, crossing, width and first Brick Blaster live call; LCD-write timestamps and wider callback contexts remain open |
+| `$F012` glyph run | Exact tested duration; phase partial | Selector, crossing, width and first Brick Blaster live-call durations match. In the Bomb Blaster frame-9 replay, the first four `$41-$60` glyph writes match UMC within two clocks; general LCD-write and callback phase remain partial |
 | `$F015` bitmap copy | Exact tested duration; ordinary write phase matched | 1x256-4x256 durations 19,822/39,410/58,998/78,586 are exact. In the first frame-22 LDK call, all 73 UMC LCD-write timestamps and the 2,994-clock duration match with ordered writes and final VRAM. Synthetic 2-column/16-row phase coverage holds all 73 writes at the UMC-derived cadence. A/N/Z/C remain observed residue, not a caller requirement. The encoded 256-row helper accepts the bounded synthetic IRQ two clocks earlier than UMC; broader source-wrap, IRQ and callback phase remain open |
 | `$F018` pair stream | Exact tested duration; partial event/IRQ phase | First Devil Castle and Brick Blaster call write timestamps are within eight clocks of UMC. All five IRQs in Brick Blaster's first call match. Broader IRQ acceptance remains partial |
 | `$F01B` row stream | Exact tested | Brick Blaster LCD timestamps, duration, ports, registers and peripherals match; 1,200 synthetic cases pass |
@@ -244,7 +244,7 @@ stay under temporary local storage.
 ### UMC versus SWK: current 62-cartridge input comparison
 
 This comparison uses the current experimental SWK firmware image with SHA-256
-`4faf9391f580e058ae53998a97f743b9ba879d36ddb48a2ca2671873ace4569a` and the same emulator core
+`cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561` and the same emulator core
 for both BIOSes.
 Each cartridge independently boots to `$6020`, then runs for
 1,000 frame boundaries with the same `controller_cycle` input schedule. Frame 1 is the first
@@ -280,14 +280,14 @@ frame. Pressed reads count controller reads while any button is held.
 | Bao Qing Tian | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 551<br>551 |
 | Baseball | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 82<br>82 |
 | Basketball | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 79149<br>79149 |
-| Bomb Blaster (Alt) | 2 | 8 | 5 | 8 | 168<br>(940) | 172<br>(951) | 171<br>[802] | 68<br>[765] | 55<br>55 |
-| Bomb Blaster | 2 | 8 | 5 | 8 | 168<br>(940) | 172<br>(951) | 171<br>[802] | 68<br>[765] | 55<br>55 |
+| Bomb Blaster (Alt) | 2 | 8 | 5 | 8 | 168<br>(941) | 172<br>(950) | 171<br>[802] | 68<br>[765] | 55<br>55 |
+| Bomb Blaster | 2 | 8 | 5 | 8 | 168<br>(941) | 172<br>(950) | 171<br>[802] | 68<br>[765] | 55<br>55 |
 | Boom | 2 | 475 | 5 | 514 | 973<br>(973) | 975<br>(975) | 8<br>[971] | 1<br>[514] | 20<br>20 |
 | Box Forum | 2 | 45 | 5 | 152 | 986<br>(986) | 990<br>(990) | 10<br>[45] | 4<br>[152] | 35<br>35 |
 | Brick Blaster | 2 | 116 | 5 | 116 | 721<br>(985) | 719<br>(985) | 123<br>[116] | 64<br>[116] | 49<br>49 |
 | Cosmic Fighter | 2 | 472 | 5 | 477 | 987<br>(987) | 983<br>(983) | 8<br>[617] | 4<br>[674] | 3030<br>3030 |
 | Cube Up | 2 | 9 | 5 | 9 | 685<br>(998) | 679<br>(995) | 123<br>[9] | 64<br>[9] | 27<br>27 |
-| Devil Castle | 2 | 396 | 5 | 10 | 961<br>(961) | 971<br>(971) | 16<br>[587] | 8<br>[555] | 50<br>50 |
+| Devil Castle | 2 | 396 | 5 | 10 | 958<br>(958) | 970<br>(970) | 16<br>[587] | 8<br>[555] | 50<br>50 |
 | Dino Ball | 2 | 786 | 5 | — | 997<br>(997) | 996<br>(996) | 5<br>[959] | 0<br>— | 8<br>8 |
 | Dino Bibo | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 712<br>712 |
 | Dinosaur Park | 2 | 244 | 5 | 200 | 995<br>(995) | 967<br>(967) | 6<br>[497] | 2<br>[497] | 32<br>32 |
@@ -312,7 +312,7 @@ frame. Pressed reads count controller reads while any button is held.
 | Legend of Dragon Knight | 2 | 98 | 5 | 173 | 929<br>(929) | 940<br>(940) | 176<br>[778] | 19<br>[744] | 1<br>1 |
 | Magic Jigsaw | 2 | 20 | 5 | 80 | 927<br>(927) | 978<br>(978) | 120<br>[760] | 11<br>[322] | 52864<br>52898 |
 | Marauder | 2 | 23 | 5 | 35 | 964<br>(964) | 971<br>(971) | 150<br>[708] | 4<br>[711] | 3<br>3 |
-| Mars Voyage | 2 | — | 5 | 995 | 999<br>(999) | 995<br>(995) | 0<br>— | 1<br>[995] | 45<br>45 |
+| Mars Voyage | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 45<br>45 |
 | Mighty Boxer | 2 | 82 | 5 | 81 | 971<br>(971) | 979<br>(979) | 62<br>[503] | 2<br>[722] | 43332<br>43333 |
 | Mighty Tank | 2 | 260 | 5 | 44 | 986<br>(990) | 980<br>(985) | 123<br>[343] | 65<br>[347] | 163713<br>163712 |
 | Mini Golf | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 185688<br>185688 |
@@ -327,11 +327,11 @@ frame. Pressed reads count controller reads while any button is held.
 | QuizFighter | 553 | 560 | 555 | 565 | 362<br>(362) | 376<br>(376) | 15<br>[566] | 1<br>[565] | 23<br>23 |
 | Riddle of the Ancient Tomb | 2 | 96 | 5 | 95 | 996<br>(996) | 981<br>(981) | 3<br>[96] | 1<br>[95] | 557<br>557 |
 | Robin Hood | 2 | — | 5 | 120 | 999<br>(999) | 994<br>(994) | 0<br>— | 10<br>[120] | 217<br>217 |
-| Snowman Legend | 2 | 630 | 5 | 472 | 998<br>(998) | 992<br>(992) | 4<br>[630] | 2<br>[659] | 24716<br>24716 |
+| Snowman Legend | 2 | — | 5 | 548 | 999<br>(999) | 994<br>(994) | 0<br>— | 1<br>[548] | 24716<br>24716 |
 | Tennis | 2 | 48 | 5 | 324 | 965<br>(965) | 982<br>(982) | 16<br>[48] | 2<br>[713] | 275503<br>275509 |
 | The Golden Pyramid | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 542<br>542 |
 | Time Warrior | 2 | 331 | 5 | 332 | 627<br>(995) | 623<br>(994) | 123<br>[332] | 64<br>[332] | 173214<br>173214 |
-| Tornado | 2 | 479 | 5 | 98 | 987<br>(987) | 974<br>(974) | 32<br>[557] | 2<br>[556] | 12<br>12 |
+| Tornado | 2 | 557 | 5 | 98 | 988<br>(988) | 974<br>(974) | 32<br>[557] | 2<br>[556] | 12<br>12 |
 | Tough Guy | 2 | 124 | 5 | 9 | 997<br>(997) | 989<br>(989) | 4<br>[515] | 1<br>[9] | 88<br>88 |
 | Treasure Hunter | 2 | 770 | 5 | 765 | 985<br>(985) | 983<br>(983) | 14<br>[824] | 12<br>[859] | 62<br>62 |
 | Vindicators | 2 | 332 | 5 | 44 | 627<br>(989) | 628<br>(993) | 123<br>[343] | 64<br>[343] | 34<br>34 |
@@ -339,9 +339,9 @@ frame. Pressed reads count controller reads while any button is held.
 | Witty Apee | 2 | 16 | 5 | 23 | 819<br>(966) | 830<br>(979) | 134<br>[172] | 65<br>[172] | 54079<br>54079 |
 | World Cup Soccer | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 223528<br>223528 |
 
-Across 62,000 sampled frames, 55,284 LCD frames and 55,264 VRAM frames matched in the raw runs.
-The controlled runs matched 59,343 and 59,367 respectively. All 62 cartridges matched at least
-one LCD and VRAM frame; after their first match, 42 later diverged in LCD and 41 in VRAM. A
+Across 62,000 sampled frames, 55,283 LCD frames and 55,266 VRAM frames matched in the raw runs.
+The controlled runs matched 59,344 and 59,367 respectively. All 62 cartridges matched at least
+one LCD and VRAM frame; after their first match, 41 later diverged in LCD and 40 in VRAM. A
 [Bomb Blaster investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-display-comparison-diagnosis)
 found that the differing BIOS marks account for many of its raw mismatches. Current residuals
 include Magic Jigsaw (LCD frame 20, VRAM frame 80), Witty Apee (LCD frame 16, VRAM frame 23), and
@@ -375,6 +375,7 @@ in the [runtime API](BIOS_RUNTIME_API_ANALYSIS.md); experiment history is in the
 | --- | --- | --- |
 | `$F027` output timing | Magic Jigsaw first diverges again at LCD frame 20 and VRAM frame 80; Witty Apee at LCD frame 16 and VRAM frame 23. | Trace event differences tied to these frame outputs; preserve exact call-duration contracts and avoid regressions across the corpus. |
 | Mighty Tank frame sync | The opening `$F018` returns with its timer 10 clocks ahead of UMC. The first later VRAM split is frame 44. The large `$F027` background redraw crosses two LCD row passes at frame 260. | Trace the remaining frame-44 VRAM split and match the `$F027` redraw write phase for frame 260. [Mighty Tank traces and controls](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#mighty-tank-frame-and-vram-timing) |
+| Bomb Blaster frame sync | With `$F000` controlled, both dumps match LCD output through frame 549 and differ at frame 550. Each matches 941 LCD and 950 VRAM frames in the current 1,000-frame run. | Trace the frame-550 write and LCD sampling boundary. [Glyph write-phase evidence](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-frame-9-glyph-write-phase) |
 | Service interrupt phase | `$F015`, `$F018`, `$F027`, and `$F00F` have measured IRQ-boundary or live-event residuals outside their exact tested cases. | Extend representative caller, source-wrap, IRQ, and callback cases where output depends on the boundary; do not infer success from isolated IRQ matches alone. |
 | Callback and alias behavior | Arbitrary callback mutation, nested IRQ/NMI, D-set paths, and mutable I/O/stack aliases are not fully specified. | Add caller-shaped probes for demonstrated cases and document the supported boundary in each service contract. |
 | Startup display and audio | The independent mark is implemented, but interactive presentation and continuous sample-aligned UMC audio comparison remain incomplete. | Validate startup and gameplay interactively; compare continuous audio after the current artwork and timing changes. |
