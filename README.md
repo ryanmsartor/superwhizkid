@@ -12,9 +12,8 @@ known uncertainties are recorded in [`src/gamate/SOURCES.md`](src/gamate/SOURCES
 
 ## Libretro Core
 
-Gamate emulation requires `gamate_bios_umc.bin`, `gamate_bios_bit.bin`, or the independently authored
-replacement `gamate_bios_swk.bin` in the frontend's system directory. The SWK replacement is currently
-an incomplete experiment targeting standalone Cube Up.
+Gamate emulation requires `gamate_bios_umc.bin`, `gamate_bios_bit.bin`, or our own independently authored
+`gamate_bios_swk.bin` in the frontend's system directory. The SWK BIOS remains experimental, but has broad compatibility across the library.
 No commercial BIOS or game images are included with superwhizkid.
 
 ### Default Controls
@@ -36,12 +35,12 @@ quality of life features or change presentation.
 
 | Option | Values (default in **bold**) | Description |
 |---|---|---|
-| Palette | **Original**, Gamate LCD, Greyscale, RGB, Custom | Gamate LCD is an interpretation of the physical panel. Custom reveals RGB565 controls for all four shades and maximum-contrast ink. |
+| Palette | **Original**, Auto, Gamate LCD, Greyscale, RGB, Custom | Auto selects a unique palette for each game by checking the ROM's CRC32; unknown or unconfigured CRCs use Original. Gamate LCD is an interpretation of the physical panel. Custom reveals RGB565 controls for all four shades and maximum-contrast ink. |
 | Contrast | 1–16 (**8**) | Adjusts ink contrast. L3/R3 also change it during play. |
 | Audio Output | **Stereo**, Mono, Built-in Speaker | Selects stereo, mono, or an estimated built-in-speaker sound. |
 | Catch quick taps | **Off**, On | Holds button presses until the game next reads input. May help in games whose code reads input sparsely. |
 | LCD Ghosting | **Off**, Very light, Light, Medium, Strong, Very strong | Applies an estimated slow-panel response. |
-| Redraw Flicker Reduction | **Off**, 1 Frame, 2 Frames, 3 Frames | Reduces brief redraw flashes; may delay genuine lightening changes. |
+| Redraw Flicker Reduction | **Off**, Auto, 1 Frame, 2 Frames, 3 Frames | Auto selects the per-ROM setting by CRC32; unknown or unconfigured CRCs use 1 Frame. This setting reduces the frequent redraw flashes that are apparent in many games, but may delay genuine lightening changes. |
 | Debug: Display Full Framebuffer | **Off**, On | Shows the raw 256×256 two-plane bitmap, with wrapped viewport and fixed-window outlines. |
 | BIOS Priority | **UMC**, Bit, SWK | UMC/Bit fall back to each other, then SWK; SWK falls back to UMC, then Bit. Reload content to apply. |
 | Skip BIOS intro | **Off**, On | Runs the BIOS logo sequence instantly at power-on and reset. |
@@ -175,7 +174,7 @@ With `Debug: Display Full Framebuffer` enabled, the emulator outputs the complet
 
 superwhizkid began development inside a fork of armNES, but its Gamate implementation was authored
 by Ry as an independent emulator. External research and comparison implementations were used as
-documented sources, not copied as implementation text.
+documented sources, never copied as implementation text.
 
 The project is licensed under the GNU General Public License, version 2 or (at your option) any
 later version. See [`LICENSE`](LICENSE). Included third-party interface material retains its own
