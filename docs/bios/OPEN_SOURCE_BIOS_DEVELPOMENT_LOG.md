@@ -25,6 +25,102 @@ See the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md) for current status 
 
 ## Box Forum audio and display phase
 
+### Frame 45 after large-object selector retiming
+
+The current SWK firmware, SHA-256
+`9bbee029d3b5b3edc87d08ed1919e607512c74708ac8214b8609daef977fed62`, was compared with UMC
+using the standard controller-cycle schedule through 50 post-entry frames. No buttons are pressed
+in that interval. The controlled run clears entry display state and controls later `$F000` writes.
+The call entering in frame 44 starts at 3,146,494 master clocks after entry in both machines,
+returns at 3,243,308, and takes two IRQs. Audio matches at frames 44–46. At frame 45 the LCD
+differs at eight pixels in row 16 and two in row 19, with equal frame-boundary VRAM. Frame 46
+matches again.
+
+The two plane-0 writes responsible for those pixels remain on opposite sides of the progressive
+scan. The UMC and SWK writes to `$0211` occur at 3,156,556 and 3,156,950, while row 16 is sampled
+at 3,156,766. Writes to `$0272` occur at 3,157,998 and 3,158,302, while row 19 is sampled at
+3,158,224. At those writes, SWK is in the large background-redraw tile loop, before the
+large-object source traversal changed in the recent firmware work. The two runs issue 578 VRAM
+data writes during frames 44–45, with matching destination and plane order. The first and 145th
+data writes are both 394 clocks late under SWK; the 172nd is 304 clocks late. The offset changes
+within the redraw and later writes to the same addresses are within 12 clocks. These measurements
+identify a distributed redraw write-phase difference rather than a single call-entry offset.
+The source is the emulator's instruction-boundary LCD trace, and the absolute intervals are not
+physical hardware measurements. Matching destination order and frame-boundary VRAM does not prove
+the timing of arbitrary callbacks or later gameplay.
+
+### 3x3 selector-capture boundary
+
+A second trace watched writes to the redraw routine's nine-byte selector scratch area while leaving
+both firmware images opaque. In the Box Forum call beginning at 3,146,494 clocks after entry, the
+first 3x3 selector group is stored in the same order on both sides and all nine observed selector
+bytes are `$00`. UMC's stores occur at offsets 250, 300, 350, 430, 480, 530, 610, 660, and 710
+clocks from call entry. SWK's stores occur at offsets 304, 388, 472, 586, 670, 754, 868, 952, and
+1,036 clocks. The per-selector interval is 50 clocks for UMC and 84 for SWK within each column;
+the interval at each column wrap is 80 and 114 clocks, respectively. Thus SWK adds 34 clocks per
+selector interval and reaches a 326-clock lag by the ninth store, with a 54-clock initial lag.
+
+The call takes two IRQs. The IRQs occur at offsets 32,052 and 64,820 clocks from call entry in the
+UMC trace, and at 32,052 and 64,822 clocks in SWK. Neither IRQ crosses this first selector-capture
+group. This establishes an early, repeatable capture-path timing difference for the observed
+Box Forum call, before the later tile-data writes that straddle the frame-45 scan. It does not yet
+identify the matching selector-group schedule for nonzero selectors, address wrapping, or other
+IRQ phases. This remains an emulator trace against black-box UMC behavior, not a physical hardware
+measurement.
+
+### Selector patterns, wrapping, and IRQ-phase coverage
+
+A synthetic `$F027` probe was run independently against UMC and SWK firmware with one large
+background-redraw record, with the IRQ mask set and clear. It populated the 3x3 map with either
+nine zero selectors or selector boundaries `$1F,$20,$3F,$40,$7F,$80,$DF,$E0,$FF`, then repeated
+the boundary pattern with destination coordinates `$F8,$F8`. The two firmwares preserve the same
+selector order, tile destination order, plane order, final VRAM, and total call duration in these
+cases: 15,662 clocks for zero selectors and 17,666 clocks for the boundary pattern. Destination
+wrapping changes the addresses as expected but does not change either timing profile.
+
+The internal render phase does not match despite equal call totals. For the zero-selector case,
+SWK's first data-write group is 394 clocks later than UMC's; the group-start residuals across the
+18 tile/plane groups are `+394,+358,+322,+324,+288,+252,+254,+218,+182,+150,+94,+38,+22,-34,
+-90,-106,-162,-218` clocks. For the selector-boundary pattern they are
+`+394,+382,+370,+418,+452,+506,+644,+768,+892,+860,+780,+700,+638,+512,+366,+214,-2,-218`.
+Thus the time already represented by selector-dependent tile traversal is being placed at
+different tile boundaries, and the existing end padding only makes the aggregate duration match.
+Changing a single entry or return delay cannot align these intermediate writes.
+
+IRQ-phase probes used enabled IRQs with deadlines 260, 550, and 1,300 clocks after call entry.
+At deadline 260, both accept the IRQ at clock 274; UMC has stored the first selector at clock 250,
+while SWK has not stored any selector yet and reaches its first store after the handler at clock
+446. At deadline 550, UMC has stored six selectors by its accepted IRQ at clock 566; SWK has
+stored three by its accepted IRQ at clock 564. At deadline 1,300, both complete capture before
+the IRQ, accepted at clocks 1,316 (UMC) and 1,324 (SWK). These cases finish with matching total
+duration and output counts, but their intermediate scratch state at the interrupt boundary is
+different. The mask-set control run accepts no IRQ. These observations make selector-store
+boundaries, not just the final redraw output, part of the timing target.
+
+### Proposed redraw-retiming approach
+
+1. Calibrate the nine selector-store boundaries in the 3x3 capture loop to UMC's column-major
+   schedule, including the distinct row-to-column wrap interval. Preserve the observed selector
+   values, LCD address/read order, final scratch state, flags, and IRQ-visible state. The current
+   Box Forum zero-selector trace supplies initial targets; add the same measurement for selector
+   and destination wrap cases before changing code.
+2. Give background redraw its own selector-to-source timing path instead of reusing the object
+   fetch path where practical. Match the UMC first-write and per-tile group boundaries for the
+   zero and boundary selector patterns, including plane transition, while keeping the call's
+   total clocks fixed. Keep the object drawing path unchanged unless the probes demonstrate a
+   shared requirement.
+3. Add synthetic regressions for every selector-group boundary, destination wrap, source-page
+   low-byte values `$00,$01,$7F,$F8,$FF`, and IRQ deadlines before, within, and after capture. Check
+   LCD write timestamps, selector scratch contents at IRQ acceptance, plane/address/write order,
+   final VRAM, return registers, and total duration.
+4. Compare the Box Forum frame-45 scan-crossing writes and its audio/video hashes, then run the
+   required full 62-cartridge, 1,000-frame UMC pair sweep. Keep both gains and regressions in the
+   analysis table and development log before accepting a firmware change.
+
+The synthetic probes establish a retiming target and test surface, not a claim about physical
+hardware. UMC remains an opaque timing reference; no firmware internals were inspected.
+
+
 - Local experiment: Box Forum, UMC versus SWK firmware SHA-256
   `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard
   controller-cycle schedule, 50 post-entry frames. No buttons are pressed in this window. Both
