@@ -62,6 +62,43 @@ See the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md) for current status 
   context, but the interventions do not establish that fixing either phase alone fixes both. No
   firmware change was made; caller-shaped timing work and a full corpus comparison remain needed.
 
+### Rejected large-object boundary adjustments
+
+- A zero-shift large-object trial moved one CPU cycle from the post-source phase into source setup,
+  keeping the uninterrupted total duration and the existing synthetic firmware suite unchanged. It
+  changed instruction boundaries generally, without adding a game-specific delay. In Box Forum's
+  1,000-frame controller-cycle run, the first audio mismatch moved from frame 42 to 190 and matching
+  audio frames rose from 337 to 546. Its raw LCD matches fell from 986 to 985; VRAM matches stayed
+  at 990, but the post-match maximum VRAM difference increased from four bytes to eight.
+- The full 62-cartridge, 1,000-frame UMC/SWK comparison used candidate SHA-256
+  `6407b1970638a9ffd29b2a91fa265a05d16734e345832c328c36eaecd33bbfbe`; the current baseline is the
+  hash above. Aggregate audio matches fell from 40,913 to 40,749: six cartridges gained and eight
+  lost, including Mars Voyage 764 to 341 and Devil Castle down 88. Nightmare of Santa Claus gained
+  157, in addition to Box Forum's 209. Raw LCD matches rose from 55,283 to 55,286, while VRAM
+  matches fell from 55,266 to 55,264. Mars Voyage lost 21 LCD and 13 VRAM matching frames and
+  gained visible and VRAM differences after having no later differences in the baseline. Controlled
+  LCD and VRAM totals changed from 61,152/61,350 to 61,155/61,348. These are output tradeoffs,
+  not evidence of universally improved timing.
+- A synthetic large-object, zero-shift IRQ deadline sweep compared UMC, baseline and the candidate
+  at 501 deadlines from 12,000 through 22,000 clocks in 20-clock steps. The candidate was closer
+  to UMC in 93 cases, farther in 109 and unchanged in 299. At deadline 12,060, UMC and the candidate
+  accepted at 12,064 clocks while baseline accepted at 12,062; other deadlines regressed. This
+  finite probe confirms mixed interrupt-boundary effects despite passing the existing cases.
+- An unconditional large-object trial, SHA-256
+  `2274a7171c6727109d7f100b53ea54b86e474c25ca92d89034fda783bd120fb6`, failed an existing synthetic
+  IRQ boundary and reduced aggregate audio matches to 40,613; Mars Voyage lost 502 audio matches.
+  A second-plane variant also failed that boundary. A zero-shift trial moving timing in the other
+  direction passed the synthetic suite and raised Box Forum audio matches only to 401, while Mars
+  Voyage still fell to 341 in a 1,000-frame targeted comparison. None of these trials is retained.
+- As a more informative next target, an identical-entry, IRQ-masked synthetic large-object replay
+  compared ordered source reads. In the baseline, the first source read occurs 204 clocks after
+  UMC's corresponding read; offsets at reads 8, 16, 24 and 32 are 238, 288, 322 and 614 clocks
+  late, respectively (zero-based indices). The zero-shift candidate moves those reads another two
+  clocks later. Both complete the synthetic call in the same measured duration as UMC. Matching
+  the distribution of source traversal work, rather than adding another isolated IRQ-boundary
+  adjustment, is the next evidence-driven route; event phase, all caller shapes and the full corpus
+  still need validation.
+
 ## Entry display neutralization in paired comparisons
 
 The paired UMC/SWK comparison now clears VRAM and progressive LCD history at cartridge entry in
