@@ -161,6 +161,130 @@ loses 14. Magic Jigsaw gains 22 matches. These are frame audio comparisons under
 The differing redraw and interrupt boundaries in those games need separate traces to identify
 the source of each audio change. The current tables record the per-cartridge outcomes.
 
+### Box Forum frame-67 row-30 write boundary
+
+The next controlled LCD difference after frame 45 is eight pixels at screen x=128–135, row 30.
+Frame-boundary VRAM still matches. The three row-30 LCD passes occur at offsets 4,767,376,
+4,767,534, and 4,767,698 master clocks after entry in both runs. For screen x=128 with zero X
+scroll, the sampled byte is VRAM address `$03D0` in plane 0. The UMC `$F027` write to that byte
+occurs at 4,767,368, eight clocks before pass 0. SWK writes it at 4,767,390, fourteen clocks
+after pass 0. The 22-clock separation puts the writes on opposite sides of the same LCD latch and
+accounts for the eight-pixel row difference. The following byte `$03D1` is written at 4,768,134
+by UMC and 4,768,158 by SWK, after the pass-0 latch.
+
+The source is active object record 0, whose copied bytes are `$80,$18,$68,$00,$00,$88,$18,$6C`.
+It places a large object at x=128, y=24 with source selector `$68`, spanning the differing row.
+The write occurs in the object-composite portion of `$F027`, after the background redraw. UMC and
+SWK enter the full `$F027` call at 4,719,474 and 4,719,494 clocks after entry, respectively. Both
+calls last 96,814 clocks and take two IRQs. The call-entry difference accounts for 20 of the
+22 clocks of write separation; the remaining two clocks arise within the service. Both phases
+matter to the latch crossing. The trace does not establish a physical hardware interval.
+
+The next attack should isolate record 0 in a synthetic `$F027` probe with this selector, then
+measure its plane-0 byte writes against LCD pass 0 across source low-byte and shift cases. Retiming
+should target the per-row object-composite phase that places `$03D0` before the row latch, while
+checking all later plane writes, the total call duration, and IRQ state. A Box Forum replay should
+then confirm the frame-67 pixels and its frame-123 audio boundary before another corpus sweep.
+
+The isolated record probe was extended across eight X shifts, eight source-selector groups, and
+five source low-byte values (`$00,$01,$7F,$F8,$FF`) under each BIOS. For every one of the 320
+paired cases, writes to row-30 bytes `$03D0-$03D2` show the same SWK-minus-UMC residual sequence
+of `+2,+4,+12` master clocks on plane 0 and `+18,+20,+28` on plane 1. The call duration and write
+count match between the BIOSes for every pair. The residual is independent of selector group,
+horizontal shift, and source low-byte wrap, so selector lookup and source-page crossing do not
+cause the frame-67 boundary.
+
+The measured sequence narrows the timing source to the fixed output phase in the large-object
+writer: the first byte has a two-clock offset, then the column-to-column spacing accumulates
+additional whole CPU-cycle differences, with a further fixed offset entering plane 1. The
+candidate code to retime is `draw_object`'s `@write_column` / `@column_done` transition and the
+plane handoff immediately before it. Keep source selection and the 23-cycle repeated-row cadence
+fixed initially. A focused regression should assert all six UMC-derived byte timestamps for the
+320 cases plus the row-30 latch, then cover full destination order, final VRAM, flags, total call
+duration, and IRQ acceptance before trying another Box Forum replay.
+
+An instrumented isolated large-object phase probe confirms that this is a boundary-phase issue,
+not a drift within the repeated row stream. For a synthetic 16-row object, every group of 16 data
+writes has the same 46-master-clock spacing in both BIOSes. The SWK-minus-UMC timestamp residual
+is constant inside each group and changes only at its first write: `+2` for data writes 0–15,
+`+4` for 16–31, `+12` for 32–47, `+18` for 48–63, `+20` for 64–79, and `+28` for 80–95.
+Thus the tested column/plane groups introduce successive phase changes of `+2,+8,+6,+2,+8`
+clocks after the initial `+2` offset. The `+6` change at write 48 is the plane handoff, where the
+large writer reloads the saved LCD row; the other transitions take the ordinary column path.
+This synthetic trace uses a different object position from Box Forum, so the frame-67 row-30
+replay remains the end-to-end confirmation point. The result rules out repeated-row cadence as the
+first target and narrows the next experiment to the timing of each 16-byte boundary path. Retain
+per-write timestamps for all 96 bytes in the regression so that a local boundary improvement
+cannot silently move the later columns or plane handoff in the wrong direction.
+
+Comparing the inter-write gaps makes the schedule targets explicit. At boundaries after data
+writes 15, 31, 47, 63, and 79, UMC has gaps of 76, 70, 76, 76, and 70 master clocks; SWK has
+78, 78, 82, 78, and 82. The candidate's row-data store instruction is four CPU cycles at every
+position, and its between-store path is unchanged within each 16-byte run. The mismatch therefore
+lies in the boundary path. For the first, second, fourth, and fifth boundaries, SWK uses the same
+ordinary `@column_done` route; the third additionally reloads the saved row for the plane handoff.
+UMC remains a black-box timing reference. A future candidate should first reproduce the five
+measured boundary gaps and the initial write phase, then check the full 96-write stream and
+Box Forum's row-30 latch before changing total service duration.
+
+The same phase probe's two small-object controls match UMC at every data write, including the
+boundary between their 16-byte groups. The large-object result repeats for both wrapped and
+unwrapped source/address shapes. This confines the observed boundary drift to the large-object
+writer path and makes the small writer a useful regression control for any shared setup changes.
+
+A temporary candidate with the large writer's pre-loop `NOP` removed advances every large-object
+data write by four master clocks while leaving the 46-clock row cadence and the inter-write gaps
+unchanged. The first-write residual moves from `+2` to `-2`; later run residuals move from
+`+4,+12,+18,+20,+28` to `0,+8,+14,+16,+24`. Small-object timestamps remain unchanged. This
+rejects removing that two-CPU-cycle `NOP` as the initial-phase correction: it over-advances by two
+master clocks and translates the whole large-object stream together. The first write needs a
+one-CPU-cycle phase adjustment, with separate boundary-path changes for the accumulating later
+residuals. This was a temporary firmware experiment and was not retained in the repository.
+
+Two further temporary candidates changed the large writer's pre-loop padding from `BIT` zero page
+plus `NOP` to absolute `BIT`, advancing its data stream by one CPU cycle. The isolated first write
+then matches UMC and the six residuals become `0,+2,+10,+16,+18,+26` clocks. The first candidate
+also shortens the call by two clocks. Over 1,000 controlled Box Forum frames, its first LCD
+difference moves from frame 67 to 258 and controlled LCD matches remain 993, but the first audio
+difference moves from frame 123 to 17 and audio matches fall from 393 to 313. A second candidate
+restores the cycle after the write stream by using an absolute store for the same scratch byte.
+Its isolated call duration matches UMC and its Box Forum first LCD difference returns to frame 67;
+controlled VRAM matches fall from 996 to 995, while audio returns to 393 matches with its first
+difference at frame 123. Neither candidate is retained. These results show that call-duration and
+interrupt phase effects need live replay alongside per-write alignment; simply moving this cycle
+does not resolve the frame-67 crossing while preserving the observed audio behavior.
+
+A live trace shows why the shorter candidate crosses the latch: its frame-67 `$F027` begins at
+4,719,474 clocks after entry, 20 clocks earlier than the baseline and equal to UMC's entry time.
+Its plane-0 `$03D0` write is at 4,767,368, equal to UMC. The duration-preserving candidate enters
+at the baseline time and writes at 4,767,388, still after the latch. In the shorter candidate,
+earlier calls from frame 13 onward finish four clocks sooner in this live workload, which changes
+the later caller phase. At frame 17 the compared audio buffers contain 789 and 790 samples, so the
+early frame-audio mismatch includes a frame-boundary sample-count difference.
+
+Another temporary candidate moves the large writer's `$00` and `$01` scratch initialization after
+the data stream and adjusts padding to preserve isolated and live call duration. In the isolated
+probe, its six write-group residuals versus UMC are `-22,-20,-12,-6,-4,+4` clocks, with the
+small-object controls unchanged. In Box Forum the disputed write advances to 4,767,366, before the
+row latch, while the call still enters at 4,719,494 and lasts 96,814 clocks. Over 1,000 frames,
+the controlled LCD and VRAM match counts improve from 993/996 to 995/997, the first controlled
+LCD difference moves from frame 67 to 196, and audio matches improve from 393 to 401 with the
+first difference still at frame 123. This candidate changes the timing of scratch writes visible
+to interrupt callbacks and deliberately advances isolated object writes relative to UMC; these
+tradeoffs require evaluation across callers before adopting it. The existing large-object phase
+test also rejects the changed write timestamps, as designed.
+
+The complete 62-cartridge, 1,000-frame pair sweep for that temporary candidate gains 17
+controlled LCD matches in aggregate, loses one controlled VRAM match, and loses 31 audio matches.
+Six cartridges gain and eight lose controlled LCD matches; five gain and seven lose controlled
+VRAM matches. Five gain and six lose audio matches. Devil Castle gains 15 controlled LCD, six
+controlled VRAM, and nine audio matches, while Kill Shot loses 43 audio matches and Cosmic
+Fighter loses 20 audio matches. The candidate is rejected: its output phase diverges from the
+same-entry UMC measurements and its scratch-write timing changes callback-visible state, alongside
+the measured cross-cartridge regressions. The next investigation should trace the earlier caller
+and IRQ phase that accounts for the 20-clock Box Forum entry offset, while retaining the measured
+large-object boundary timings as separate targets.
+
 
 - Local experiment: Box Forum, UMC versus SWK firmware SHA-256
   `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard
