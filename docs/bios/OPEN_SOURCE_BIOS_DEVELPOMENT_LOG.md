@@ -387,6 +387,47 @@ frame 82 and Tough Guy's moves from frame 208 to 53. These are temporary experim
 record-copy timing is now established across the tested slot and geometry matrix. The active
 record's capture, source, and write phases still require a compatible schedule.
 
+#### Aligning the background capture addresses
+
+A temporary firmware replaces the shared capture setup with separate large and small paths.
+Each uses the record's row and size directly to prepare the first LCD address, then rejoins
+the existing column cadence. A split in the linker layout keeps the existing branch page
+boundaries. Delays moved after capture preserve the tested call durations. With selector
+`$80`, all 256 synthetic cases match UMC on all 32,768 capture address writes and all
+32,768 record-copy writes. The cases span every record slot, eight X shifts, and the two
+source and destination wrap shapes. All 128 small-object data streams also match. The first
+large-object data write is still 38 clocks early and the residual reaches 12 clocks early at
+the last column. The stock prototype suite reaches that writer check and stops there.
+
+Moving the remaining 38 clocks of pre-control padding after the second large-object LCD
+control write aligns that write with UMC. This adjustment preserves the first source read
+and the later writer phases. It gives the same results in all six 1,000-frame cartridge
+comparisons as the fast capture paths alone. Moving 20 or 40 large-object clocks and 30
+or 50 small-object clocks from the capture-to-source interval to after the source reads
+changes the live IRQ chain further. The 40-clock large-object change recovers Mars Voyage's
+1,000 controlled VRAM matches and 759 audio matches, but brings Box Forum's first audio
+difference forward to frame 42. The first source reads before those changes are 134 clocks
+late for large objects and 164 late for small ones in the tested selector-`$80` cases.
+
+With the aligned capture paths and the original post-capture padding, Box Forum's first
+controlled LCD difference is frame 196. Its frame-88 audio difference comes from splitting
+the samples across different frame buffers. In a raw continuous comparison, the first unequal
+sample is still 95,934, in frame 123, and the candidate matches 314,672 of 788,716 samples
+versus 311,420 for the firmware baseline. Tough Guy preserves its comparison results.
+Incantational Couple still has an earlier continuous waveform difference at frame 217
+versus baseline frame 220. The six-cartridge comparison is a focused screen. These trial
+images remain temporary.
+
+The Mars Voyage frame-89 departure in the capture candidate is two pixels at x=104 and 106,
+row 67, while frame-boundary VRAM matches. The plane-1 write to `$086D` occurs at 6,389,326
+clocks after entry in UMC, after the 6,389,314 latch. The baseline SWK write also falls after
+the latch at 6,389,328. The candidate writes at 6,389,272, before the latch. Its call starts
+32 clocks early and the write within that call is 22 clocks early. A diagnostic replay delays
+only the candidate call entry by those 32 clocks. This removes the frame-90 VRAM departure
+at plane-1 `$024D`, but the `$086D` write still lands ten clocks before the row latch and both
+pixels still differ. The experiment separates the caller phase from the large-object write
+schedule. Matching the earlier capture phases alone leaves both downstream timing targets.
+
 - Local experiment: Box Forum, UMC versus SWK firmware SHA-256
   `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard
   controller-cycle schedule, 50 post-entry frames. No buttons are pressed in this window. Both
