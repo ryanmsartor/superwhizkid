@@ -23,7 +23,7 @@ The reference boundary is `$6020`, before the first cartridge instruction. All 1
 (62 cartridges under both authentic BIOS revisions) reach entry with matching CPU and non-phase
 configuration and zero mapper selections. Direct byte comparisons confirm paired RAM equality
 and serialized VRAM equality. Detailed RAM requirements are in
-[`BIOS_ENTRY_RAM_ANALYSIS.md`](BIOS_ENTRY_RAM_ANALYSIS.md); methods and historical results are in the
+[`BIOS_ENTRY_RAM_ANALYSIS.md`](BIOS_ENTRY_RAM_ANALYSIS.md); methods and supporting results are in the
 [entry-state research log](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#entry-state-research-informing-the-replacement).
 
 ## Common cartridge-entry contract
@@ -65,10 +65,8 @@ a compatibility policy that establishes a known silent entry state without assum
 power-on contents. It is not intended to reproduce authentic boot bus activity. Exact oscillator,
 noise, envelope, and output-sample phase remains a separate boot-timing concern, and differing phase
 can change diagnostic audio hashes even while the register state and cartridge sound program agree.
-In the previously measured Brick Blaster boot, SWK and UMC had the same entry sample phase, tone and noise
-state, but not the same envelope state: SWK's register-13 clear restarts the envelope.
-Compare continuous, sample-aligned audio streams as well as frame hashes; instruction-boundary
-overshoot can split identical samples across different frames.
+Current audio-phase validation remains open; compare continuous, sample-aligned streams as well as
+frame hashes because instruction-boundary overshoot can split identical samples across frames.
 
 ## Revision-dependent phase
 
@@ -88,8 +86,8 @@ Both phases boot the complete cartridge set. Exact phase is not established as a
 compatibility requirement, but progressive LCD and audio output remain phase-sensitive.
 
 **Replacement policy:** UMC is the canonical reference for exact entry and subsequent timing phase.
-Replacement comparisons may use SWK and UMC alone; Bit results remain historical
-evidence, not a proof that every untested behavior is identical. Matching entry master clocks alone
+Replacement comparisons may use SWK and UMC alone; Bit comparisons do not establish every untested
+behavior. Matching entry master clocks alone
 does not establish matching LCD, AY, or audio-sample state.
 
 ## Boot strategy
@@ -154,13 +152,12 @@ GAMATEBOOT_EXPERIMENTAL_BIOS=1 build-bios/gamateboot \
 ```
 
 `GAMATEBOOT_EXPERIMENTAL_BIOS=1` enables diagnostic traps for unsupported services and NMI paths.
-Each candidate BIOS must remain exactly 4 KiB. SWK's loading policy is frontend-only; reset retains
+The SWK BIOS image must remain exactly 4 KiB. Its loading policy is frontend-only; reset retains
 the loaded BIOS and content reload applies the selected priority.
 
-The startup mark uses 32 of the previously reserved 36 bytes at `$F823-$F846`. Three contiguous
-bytes remain there after the rectangle timing correction, and one byte remains at `$FFF9`; the former
-seven-byte alignment gap at `$F9F9-$F9FF` now holds a timing helper. Other padding may protect timing
-or placement and is not automatically available.
+The startup mark occupies 32 bytes at `$F823-$F842`. Three contiguous bytes remain at `$F843-$F845`,
+and one byte remains at `$FFF9`. The interval `$F9F9-$F9FF` contains a timing helper. Other padding
+may protect timing or placement and is not automatically available.
 
 Modern and legacy core options use UMC priority as the default. UMC priority tries UMC, Bit, then
 SWK; Bit priority tries Bit, UMC, then SWK; SWK priority tries SWK, UMC, then Bit. Invalid values
@@ -215,13 +212,13 @@ stay under temporary local storage.
 | `$F00C` plane clear | Exact controlled/lived scope | 247,326-master-clock uninterrupted duration, 12,800 VRAM writes and 13,602 LCD writes; Brick Blaster 7/8-IRQ calls match |
 | `$F00F` fixed clear | Exact tested write order and duration | 775 VRAM writes, 838 ordered LCD writes and 15,930 master clocks |
 | `$F012` glyph run | Exact tested duration; phase partial | Exact tested selector, crossing, width and first Brick Blaster live call; LCD-write timestamps and wider callback contexts remain open |
-| `$F015` bitmap copy | Exact tested duration; ordinary write phase matched | 1x256-4x256 durations 19,822/39,410/58,998/78,586 remain exact. The first frame-22 LDK call now matches all 73 UMC LCD-write timestamps and its 2,994-clock duration while retaining ordered writes and final VRAM. Synthetic 2-column/16-row phase coverage holds all 73 writes at the UMC-derived cadence. A/N/Z/C remain observed residue, not a caller requirement. The encoded 256-row helper accepts the bounded synthetic IRQ two clocks earlier than UMC; broader source-wrap, IRQ and callback phase remain open |
-| `$F018` pair stream | Exact tested duration and improved LCD phase | First Devil Castle and Brick Blaster call write timestamps are within eight clocks of UMC. All five IRQs in Brick Blaster's first call still match. Broader IRQ acceptance remains partial |
+| `$F015` bitmap copy | Exact tested duration; ordinary write phase matched | 1x256-4x256 durations 19,822/39,410/58,998/78,586 are exact. In the first frame-22 LDK call, all 73 UMC LCD-write timestamps and the 2,994-clock duration match with ordered writes and final VRAM. Synthetic 2-column/16-row phase coverage holds all 73 writes at the UMC-derived cadence. A/N/Z/C remain observed residue, not a caller requirement. The encoded 256-row helper accepts the bounded synthetic IRQ two clocks earlier than UMC; broader source-wrap, IRQ and callback phase remain open |
+| `$F018` pair stream | Exact tested duration; partial event/IRQ phase | First Devil Castle and Brick Blaster call write timestamps are within eight clocks of UMC. All five IRQs in Brick Blaster's first call match. Broader IRQ acceptance remains partial |
 | `$F01B` row stream | Exact tested | Brick Blaster LCD timestamps, duration, ports, registers and peripherals match; 1,200 synthetic cases pass |
-| `$F01E` two-pass tile stream | Exact tested duration and improved LCD phase | Address and data writes match UMC in the Insect War frame-502 replay. Tested matrices and callback cases retain A/X/Y/V/D/I. N/Z/C and final `$000-$003`/`$018-$01B` remain relaxed. Control and general live event timing remain partial |
+| `$F01E` two-pass tile stream | Exact tested duration; partial live event phase | Address and data writes match UMC in the Insect War frame-502 replay. Tested matrices and callback cases retain A/X/Y/V/D/I. N/Z/C and final `$000-$003`/`$018-$01B` remain relaxed. Control and general live event timing remain partial |
 | `$F021` literal row stream | Exact tested duration; IRQ phase partial | 320 synthetic streams and 27 authentic-entry calls per BIOS match UMC/Bit duration and checked output; callback and general IRQ contexts remain open |
 | `$F024` record initialization | Exact controlled | 824 clocks and 32 `$FF` writes in D-clear synthetic calls; D-set/interrupt spans remain open |
-| `$F027` compositor | Exact measured ordinary masked durations; improved event phase, partial IRQ/callback phase | Large-object source reads match UMC's 52-clock cadence and within-column writes its 46-clock cadence; first data write is two clocks late. Magic Jigsaw's frame-13 VRAM/frame-14 pixel split is fixed. Broader redraw, IRQ, callback and record-boundary behavior remains partial |
+| `$F027` compositor | Exact duration for measured ordinary masked calls; partial event/IRQ phase | Large-object source reads match UMC's 52-clock cadence and within-column writes its 46-clock cadence; first data write is two clocks late. Magic Jigsaw matches at frames 13-14; its later frame 20/80 splits remain |
 | `$F02A` plane-0 fill | Exact controlled duration; IRQ phase partial | `126 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 202/350/19,582/4,792; address/data write phase matches the measured Dinosaur Park call |
 | `$F02D` plane-1 fill | Exact controlled duration; IRQ phase partial | `120 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 196/344/19,576/4,786; address/data write phase matches the measured Dinosaur Park call |
 | `$F030` pseudorandom step | Exact uninterrupted | 174 clocks for nonzero input, 188 for zero |
@@ -234,22 +231,21 @@ stay under temporary local storage.
 | UART receive NMI and `$6023` | Cleared for synthetic scope | Disabled/direct/absolute-JMP synthetic calls take 66/110/116 clocks; all 64 P combinations and 256 stack pointers pass |
 | BRK and `$6026` | Cleared for synthetic scope | 65,536 private-cartridge cases pass for P/S/callback/enabled form combinations |
 | IRQ callback wrapper | Exact in measured synthetic carry/dispatch scope | Disabled durations 142/182/222/262/268 clocks across 0-3 carries and full wrap; enabled callback entry at 108/148/188/228/234 clocks |
-| Runtime IRQ acceptance | Partial | Before the startup-art change, first `$F018` matched all five IRQs, `$F015` IRQ 254 and `$F027` IRQ 255 matched; first drift was IRQ 256, frame 116: 8,389,302 UMC / 8,389,306 SWK post-entry clocks |
-| `$F027` object record 7 | Fixed for controlled synthetic scope | Record 7 now uses the 16-row large-object model: 96 writes and 34,200 masked clocks in the focused shift-3 case; record 8 remains on the 8-row path |
+| Runtime IRQ acceptance | Partial | Selected service and wrapper cases match; general acceptance and handler timing are not exact. Detailed boundaries are in the development log |
+| `$F027` object record 7 | Fixed for controlled synthetic scope | Record 7 uses the 16-row large-object model: 96 writes and 34,200 masked clocks in the focused shift-3 case; record 8 remains on the 8-row path |
 | IRQ/NMI aliasing | Open | Arbitrary callback RAM/LCD/stream/scratch mutation, nested IRQ/NMI and physical timing are not modeled |
 | Save/reset/UART lifecycle | Cleared emulator scope | Exact-size loads, failed-load immutability, reset clearing and paused `$6023` callback resume pass |
 | Decimal/aliased sources | Open | D-set behavior and mutable I/O, scratch and stack aliases remain outside ordinary contracts |
 | Startup presentation | Partial | Independently authored mark during boot and at entry; interactive validation and broad gameplay remain open |
-| Startup boot timing/audio | Partial | Constant-time checksum aligns synthetic cartridge entry timing with UMC; continuous UMC audio comparison predates the startup-art change |
-| Broad cartridge validation | In progress | All 62 cartridges completed 1,000 controller-cycle frames in the latest paired UMC/SWK comparison. Across the F027 retiming, LCD matches rose 137 and VRAM matches rose 53; three titles regressed in each measure, and endpoint/audio differences remain |
-| Complete gameplay/link | Open | Cube Up qualitative gameplay run; no complete playthrough or live link/network validation |
+| Startup boot timing/audio | Partial | Synthetic entry timing matches UMC; continuous, sample-aligned audio comparison against UMC remains open |
+| Broad cartridge comparison | Complete for current scripted scope | All 62 cartridges completed the current 1,000-frame controller-cycle comparison; the table below reports LCD and VRAM results. Audio and longer gameplay are not covered |
+| Complete gameplay/link | Open | No complete playthrough or live link/network validation |
 
 ### UMC versus SWK: current 62-cartridge input comparison
 
 This comparison uses the current experimental SWK firmware image with SHA-256
 `0c4284b7d6e6c52039536f7c675450c8c7342b9c16b94ea2b9ce7ecac16d0c80` and the same emulator core
-for both BIOSes. It supersedes earlier snapshots after the `$F027` large-object source/writer
-retiming.
+for both BIOSes.
 Each cartridge independently boots to `$6020`, then runs for
 1,000 frame boundaries with the same `controller_cycle` input schedule. Frame 1 is the first
 boundary after entry and can contain part of the boot display. The input masks are active-high:
@@ -260,10 +256,8 @@ where each entry gives the first frame, hexadecimal mask and duration in frames.
 LCD equality compares all 160x150 progressively rendered pixel values exactly; VRAM equality
 compares all 16,384 bytes at the frame boundary. The raw comparison does not remove or normalize
 startup artwork: the different authentic and SWK logos can cause initial and persistent differences.
-In four sampled titles, the first boundary also retains already-rendered boot pixels: at entry
-the authentic framebuffer has 1,225 nonblank pixels where SWK's framebuffer is blank. Suppressing
-SWK's late VRAM-clear writes did not remove this mismatch; see the
-[startup presentation investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#independently-authored-startup-presentation).
+Startup artwork and entry phase are included in raw matches. The independent mark is not expected
+to match either authentic BIOS logo.
 “First match” is the first matching frame, “next diff” is the first differing frame after it, and
 “equal” counts all matching frames out of 1,000. Multi-value cells use an intentional line break:
 raw equality is stacked above the parenthesized `$F000`-controlled count; maximum values are
@@ -348,19 +342,11 @@ Across 62,000 sampled frames, 55,284 LCD frames and 55,261 VRAM frames matched i
 The controlled runs matched 59,343 and 59,364 respectively. All 62 cartridges matched at least
 one LCD and VRAM frame; after their first match, 42 later diverged in LCD and 41 in VRAM. A
 [Bomb Blaster investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-display-comparison-diagnosis)
-found that the different BIOS marks dominate its raw mismatch count, with additional phase-sensitive
-transient differences.
-
-For Insect War, VRAM first matches at frame 88 and LCD pixels at frame 89 as its startup display is
-replaced. Both stay matched through frame 1,000. The `$F01E` timing correction removes the former
-frame-502 VRAM and frame-504 LCD splits during the scripted Right+A press. See the
-[Insect War investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#insect-wars-late-initial-match-and-input-triggered-frame-split).
-
-For Devil Castle, the `$F018` timing correction removes the frame-7 LCD split and moves the first
-LCD difference to frame 396. The current comparison has 961 matching LCD frames and 971 matching
-VRAM frames; its first later VRAM difference remains at frame 10. The maximum differences
-observed during `$F027` remain.
-[Devil Castle investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#devil-castles-lcd-and-vram-split-frames).
+found that the differing BIOS marks account for many of its raw mismatches. Current residuals
+include Magic Jigsaw (LCD frame 20, VRAM frame 80), Witty Apee (LCD frame 16, VRAM frame 23), and
+Devil Castle (LCD frame 396, VRAM frame 10). Insect War first matches at VRAM frame 88 and LCD
+frame 89, then stays matched through frame 1,000. Causal traces and service-level results are in the
+[development log](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md).
 
 To regenerate the table with the current source, build the experimental firmware and comparison
 tool, then run the corpus driver. The directory must contain `gamate_bios_umc.bin` and the
@@ -373,156 +359,34 @@ tools/gamate-bios-pair-sweep.sh path/to/cartridges build-bios/gamate_bios_swk.bi
   1000 build-bios/gamatebioscompare > path/to/temporary/bios-pair-table.md
 ```
 
-The driver compares all `.bin` files in the directory, excluding the named UMC, Bit and SWK BIOS
-images and the supplied SWK image, and exits with an error if a cartridge fails or its display name
-would duplicate another row. Its results contain numerical summaries only; it does not retain BIOS,
-cartridge, RAM, VRAM or pixel data. Use temporary storage outside the repository for generated
-reports. When replacing the table, update its firmware revision and scope as well.
+The driver compares all `.bin` cartridges in the directory and excludes BIOS images. It exits with
+an error if a cartridge fails or its display name would duplicate a row. It emits numerical
+summaries only; generate reports in temporary storage.
 
-### Numerical timing residuals
+## Current gaps and next work
 
-Continuous Brick Blaster measurements in this table predate the startup-art change; isolated
-service measurements characterize their tested inputs rather than current gameplay. The F027 row
-also predates the later large-object writer correction documented in the development log.
+The 62-cartridge comparison shows the current output differences. Prioritize timing work when a
+focused trace connects a visible difference to a service or entry-state cause. Exact contracts are
+in the [runtime API](BIOS_RUNTIME_API_ANALYSIS.md); experiment history is in the
+[development log](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md).
 
-| Target | Current result | Remaining |
+| Area | Current gap | Next work |
 | --- | --- | --- |
-| `$F015` 256-row | Exact at 19,822/39,410/58,998/78,586 clocks for 1-4 columns | Nonzero-row repeated short-row wraps not classified by a fresh corpus |
-| `$F015` IRQ phase | Captured ordinary call accepts at 3,812 UMC/SWK; 19,734/19,426-clock live/masked duration; the first frame-22 LDK call matches all 73 UMC write timestamps | The encoded 256-row helper is two clocks early at one bounded IRQ boundary; general source-wrap, IRQ and callback phase remain partial |
-| `$F018` | Exact duration in 1,373 boundary, 1,280 live-status and 131,072 flag cases. All captured frames match in the first Devil Castle call replay. First Brick Blaster call's five IRQs and 152,264-clock duration match | First-plane data is four clocks late in sampled streams. Exact IRQ acceptance matches fall from 1,957 to 1,705 across 5,250 synthetic deadlines |
-| `$F027` replay | 642 captured-frame replays across Magic Jigsaw, Witty Apee and Brick Blaster match UMC in ordered LCD values, final VRAM and total call duration; Magic Jigsaw mismatch counts improved from 24 to 11 (IRQ enabled) and 23 to 11 (masked) | Event phase, scratch-write timing, stack footprint, callback/NMI, alias and decimal edges; Cube Up validation is not current |
-| `$F027` IRQ phase | Focused IRQ/deadline probes and measured live-call comparisons | Boundary acceptance is not generally exact; the 5,636/10,508 capture-window result is historical and does not validate the later writer correction |
-| `$F027` background capture | Four ordinary/wrapped large/small shapes match every high/low write, VRAM read and buffer-store timestamp; first masked Brick Blaster capture and following control also match | Subsequent source/composite scheduling remains partial; arbitrary callbacks, NMI and aliases remain open |
-| `$F027` composite phase | Large-object source reads and within-column writes match UMC cadence; first data write is two clocks late in ordinary and wrapped tests | Tile/column transitions, small-object cadence, callback, alias and stack behavior remain open |
-| `$F01E` | Exact duration in 838 boundary, 1,280 status and 1,024 flag cases. Address and data timestamps match in both Insect War replays and all 18 masked Time Warrior replays. Full corpus gains 50 LCD and 50 VRAM matches | LCD control remains 24 clocks early in Insect War. General live event and IRQ timing, callback mutation, aliases and NMI remain open |
-| `$F021` | Zero duration residual in 320 synthetic streams and 27 masked/live authentic-entry calls per BIOS; no regression in a single-shape IRQ deadline grid | General IRQ/NMI, callback mutations and aliases remain open |
-| `$F02A/$F02D` fill | Matched address/data-write timestamps in one captured Dinosaur Park shape; 1x1 and 2x3 synthetic IRQ output comparisons improve without regressions in the tested deadline grid | Control write remains four clocks early; arbitrary callbacks, NMI and general IRQ acceptance remain open |
-| Reset/entry | Brick Blaster SWK and UMC at 30,239,372 master clocks with matching sample/tone/noise phase in the earlier measurement; Bit at 30,239,430 | Entry envelope differs; current audio phase and physical phase remain open |
-| Brick Blaster excluding artwork, before startup art | First IRQ drift: IRQ 256 in frame 116 (+4 clocks); first audio/video/VRAM differences: frames 136/389/615 (video 5 pixels, VRAM 2 bytes) | Source/composite scheduling and general IRQ acceptance; frame 387's compositor starts 112 clocks early |
+| `$F027` output timing | Magic Jigsaw first diverges again at LCD frame 20 and VRAM frame 80; Witty Apee at LCD frame 16 and VRAM frame 23. | Trace event differences tied to these frame outputs; preserve exact call-duration contracts and avoid regressions across the corpus. |
+| Service interrupt phase | `$F015`, `$F018`, `$F027`, and `$F00F` have measured IRQ-boundary or live-event residuals outside their exact tested cases. | Extend representative caller, source-wrap, IRQ, and callback cases where output depends on the boundary; do not infer success from isolated IRQ matches alone. |
+| Callback and alias behavior | Arbitrary callback mutation, nested IRQ/NMI, D-set paths, and mutable I/O/stack aliases are not fully specified. | Add caller-shaped probes for demonstrated cases and document the supported boundary in each service contract. |
+| Startup display and audio | The independent mark is implemented, but interactive presentation and continuous sample-aligned UMC audio comparison remain incomplete. | Validate startup and gameplay interactively; compare continuous audio after the current artwork and timing changes. |
+| Gameplay and link | The 1,000-frame scripted comparison does not establish complete playthrough or live link behavior. | Extend representative gameplay, NMI/link, and long-run coverage before claiming drop-in equivalence. |
 
-### Brick Blaster timing before the startup-art change
-
-In the earlier 1,000-frame no-input run, the frame-387 compositor entered 112 clocks early in
-SWK. Same-entry replay matched frame 389, which points to accumulated phase before compositor
-entry. Audio envelope state and runtime IRQ/callback timing remain separate issues. The
-[background-capture experiment](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#corpus-and-general-method)
-records the IRQ offsets, first audio/video differences, and equal call-relative row writes.
-The controlled wait-service reads remain at `6 + 16*n` clocks.
-
-### F027 event-phase status and remaining deficiencies
-
-First-call measurements below use masked IRQs and call-relative master clocks, except where noted.
-
-The Witty Apee capture below predates the later large-object writer correction. After correcting
-`$F00F`'s LCD write order, its 1,000-frame UMC/SWK comparison had 2 LCD-matching frames before
-the next difference at frame 11, and 6 VRAM-matching frames before the next difference at frame
-23. Same-entry replay of Witty's third
-`$F027` call (frame 8) gives equal masked duration (138,014 clocks), ordered LCD values (1,912
-events), and VRAM output, but not event phase: the first control write is at 164 SWK / 166 UMC, the
-first selector high-address write at 260 / 226, the final selector low-address write at 1,016 / 694,
-and the first redraw data write at 1,328 / 934. Selector rows are spaced 84 SWK / 50 UMC clocks.
-This call also produces a captured-frame mismatch in the masked same-entry replay. These results
-identified large-redraw selector traversal as a correction target; they did not prove that it alone
-caused the uninterrupted frame-11 divergence.
-
-The initial correction proposal was to reduce work inside the selector-row traversal and move any
-balancing work after the redraw writes, preserving call duration, selector order, source reads,
-scratch effects, IRQ-visible boundaries, and callback behavior. Its planned validation covered the
-Witty replay and existing large/small, wrapped, selector, and IRQ-phase matrices.
-The first cursor-only rewrite is rejected: it improved row spacing and first-data timing but left the
-earliest Witty divergence unchanged, worsened maximum pixel difference, and missed a tested IRQ
-boundary by two master clocks. A paired 62-cartridge, 1,000-frame-per-title corpus comparison
-confirmed mixed results: aggregate raw LCD matches fell by 5 frames (5 titles improved, 6 regressed),
-while raw VRAM matches rose by 6 (9 improved, 3 regressed). Under the `$F000`-controlled comparison,
-LCD matches fell by 6 and VRAM matches rose by 8. Maximum pixel difference increased by 16 in Devil
-Castle and by 11 in Witty Apee; Witty's earliest LCD/VRAM divergences stayed at frames 11/23. The
-two-clock IRQ miss and these cross-title tradeoffs rejected this rewrite. Full per-title totals are
-in the development log. The proposed follow-up was to correct first-address setup timing and pass
-the IRQ grid before another corpus sweep. A later large-object source/writer retiming addressed the
-Magic Jigsaw split and improved the aggregate corpus, as detailed in
-[Magic Jigsaw's compositor report](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#magic-jigsaws-transient-compositor-frame-split).
-In the current corpus comparison, Witty's first later LCD difference is frame 16 and its first
-later VRAM difference remains frame 23; it matches 819 LCD and 830 VRAM frames. The cursor rewrite
-remains rejected and is not the current implementation.
-
-| Event | SWK | UMC |
-| --- | ---: | ---: |
-| First redraw control write | 164 | 166 |
-| First selector high-address write | 260 | 226 |
-| Final selector low-address write | 1,016 | 694 |
-| Selector row spacing | 84 | 50 |
-| First redraw VRAM-data write | 1,328 | 934 |
-| First object background-capture control write | 14,486 | 14,486 |
-| Source reads completed at that control write | 208 | 208 |
-| Object-background high-to-low address spacing | 8 | 8 |
-| Large-object background row / first and second column-transition spacing, uninterrupted | 82 / 102 / 96 | Same |
-| Small-object background row / column-transition spacing, uninterrupted | 74 / 94 | Same |
-| Object-background plane transition | 146 | 146 |
-| Post-capture large-object control write, event 449 | 22,676 | 22,676 |
-| First large-object source read / first buffer store | 9,836 / 9,850 | 9,632 / 9,642 |
-| Large-object source read spacing / tile transition | 52 / 456 | 52 / 422 |
-| First large-object data write (ordinary synthetic case) | 20,864 | 20,862 |
-| Large-object data write spacing within a column | 46 | 46 |
-| Large-object output column transitions | 78 / 78 / 82 / 78 / 78 | 76 / 70 / 76 / 76 / 70 |
-| First small-object source read / first buffer store | 6,978 / 6,988 | 6,862 / 6,872 |
-| Large-object composite pair spacing | 90 | 90 |
-| Small-object composite pair spacing | 90 | 92 |
-
-- Background capture precedes object-source fetches/shifts. Large objects rewrite control 148 clocks
-  after the final captured buffer store, before source reads; the next control precedes output.
-- The large-object source and writer timing correction closes Magic Jigsaw's frame-13 VRAM and
-  frame-14 LCD differences. Its 1,000-frame UMC/SWK controller-cycle run next differs at frames
-  80 and 20, respectively. The later differences warrant separate traces. Prioritize the
-  remaining redraw and tile transition timing when a continuous replay ties them to output.
-- For selector `$80`, the 16×16 loader reads source-address blocks in the order base+`$00-$07`,
-  base+`$10-$17`, base+`$08-$0F`, base+`$18-$1F`, then repeats for plane 1. This supports
-  advancing the second tile of each block from the first rather than re-running complete tile
-  selection at every eight-row boundary.
-- The background reader and fixed-budget timing helper use temporary two-byte stack frames.
-  Exact stack footprint, arbitrary callback mutation, NMI, D-set behavior and aliases remain outside
-  the checked contract.
-- Wider IRQ phase remains partial: `$F018` probes match 337/884 and 729/2,551 deadlines;
-  the F027 capture-window probe matches 5,636/10,508. Earlier redraw/object-window results are
-  historical, not a fresh validation of this change.
-  Shape definitions, regressions, before/after data and rejected variants are in the development log.
-- Space for the reader is reclaimed from `$F00F`'s fixed ready delay. Its 15,930-clock masked duration,
-  hardware-write phase and checked IRQ-return ABI are preserved, but its IRQ acceptance is not:
-  the tail-window probe matches 142/465 UMC deadlines. This is a documented layout tradeoff, not a
-  claim of improved `$F00F` interrupt phase.
-
-### Next steps
-
-1. Validate startup presentation interactively and extend gameplay, callback/NMI, alias and cartridge
-   coverage before claiming drop-in equivalence.
-2. Recheck continuous audio/video comparisons after the startup-art change, separating visible
-   compatibility issues from isolated timing differences.
-3. Broaden `$F015` validation across source wraps, encoded 256-row IRQ boundaries, NMI and callback
-   mutation while preserving its ordinary write-phase lock.
-4. Investigate remaining F027 and F00F event/IRQ phase differences when tied to an observed
-   compatibility issue; preserve the established capture and duration contracts.
-5. Validate record 7 across authentic snapshots and callback/IRQ mutation.
-
-### Validation matrix
-
-| Area | Synthetic/corpus scope | Result |
-| --- | --- | --- |
-| Reset/protection/IRQ/NMI | Boot, rejected boot, counter carry, gated callbacks, unsupported traps | Pass within purpose-written synthetic boundary |
-| Glyph, stream and fill services | 256 selectors, ordered pairs, 256-tile/column/row, wrapped stack/stream and plane shapes | Pass where listed in the function table |
-| `$F015` IRQ timing | Two synthetic geometries x two D/V statuses; five-shape/5,839-deadline probe; four authentic calls in 16 masked/live/entry-lag replays | Focused regressions pass UMC/SWK; replay durations, ordered LCD values and final VRAM match; broader phase remains partial |
-| `$F018` | 1,373 boundary/layout, 1,280 live-status, 131,072 flag cases | All matched non-timing behavior and duration |
-| `$F027` | Synthetic selector/redraw/object matrix plus authentic-snapshot replays | Masked replay duration exact in the listed scopes |
-| `$F027` IRQ/event timing | Three redraw and three object IRQ deadlines with two entry statuses; 256 complete captured-row sequences across four shapes; three composite-order cases; four-shape/10,508-deadline capture-window probe; 674 authentic replays | Focused regressions pass UMC/SWK; capture bus schedule exact in tested scope; historical first continuous IRQ difference was IRQ 256 (+4 clocks); general phase partial |
-| `$F00F` layout dependency | Masked control/status matrix; four late IRQ deadlines with two entry statuses; 465-deadline tail grid | Duration, hardware phase and checked return ABI preserved; IRQ acceptance partial |
-| Cube Up campaigns | Not current for the latest timing changes | Scripted/qualitative gameplay evidence is in the development log; complete gameplay remains unvalidated |
-| Cartridge sweep | 62 titles, previous/current SWK, no input, 1,000-frame target | All 62 current runs completed; the previous build failed in Dinosaur Park. Among the 61 completed pairs, sampled frame-1000 video and VRAM differed only in Baseball; PC, RAM and sampled audio also changed in some titles |
-| Physical/link/playthrough | Not covered | Open |
+Authentic BIOS support remains the default until the open service, presentation, and gameplay gaps
+are closed; SWK remains experimental rather than drop-in equivalent.
 
 ## Entry-memory policy
 
 | Area | Current policy | Boundary |
 | --- | --- | --- |
 | Authentic boot | Preserve BIOS-produced WRAM/VRAM | Do not replace execution with a captured-state template |
-| Replacement VRAM | Clear all 16 KiB, then draw the independent startup mark in both planes | Arbitrary nonzero contents are unsafe; the earlier cleared-VRAM experiments do not establish equivalence of the new mark |
+| Replacement VRAM | Clear all 16 KiB, then draw the independent startup mark in both planes | Arbitrary nonzero contents are unsafe; retain this policy |
 | Replacement WRAM | Fill 1 KiB with `$FF`, then clear `$000-$01F` | Blanket zero or `$FF` fill alone is insufficient |
 | Functional low RAM | Set `$004=$47`, `$005-$00A=$FF`, `$000C=$01`, periodic-IRQ counter and nonzero `$F030` state | Use UMC entry-counter/LFSR phase; alternative valid phases are observably nonequivalent |
 | Position inputs | Set `$021=$00`; retain `$022=$FF` | BIOS initializes `$021`; `$022` uses emulator reset fill. Both are inputs in selected F027 contexts |
@@ -540,19 +404,3 @@ Methods, discrepant reports and title-specific results are in the
 Detailed field, byte and phase requirements are in
 [`BIOS_ENTRY_RAM_ANALYSIS.md`](BIOS_ENTRY_RAM_ANALYSIS.md); the software purposes of `$00CE` and
 `$021F` remain unresolved.
-
-## Validation required before removing the BIOS requirement
-
-The following work remains necessary:
-
-1. Close remaining register, flag, RAM, event-phase and hardware-semantic gaps for the 18 service slots
-   identified in [`BIOS_RUNTIME_API_ANALYSIS.md`](BIOS_RUNTIME_API_ANALYSIS.md).
-2. Extend runtime coverage beyond the unattended 1,000-frame baseline with representative gameplay
-   and link activity.
-3. Validate the replacement against the selected UMC entry phase across the complete corpus,
-   including LCD, AY and audio-sample state.
-4. Extend reset, save-state, NMI, IRQ, UART and frontend intro-skip validation beyond controlled tests.
-5. Keep replacement-firmware tests purpose-written and free of authentic byte sequences or assets.
-
-Until these gaps are closed, authentic BIOS support remains the default and SWK remains experimental
-rather than drop-in equivalent.
