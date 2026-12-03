@@ -221,7 +221,7 @@ stay under temporary local storage.
 | `$F01E` two-pass tile stream | Exact tested duration and improved LCD phase | Address and data writes match UMC in the Insect War frame-502 replay. Tested matrices and callback cases retain A/X/Y/V/D/I. N/Z/C and final `$000-$003`/`$018-$01B` remain relaxed. Control and general live event timing remain partial |
 | `$F021` literal row stream | Exact tested duration; IRQ phase partial | 320 synthetic streams and 27 authentic-entry calls per BIOS match UMC/Bit duration and checked output; callback and general IRQ contexts remain open |
 | `$F024` record initialization | Exact controlled | 824 clocks and 32 `$FF` writes in D-clear synthetic calls; D-set/interrupt spans remain open |
-| `$F027` compositor | Exact measured ordinary masked durations; partial IRQ/event phase | Brick Blaster first-call IRQs 255-258 match UMC at clocks 842/33,614/66,382/99,152; second-call IRQs 259/260 match at 10,022/42,790. Background high/low address writes are eight clocks apart. Record-7 size boundary remains open |
+| `$F027` compositor | Exact measured ordinary masked durations; improved event phase, partial IRQ/callback phase | Large-object source reads match UMC's 52-clock cadence and within-column writes its 46-clock cadence; first data write is two clocks late. Magic Jigsaw's frame-13 VRAM/frame-14 pixel split is fixed. Broader redraw, IRQ, callback and record-boundary behavior remains partial |
 | `$F02A` plane-0 fill | Exact controlled duration; IRQ phase partial | `126 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 202/350/19,582/4,792; address/data write phase matches the measured Dinosaur Park call |
 | `$F02D` plane-1 fill | Exact controlled duration; IRQ phase partial | `120 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 196/344/19,576/4,786; address/data write phase matches the measured Dinosaur Park call |
 | `$F030` pseudorandom step | Exact uninterrupted | 174 clocks for nonzero input, 188 for zero |
@@ -241,14 +241,15 @@ stay under temporary local storage.
 | Decimal/aliased sources | Open | D-set behavior and mutable I/O, scratch and stack aliases remain outside ordinary contracts |
 | Startup presentation | Partial | Independently authored mark during boot and at entry; interactive validation and broad gameplay remain open |
 | Startup boot timing/audio | Partial | Constant-time checksum aligns synthetic cartridge entry timing with UMC; continuous UMC audio comparison predates the startup-art change |
-| Broad cartridge validation | In progress | All 62 cartridges completed 1,000 input-driven frames in a UMC/SWK comparison after the checksum timing change. Some per-game match counts decreased; endpoint timing and audio differences remain |
+| Broad cartridge validation | In progress | All 62 cartridges completed 1,000 controller-cycle frames in the latest paired UMC/SWK comparison. Across the F027 retiming, LCD matches rose 137 and VRAM matches rose 53; three titles regressed in each measure, and endpoint/audio differences remain |
 | Complete gameplay/link | Open | Cube Up qualitative gameplay run; no complete playthrough or live link/network validation |
 
-### UMC versus SWK: 62-cartridge input comparison
+### UMC versus SWK: current 62-cartridge input comparison
 
-The snapshot below uses the current experimental SWK firmware and the same emulator core for
-both BIOSes. The SWK image's SHA-256 is
-`d334008d194cfed83ab0a76f177d424779ffebe8c33c1d3ee675c45486218514`.
+This comparison uses the current experimental SWK firmware image with SHA-256
+`0c4284b7d6e6c52039536f7c675450c8c7342b9c16b94ea2b9ce7ecac16d0c80` and the same emulator core
+for both BIOSes. It supersedes earlier snapshots after the `$F027` large-object source/writer
+retiming.
 Each cartridge independently boots to `$6020`, then runs for
 1,000 frame boundaries with the same `controller_cycle` input schedule. Frame 1 is the first
 boundary after entry and can contain part of the boot display. The input masks are active-high:
@@ -288,15 +289,15 @@ frame. Pressed reads count controller reads while any button is held.
 | Bomb Blaster (Alt) | 2 | 8 | 5 | 8 | 168<br>(940) | 172<br>(951) | 171<br>[802] | 68<br>[765] | 55<br>55 |
 | Bomb Blaster | 2 | 8 | 5 | 8 | 168<br>(940) | 172<br>(951) | 171<br>[802] | 68<br>[765] | 55<br>55 |
 | Boom | 2 | 475 | 5 | 514 | 973<br>(973) | 975<br>(975) | 8<br>[971] | 1<br>[514] | 20<br>20 |
-| Box Forum | 2 | 35 | 5 | 45 | 979<br>(979) | 988<br>(988) | 23<br>[67] | 7<br>[77] | 35<br>35 |
-| Brick Blaster | 2 | 116 | 5 | 116 | 718<br>(982) | 719<br>(985) | 123<br>[116] | 64<br>[116] | 49<br>49 |
-| Cosmic Fighter | 2 | 472 | 5 | 488 | 982<br>(982) | 987<br>(987) | 16<br>[595] | 6<br>[524] | 3030<br>3030 |
+| Box Forum | 2 | 45 | 5 | 152 | 986<br>(986) | 990<br>(990) | 10<br>[45] | 4<br>[152] | 35<br>35 |
+| Brick Blaster | 2 | 116 | 5 | 116 | 721<br>(985) | 719<br>(985) | 123<br>[116] | 64<br>[116] | 49<br>49 |
+| Cosmic Fighter | 2 | 472 | 5 | 477 | 987<br>(987) | 983<br>(983) | 8<br>[617] | 4<br>[674] | 3030<br>3030 |
 | Cube Up | 2 | 9 | 5 | 9 | 685<br>(998) | 679<br>(995) | 123<br>[9] | 64<br>[9] | 27<br>27 |
-| Devil Castle | 2 | 396 | 5 | 10 | 932<br>(932) | 960<br>(960) | 22<br>[418] | 8<br>[892] | 50<br>50 |
+| Devil Castle | 2 | 396 | 5 | 10 | 961<br>(961) | 971<br>(971) | 16<br>[587] | 8<br>[555] | 50<br>50 |
 | Dino Ball | 2 | 786 | 5 | — | 997<br>(997) | 996<br>(996) | 5<br>[959] | 0<br>— | 8<br>8 |
 | Dino Bibo | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 712<br>712 |
 | Dinosaur Park | 2 | 244 | 5 | 200 | 995<br>(995) | 967<br>(967) | 6<br>[497] | 2<br>[497] | 32<br>32 |
-| Enchanted Bricks | 2 | 8 | 5 | 8 | 237<br>(965) | 237<br>(980) | 139<br>[161] | 71<br>[39] | 17<br>17 |
+| Enchanted Bricks | 2 | 8 | 5 | 8 | 239<br>(973) | 238<br>(985) | 139<br>[161] | 70<br>[13] | 17<br>17 |
 | Famous 7 | 553 | — | 555 | — | 448<br>(448) | 446<br>(446) | 0<br>— | 0<br>— | 16596<br>16596 |
 | Fantasy Travel | 2 | — | 5 | 334 | 999<br>(999) | 995<br>(995) | 0<br>— | 1<br>[334] | 5<br>5 |
 | Fist of Thunder | 2 | 731 | 5 | — | 997<br>(997) | 996<br>(996) | 3<br>[731] | 0<br>— | 197753<br>197753 |
@@ -306,25 +307,25 @@ frame. Pressed reads count controller reads while any button is held.
 | Fortune 'n Luck | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 517<br>517 |
 | Further Adventures of Hannibal The Cat | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 542<br>542 |
 | GP Race | 2 | 6 | 5 | — | 998<br>(998) | 996<br>(996) | 5<br>[6] | 0<br>— | 9131<br>9131 |
-| Galaxy Invaders | 7 | 22 | 10 | 61 | 935<br>(935) | 961<br>(961) | 23<br>[49] | 13<br>[130] | 34<br>34 |
+| Galaxy Invaders | 7 | 22 | 10 | 83 | 947<br>(947) | 966<br>(966) | 23<br>[49] | 12<br>[313] | 34<br>34 |
 | Hot Hero | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 542<br>542 |
-| Incantational Couple | 2 | 157 | 5 | 155 | 986<br>(986) | 980<br>(980) | 20<br>[288] | 14<br>[602] | 23<br>23 |
+| Incantational Couple | 2 | 254 | 5 | 155 | 993<br>(993) | 986<br>(986) | 20<br>[288] | 3<br>[319] | 23<br>23 |
 | Insect War | 89 | — | 88 | — | 912<br>(912) | 913<br>(913) | 0<br>— | 0<br>— | 537<br>537 |
 | Jewelriss | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 68068<br>68070 |
 | Kiki Inland | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 3539<br>3539 |
-| Kill Shot | 2 | 387 | 5 | 380 | 992<br>(992) | 986<br>(986) | 36<br>[409] | 12<br>[724] | 297933<br>297902 |
-| Kung-Fu Fighter | 2 | 89 | 5 | 64 | 984<br>(984) | 987<br>(987) | 30<br>[611] | 8<br>[649] | 26<br>26 |
-| Legend of Dragon Knight | 2 | 98 | 5 | 173 | 932<br>(932) | 943<br>(943) | 176<br>[778] | 19<br>[744] | 1<br>1 |
-| Magic Jigsaw | 2 | 14 | 5 | 13 | 928<br>(928) | 978<br>(978) | 99<br>[321] | 9<br>[88] | 52864<br>52882 |
+| Kill Shot | 2 | 404 | 5 | 380 | 992<br>(992) | 987<br>(987) | 36<br>[409] | 11<br>[724] | 297933<br>297876 |
+| Kung-Fu Fighter | 2 | 89 | 5 | 64 | 989<br>(989) | 988<br>(988) | 18<br>[594] | 8<br>[649] | 26<br>26 |
+| Legend of Dragon Knight | 2 | 98 | 5 | 173 | 929<br>(929) | 940<br>(940) | 176<br>[778] | 19<br>[744] | 1<br>1 |
+| Magic Jigsaw | 2 | 20 | 5 | 80 | 927<br>(927) | 978<br>(978) | 120<br>[760] | 11<br>[322] | 52864<br>52898 |
 | Marauder | 2 | 23 | 5 | 35 | 964<br>(964) | 971<br>(971) | 150<br>[708] | 4<br>[711] | 3<br>3 |
-| Mars Voyage | 2 | 70 | 5 | 330 | 975<br>(975) | 979<br>(979) | 54<br>[678] | 1<br>[330] | 45<br>45 |
+| Mars Voyage | 2 | — | 5 | 995 | 999<br>(999) | 995<br>(995) | 0<br>— | 1<br>[995] | 45<br>45 |
 | Mighty Boxer | 2 | 82 | 5 | 81 | 971<br>(971) | 979<br>(979) | 62<br>[503] | 2<br>[722] | 43332<br>43333 |
-| Mighty Tank | 2 | 260 | 5 | 31 | 985<br>(989) | 977<br>(982) | 123<br>[343] | 66<br>[347] | 163713<br>163714 |
+| Mighty Tank | 2 | 260 | 5 | 31 | 986<br>(990) | 977<br>(982) | 123<br>[343] | 66<br>[347] | 163713<br>163714 |
 | Mini Golf | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 185688<br>185688 |
-| Money Maze | 2 | 210 | 5 | 115 | 989<br>(989) | 985<br>(985) | 18<br>[264] | 8<br>[191] | 47<br>47 |
+| Money Maze | 2 | 210 | 5 | 151 | 993<br>(993) | 988<br>(988) | 10<br>[331] | 7<br>[173] | 47<br>47 |
 | Monster Pitfall | 2 | 198 | 5 | 209 | 993<br>(993) | 993<br>(993) | 10<br>[327] | 1<br>[209] | 40<br>40 |
-| Myth of Asamia | 2 | 70 | 5 | 447 | 960<br>(960) | 968<br>(968) | 28<br>[447] | 8<br>[750] | 42<br>42 |
-| Nightmare of Santa Claus | 2 | 618 | 5 | 650 | 975<br>(975) | 978<br>(978) | 19<br>[959] | 8<br>[650] | 8<br>8 |
+| Myth of Asamia | 2 | 70 | 5 | 447 | 957<br>(957) | 966<br>(966) | 28<br>[447] | 8<br>[750] | 42<br>42 |
+| Nightmare of Santa Claus | 2 | 618 | 5 | 650 | 982<br>(982) | 980<br>(980) | 17<br>[672] | 8<br>[650] | 8<br>8 |
 | One Million Whys | 553 | 764 | 555 | 760 | 447<br>(447) | 445<br>(445) | 4<br>[764] | 1<br>[760] | 195548<br>195549 |
 | Pharaoh Revenger | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 195573<br>195573 |
 | Pipemania | 2 | 969 | 5 | — | 997<br>(997) | 996<br>(996) | 5<br>[996] | 0<br>— | 138154<br>138154 |
@@ -332,21 +333,20 @@ frame. Pressed reads count controller reads while any button is held.
 | QuizFighter | 553 | 560 | 555 | 565 | 362<br>(362) | 376<br>(376) | 15<br>[566] | 1<br>[565] | 23<br>23 |
 | Riddle of the Ancient Tomb | 2 | 96 | 5 | 95 | 996<br>(996) | 981<br>(981) | 3<br>[96] | 1<br>[95] | 557<br>557 |
 | Robin Hood | 2 | — | 5 | 120 | 999<br>(999) | 994<br>(994) | 0<br>— | 10<br>[120] | 217<br>217 |
-| Snowman Legend | 2 | 630 | 5 | 472 | 998<br>(998) | 991<br>(991) | 4<br>[630] | 5<br>[772] | 24716<br>24716 |
+| Snowman Legend | 2 | 630 | 5 | 472 | 998<br>(998) | 992<br>(992) | 4<br>[630] | 2<br>[659] | 24716<br>24716 |
 | Tennis | 2 | 48 | 5 | 324 | 965<br>(965) | 982<br>(982) | 16<br>[48] | 2<br>[713] | 275503<br>275509 |
 | The Golden Pyramid | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 542<br>542 |
-| Time Warrior | 2 | 227 | 5 | 332 | 626<br>(994) | 620<br>(991) | 123<br>[332] | 64<br>[332] | 173214<br>173214 |
+| Time Warrior | 2 | 331 | 5 | 332 | 627<br>(995) | 623<br>(994) | 123<br>[332] | 64<br>[332] | 173214<br>173214 |
 | Tornado | 2 | 479 | 5 | 98 | 987<br>(987) | 974<br>(974) | 32<br>[557] | 2<br>[556] | 12<br>12 |
 | Tough Guy | 2 | 124 | 5 | 9 | 997<br>(997) | 989<br>(989) | 4<br>[515] | 1<br>[9] | 88<br>88 |
-| Treasure Hunter | 2 | 770 | 5 | 765 | 983<br>(983) | 983<br>(983) | 14<br>[824] | 12<br>[859] | 62<br>62 |
-| Vindicators | 2 | 304 | 5 | 44 | 625<br>(987) | 627<br>(992) | 123<br>[343] | 64<br>[343] | 34<br>34 |
-| Volcano Panic | 2 | 433 | 5 | 229 | 971<br>(971) | 966<br>(966) | 23<br>[806] | 9<br>[937] | 8<br>8 |
-| Witty Apee | 2 | 11 | 5 | 23 | 789<br>(937) | 823<br>(972) | 123<br>[172] | 65<br>[172] | 54079<br>54079 |
+| Treasure Hunter | 2 | 770 | 5 | 765 | 985<br>(985) | 983<br>(983) | 14<br>[824] | 12<br>[859] | 62<br>62 |
+| Vindicators | 2 | 332 | 5 | 44 | 627<br>(989) | 628<br>(993) | 123<br>[343] | 64<br>[343] | 34<br>34 |
+| Volcano Panic | 2 | 433 | 5 | 229 | 974<br>(974) | 968<br>(968) | 23<br>[806] | 8<br>[554] | 8<br>8 |
+| Witty Apee | 2 | 16 | 5 | 23 | 819<br>(966) | 830<br>(979) | 134<br>[172] | 65<br>[172] | 54079<br>54079 |
 | World Cup Soccer | 2 | — | 5 | — | 999<br>(999) | 996<br>(996) | 0<br>— | 0<br>— | 223528<br>223528 |
-
-Across 62,000 sampled frames, 55,147 LCD frames and 55,208 VRAM frames matched in the raw runs.
-The controlled runs matched 59,201 and 59,307 respectively. All 62 cartridges had matching LCD
-and VRAM frames. After the first match, 43 later diverged in LCD and 41 in VRAM. A
+Across 62,000 sampled frames, 55,284 LCD frames and 55,261 VRAM frames matched in the raw runs.
+The controlled runs matched 59,343 and 59,364 respectively. All 62 cartridges matched at least
+one LCD and VRAM frame; after their first match, 42 later diverged in LCD and 41 in VRAM. A
 [Bomb Blaster investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-display-comparison-diagnosis)
 found that the different BIOS marks dominate its raw mismatch count, with additional phase-sensitive
 transient differences.
@@ -357,8 +357,9 @@ frame-502 VRAM and frame-504 LCD splits during the scripted Right+A press. See t
 [Insect War investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#insect-wars-late-initial-match-and-input-triggered-frame-split).
 
 For Devil Castle, the `$F018` timing correction removes the frame-7 LCD split and moves the first
-LCD difference to frame 396. It has 932 matching LCD frames and 960 matching VRAM frames. The
-frame-10 `$F021` VRAM split and the maximum differences observed during `$F027` remain.
+LCD difference to frame 396. The current comparison has 961 matching LCD frames and 971 matching
+VRAM frames; its first later VRAM difference remains at frame 10. The maximum differences
+observed during `$F027` remain.
 [Devil Castle investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#devil-castles-lcd-and-vram-split-frames).
 
 To regenerate the table with the current source, build the experimental firmware and comparison
@@ -381,17 +382,18 @@ reports. When replacing the table, update its firmware revision and scope as wel
 ### Numerical timing residuals
 
 Continuous Brick Blaster measurements in this table predate the startup-art change; isolated
-service measurements characterize their tested inputs rather than current gameplay.
+service measurements characterize their tested inputs rather than current gameplay. The F027 row
+also predates the later large-object writer correction documented in the development log.
 
 | Target | Current result | Remaining |
 | --- | --- | --- |
 | `$F015` 256-row | Exact at 19,822/39,410/58,998/78,586 clocks for 1-4 columns | Nonzero-row repeated short-row wraps not classified by a fresh corpus |
 | `$F015` IRQ phase | Captured ordinary call accepts at 3,812 UMC/SWK; 19,734/19,426-clock live/masked duration; the first frame-22 LDK call matches all 73 UMC write timestamps | The encoded 256-row helper is two clocks early at one bounded IRQ boundary; general source-wrap, IRQ and callback phase remain partial |
 | `$F018` | Exact duration in 1,373 boundary, 1,280 live-status and 131,072 flag cases. All captured frames match in the first Devil Castle call replay. First Brick Blaster call's five IRQs and 152,264-clock duration match | First-plane data is four clocks late in sampled streams. Exact IRQ acceptance matches fall from 1,957 to 1,705 across 5,250 synthetic deadlines |
-| `$F027` replay | 142 no-input and 195 controller-cycle UMC Brick Blaster snapshots match masked/live durations, ordered LCD values, VRAM and checked non-stack state; captured-frame mismatches: 1 masked/2 live no-input, 0/0 controller-cycle | Event phase/order, stack footprint, callback/NMI, alias and decimal edges; Cube Up validation is not current |
-| `$F027` IRQ phase | 121,284/120,052-clock live/masked first-call duration; capture-window probe matches 5,636/10,508 deadlines | IRQ 256 is four clocks late; exact capture bus cadence does not establish exact intervening instruction/IRQ boundaries |
-| `$F027` background capture | Four ordinary/wrapped large/small shapes match every high/low write, VRAM read and buffer-store timestamp; first masked Brick Blaster capture and following control also match | IRQ boundaries and subsequent source/composite scheduling remain partial; arbitrary callbacks, NMI and aliases remain open |
-| `$F027` composite phase | Descending buffer order and 30-clock plane-pair separation; large-object pair cadence matches UMC at 90 clocks | Small-object pair cadence is 90 SWK / 92 UMC; general callback, alias and stack behavior remains open |
+| `$F027` replay | 642 captured-frame replays across Magic Jigsaw, Witty Apee and Brick Blaster match UMC in ordered LCD values, final VRAM and total call duration; Magic Jigsaw mismatch counts improved from 24 to 11 (IRQ enabled) and 23 to 11 (masked) | Event phase, scratch-write timing, stack footprint, callback/NMI, alias and decimal edges; Cube Up validation is not current |
+| `$F027` IRQ phase | Focused IRQ/deadline probes and measured live-call comparisons | Boundary acceptance is not generally exact; the 5,636/10,508 capture-window result is historical and does not validate the later writer correction |
+| `$F027` background capture | Four ordinary/wrapped large/small shapes match every high/low write, VRAM read and buffer-store timestamp; first masked Brick Blaster capture and following control also match | Subsequent source/composite scheduling remains partial; arbitrary callbacks, NMI and aliases remain open |
+| `$F027` composite phase | Large-object source reads and within-column writes match UMC cadence; first data write is two clocks late in ordinary and wrapped tests | Tile/column transitions, small-object cadence, callback, alias and stack behavior remain open |
 | `$F01E` | Exact duration in 838 boundary, 1,280 status and 1,024 flag cases. Address and data timestamps match in both Insect War replays and all 18 masked Time Warrior replays. Full corpus gains 50 LCD and 50 VRAM matches | LCD control remains 24 clocks early in Insect War. General live event and IRQ timing, callback mutation, aliases and NMI remain open |
 | `$F021` | Zero duration residual in 320 synthetic streams and 27 masked/live authentic-entry calls per BIOS; no regression in a single-shape IRQ deadline grid | General IRQ/NMI, callback mutations and aliases remain open |
 | `$F02A/$F02D` fill | Matched address/data-write timestamps in one captured Dinosaur Park shape; 1x1 and 2x3 synthetic IRQ output comparisons improve without regressions in the tested deadline grid | Control write remains four clocks early; arbitrary callbacks, NMI and general IRQ acceptance remain open |
@@ -407,25 +409,26 @@ entry. Audio envelope state and runtime IRQ/callback timing remain separate issu
 records the IRQ offsets, first audio/video differences, and equal call-relative row writes.
 The controlled wait-service reads remain at `6 + 16*n` clocks.
 
-### Current F027 event-phase deficiencies
+### F027 event-phase status and remaining deficiencies
 
 First-call measurements below use masked IRQs and call-relative master clocks, except where noted.
 
-Witty Apee is the next measured target. After correcting `$F00F`'s LCD write order, its 1,000-frame
-UMC/SWK comparison remains at 2 LCD-matching frames before the next difference at frame 11, and 6
-VRAM-matching frames before the next difference at frame 23. Same-entry replay of Witty's third
+The Witty Apee capture below predates the later large-object writer correction. After correcting
+`$F00F`'s LCD write order, its 1,000-frame UMC/SWK comparison had 2 LCD-matching frames before
+the next difference at frame 11, and 6 VRAM-matching frames before the next difference at frame
+23. Same-entry replay of Witty's third
 `$F027` call (frame 8) gives equal masked duration (138,014 clocks), ordered LCD values (1,912
 events), and VRAM output, but not event phase: the first control write is at 164 SWK / 166 UMC, the
 first selector high-address write at 260 / 226, the final selector low-address write at 1,016 / 694,
 and the first redraw data write at 1,328 / 934. Selector rows are spaced 84 SWK / 50 UMC clocks.
 This call also produces a captured-frame mismatch in the masked same-entry replay. These results
-make the large-redraw selector traversal the next correction target; they do not yet prove that it
-alone causes the uninterrupted frame-11 divergence.
+identified large-redraw selector traversal as a correction target; they did not prove that it alone
+caused the uninterrupted frame-11 divergence.
 
-The correction should reduce work inside the selector-row traversal and move any balancing work
-after the redraw writes, preserving the call duration, selector order, source reads, scratch effects,
-IRQ-visible boundaries, and callback behavior. Validate the Witty replay plus existing large/small,
-wrapped, selector, and IRQ-phase matrices before attributing any frame-level improvement to it.
+The initial correction proposal was to reduce work inside the selector-row traversal and move any
+balancing work after the redraw writes, preserving call duration, selector order, source reads,
+scratch effects, IRQ-visible boundaries, and callback behavior. Its planned validation covered the
+Witty replay and existing large/small, wrapped, selector, and IRQ-phase matrices.
 The first cursor-only rewrite is rejected: it improved row spacing and first-data timing but left the
 earliest Witty divergence unchanged, worsened maximum pixel difference, and missed a tested IRQ
 boundary by two master clocks. A paired 62-cartridge, 1,000-frame-per-title corpus comparison
@@ -433,9 +436,14 @@ confirmed mixed results: aggregate raw LCD matches fell by 5 frames (5 titles im
 while raw VRAM matches rose by 6 (9 improved, 3 regressed). Under the `$F000`-controlled comparison,
 LCD matches fell by 6 and VRAM matches rose by 8. Maximum pixel difference increased by 16 in Devil
 Castle and by 11 in Witty Apee; Witty's earliest LCD/VRAM divergences stayed at frames 11/23. The
-two-clock IRQ miss and these cross-title tradeoffs reject this rewrite. Full per-title totals are in
-the development log. A follow-up must correct first-address setup timing and pass the IRQ grid before
-another corpus sweep.
+two-clock IRQ miss and these cross-title tradeoffs rejected this rewrite. Full per-title totals are
+in the development log. The proposed follow-up was to correct first-address setup timing and pass
+the IRQ grid before another corpus sweep. A later large-object source/writer retiming addressed the
+Magic Jigsaw split and improved the aggregate corpus, as detailed in
+[Magic Jigsaw's compositor report](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#magic-jigsaws-transient-compositor-frame-split).
+In the current corpus comparison, Witty's first later LCD difference is frame 16 and its first
+later VRAM difference remains frame 23; it matches 819 LCD and 830 VRAM frames. The cursor rewrite
+remains rejected and is not the current implementation.
 
 | Event | SWK | UMC |
 | --- | ---: | ---: |

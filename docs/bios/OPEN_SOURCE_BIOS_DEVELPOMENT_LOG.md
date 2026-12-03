@@ -23,7 +23,7 @@ See the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md) for current status 
   Uninterrupted service timing excludes IRQ and NMI handler work. Live call totals can include
   effects from cartridge callbacks.
 
-## Witty Apee `$F00F` write-order correction and next desync target
+## Historical Witty Apee `$F00F` write-order correction and rejected cursor experiment
 
 - Compared UMC and SWK with Witty Apee using `gamatebiosprobe`, `gamatebioscalls`, and
   `gamatebioscompare`.
@@ -42,15 +42,16 @@ See the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md) for current status 
   and produce the same VRAM output, but the redraw event phase differs: first control 166/164,
   first selector high-address 226/260, last selector low-address 694/1,016, and first redraw data
   write 934/1,328 master clocks (UMC/SWK). Selector-row spacing is 50/84 clocks. The captured
-  frame differs in this same-entry replay. This supports the large-redraw selector traversal as the
-  next correction target, while not proving it is the only cause of the uninterrupted frame-11
-  divergence.
-- Next work: reduce selector-row traversal overhead, retain the selector/address/read/store order,
-  and move any duration-balancing work after the redraw writes. Require synthetic selector and
-  wrap matrices, exact ordered event timestamps, IRQ-boundary checks, the Witty same-entry replay,
-  and a fresh 1,000-frame Witty comparison before claiming a desync improvement. The current
-  replacement still has known broader `$F027` event-phase limitations; do not add a Witty-specific
-  delay or compensate in CPU/IRQ emulation.
+  frame differs in this same-entry replay. At the time, this supported the large-redraw selector
+  traversal as a correction target, without proving it was the only cause of the uninterrupted
+  frame-11 divergence.
+- At this stage, the next proposed work was to reduce selector-row traversal overhead while
+  preserving selector/address/read/store order, call duration, and IRQ-visible behavior. The
+  subsequent large-object source/writer retiming is recorded under
+  [Magic Jigsaw's compositor frame split](#magic-jigsaws-transient-compositor-frame-split).
+  That change improves the aggregate corpus and closes Magic Jigsaw's original split; it does not
+  eliminate Witty's mismatch: the refreshed comparison first differs again in LCD at frame 16
+  and in VRAM at frame 23.
 - Rejected large-redraw cursor-loop experiment: a temporary rewrite used the current row address in
   Y and precomputed each column address, then restored the 138,014-clock masked duration with 67
   CPU cycles after capture. It reduced selector-row spacing from 84 to 60 clocks and moved the
@@ -131,7 +132,7 @@ See the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md) for current status 
 
 - Local, read-only runs of both Bomb Blaster dumps and the UMC, Bit and SWK BIOSes used the
   1,000-frame controller-cycle schedule in the
-  [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md#umc-versus-swk-62-cartridge-input-comparison).
+  [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md#umc-versus-swk-current-62-cartridge-input-comparison).
   They used the emulator and experimental firmware at commit `277863e`.
 - For the ordinary dump, UMC versus SWK matches 166 LCD and 161 VRAM frames. Frame 7 already
   differs by 70 LCD pixels despite identical frame-boundary VRAM. At frame 8, the cartridge
@@ -2771,7 +2772,7 @@ cycle for Fist of Thunder and QuizFighter. Each schedule's occurrence was select
 
 - Long Start: `90:0x40:60,400:0x40:60,750:0x40:60`.
 - Menu actions: `90:0x80:20,130:0x40:60,260:0x10:12,310:0x20:12,500:0x40:30,580:0x10:12,630:0x20:12`.
-- Controller cycle: use the [standard schedule](BIOS_REPLACEMENT_ANALYSIS.md#umc-versus-swk-62-cartridge-input-comparison).
+- Controller cycle: use the [standard schedule](BIOS_REPLACEMENT_ANALYSIS.md#umc-versus-swk-current-62-cartridge-input-comparison).
 
 Build the diagnostic with `cmake --build build --target gamatebiosf030`; invoke it as
 `build/gamatebiosf030 BIOS_FILE CARTRIDGE_FILE full` for the exhaustive matrix. `sample` selects a
@@ -4913,7 +4914,10 @@ Magic Jigsaw, Legend of Dragon Knight, and Myth of Asamia lose 1, 3, and 3 match
 frames respectively. Cosmic Fighter, Legend of Dragon Knight, and Myth of Asamia lose 4, 3,
 and 2 matching VRAM frames. Witty Apee gains 30 LCD matches, with its maximum difference
 growing from 123 to 134 pixels. Mars Voyage has no later LCD divergence after first matching
-at frame 2 in the revised run.
+at frame 2 in the revised run. In the refreshed table, Witty first differs again in LCD at frame
+16 (previously frame 11) and in VRAM at frame 23; it matches 819 LCD and 830 VRAM frames. The full
+current per-title comparison is in the
+[replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md#umc-versus-swk-current-62-cartridge-input-comparison).
 
 ### IRQ-gated counter wait: `$F003`
 
