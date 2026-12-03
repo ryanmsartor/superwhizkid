@@ -31,13 +31,11 @@ static uint8_t pendingPresses;
 static const uint16_t* selectedPalette;
 static uint16_t contrastPalette[4];
 static const uint16_t* activePalette = contrastPalette;
-static const uint16_t originalPalette[4] = { 0xCE93, 0x8CEB, 0x5327, 0x1102 };
-static const uint16_t gamateLcdPalette[4] = { 0x8C6A, 0x6348, 0x3208, 0x1906 };
-static const uint16_t greyscalePalette[4] = { 0xFFFF, 0xAD55, 0x52AA, 0x0000 };
-static const uint16_t yellowRgbPalette[4] = { 0xD654, 0xEBF1, 0x2B47, 0x5C19 };
-static const uint16_t maximumContrastInk[4] = { 0x0040, 0x0848, 0x0000, 0x0000 };
-static uint16_t customPalette[4] = { 0xFFFF, 0xAD55, 0x52AA, 0x0000 };
-static uint16_t customMaximumContrastInk;
+static const uint16_t originalPalette[5] = { 0xCE93, 0x8CEB, 0x5327, 0x1102, 0x0040 };
+static const uint16_t gamateLcdPalette[5] = { 0x8C6A, 0x6348, 0x3208, 0x1906, 0x0848 };
+static const uint16_t greyscalePalette[5] = { 0xFFFF, 0xAD55, 0x52AA, 0x0000, 0x0000 };
+static const uint16_t yellowRgbPalette[5] = { 0xD654, 0xEBF1, 0x2B47, 0x5C19, 0x0000 };
+static uint16_t customPalette[5] = { 0xFFFF, 0xAD55, 0x52AA, 0x0000, 0x0000 };
 static unsigned selectedPaletteIndex;
 static uint16_t shades[3 * 256 + 1];
 static uint16_t lcdLevel[GAMATE_WIDTH * GAMATE_HEIGHT];
@@ -452,8 +450,7 @@ static void buildContrastPalette(void) {
 	unsigned br = selectedPalette[0] >> 11;
 	unsigned bg = selectedPalette[0] >> 5 & 63;
 	unsigned bb = selectedPalette[0] & 31;
-	uint16_t endpoint = selectedPaletteIndex == 4 ? customMaximumContrastInk :
-		maximumContrastInk[selectedPaletteIndex];
+	uint16_t endpoint = selectedPalette[4];
 	unsigned er = endpoint >> 11;
 	unsigned eg = endpoint >> 5 & 63;
 	unsigned eb = endpoint & 31;
@@ -510,8 +507,7 @@ static void readOptions(void) {
 			unsigned green = readCustomChannel(customColorKeys[color][1], 63, defaults[color][1]);
 			unsigned blue = readCustomChannel(customColorKeys[color][2], 31, defaults[color][2]);
 			uint16_t value = (uint16_t) (red << 11 | green << 5 | blue);
-			if (color < 4) customPalette[color] = value;
-			else customMaximumContrastInk = value;
+			customPalette[color] = value;
 		}
 	}
 	selectedPalette = selectedPaletteIndex == 1 ? gamateLcdPalette :
