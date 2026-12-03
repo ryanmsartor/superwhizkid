@@ -164,12 +164,13 @@ the source of each audio change. The current tables record the per-cartridge out
 ### Box Forum frame-67 row-30 write boundary
 
 The next controlled LCD difference after frame 45 is eight pixels at screen x=128–135, row 30.
-Frame-boundary VRAM still matches. The three row-30 LCD passes occur at offsets 4,767,376,
-4,767,534, and 4,767,698 master clocks after entry in both runs. For screen x=128 with zero X
-scroll, the sampled byte is VRAM address `$03D0` in plane 0. The UMC `$F027` write to that byte
-occurs at 4,767,368, eight clocks before pass 0. SWK writes it at 4,767,390, fourteen clocks
-after pass 0. The 22-clock separation puts the writes on opposite sides of the same LCD latch and
-accounts for the eight-pixel row difference. The following byte `$03D1` is written at 4,768,134
+Frame-boundary VRAM still matches. The first row-30 latch occurs at 4,767,370 master clocks after
+entry in both runs. The initial trace recorded the end of the instruction containing the event as
+4,767,376. For screen x=128 with zero X scroll, the sampled byte is VRAM address `$03D0` in plane 0.
+The UMC `$F027` write to that byte occurs at 4,767,368, two clocks before pass 0. SWK writes it at
+4,767,390, twenty clocks after pass 0. The 22-clock separation puts the writes on opposite sides
+of the same LCD latch and accounts for the eight-pixel row difference. The following byte
+`$03D1` is written at 4,768,134
 by UMC and 4,768,158 by SWK, after the pass-0 latch.
 
 The source is active object record 0, whose copied bytes are `$80,$18,$68,$00,$00,$88,$18,$6C`.
@@ -285,6 +286,106 @@ the measured cross-cartridge regressions. The next investigation should trace th
 and IRQ phase that accounts for the 20-clock Box Forum entry offset, while retaining the measured
 large-object boundary timings as separate targets.
 
+#### Tracing the previous call's IRQ and the frame-67 latch
+
+In the baseline, the third IRQ in the preceding `$F027` is accepted at 4,030,582 clocks after
+entry under UMC and 4,030,586 under SWK. Both calls return at 4,031,530. The IRQ timer restarts
+on acceptance, so the four-clock difference changes where the caller resumes its polling loop.
+The next `$F027` starts 20 clocks later under SWK. In a diagnostic replay, advancing SWK's IRQ
+age by four clocks immediately after that IRQ restores the later caller and `$F027` entry times.
+The disputed write still takes place at 4,767,370, coinciding with the first row-30 latch. Aligning
+both the earlier IRQ phase and the two-clock delay in the writer puts the write before the latch.
+The diagnostic age adjustment is evidence about causality.
+
+A temporary firmware candidate moves one CPU cycle from the large-source setup to the writer's
+final scratch store, and reads the fifth and sixth record bytes before advancing X twice. The copy
+keeps the same byte addresses and total duration. This restores the IRQ at 4,030,582 and the next
+`$F027` entry at 4,719,474. The `$03D0` write occurs at 4,767,368, matching UMC, and the first
+controlled LCD difference moves to frame 196. The 1,000-frame Box Forum comparison yields
+993 controlled LCD, 994 controlled VRAM, and 547 frame-audio matches, up from 393 audio matches.
+Frame 88 is the first frame-audio difference because one sample moves between adjacent frame
+buffers. With samples compared in continuous order, the first differing stereo sample moves from
+95,934 (frame 123) to 151,987 (frame 194). Each run produces 788,716 stereo samples.
+
+The 62-cartridge sweep rejects that candidate. Controlled LCD matches fall by 47, controlled
+VRAM matches fall by 96, and audio matches fall by 642. Mars Voyage loses 488 audio matches and
+Nightmare of Santa Claus loses 179. Legend of Dragon Knight loses 39 controlled LCD and 83 controlled
+VRAM matches. Two existing synthetic IRQ deadlines also regress, from 15,604 to 15,608 and
+20,432 to 20,444 master clocks on the tested calls. Restoring one cycle at the start of the
+large-object shift loop, and removing it at the end, recovers the latter deadline. In three
+41-deadline windows around the existing tests, that variant matches 56 of the reference IRQ
+acceptance times versus 47 for the baseline, with the first checkpoint still four clocks late.
+
+In a further trial, six clocks move out of the source setup and the source write to work RAM
+precedes the Y increment. The large-object shift receives equivalent padding before the loop, and
+the remaining balance is spent before composition and at the writer return. With the revised
+record copy, this trial accepts the last IRQ of the preceding Box Forum call at 4,030,582 and
+writes `$03D0` at 4,767,368. The calls ending in frames 57 and 67 retain their baseline durations.
+The synthetic firmware suite passes after updating the two first-write expectations
+to the values independently measured under UMC, 20,862 and 24,468 clocks. Across the three
+41-deadline windows, the trial matches 52 IRQ acceptance times versus 47 for the baseline. In
+Box Forum it moves the first controlled LCD difference from frame 67 to 196 and gains two
+controlled LCD matches. Controlled VRAM stays at 996 matches and frame-based audio stays at 393
+matches, with its first difference at frame 123. Removing the record-copy change from this trial
+still clears frame 67, but accepts the earlier IRQ four clocks before UMC and brings the first
+frame-audio difference forward to frame 82.
+
+The full 62-cartridge, 1,000-frame sweep rejects the revised candidate. Controlled LCD and VRAM
+matches fall by 11 and 26, and frame-audio matches fall by 519. Devil Castle gains ten controlled
+LCD, five controlled VRAM, and 15 audio matches. Mars Voyage loses 22 controlled LCD, 14 controlled
+VRAM, and 488 audio matches, and Kill Shot loses 46 audio matches. The Mars Voyage regression
+includes waveform differences. At frame 314, both runs emit 789 samples, but the candidate's
+matching AY register writes occur 16 clocks before UMC and 233 samples differ. The baseline AY
+write times and all samples on that frame match UMC. In continuous order across the run, Mars
+Voyage matches 221,366 of 788,716 samples with the candidate versus 601,732 with the baseline.
+
+The record-copy trace exposes a remaining state difference at the aligned IRQ. UMC has written
+through `$0302` and the candidate has written through `$0304` when each accepts the IRQ. With
+synthetic isolated records, UMC writes the eight bytes at 36-clock intervals, while SWK writes
+them 20 or 26 clocks apart in the baseline. The first byte is copied 42 clocks later under SWK.
+An indexed-loop prototype reproduces all 64 byte timestamps for records 0–7 in both wrapped and
+unwrapped shapes. The next 64 writes are 44 clocks early, starting at record 8. The prototype
+preserves total call duration and clears Box Forum frame 67, but delays the first background
+capture control write by 60 clocks and advances the large-object output stream by 34 clocks.
+The synthetic capture check fails and Box Forum audio drops to 329 matches, with its first
+difference at frame 28. This establishes a copy cadence to preserve while placing the transition
+between the record groups and balancing the active-record capture and output phases.
+
+#### Splitting the object scan at record 8
+
+A temporary indexed-copy implementation moves 44 clocks from the service tail to the transition
+between large and small records and balances the ordinary loop and active-record paths. A local
+black-box UMC comparison with selector `$80` covers all 16 record slots, eight X shifts, and two
+source and destination wrap shapes. The version with the capture control and source phase changes
+matches all 32,768 record-write timestamps and all 256 call durations. In the Box Forum replay
+of the copy change alone, both BIOSes reach the frame-57 IRQ with writes through `$0302` complete.
+The SWK call starts 20 clocks later and accepts that IRQ two clocks later. The first controlled
+LCD difference moves from frame 67 to 196, but the first frame-audio difference moves from
+frame 123 to 28. The synthetic background phase check detects capture starting late.
+
+Moving the capture control write before geometry preparation aligns it for large objects and places
+it two clocks late for small ones. The subsequent capture reads still run late. This control
+change by itself gives identical results across the six 1,000-frame cartridge replays. Combining
+it with the source-fetch phase changes restores Tough Guy's frame-208 audio departure and its
+531 matching audio frames. Mars Voyage retains all 1,000 controlled VRAM matches and gains five
+audio matches over the baseline, while introducing a controlled LCD difference at frame 89.
+Incantational Couple's frame-audio comparison departs at frame 153 because one sample moves
+between frame buffers. The continuous waveform departs at frame 217 while the baseline departs
+at frame 220. At frame 217, the candidate's AY writes occur 30 clocks before UMC while the
+baseline writes match UMC's timestamps.
+
+Redistributing 22 large-object clocks and 56 small-object clocks from capture setup to later work
+advances the capture reads while preserving the full call durations. The first capture address
+write is still 38 clocks late for large objects and 48 clocks late for small ones. The first
+controlled LCD difference in Box Forum moves to frame 89. Moving a further six clocks to the small
+writer's return aligns all 32 isolated data-write times in each small-object probe and preserves
+the tested duration. Neither change restores the Box Forum or Incantational Couple
+audio prefixes. A separate trial moves the large capture Y increment before its work-RAM store,
+leaving LCD access timestamps unchanged. On the control and source candidate it restores the
+first frame-13 IRQ and the frame-42 audio in Box Forum, but the first frame-audio difference is
+frame 82 and Tough Guy's moves from frame 208 to 53. These are temporary experiments. Exact
+record-copy timing is now established across the tested slot and geometry matrix. The active
+record's capture, source, and write phases still require a compatible schedule.
 
 - Local experiment: Box Forum, UMC versus SWK firmware SHA-256
   `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard
