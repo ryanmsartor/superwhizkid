@@ -210,8 +210,11 @@ static bool environment(unsigned command, void* data) {
 					!strcmp(options->values[7].label, "8 (default)");
 			}
 			if (!strcmp(options->key, "superwhizkid_flicker_reduction")) {
-				flickerValues = options->values[3].value &&
-					!strcmp(options->values[3].value, "3") && !options->values[4].value;
+				flickerValues = options->values[1].value &&
+					!strcmp(options->values[1].value, "auto") && options->values[1].label &&
+					!strcmp(options->values[1].label, "Auto") && options->values[2].value &&
+					!strcmp(options->values[2].value, "1") && options->values[4].value &&
+					!strcmp(options->values[4].value, "3") && !options->values[5].value;
 			}
 			if (!strcmp(options->key, "superwhizkid_debug_full_framebuffer")) {
 				debugValues = options->values[0].value &&
@@ -243,7 +246,8 @@ static bool environment(unsigned command, void* data) {
 			customColorIndex(variables[1].key, NULL, NULL) && variables[16].key &&
 			!strcmp(variables[16].key, "superwhizkid_contrast");
 		unsigned mask = 0, customCount = 0;
-		bool yellowPaletteValues = false, debugValues = false, biosValues = false;
+		bool yellowPaletteValues = false, flickerValues = false;
+		bool debugValues = false, biosValues = false;
 		for (; variables && variables->key; variables++) {
 			unsigned color, channel;
 			if (customColorIndex(variables->key, &color, &channel)) {
@@ -255,6 +259,10 @@ static bool environment(unsigned command, void* data) {
 				yellowPaletteValues = variables->value &&
 					strstr(variables->value, "original|auto|accurate|greyscale|yellow_rgb|custom") != NULL;
 			}
+			if (!strcmp(variables->key, "superwhizkid_flicker_reduction")) {
+				flickerValues = variables->value && !strcmp(variables->value,
+					"Redraw Flicker Reduction; off|auto|1|2|3");
+			}
 			if (!strcmp(variables->key, "superwhizkid_bios")) {
 				biosValues = variables->value &&
 					!strcmp(variables->value, "BIOS Priority; umc|bit|swk");
@@ -265,7 +273,7 @@ static bool environment(unsigned command, void* data) {
 			}
 		}
 		legacyOptions = customAfterPalette && mask == 0x1FF && customCount == 15 && yellowPaletteValues &&
-			debugValues && biosValues;
+			flickerValues && debugValues && biosValues;
 		return true;
 	}
 	case RETRO_ENVIRONMENT_SET_NETPACKET_INTERFACE:
@@ -599,12 +607,12 @@ int main(int argc, char** argv) {
 	assert(p_retro_load_game(&game));
 	assert(p_retro_serialize_size() == stateSizeBeforeLoad);
 	// This synthetic 32 KiB image is zero-filled except for a four-byte CRC patch. Its CRC selects
-	// Bao Qing Tian's documented profile without including commercial cartridge data.
-	static const uint8_t baoQingTianCrcPatch[4] = { 0xE5, 0x08, 0xB9, 0x78 };
+	// Bomb Blaster (alt)'s documented profile without including commercial cartridge data.
+	static const uint8_t bombBlasterAltCrcPatch[4] = { 0x23, 0xDD, 0x5A, 0x94 };
 	p_retro_unload_game();
-	memcpy(rom + sizeof(rom) - sizeof(baoQingTianCrcPatch), baoQingTianCrcPatch,
-		sizeof(baoQingTianCrcPatch));
-	assert(testCrc32(rom, sizeof(rom)) == 0x8574F0EB);
+	memcpy(rom + sizeof(rom) - sizeof(bombBlasterAltCrcPatch), bombBlasterAltCrcPatch,
+		sizeof(bombBlasterAltCrcPatch));
+	assert(testCrc32(rom, sizeof(rom)) == 0x81FFB896);
 	assert(p_retro_load_game(&game));
 	activeButton = ~0u;
 	p_retro_run();
@@ -612,14 +620,38 @@ int main(int argc, char** argv) {
 	paletteOption = "auto";
 	optionUpdate = true;
 	p_retro_run();
-	assert(firstVideoPixel == 0xCDCB); // Auto selects the CRC-matched shade 1
+	assert(firstVideoPixel == 0x92E3); // Auto selects the CRC-matched shade 1
+	flickerOption = "auto";
+	optionUpdate = true;
+	p_retro_reset();
+	p_retro_run();
+	uint8_t* autoFlickerRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	assert(autoFlickerRam);
+	autoFlickerRam[4] = 0;
+	for (unsigned frame = 0; frame < 3; frame++) {
+		p_retro_run();
+		assert(firstVideoPixel == 0x92E3);
+	}
+	p_retro_run();
+	assert(firstVideoPixel == 0xCE79); // Bomb Blaster (alt)'s profile holds lightening for 3 frames
 	p_retro_unload_game();
-	memset(rom + sizeof(rom) - sizeof(baoQingTianCrcPatch), 0,
-		sizeof(baoQingTianCrcPatch));
+	memset(rom + sizeof(rom) - sizeof(bombBlasterAltCrcPatch), 0,
+		sizeof(bombBlasterAltCrcPatch));
 	assert(testCrc32(rom, sizeof(rom)) == 0x011FFCA6);
+	paletteOption = "auto";
+	flickerOption = "auto";
 	assert(p_retro_load_game(&game));
 	p_retro_run();
 	assert(firstVideoPixel == 0x8CEB); // an unknown CRC falls back to Original
+	p_retro_reset();
+	p_retro_run();
+	uint8_t* fallbackFlickerRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	assert(fallbackFlickerRam);
+	fallbackFlickerRam[4] = 0;
+	p_retro_run();
+	assert(firstVideoPixel == 0x8CEB);
+	p_retro_run();
+	assert(firstVideoPixel == 0xCE93); // unknown CRCs use the documented one-frame fallback
 	p_retro_unload_game();
 	static const uint8_t undefinedPaletteCrcPatch[4] = { 0x87, 0x3C, 0xDE, 0xF2 };
 	memcpy(rom + sizeof(rom) - sizeof(undefinedPaletteCrcPatch), undefinedPaletteCrcPatch,
@@ -628,10 +660,22 @@ int main(int argc, char** argv) {
 	assert(p_retro_load_game(&game));
 	p_retro_run();
 	assert(firstVideoPixel == 0x8CEB);
+	p_retro_reset();
+	p_retro_run();
+	uint8_t* undefinedFlickerRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	assert(undefinedFlickerRam);
+	undefinedFlickerRam[4] = 0;
+	p_retro_run();
+	assert(firstVideoPixel == 0x8CEB);
+	p_retro_run();
+	assert(firstVideoPixel == 0xCE93); // known CRCs without a profile also use one frame
 	p_retro_unload_game();
 	memset(rom + sizeof(rom) - sizeof(undefinedPaletteCrcPatch), 0,
 		sizeof(undefinedPaletteCrcPatch));
 	paletteOption = "original";
+	flickerOption = "off";
+	memcpy(rom + sizeof(rom) - sizeof(bombBlasterAltCrcPatch), bombBlasterAltCrcPatch,
+		sizeof(bombBlasterAltCrcPatch));
 	assert(p_retro_load_game(&game));
 	uint8_t* ram = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 	assert(ram);
