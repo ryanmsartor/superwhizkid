@@ -36,6 +36,41 @@ static const uint16_t gamateLcdPalette[5] = { 0x8C6A, 0x6348, 0x3208, 0x1906, 0x
 static const uint16_t greyscalePalette[5] = { 0xFFFF, 0xAD55, 0x52AA, 0x0000, 0x0000 };
 static const uint16_t yellowRgbPalette[5] = { 0xD654, 0xEBF1, 0x2B47, 0x5C19, 0x0000 };
 static uint16_t customPalette[5] = { 0xFFFF, 0xAD55, 0x52AA, 0x0000, 0x0000 };
+struct AutoPalette {
+	uint32_t crc32;
+	uint16_t colors[5];
+};
+static const struct AutoPalette autoPalettes[] = {
+	{ 0x00356983, { 0xD69A, 0xA60E, 0x51A2, 0x0886, 0x0044 } },
+	{ 0x0FA48C23, { 0xEF1B, 0xC572, 0x4328, 0x000A, 0x0006 } },
+	{ 0x19BBA397, { 0x310A, 0x7A45, 0x7104, 0x48C3, 0x2862 } },
+	{ 0x1C2921DF, { 0xE714, 0xB40B, 0x91C4, 0x5081, 0x3861 } },
+	{ 0x20FDA0F7, { 0xF7FA, 0xDD52, 0x4214, 0x210A, 0x1088 } },
+	{ 0x2A911E57, { 0xF797, 0x951B, 0xA1C7, 0x0204, 0x0102 } },
+	{ 0x2F4DFA71, { 0xD75A, 0x8B0D, 0x9104, 0x5088, 0x3000 } },
+	{ 0x33FD30F4, { 0xCE79, 0x1AF2, 0x294D, 0x4088, 0x3807 } },
+	{ 0x3DCDF55A, { 0xE716, 0x85D0, 0x9208, 0x2908, 0x20E6 } },
+	{ 0x5BA39D1C, { 0xBF7A, 0x340A, 0x312C, 0x6082, 0x1044 } },
+	{ 0x76F5F2F1, { 0xDFFB, 0x558A, 0x6210, 0x40C1, 0x2881 } },
+	{ 0x7B99EE4C, { 0xCFF9, 0xE30A, 0x7B0A, 0x2284, 0x1182 } },
+	{ 0x81FFB896, { 0xCE79, 0x92E3, 0x6945, 0x4088, 0x3807 } },
+	{ 0x82C6F1D5, { 0xB5D8, 0xA48E, 0xA2D4, 0x7283, 0x50E2 } },
+	{ 0x8574F0EB, { 0xDED2, 0xCDCB, 0x5285, 0x5082, 0x0000 } },
+	{ 0x93D5F365, { 0x7B42, 0x840A, 0x5926, 0x4082, 0x3000 } },
+	{ 0xAE5978BD, { 0xFFFF, 0xFED5, 0x4271, 0x10CC, 0x104A } },
+	{ 0xB609871F, { 0xEF1A, 0xD3CB, 0xC249, 0x61C3, 0x0000 } },
+	{ 0xBE6EDA47, { 0xFFB3, 0xADEA, 0x7206, 0x4041, 0x2821 } },
+	{ 0xC165094F, { 0xBEB4, 0xB186, 0x4214, 0x0000, 0x0000 } },
+	{ 0xC771E16B, { 0xE79A, 0xAC89, 0x3306, 0x4106, 0x0801 } },
+	{ 0xD24DF424, { 0xC6BF, 0xC590, 0x79CF, 0x0200, 0x0000 } },
+	{ 0xD6E1F1B7, { 0xD71F, 0x85D1, 0x4A72, 0x0887, 0x0046 } },
+	{ 0xDAAC7932, { 0xFFF9, 0xA508, 0x92A3, 0x4941, 0x0000 } },
+	{ 0xDAF715C5, { 0x3383, 0x93E6, 0x318C, 0x2942, 0x0901 } },
+	{ 0xE492EF8E, { 0xF7FC, 0xBB4B, 0x1BC7, 0x2084, 0x1042 } },
+	{ 0xED243824, { 0xFFFF, 0xD5CE, 0xA126, 0x2242, 0x1960 } },
+	{ 0xF1190956, { 0xD672, 0xD50C, 0xB248, 0x4904, 0x28A2 } }
+};
+static const uint16_t* loadedAutoPalette = originalPalette;
 static unsigned selectedPaletteIndex;
 static uint16_t shades[3 * 256 + 1];
 static uint16_t lcdLevel[GAMATE_WIDTH * GAMATE_HEIGHT];
@@ -290,9 +325,10 @@ void retro_set_environment(retro_environment_t cb) {
 	static const struct retro_core_option_definition options[] = {
 		{
 			"superwhizkid_palette", "Palette",
-			"Selects colors for the four LCD shades. Gamate LCD is an uncalibrated interpretation of real-panel references; Original preserves the core's initial palette.",
+			"Selects colors for the four LCD shades and contrast ink. Auto uses the ROM CRC32; unknown titles use Original. Gamate LCD is an uncalibrated interpretation of real-panel references.",
 			{
 				{ "original", "Original" },
+				{ "auto", "Auto" },
 				{ "accurate", "Gamate LCD" },
 				{ "greyscale", "Greyscale" },
 				{ "yellow_rgb", "RGB" },
@@ -327,7 +363,7 @@ void retro_set_environment(retro_environment_t cb) {
 		{ NULL, NULL, NULL, { { NULL, NULL } }, NULL }
 	};
 	static const struct retro_variable baseVariables[] = {
-		{ "superwhizkid_palette", "Palette; original|accurate|greyscale|yellow_rgb|custom" },
+		{ "superwhizkid_palette", "Palette; original|auto|accurate|greyscale|yellow_rgb|custom" },
 		{ "superwhizkid_contrast", "Contrast; 8|1|2|3|4|5|6|7|9|10|11|12|13|14|15|16" },
 		{ "superwhizkid_audio_output", "Audio Output; stereo|mono|speaker" },
 		{ "superwhizkid_tap_latch", "Catch quick taps; off|on" },
@@ -462,6 +498,27 @@ static void buildContrastPalette(void) {
 	}
 }
 
+static uint32_t cartridgeCrc32(const uint8_t* data, size_t size) {
+	uint32_t crc = 0xFFFFFFFF;
+	for (size_t i = 0; i < size; i++) {
+		crc ^= data[i];
+		for (unsigned bit = 0; bit < 8; bit++)
+			crc = (crc >> 1) ^ (0xEDB88320u & (uint32_t) -(int32_t) (crc & 1));
+	}
+	return ~crc;
+}
+
+static const uint16_t* findAutoPalette(uint32_t crc32) {
+	size_t low = 0, high = sizeof(autoPalettes) / sizeof(*autoPalettes);
+	while (low < high) {
+		size_t middle = low + (high - low) / 2;
+		if (autoPalettes[middle].crc32 < crc32) low = middle + 1;
+		else high = middle;
+	}
+	return low < sizeof(autoPalettes) / sizeof(*autoPalettes) &&
+		autoPalettes[low].crc32 == crc32 ? autoPalettes[low].colors : originalPalette;
+}
+
 static unsigned readCustomChannel(const char* key, unsigned maximum, unsigned fallback) {
 	struct retro_variable var = { key, NULL };
 	if (!environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) || !var.value) return fallback;
@@ -496,7 +553,7 @@ static void readOptions(void) {
 	selectedPaletteIndex = !strcmp(palette, "accurate") ? 1 :
 		!strcmp(palette, "greyscale") ? 2 :
 		!strcmp(palette, "yellow_rgb") ? 3 :
-		!strcmp(palette, "custom") ? 4 : 0;
+		!strcmp(palette, "custom") ? 4 : !strcmp(palette, "auto") ? 5 : 0;
 	updateCustomPaletteVisibility();
 	static const unsigned defaults[5][3] = {
 		{ 31, 63, 31 }, { 21, 42, 21 }, { 10, 21, 10 }, { 0, 0, 0 }, { 0, 0, 0 }
@@ -513,7 +570,8 @@ static void readOptions(void) {
 	selectedPalette = selectedPaletteIndex == 1 ? gamateLcdPalette :
 		selectedPaletteIndex == 2 ? greyscalePalette :
 		selectedPaletteIndex == 3 ? yellowRgbPalette :
-		selectedPaletteIndex == 4 ? customPalette : originalPalette;
+		selectedPaletteIndex == 4 ? customPalette :
+		selectedPaletteIndex == 5 ? loadedAutoPalette : originalPalette;
 
 	var.key = "superwhizkid_contrast";
 	var.value = NULL;
@@ -939,6 +997,7 @@ bool retro_load_game(const struct retro_game_info* game) {
 		message("superwhizkid: unsupported cartridge size");
 		return false;
 	}
+	loadedAutoPalette = findAutoPalette(cartridgeCrc32(game->data, game->size));
 	readOptions();
 	pendingPresses = 0;
 	contrastShortcutButtons = 0;
@@ -964,6 +1023,7 @@ void retro_unload_game(void) {
 	resetAudioPresentation();
 	gamateFree(&gamate);
 	loaded = false;
+	loadedAutoPalette = originalPalette;
 }
 
 unsigned retro_get_region(void) { return RETRO_REGION_NTSC; }

@@ -102,6 +102,16 @@ static unsigned colorDistance(uint16_t a, uint16_t b) {
 	return (unsigned) (abs(ar - br) + abs(ag - bg) + abs(ab - bb));
 }
 
+static uint32_t testCrc32(const uint8_t* data, size_t size) {
+	uint32_t crc = 0xFFFFFFFF;
+	for (size_t i = 0; i < size; i++) {
+		crc ^= data[i];
+		for (unsigned bit = 0; bit < 8; bit++)
+			crc = (crc >> 1) ^ (0xEDB88320u & (uint32_t) -(int32_t) (crc & 1));
+	}
+	return ~crc;
+}
+
 static bool environment(unsigned command, void* data) {
 	switch (command) {
 	case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION:
@@ -139,8 +149,8 @@ static bool environment(unsigned command, void* data) {
 			}
 			baseMask |= optionMask(option->key);
 			if (!strcmp(option->key, "superwhizkid_palette"))
-				paletteCustom = option->values[4].value &&
-					!strcmp(option->values[4].value, "custom");
+				paletteCustom = option->values[5].value &&
+					!strcmp(option->values[5].value, "custom");
 			const char* expected = !strcmp(option->key, "superwhizkid_palette") ? "original" :
 				!strcmp(option->key, "superwhizkid_contrast") ? "8" :
 				!strcmp(option->key, "superwhizkid_audio_output") ? "stereo" :
@@ -178,13 +188,15 @@ static bool environment(unsigned command, void* data) {
 					!options->values[3].value;
 			}
 			if (!strcmp(options->key, "superwhizkid_palette")) {
-				paletteLabels = options->values[1].label &&
-					!strcmp(options->values[1].label, "Gamate LCD");
-				yellowPaletteValues = options->values[3].value &&
-					!strcmp(options->values[3].value, "yellow_rgb") &&
-					options->values[3].label &&
-					!strcmp(options->values[3].label, "RGB") && options->values[4].value &&
-					!strcmp(options->values[4].value, "custom") && !options->values[5].value;
+				paletteLabels = options->values[1].value &&
+					!strcmp(options->values[1].value, "auto") && options->values[1].label &&
+					!strcmp(options->values[1].label, "Auto") && options->values[2].label &&
+					!strcmp(options->values[2].label, "Gamate LCD");
+				yellowPaletteValues = options->values[4].value &&
+					!strcmp(options->values[4].value, "yellow_rgb") &&
+					options->values[4].label &&
+					!strcmp(options->values[4].label, "RGB") && options->values[5].value &&
+					!strcmp(options->values[5].value, "custom") && !options->values[6].value;
 			}
 			if (!strcmp(options->key, "superwhizkid_contrast")) {
 				contrastValues = true;
@@ -241,7 +253,7 @@ static bool environment(unsigned command, void* data) {
 			mask |= optionMask(variables->key);
 			if (!strcmp(variables->key, "superwhizkid_palette")) {
 				yellowPaletteValues = variables->value &&
-					strstr(variables->value, "yellow_rgb") != NULL;
+					strstr(variables->value, "original|auto|accurate|greyscale|yellow_rgb|custom") != NULL;
 			}
 			if (!strcmp(variables->key, "superwhizkid_bios")) {
 				biosValues = variables->value &&
@@ -586,6 +598,41 @@ int main(int argc, char** argv) {
 	struct retro_game_info game = { "test-cartridge.gam", rom, sizeof(rom), NULL };
 	assert(p_retro_load_game(&game));
 	assert(p_retro_serialize_size() == stateSizeBeforeLoad);
+	// This synthetic 32 KiB image is zero-filled except for a four-byte CRC patch. Its CRC selects
+	// Bao Qing Tian's documented profile without including commercial cartridge data.
+	static const uint8_t baoQingTianCrcPatch[4] = { 0xE5, 0x08, 0xB9, 0x78 };
+	p_retro_unload_game();
+	memcpy(rom + sizeof(rom) - sizeof(baoQingTianCrcPatch), baoQingTianCrcPatch,
+		sizeof(baoQingTianCrcPatch));
+	assert(testCrc32(rom, sizeof(rom)) == 0x8574F0EB);
+	assert(p_retro_load_game(&game));
+	activeButton = ~0u;
+	p_retro_run();
+	assert(firstVideoPixel == 0x8CEB); // explicit Original remains unchanged
+	paletteOption = "auto";
+	optionUpdate = true;
+	p_retro_run();
+	assert(firstVideoPixel == 0xCDCB); // Auto selects the CRC-matched shade 1
+	p_retro_unload_game();
+	memset(rom + sizeof(rom) - sizeof(baoQingTianCrcPatch), 0,
+		sizeof(baoQingTianCrcPatch));
+	assert(testCrc32(rom, sizeof(rom)) == 0x011FFCA6);
+	assert(p_retro_load_game(&game));
+	p_retro_run();
+	assert(firstVideoPixel == 0x8CEB); // an unknown CRC falls back to Original
+	p_retro_unload_game();
+	static const uint8_t undefinedPaletteCrcPatch[4] = { 0x87, 0x3C, 0xDE, 0xF2 };
+	memcpy(rom + sizeof(rom) - sizeof(undefinedPaletteCrcPatch), undefinedPaletteCrcPatch,
+		sizeof(undefinedPaletteCrcPatch));
+	assert(testCrc32(rom, sizeof(rom)) == 0x10E81571); // known 4-in-1 CRC has no defined palette
+	assert(p_retro_load_game(&game));
+	p_retro_run();
+	assert(firstVideoPixel == 0x8CEB);
+	p_retro_unload_game();
+	memset(rom + sizeof(rom) - sizeof(undefinedPaletteCrcPatch), 0,
+		sizeof(undefinedPaletteCrcPatch));
+	paletteOption = "original";
+	assert(p_retro_load_game(&game));
 	uint8_t* ram = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 	assert(ram);
 	ram[0x0A] = 0;
