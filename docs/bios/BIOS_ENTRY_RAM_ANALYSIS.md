@@ -1,8 +1,19 @@
 # BIOS cartridge-entry RAM analysis
 
-This document tracks controlled perturbation of the 1 KiB physical RAM state inherited when the
-authentic BIOS enters a cartridge at `$6020`. It records aggregate behavior and title categories,
-not authentic RAM contents or a reusable firmware-derived state image.
+This document tracks controlled perturbations of the 1 KiB physical RAM inherited when the
+authentic BIOS enters a cartridge at `$6020`.
+
+## Evidence and publication scope
+
+The tables summarize Superwhizkid results under the stated BIOSes, inputs, and frame windows.
+A changed observation identifies sensitivity to the tested perturbation. A zero count describes
+the exercised paths. Single-region clearing can miss redundant fields and interactions between
+regions. Read-before-write traces identify consumers, while software meaning and physical
+power-on values need separate evidence.
+
+Reports publish aggregates and named functional fields. Raw reports and source software stay
+local. Replacement code constructs its entry state from those fields rather than using an
+authentic memory image.
 
 ## Quarter-page sweep
 
@@ -337,14 +348,13 @@ The earlier page sweep is now substantially narrower:
   of Flying Goblin, Insect War, World Cup Soccer, and Dino Bibo. Clearing `$00CE` changes 26 cases,
   including final-video and VRAM observations in a small subset.
 - Only blocks `00`, `01`, `02`, `03`, `08`, `09`, and `0A` changed the sampled final video in this
-  experiment. A zero observed count remains coverage evidence, not proof that a block is irrelevant
-  in all later gameplay.
+  experiment.
 
 The 62-cartridge results leave other title-specific `$0CC-$0DF` and page-2 dependencies for
 static/runtime correlation. The observed `$00CE` countdown behavior and `$021F` sensitivity do not
 establish their software purpose or physical power-on values.
 
-## Reproduction and limits
+## Reproduction
 
 `GAMATEBOOT_ENTRY_RAM=zero-block-NN` selects hexadecimal block `00` through `0F` in the diagnostic
 `gamateboot` executable. `GAMATEBOOT_ENTRY_RAM=zero-chunk-NN` selects a sixteen-byte physical chunk
@@ -361,15 +371,9 @@ nonzero initial seeds; `$F030` itself accepts and repairs a zero input.
 `GAMATEBOOT_RAM_WATCH` selects a physical address for per-access tracing; the optional
 `GAMATEBOOT_RAM_WATCH_OWNER` filters `bios`, `cartridge`, `other`, or `all` execution owners.
 `tools/gamate-ram-perturbation-summary.py` compares aggregate reports against an authentic-entry
-report. Raw reports and user-supplied software remain outside the repository.
+report.
 
 The diagnostic attributes accesses to the PC of the instruction being executed, so IRQ-entry stack
 writes are attributed to the interrupted instruction; later handler accesses are attributed to BIOS
 code. Read-modify-write instructions count their read before their write. This affects owner-specific
 attribution, not the aggregate read-before-write coverage.
-
-These are behavioral results from the current emulator and exercised paths, not physical hardware
-traces. Independent block clearing detects a dependency when removing one region changes an
-observation; it can miss redundant fields or interactions that only appear when multiple regions
-are changed together. It also does not assign meaning to any byte. Clean-room replacement work must
-derive named semantics rather than copying the invariant authentic RAM image.

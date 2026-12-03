@@ -1,12 +1,21 @@
 # Gamate BIOS boot behavior
 
-This document is a high-level behavioral specification of the two recognized authentic Gamate BIOS
-revisions. It is intended to explain the firmware/core/cartridge interface and support independent
-emulation. It is not a decompilation, substitute firmware, or instruction-by-instruction translation.
+This document specifies the observed reset, cartridge validation, and transfer behavior of the two
+recognized authentic Gamate BIOS revisions.
 
-The pseudocode deliberately normalizes incidental implementation details. Named operations describe
-observable purposes rather than preserve the original instruction sequence, register allocation,
-private RAM layout, delay-loop construction, or embedded data.
+## Evidence and publication scope
+
+The specification draws on the [local BIOS comparison](BIOS_DIFFERENCE_ANALYSIS.md),
+[cartridge header tests](../roms/ROM_HEADER_ANALYSIS.md),
+[video hardware measurements](../VIDEO_HARDWARE.md), and controlled Superwhizkid execution.
+The pseudocode describes observable conditions, inputs, outputs, and interoperability addresses.
+It abstracts instruction ordering, register allocation, private RAM layouts, delay loops, and
+drawing primitives. Firmware bytes, listings, binary patches, and embedded artwork remain private.
+
+Execution results apply to the paths exercised in the stated tests. Timing drawn from the emulator
+describes instruction boundaries. The publication policy follows the distinction between functional
+behavior and program expression in 17 U.S.C. § 102(b) and U.S. Copyright Office guidance on
+computer programs, with § 1201(f) as an interoperability reference.
 
 ## Shared successful boot path
 
@@ -129,34 +138,10 @@ claim that all failure reasons produce the same display, bus activity, or loop.
 
 ## Runtime interrupt contract
 
-After the BIOS enables cartridge callbacks, its interrupt wrappers provide a small runtime ABI.
-Their addresses differ between revisions, but their cartridge-facing behavior is shared.
-
-```text
-on_periodic_irq:
-    update BIOS-maintained timing counters
-
-    if cartridge_callbacks_are_enabled:
-        call cartridge IRQ callback at $6026
-
-    return from interrupt
-```
-
-```text
-on_link_receive_nmi:
-    read the completed link byte into BIOS-managed RAM
-
-    if cartridge_callbacks_are_enabled:
-        call cartridge NMI callback at $6023
-
-    return from interrupt
-```
-
-The cartridge callback returns to the BIOS wrapper as a subroutine; the wrapper performs the final
-interrupt return. Commercial cartridges may make `$6023` an immediate no-op return when they do not
-use link reception. The canonical callback enable rule, register effects, and service interactions
-are specified in [`BIOS_RUNTIME_API_ANALYSIS.md`](BIOS_RUNTIME_API_ANALYSIS.md). This section records
-only the boot document's high-level control flow.
+Successful boot installs the resident IRQ and NMI wrappers. The
+[runtime API](BIOS_RUNTIME_API_ANALYSIS.md#cartridge-facing-interrupt-abi) defines how they update
+state, dispatch cartridge callbacks, and return. The
+[revision comparison](BIOS_DIFFERENCE_ANALYSIS.md#interrupt-vectors-and-wrappers) lists their vectors.
 
 ### Boot-time runtime-ABI initialization
 
@@ -165,17 +150,8 @@ only the boot document's high-level control flow.
 | Callback enable, RAM `$00C` | Set to `$01` immediately before cartridge entry. Zero disables callbacks; any nonzero value enables them. |
 | Periodic counter, RAM `$00E-$011` | Maintained as a big-endian 32-bit IRQ counter and exposed at the boot-derived entry phase. |
 
-The per-title access evidence and phase sensitivity are maintained in
-[`BIOS_ENTRY_RAM_ANALYSIS.md`](BIOS_ENTRY_RAM_ANALYSIS.md) and the source record in
-[`../../src/gamate/SOURCES.md`](../../src/gamate/SOURCES.md), rather than repeated here.
-
-| Vector | UMC/NCR wrapper | Bit Corporation wrapper |
-| --- | --- | --- |
-| NMI | `$FFC1` | `$FFD9` |
-| RESET | `$FC0D` | `$FC0D` |
-| IRQ/BRK | `$FF9D` | `$FFB5` |
-
-The 24-byte NMI/IRQ address shift reflects relocation, not a different callback ABI.
+See the [entry RAM analysis](BIOS_ENTRY_RAM_ANALYSIS.md) for per-title access evidence and
+phase sensitivity.
 
 ## Successful entry state
 
@@ -184,42 +160,12 @@ scroll registers, LCD control, mapper state, and IRQ phase at `$6020`. The BIT p
 instructions and 29 more CPU cycles, so it reached cartridge entry 58 master clocks later. The
 remaining difference is oscillator/display/audio phase rather than initialized memory content.
 
-This result describes the observed accepted-cartridge path. It does not claim identical intermediate
-logo frames, failure behavior, or precise physical bus timing.
+The [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md#entry-state-reference) records the broader
+boundary sweep and its implications for BIOS-free startup.
 
-The complete 58-cartridge/two-BIOS boundary sweep and its implications for replacement firmware and
-BIOS-free startup are documented in
-[`BIOS_REPLACEMENT_ANALYSIS.md`](BIOS_REPLACEMENT_ANALYSIS.md).
-
-## Unknowns and non-claims
-
-The current evidence does not establish:
+## Open questions
 
 - The hardware meaning of `$5900`.
 - Complete semantics for every startup hardware-status branch.
-- Whether nonzero callback-flag values encode anything beyond the wrapper's boolean test.
-- The purpose of opaque UMC-only regions replaced by fill in the BIT revision.
-- Exact physical bus timing within each firmware instruction.
-
-Those points should remain unknown rather than be inferred from convenient names in this pseudocode.
-
-## Method and publication boundary
-
-This specification derives from the local two-BIOS comparison in
-[`BIOS_DIFFERENCE_ANALYSIS.md`](BIOS_DIFFERENCE_ANALYSIS.md), cartridge-header results in
-[`ROM_HEADER_ANALYSIS.md`](../roms/ROM_HEADER_ANALYSIS.md), measured hardware behavior recorded in
-[`VIDEO_HARDWARE.md`](../VIDEO_HARDWARE.md), and controlled Superwhizkid execution. It preserves
-behavioral inputs, outputs, conditions, and interoperability addresses while deliberately excluding:
-
-- Firmware bytes, instruction listings, and binary patches.
-- Original instruction ordering when ordering is not externally observable.
-- Register allocation, private temporary variables, and reconstructable private RAM layouts.
-- Delay-loop bodies, drawing primitives, startup graphics, and opaque data.
-- A comprehensive source-like representation of either BIOS.
-
-This boundary follows the distinction between functional behavior and program expression described
-by 17 U.S.C. § 102(b) and the U.S. Copyright Office's guidance on computer programs. Section 1201(f)
-also addresses reverse engineering and sharing information for interoperability under its stated
-conditions. These references informed the documentation policy; they are not a legal determination
-about any reader's firmware acquisition or use.
-
+- Whether uses of nonzero callback-flag values elsewhere go beyond the wrapper's boolean test.
+- The purpose of opaque UMC-only regions replaced by fill in the Bit revision.

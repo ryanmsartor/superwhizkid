@@ -1,9 +1,18 @@
 # Authentic BIOS revision differences
 
-This report compares the two recognized 4 KiB Gamate BIOS dumps as software artifacts. It records
-derived structure and behavior without reproducing firmware bytes, instruction listings, graphics,
-or reconstructable binary patches. The BIOS images remain user-supplied validation inputs and are
-not distributed by this project.
+This report compares the two recognized 4 KiB Gamate BIOS dumps as software artifacts. The
+[boot specification](BIOS_BOOT_BEHAVIOR.md) describes their observable startup behavior.
+
+## Evidence and publication scope
+
+The structural comparison uses SHA-1 identification, byte and run counts, exact matching blocks,
+and control-flow inspection. Behavioral findings come from controlled execution in Superwhizkid.
+A changed byte can be an operand, relocated data, or padding. The address alone establishes a
+difference in the images. Runtime conclusions apply to the tested paths.
+
+The report publishes hashes, addresses, lengths, vectors, and derived behavior. User-supplied
+images and temporary listings stay outside the repository, along with firmware extracts,
+reconstructable patches, and embedded assets.
 
 ## Images compared
 
@@ -41,10 +50,6 @@ For exact localization without firmware content, the 36 changed runs are:
 | `$FDxx` | `$FD59`, `$FD5B-$FDBC`, `$FDBE-$FDD7`, `$FDD9-$FDFB`, `$FDFD-$FDFF` |
 | `$FExx` | `$FE00-$FE1C`, `$FE1E-$FE2F`, `$FE31-$FE38`, `$FE3A-$FE83`, `$FE85-$FEC1`, `$FEC3-$FEE1`, `$FEE3-$FEE4`, `$FEE6-$FEE7`, `$FEE9-$FEEA`, `$FEEC-$FEED`, `$FEEF-$FEF7`, `$FEF9-$FEFA`, `$FEFC-$FEFF` |
 | `$FFxx` | `$FF00-$FF70`, `$FF72-$FF80`, `$FF82-$FFCB`, `$FFD1`, `$FFD4-$FFFA`, `$FFFE` |
-
-An address in this table says only that the stored byte differs. It does not imply that the byte is
-an opcode, reachable code, or independently meaningful; many changes are operands, moved data, or
-padding.
 
 ## Shared and relocated material
 
@@ -127,26 +132,3 @@ contents.
 The project's complete 58-cartridge/two-BIOS compatibility sweep previously reached cartridge
 execution in all 116 cases. This establishes broad compatibility with both paths, not equivalence of
 every failure screen, intermediate logo frame, or hardware bus cycle.
-
-## Method and legal boundary
-
-The local analysis used byte comparison, SHA-1 identification, contiguous-run and page-density
-counts, exact matching-block detection, control-flow inspection, and execution through the
-independently authored Superwhizkid CPU/machine model. Temporary byte listings and diagnostics were
-kept outside the repository.
-
-This committed report includes hashes, addresses, lengths, vectors, control-flow facts, and observed
-state/timing results. It intentionally excludes:
-
-- Firmware bytes, hexdumps, or binary patches.
-- Full disassembly or source-like reconstruction.
-- Embedded graphics or opaque UMC-only data.
-- Any extract that could substitute for either BIOS image.
-
-Addresses and behavioral descriptions are interoperability and research facts. They are sufficient
-to reproduce the comparison when a user supplies lawful local dumps, while the copyrighted firmware
-remains undistributed.
-
-A deliberately abstract, non-decompilation representation of the resulting behavior is maintained
-in [`BIOS_BOOT_BEHAVIOR.md`](BIOS_BOOT_BEHAVIOR.md).
-

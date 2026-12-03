@@ -1,15 +1,28 @@
 # BIOS replacement strategy and implementation status
 
-This document records current boot/replacement strategy, implementation status, validation boundaries,
-deficiencies and next steps. Historical experiments, before/after comparisons and rejected approaches
-belong in the [development log](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md), not this status document.
-No authentic RAM/VRAM images, firmware bytes, startup graphics or BIOS snapshots are distributed.
+This document records the current boot strategy, implementation status, and validation of the
+replacement BIOS. The [development log](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md) owns historical
+experiments and provenance. The [runtime API](BIOS_RUNTIME_API_ANALYSIS.md) owns the cartridge
+service contracts.
+
+## Evidence and publication scope
+
+UMC is the reference for exact replacement timing. Boundary captures and scripted runs measure
+Superwhizkid behavior at the stated inputs and checkpoints. Equal snapshots and total durations
+leave intermediate event and audio phase open. Physical bus timing and full playthroughs require
+separate evidence.
+
+The replacement uses functional state fields, computed cartridge values, and independently
+authored code and presentation. Perturbation evidence guides which opaque or incidental state
+matters. Captured RAM/VRAM, boot artwork, authentic instruction sequences, and complete state
+snapshots stay out of replacement code and published artifacts. Raw captures stay local.
 
 ## Entry-state reference
 
-The reference boundary is `$6020`, before the first cartridge instruction. Coverage is 62 cartridges
-under both authentic BIOS revisions: all 124 cases reach entry with paired RAM/VRAM equality,
-matching CPU/non-phase configuration and zero mapper selections. Detailed RAM requirements are in
+The reference boundary is `$6020`, before the first cartridge instruction. All 124 cases
+(62 cartridges under both authentic BIOS revisions) reach entry with matching CPU and non-phase
+configuration and zero mapper selections. Direct byte comparisons confirm paired RAM equality
+and serialized VRAM equality. Detailed RAM requirements are in
 [`BIOS_ENTRY_RAM_ANALYSIS.md`](BIOS_ENTRY_RAM_ANALYSIS.md); methods and historical results are in the
 [entry-state research log](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#entry-state-research-informing-the-replacement).
 
@@ -240,7 +253,7 @@ Each cartridge independently boots to `$6020`, then runs for
 1,000 frame boundaries with the same `controller_cycle` input schedule. Frame 1 is the first
 boundary after entry and can contain part of the boot display. The input masks are active-high:
 Up/Down/Left/Right/A/B/Start/Select are `$01/$02/$04/$08/$10/$20/$40/$80`. The schedule is
-`80:01:12,120:02:12,160:04:12,200:08:12,240:10:12,280:20:12,320:40:60,400:80:20,460:11:12,500:18:12,540:21:12,580:28:12,700:40:60,800:10:12,840:20:12`,
+`80:0x01:12,120:0x02:12,160:0x04:12,200:0x08:12,240:0x10:12,280:0x20:12,320:0x40:60,400:0x80:20,460:0x11:12,500:0x18:12,540:0x21:12,580:0x28:12,700:0x40:60,800:0x10:12,840:0x20:12`,
 where each entry gives the first frame, hexadecimal mask and duration in frames.
 
 LCD equality compares all 160x150 progressively rendered pixel values exactly; VRAM equality
@@ -264,8 +277,7 @@ The other columns describe the raw run. LCD and VRAM maxima begin only after tha
 matching frame; a large startup-only difference therefore does not enter either maximum. The lower
 line identifies the first frame at which the maximum occurred. A dash means that no match,
 difference or later maximum frame was found; zero is a measured maximum with no later differing
-frame. Pressed reads count controller reads while any button is held. These scripted inputs are
-not complete gameplay or physical-hardware validation.
+frame. Pressed reads count controller reads while any button is held.
 
 | Cartridge | First LCD match | Next LCD diff | First VRAM match | Next VRAM diff | LCD equal (F000) | VRAM equal (F000) | Max pixels [frame] | Max VRAM bytes [frame] | Pressed reads UMC/SWK |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -388,34 +400,12 @@ service measurements characterize their tested inputs rather than current gamepl
 
 ### Brick Blaster timing before the startup-art change
 
-These results predate drawing the SWK mark at boot and have not been remeasured for the new build.
-Scope: no input, 1,000 post-entry frames, UMC reference. Video/VRAM comparison neutralizes only
-the differing `$F000` artwork positions in both in-memory machines.
-
-| Measurement, master clocks unless noted | SWK | UMC |
-| --- | ---: | ---: |
-| First `$F018` call-relative IRQ acceptances | 12,160 / 44,928 / 77,702 / 110,470 / 143,240 | Same |
-| Complete live first `$F018` duration | 152,264 | 152,264 |
-| First `$F027` call-relative IRQ acceptances | 842 / 33,618 / 66,388 / 99,160 | 842 / 33,614 / 66,382 / 99,152 |
-| Complete live / masked first `$F027` duration | 121,284 / 120,052 | Same |
-| Second `$F027` IRQ-259 acceptance, call-relative / post-entry | 10,026 / 8,487,616 | 10,022 / 8,487,612 |
-| Second `$F027` IRQ-260 acceptance, call-relative / post-entry | 42,796 / 8,520,386 | 42,790 / 8,520,380 |
-| First continuous IRQ difference | IRQ 256, frame 116 | Reference |
-| First differing IRQ, post-entry clock | 8,389,306 | 8,389,302 |
-| First continuous stereo difference | Sample 106,420, frame 136 | Reference |
-| Continuous byte-FNV audio hash, 788,716 stereo samples | `4B9E4FDA` | `A5A77276` |
-| First logo-neutralized video / frame-boundary VRAM differences | Frame 389, 5 pixels / frame 615, 2 bytes | Reference |
-| Matching video / VRAM frames, frames 116-1,000 | 875 / 883 of 885 | Reference |
-| Frame-387 compositor absolute entry | 58,357,524 | 58,357,636 |
-| Complete live frame-387 compositor duration | 161,792 | 161,792 |
-| Small-object row-write spacing | 38 | 38 |
-| Plane-0 row-105 / plane-1 row-106 writes, byte column 5, relative to that entry | 159,372 / 160,086 | Same |
-
-- Same-entry UMC-snapshot replay produces the same frame 389; the uninterrupted SWK compositor
-  enters 112 clocks early. Equal complete durations do not establish equal internal event phase.
-- `$F003`, `$F006` and `$F009` controlled counter reads match at `6 + 16*n` clocks. Do not change
-  their polling loops or add a game-specific delay to hide upstream IRQ drift.
-- Audio entry envelope state and runtime IRQ/callback phase remain separate deficiencies.
+In the earlier 1,000-frame no-input run, the frame-387 compositor entered 112 clocks early in
+SWK. Same-entry replay matched frame 389, which points to accumulated phase before compositor
+entry. Audio envelope state and runtime IRQ/callback timing remain separate issues. The
+[background-capture experiment](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#corpus-and-general-method)
+records the IRQ offsets, first audio/video differences, and equal call-relative row writes.
+The controlled wait-service reads remain at `6 + 16*n` clocks.
 
 ### Current F027 event-phase deficiencies
 
@@ -543,20 +533,6 @@ Detailed field, byte and phase requirements are in
 [`BIOS_ENTRY_RAM_ANALYSIS.md`](BIOS_ENTRY_RAM_ANALYSIS.md); the software purposes of `$00CE` and
 `$021F` remain unresolved.
 
-## What should not be copied
-
-The sweep is useful as a behavioral oracle, not as replacement payload data. The project should not:
-
-- Embed the invariant authentic RAM image as an initialization template.
-- Embed or reconstruct the authentic VRAM/logo image.
-- Ship captured `entry.state` or `entry.ram` artifacts.
-- Translate the authentic BIOS instruction sequence into source-like replacement code.
-- Treat opaque firmware data or incidental working bytes as required without perturbation evidence.
-
-An independently authored implementation should initialize named functional state, calculate
-cartridge-derived values, and generate any presentation assets independently. This preserves a clear
-line between compatibility behavior and firmware expression.
-
 ## Validation required before removing the BIOS requirement
 
 The following work remains necessary:
@@ -572,22 +548,3 @@ The following work remains necessary:
 
 Until these gaps are closed, authentic BIOS support remains the default and SWK remains experimental
 rather than drop-in equivalent.
-
-## Evidence and limits
-
-The exact local captures are gitignored and intentionally not distributable. Public conclusions were
-derived from equality comparisons, field relationships, hashes, controlled execution, and the
-project's independently authored save-state representation. Hash equality was supplemented by direct
-byte comparison for RAM and serialized VRAM regions.
-
-This analysis establishes the state produced by the current Superwhizkid model at one instruction
-boundary. It is not a physical hardware trace, does not prove that every invariant byte matters, and
-does not establish exact within-instruction bus timing. The publication boundary follows
-[`BIOS_BOOT_BEHAVIOR.md`](BIOS_BOOT_BEHAVIOR.md) and
-[`BIOS_DIFFERENCE_ANALYSIS.md`](BIOS_DIFFERENCE_ANALYSIS.md).
-
-Historical implementation attempts, rejected timings, frame matrices and trial-specific numerical
-data are recorded in
-[`OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md). Per-service runtime
-contracts and evidence remain in [`BIOS_RUNTIME_API_ANALYSIS.md`](BIOS_RUNTIME_API_ANALYSIS.md).
-

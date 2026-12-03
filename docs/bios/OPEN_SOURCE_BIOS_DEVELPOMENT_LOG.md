@@ -1,13 +1,32 @@
 # Open-source BIOS development log
 
-This log contains the project’s development history, provenance, validation, design decisions, and limitations for the independently authored experimental Gamate BIOS. It is not an authenticity or hardware-accuracy claim; consult the individual findings for their stated evidence and limits.
+This log records the history, provenance, and validation of the experimental Gamate BIOS.
+See the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md) for current status and the
+[runtime API](BIOS_RUNTIME_API_ANALYSIS.md) for the cartridge-facing contract.
+
+## Evidence and publication scope
+
+- Replacement research uses authentic BIOSes as black-box execution references. Local BIOS and
+  cartridge files stay read-only. The replacement and its synthetic fixtures are independently
+  authored from observed behavior without disassembling or translating the authentic BIOS.
+  Published evidence consists of derived observations such as addresses, timing,
+  counts, hashes, and field relationships. Original code, bytes, graphics, audio, and captured
+  memory or machine state stay out of published artifacts. Some experiments use private in-memory
+  copies or local captures for controlled replay.
+- Runtime timings and event offsets come from Superwhizkid's CPU and bus model. Unless a source
+  is explicitly identified as a physical measurement, these offsets describe emulator execution
+  at instruction boundaries. Matching total clocks or final state leaves the intervening events open.
+- Results cover the stated BIOSes, inputs, frame windows, and observations. Matching snapshots
+  describe the sampled boundaries. Scripted runs provide bounded compatibility coverage, and
+  interactive sessions cover the play observed. Unless explicitly measured, continuous audio,
+  complete playthroughs, and physical-device equivalence fall outside those results.
+  Uninterrupted service timing excludes IRQ and NMI handler work. Live call totals can include
+  effects from cartridge callbacks.
 
 ## Witty Apee `$F00F` write-order correction and next desync target
 
-- Local black-box comparison used the user-supplied UMC BIOS and Witty Apee cartridge read in place,
-  with the project-authored `gamatebiosprobe`, `gamatebioscalls`, and `gamatebioscompare` tools.
-  No firmware or cartridge bytes were retained. The BIOS was treated as a black box; no code was
-  disassembled, translated, or copied.
+- Compared UMC and SWK with Witty Apee using `gamatebiosprobe`, `gamatebioscalls`, and
+  `gamatebioscompare`.
 - Witty Apee's first `$F00F` call showed 838 UMC LCD writes versus 829 in SWK, despite equal
   15,930-master-clock duration and 775 cleared VRAM bytes. The ordered UMC behavior is one control
   write with row increment enabled, then 31 columns, each selecting row `$E6` and its column before
@@ -50,7 +69,7 @@ This log contains the project’s development history, provenance, validation, d
 - First-frame follow-up using local UMC and Bit BIOSes and four cartridges read in place:
   Brick Blaster, Famous 7, Insect War and Dinosaur Park. At `$6020`, the authentic progressive
   framebuffer has 1,225 nonblank pixels where SWK's framebuffer is blank, and entry VRAM differs
-  in 698 bytes. These are derived counts only; no authentic display or VRAM payload is retained.
+  in 698 bytes.
   The first post-entry frame includes this already-rendered boot output, not just pixels generated
   after cartridge entry.
 - A diagnostic-only intervention suppressed the 16,384 writes in SWK's two late boot clears,
@@ -95,16 +114,14 @@ This log contains the project’s development history, provenance, validation, d
   arbitrary callbacks, NMI and exact interrupt/write phase are not covered.
 - Six previous/current SWK runs span 16, 32, 64, 128, 256 and 512 KiB, including the 4-in-1,
   for 1,000 frames without input. Entry phase, final PC/RAM and sampled final audio hashes match;
-  retained startup artwork intentionally changes video and VRAM in some titles. No interactive
-  or physical-hardware validation was performed.
+  retained startup artwork intentionally changes video and VRAM in some titles.
 - A subsequent 62-cartridge previous/current SWK sweep used the same no-input, 1,000-frame target.
   Both builds completed 61 titles; Dinosaur Park encountered the same unsupported opcode `$73` at
   `$A16E` before frame 1,000 in each. All 62 recorded matching entry phases and endpoint PC/RAM,
   banks, scroll and VRAM position. Frame-1 and frame-60 audio hashes matched in all cases; frame-1000
   audio hashes matched in all 61 completed cases. IRQ, AY, UART and mapper activity counts also
   matched. Seven completed cases retained different final video and VRAM hashes, consistent with the
-  changed artwork; hashes alone do not prove that every changed pixel is harmless. These are bounded
-  endpoint comparisons, not complete gameplay or continuous audio/video equivalence.
+  changed artwork.
 - Earlier Brick Blaster comparisons measured 989/1,000 matching no-input frames and 980/1,000
   matching controller-cycle frames after artwork neutralization. Each observed mismatch was an
   isolated frame followed by a matching frame; this does not establish CPU/audio reconvergence.
@@ -115,9 +132,7 @@ This log contains the project’s development history, provenance, validation, d
 - Local, read-only runs of both Bomb Blaster dumps and the UMC, Bit and SWK BIOSes used the
   1,000-frame controller-cycle schedule in the
   [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md#umc-versus-swk-62-cartridge-input-comparison).
-  They used the emulator and experimental firmware at commit `277863e`. Only derived counts,
-  coordinates, addresses and timing were retained; no cartridge or authentic BIOS bytes were
-  retained or copied into the firmware.
+  They used the emulator and experimental firmware at commit `277863e`.
 - For the ordinary dump, UMC versus SWK matches 166 LCD and 161 VRAM frames. Frame 7 already
   differs by 70 LCD pixels despite identical frame-boundary VRAM. At frame 8, the cartridge
   calls `$F000` from `$816B` and the two BIOSes draw their different 64-byte marks. Their
@@ -147,8 +162,7 @@ This log contains the project’s development history, provenance, validation, d
   later. At frame 809, even after mark substitution, VRAM matches while 196 progressively captured
   pixels differ. These observations support remaining transient timing/scan effects, but do not
   isolate every residual mismatch or prove full game-state or audio synchronization. As a context
-  check, UMC versus Bit matched 911 LCD and 934 VRAM frames in the same input campaign. No
-  physical-hardware or complete-playthrough validation was performed.
+  check, UMC versus Bit matched 911 LCD and 934 VRAM frames in the same input campaign.
 - The retained corpus comparison uses a different control from the frame-boundary substitution
   above: separate machines zero BIOS-side `$F000` data writes after each writing instruction, while
   leaving interrupt-handler writes intact. In the 1,000-frame controller-cycle run this yields
@@ -205,8 +219,7 @@ This log contains the project’s development history, provenance, validation, d
   correction is retained despite the small individual count decreases.
 - Entry RAM comparisons for Baseball, Brick Blaster, Dinosaur Park and Tennis found only two
   differing stack-residue bytes (`$01F8-$01F9`); their significance to other cartridges is not
-  established. Timing of the startup animation and sampled audio can change. These local emulator
-  runs do not establish complete gameplay, continuous-audio or physical-hardware equivalence.
+  established. Timing of the startup animation and sampled audio can change.
 
 ## Volcano Panic display divergence investigation
 
@@ -233,10 +246,7 @@ This log contains the project’s development history, provenance, validation, d
   However, synthetic callback/IRQ deadline grids against each authentic BIOS reproduced eight
   previously matching cases with different VRAM contents. The candidate is not retained: a few
   additional matching frames do not justify introducing known incorrect callback results.
-- Inputs were read locally and only derived timing, address and equality data were recorded;
-  no authentic implementation code or image data was copied. These emulator observations do not
-  establish continuous audio, complete gameplay or physical-hardware behavior. A safer reduction
-  of the fixed `$F01E` overhead without losing the callback cases remains open.
+- Reducing the fixed `$F01E` overhead while preserving these callback results remains open.
 
 ## `$F021` completed-call timing
 
@@ -289,7 +299,7 @@ This log contains the project’s development history, provenance, validation, d
   a cartridge bank switch: the IRQ callback returned with bank `$01` selected instead of the
   interrupted bank `$12`. Replaying that exact in-memory state under UMC produced the same bank
   result as SWK. This identifies a timing-sensitive cartridge interaction in this emulator, not a
-  general rule that the IRQ wrapper should restore banks or evidence about physical hardware.
+  general rule that the IRQ wrapper should restore banks.
 - Completed-call comparisons showed repeated `$F02D` fills were two master clocks short. Correcting
   that duration alone did not prevent the failure: IRQ acceptance within the fill and other
   interrupt boundaries still differed. Controlled UMC and Bit probes of Dinosaur Park's 16×64
@@ -314,36 +324,28 @@ This log contains the project’s development history, provenance, validation, d
 - The candidate completed 1,000 and 3,000 no-input frames without an unsupported opcode, and the
   latter run ended with the same video and VRAM hashes as both authentic BIOSes. A separate
   1,000-frame input schedule also completed under the previous and current SWK builds with the
-  same final video hash. These bounded runs do not establish complete gameplay or continuous
-  audio/video equivalence.
+  same final video hash.
 - A 62-cartridge, 1,000-frame no-input previous/current SWK sweep completed all 62 current runs;
   the previous build failed only in Dinosaur Park. Among the other 61 pairs, entry phase and
   sampled frame-1 video/audio matched. Sampled frame-1000 video and final VRAM differed only in
   Baseball; final PCs differed in 14 cases, RAM hashes in six, and frame-1000 audio hashes in 15.
   Final mapper/scroll state and AY registers matched; LCD/VRAM write counts differed in Baseball
-  and Mini Golf. These are endpoint observations, not proof of identical intermediate execution.
+  and Mini Golf.
 - A 1,000-frame controller-cycle schedule covered seven titles spanning 16-512 KiB, including
   the 4-in-1, under previous/current SWK and both authentic BIOSes. Every run completed without an
   unsupported-opcode report or persistent self-loop; final video and VRAM hashes matched between
   SWK builds in all seven. Both SWK builds differed from the authentic BIOSes at that boundary in
-  Basketball, while the other six matched both authentic BIOSes. Intermediate displays, audio,
-  and complete interactive play were not established by these endpoint comparisons.
+  Basketball, while the other six matched both authentic BIOSes.
 - In Baseball's 1,000-frame no-input comparison, matching video frames against either authentic
   BIOS increased from 190 to 664 and matching VRAM frames from 171 to 668. The candidate's final
   VRAM hash matched both authentic BIOSes; frame-boundary video, audio and CPU state still differed.
-  These emulator comparisons do not establish perceptual or physical-hardware equivalence.
 
 ## Entry-state research informing the replacement
 
 ### Authentic BIOS cartridge-entry state sweep
 
-- Local origin: the 62-cartridge user-supplied collection under both recognized BIOS revisions,
-  read in place.
-  Captures were taken at `$6020` before the first cartridge instruction; local state artifacts remain
-  gitignored and are not distributed.
-- Method: an independently authored harness captured serialized machine state and readable fields.
-  Paired BIOS RAM and VRAM hashes matched for all cases. No captured image was retained in the
-  repository.
+- Captured serialized machine state and readable fields at `$6020` before the first cartridge
+  instruction for all 62 cartridges under both authentic BIOS revisions.
 - Result and use: all 124 cases reached entry. Paired BIOS captures had identical RAM/VRAM hashes.
   The established entry fields and checksum relationship are described in
   [`BIOS_REPLACEMENT_ANALYSIS.md`](BIOS_REPLACEMENT_ANALYSIS.md) and its conclusion
@@ -459,11 +461,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   it changed Galaxy Invaders' execution, final video, and final VRAM under both BIOSes and both
   input schedules. Cartridge code read the inherited byte before writing it. This supports retaining
   the modeled fill in the candidate policy, not a physical power-on claim.
-- Limits and legal boundary: the experiments establish tested sufficiency, not exhaustive gameplay
-  coverage or physical RAM behavior. The software meanings of these bytes and later input-driven
-  use remain unknown. Local BIOS/ROM inputs remained read-only; no memory images, firmware-derived
-  initialization template, or payload data were published. Reports retain derived counts and
-  hashes, not ROM, BIOS, VRAM, framebuffer, or RAM payloads; no BIOS or cartridge code was copied.
+- The software meanings of these bytes and their use under later inputs remain unknown.
 
 ## Post-entry BIOS runtime API analysis
 
@@ -472,15 +470,13 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
 - Local origin and method: the standalone Cube Up cartridge and both legally obtained BIOS
   revisions were executed read-only in this project's emulator. Four 1,000-frame post-entry
   campaigns used no input, repeated long Start, menu actions, and the controller cycle defined
-  in the runtime API analysis. The trace retained only derived service targets, call counts and
-  frame numbers; it did not retain cartridge or firmware bytes. Both revisions produced the
+  in the runtime API analysis. Both revisions produced the
   same service-call summaries: the unattended path reached `$F024`, `$F00C`, `$F01E`, `$F000`
   and `$F009`; the three input campaigns additionally reached `$F012` and `$F02A`. No link NMI
   was exercised. A separate 20-frame RAM-watch experiment classified writes to `$00B` without
   retaining values: during the first observed wait, BIOS-owned IRQ-context writes incremented
   that byte under both revisions; the CPU's read-modify-write sequence also wrote back its prior
-  value. These observations identify an initial prototype target, not all Cube Up paths or a
-  physical-hardware guarantee.
+  value. These observations identify the initial prototype target.
 - Fixed-bitmap geometry: an address-only LCD-port probe of Cube Up's first `$F000` call under each
   revision observed the same four columns at row `$8C` in each plane, with eight data writes per
   column. Only control/address writes and data-write counts were reported, not bitmap bytes.
@@ -495,13 +491,12 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   corresponding LCD address trace showed all 256 selectors incrementing as a raw eight-bit
   counter. The firmware therefore retains that selector instead of clipping it; the runtime
   analysis now limits its plane-0 description to ordinary nonzero widths. Other zero-count
-  combinations and physical hardware remain unverified. No source bytes were retained.
+  combinations remain unverified.
 - Wait/callback correction: a purpose-written synthetic cartridge supplied an IRQ callback that
   changed A, X, and Y during a one-IRQ `$F009` wait. Both authentic BIOSes and the experimental
   firmware returned the callback-modified X, restored Y, and returned A zero. This disproves an
   unconditional X-preservation claim for arbitrary callbacks; the prior corpus preservation result
-  remains valid for the observed callers. The synthetic cartridge contained no commercial payload,
-  and the result is an emulator observation rather than a physical measurement.
+  remains valid for the observed callers.
 - Prototype inputs and implementation: the published physical-hardware notes by Kevtris cited
   above supplied the protection identifier and serial protocol; the project-authored
   [`ROM_HEADER_ANALYSIS.md`](../roms/ROM_HEADER_ANALYSIS.md), boot and replacement analyses
@@ -548,8 +543,6 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   `30,239,372` and Bit `30,239,430`. All three were in frame floor `414` of the 72,900-clock frame
   model; SWK was 11,118 master clocks earlier than UMC. The later absolute-call-timing follow-up
   below records the retained correction.
-  This is emulator-observed timing work, not a physical-hardware measurement or claim of exact
-  frame-aligned BIOS timing. Logo rendering and image assets are not retained as part of this result.
 
 - SWK AY initialization policy: controlled Brick Blaster boots under each authentic BIOS revision
   reached `$6020` with all 16 AY registers zero and no diagnostic AY-register writes during boot.
@@ -558,10 +551,8 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   callback effects. The independent firmware retains its explicit 16-register clear to establish a
   known silent state without relying on assumed physical or emulator power-on contents. This is a
   defensive compatibility policy, not a reproduction of authentic firmware activity. It does not
-  resolve the differing oscillator, noise, envelope, or audio-sample phase at entry. Inputs remained
-  read-only, and the result retained only counters and register-state summaries, not BIOS or
-  cartridge bytes. The observation is emulator-derived and does not establish physical AY reset or
-  bus behavior. The synthetic prototype suite now dirties all AY registers before boot and verifies
+  resolve the differing oscillator, noise, envelope, or audio-sample phase at entry. The synthetic
+  prototype suite now dirties all AY registers before boot and verifies
   that SWK writes each register exactly once and reaches the all-zero entry state, so the policy does
   not depend on the emulator's normal reset initialization.
 
@@ -574,9 +565,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   above; one eight-small-object call was 894 below. Final modeled scratch values matched, while the
   stack write footprint did not. These current residuals supersede the earlier 33,000–68,000-clock
   gameplay gap after intervening compositor optimizations. Their opposing signs show that a global
-  padding correction is unsafe; shift- and shape-specific execution needs further work. Inputs were
-  read-only and no BIOS, cartridge, RAM, VRAM, or graphics bytes were retained. This is emulator
-  replay evidence, not physical timing.
+  padding correction is unsafe; shift- and shape-specific execution needs further work.
 
 - SWK `$F027` isolated shift matrix: the synthetic prototype test now checks both object-size arms
   at every horizontal shift 0-7 against the authentic timing formulas while retaining the established
@@ -585,8 +574,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   small redraw samples remain exact. This confirms that the four authentic operation families are
   parameterized spectra and that the formerly sampled shifts 6 and 3 happened to be the near-zero
   points. Implementation impact: correct the fixed and shift-dependent work within each object arm;
-  do not add a global compositor delay. The matrix uses only purpose-written cartridge data and is
-  an emulator timing result, not physical measurement.
+  do not add a global compositor delay.
 
 - SWK `$F027` first large-object timing correction: the large shifter now processes two rows per
   loop, reducing its slope by the measured 32 CPU cycles per horizontal shift, with separate fixed
@@ -595,8 +583,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   pixels or modeled state. Moving the code changed instruction-page placement in later paths: the
   untouched small-object residuals are now `+466,+320,+176,+32,-112,-256,-400,-544`, and the 141-call
   Cube Up replay shapes are +4,088, +3,728, and +288 clocks. This confirms that isolated arm timing
-  and mixed selector/source-alignment timing must both be rechecked after each layout change. No
-  commercial payload was retained; the local inputs remained read-only.
+  and mixed selector/source-alignment timing must both be rechecked after each layout change.
 
 - SWK `$F027` small-object specialization: the generic variable-height source traversal was replaced
   for eight-pixel objects by a dedicated two-plane, eight-row loader that writes the same source and
@@ -607,8 +594,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   eight-small-object shape, and +2,224 for the common four-small-redraw/four-small-object shape.
   Pixels, ordered VRAM/LCD/cartridge accesses, registers, status and unrelated peripherals still
   match. The remaining replay gaps therefore target selector/source alignment, mixed redraw work,
-  and the already identified stack footprint rather than object shift slopes. The synthetic loader
-  contains no commercial data; local BIOS and cartridge inputs remained read-only.
+  and the already identified stack footprint rather than object shift slopes.
 
 - SWK `$F027` selector-group matrix and rejected local correction: a purpose-written small-object
   matrix now exercises every callable object selector `$00-$FE` against the authentic
@@ -619,8 +605,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   small redraw samples became 2,640 and 1,108 clocks slow. Because code placement also changes 6502
   branch page-crossing costs, that local correction was reverted. Implementation impact: rewrite or
   retime tile selection and redraw traversal as one measured unit, then rerun object and mixed-call
-  matrices. The test uses synthetic cartridge data; local commercial inputs remained read-only and
-  no payload bytes were retained.
+  matrices.
 
 - SWK `$F027` object-only selector correction: object source loading now uses an out-of-line
   `point_object_tile` path while redraw retains its existing jointly calibrated lookup/traversal.
@@ -631,7 +616,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   +2,224 clocks with four small redraws, identifying a 556-clock-per-redraw residual in that context.
   Functional outputs and ordered accesses continue to match. This retained split avoids changing
   redraw behavior while establishing that the next timing target is redraw traversal/selector
-  interaction. Inputs remained read-only and no payload bytes were retained.
+  interaction.
 
 - SWK `$F027` small-redraw selector matrix: a purpose-written isolated redraw forces all four
   captured 2x2 map cells to each selector `$00-$FF` in turn. Against the authentic formula, group
@@ -640,8 +625,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   four such group-0 redraws, accounting exactly for its +2,224-clock residual. Implementation impact:
   create a dedicated small-redraw traversal using the timed selector lookup, then remove its measured
   278-CPU-cycle fixed excess; do not alter the shared lookup or large-redraw path independently.
-  Pixels are still compared for every matrix case. The test is synthetic and no commercial payload
-  or local input bytes were retained.
+  Pixels are still compared for every matrix case.
 
 - SWK `$F027` dedicated small-redraw implementation: records 8-15 now dispatch to an out-of-line
   `SMALL_REDRAW` segment, keeping the established page-aligned compositor addresses stable. The path
@@ -653,7 +637,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   campaign now match the authentic uninterrupted timing formula: the common four-small-redraw/four-
   small-object shape and the three-large/eight-small object-only shapes all report zero residual.
   Pixels, ordered accesses, registers and peripheral state also match. The replay still reports only
-  the known stack write-footprint mismatch. Inputs remained read-only and no payload was retained.
+  the known stack write-footprint mismatch.
 
 - Brick Blaster three-BIOS per-frame matrix, before the final-IRQ correction: the project-authored
   `gamatebioscompare` diagnostic ran
@@ -661,12 +645,12 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   SWK, with no input and the standard controller-cycle schedule. It compared derived framebuffer,
   VRAM and RAM hashes, CPU/register state, hardware registers, and cumulative activity while
   explicitly excluding audio samples, AY oscillator/envelope phase, sample phase, and absolute
-  master clock. All inputs remained read-only and no payload, pixels, RAM, or VRAM were retained.
+  master clock.
   SWK's known blank-startup difference appears at frame 1; video matches at frame 2 and VRAM at frame
   5. The first later video boundary is frame 109 versus authentic frame 110 during `$F00C`; VRAM
   diverges at 111 and continuing no-input video divergence begins at 113. No-input SWK matches an
   authentic video/VRAM hash on 110/106 frames; controller-cycle matches on 442/443 and reconverges at
-  frame 401 before later transient differences. This is emulator evidence, not physical validation.
+  frame 401 before later transient differences.
   Implementation impact: investigate entry phase and the pre-frame-109 service/IRQ/LCD schedule;
   do not attribute the first divergence to `$F027` or audio phase.
 
@@ -680,12 +664,10 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   interrupts `$F187`
   (the `INY` in its second `clear_plane`) 2,526 clocks before entry. Both authentic revisions report
   `$F2FA` and an age of 218 clocks. The authentic address is treated only as an observed execution
-  boundary; no authentic instruction or listing was retained or reconstructed. By the second
+  boundary. By the second
   `$F00C`, SWK leads by an
   additional 2,752 clocks: the first live `$F009` contributes 2,432 and later waits differ by 32-50
   clocks. The following `$F018` takes 119,224 SWK clocks versus 152,264 under either authentic BIOS.
-  These are local emulator observations using read-only BIOS/cartridge inputs; reports remained in
-  temporary storage and retained no payload.
   Implementation impact: the retained reset tail masks IRQs before the final clear, completes
   initialization with a request pending, releases it at a calibrated boundary, and restores the
   cartridge-visible counters afterward. Boot-only synchronization was moved after the runtime
@@ -703,7 +685,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   opaque contract's required X=`$FF` result to avoid unnecessary X preservation, and uses a
   specialized pointer helper with bit-weighted high-tile delays. The in-place opaque setup was
   relocated with unreachable fill so `$F01B` and every later runtime service retain their prior
-  addresses. No authentic instructions or payload bytes were consulted or reconstructed.
+  addresses.
   Minimal ordinary cases now place the emitted-column term at the authentic 330 master clocks;
   opaque-pair and tile-group residuals are a few clocks. The first live Brick Blaster `$F018` call
   improves from 119,224 to 151,676 clocks versus 152,264 authentic, across 2,000 VRAM writes and five
@@ -713,7 +695,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   registers, RAM and peripheral behavior. Large timing residuals remain for some zero-count and
   page-cross combinations, and fixed/row and interrupt-spanning timing are not yet exact. The
   62-cartridge 100-frame SWK smoke sweep remains 59 normal passes plus the same three known
-  blank-output titles. Reports stayed in temporary storage; BIOS and cartridge inputs were read-only.
+  blank-output titles.
 
 - Live `$F009`/IRQ-wrapper alignment: absolute completed-call reports compared Brick Blaster's first
   ten waits under UMC and SWK after the boot-phase correction. The isolated `$F009` contract was
@@ -727,8 +709,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   The IRQ-spanning `$F018` duration changes from 151,676 to 151,652 clocks versus 152,264 authentic.
   Both 1,000-frame matrices retain their first video/VRAM boundaries; controller-cycle VRAM matching
   rises from 480 to 482 frames. All project tests pass, and the 62-cartridge 100-frame SWK sweep
-  remains 59 normal passes plus the same three known blank-output titles. This is local emulator
-  evidence, not physical IRQ timing; reports stayed temporary and inputs were read-only.
+  remains 59 normal passes plus the same three known blank-output titles.
 
 - Enabled IRQ-wrapper cost follow-up: comparing each live `$F00C` duration against its independently
   established 247,326-master-clock uninterrupted contract shows that UMC adds exactly 308 master
@@ -737,9 +718,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   Blaster clears and all ten observed `$F009` waits exact, so SWK and UMC enter the first `$F018` at
   master clock 8,114,978 with IRQ phase 20,608. An I-masked authentic-occurrence replay isolates the
   remaining `$F018` deficit at 422 clocks: SWK takes 150,302 versus UMC's 150,724 while producing the
-  same LCD/VRAM result. This is local emulator evidence from independently executed firmware, not a
-  physical timing measurement. Diagnostic reports remained temporary and no firmware or cartridge
-  payload was retained.
+  same LCD/VRAM result.
 
 - The corresponding three-BIOS 1,000-frame comparison excludes audio samples, AY/audio phase and
   master-clock equality. SWK retains its startup-only frame-1 difference, then first differs again
@@ -756,7 +735,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
 
 - `$F018` row-term follow-up: the executable model's derived counters report 18 rows, 83 pairs,
   21 transparent pairs, 125 opaque columns, no stream crossing/wrap, and tile-group counts
-  `21,11,0,0,0,0,19,32` for Brick Blaster's first call. No stream or graphics payload was retained.
+  `21,11,0,0,0,0,19,32` for Brick Blaster's first call.
   Minimal synthetic cases show the pre-change timing residual as `+78` fixed, `-14` per logical
   row, `+4` per transparent pair, `-4` for each group-6 pair and `-8` for each group-7 pair; these
   terms reproduce the measured `-422` exactly. A plane-aware delay supplies seven CPU cycles across
@@ -766,8 +745,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   and five IRQs, leaving 126 clocks across the fixed, transparent-pair, high-group, and code-page
   terms. The repeated 1,000-frame matrix retains 109/114 no-input VRAM/video matches and records
   719/719 controller-cycle matches. A repeated 62-cartridge, 100-frame smoke sweep remains 59 normal
-  passes plus the same three known blank-output titles. This is emulator-derived timing evidence,
-  not a physical measurement.
+  passes plus the same three known blank-output titles.
 
 - `$F018` bit-7 timing follow-up: minimal group cases showed that the row-aligned implementation's
   bit-7 pointer path was one CPU cycle short per plane. Because its preceding ASL guarantees carry
@@ -813,7 +791,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   150,794/152,334 clocks versus 150,724/152,264 UMC, isolating a +70-clock fixed residual. Minimal
   groups 0-2 and 5-7 match relative to that fixed term; group 3 remains four clocks short and group
   4 four clocks long. The repeated matrix retains 110/114 no-input VRAM/video matches and records
-  720/720 controller-cycle matches. No cartridge payload was retained.
+  720/720 controller-cycle matches.
 
 - `$F018` fixed-term phase check: purpose-written ordinary streams with zero, one, two, three, and
   four rows, plus transparent and opaque single-pair cases across groups 0, 1, 6, and 7, all retain
@@ -823,7 +801,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   live interrupt boundary and increased the open-call residual to 336 clocks. Output, registers, RAM,
   ports, and ROM-read order still matched, demonstrating that a duration-only reduction is
   insufficient: the eventual 35-CPU-cycle fixed correction must preserve interrupt-visible phase.
-  The prototype was reverted; no firmware code or cartridge payload was retained.
+  The prototype was reverted.
 
 - `$F018` intra-column phase check: LCD-port timestamps show UMC spaces the eight tile bytes by 32
   master clocks, while SWK's existing exact 330-clock column batches 92 clocks after its eighth
@@ -859,7 +837,6 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   at this point, while AY registers and sample phase match. This proves the live `$F018` video/control
   call itself is not contaminated by earlier timing drift, but also establishes upstream SWK audio
   and scratch mismatches that must be resolved separately before claiming whole-machine identity.
-  No commercial payload bytes or authentic implementation code were retained or copied.
 
 - `$F018` exact-byte-spacing experiment: the retained column's 92-master-clock tail delay was
   redistributed as five CPU cycles between each adjacent pair of tile-byte writes, using
@@ -962,7 +939,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   The boundary, open-bus and flag selftests and the gameplay corpus match on all non-timing
   properties. The 1,000-frame no-input matrix remains at 114 video and 110 VRAM matches. Only
   derived clocks, PCs and LCD-write counts were recorded. Temporary probes lived under `/tmp` and
-  were deleted. No authentic code was disassembled or copied. The remaining +26 is pass
+  were deleted. The remaining +26 is pass
   bookkeeping (85 versus 72 CPU cycles on the empty path), not a row, pair or column coefficient.
 
 - `$F018` post-return liveness audit (local experiment; UMC as a black box): each local cartridge
@@ -1007,8 +984,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   The rewrite uses `$1E` for the retained X result (`entry X` or `$FF` after opaque output) and
   `$1F` as its pass marker. They are replacement scratch outside the existing `$18-$1B`
   post-return audit, not a claim to reproduce authentic final scratch values. A finite
-  `$1E/$1F` liveness audit and arbitrary live-mutation/NMI behavior remain open. These are emulator
-  observations, not physical measurements; no authentic source code or payload was copied.
+  `$1E/$1F` liveness audit and arbitrary live-mutation/NMI behavior remain open.
 
 - `$F018` page-as-marker trial and downstream call comparison (local experiments; UMC as a black
   box): using the saved stream page as the first pass marker failed every functional check,
@@ -1050,8 +1026,6 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   Separate 1,000-frame no-input runs of both titles ended with video and VRAM hashes matching UMC
   under the new SWK image, but not the old one. Audio hashes differed from UMC in both versions;
   execution and activity counts were not identical.
-  These finite emulator observations do not prove callback, physical-device, or complete-game
-  equivalence. No authentic code was disassembled or copied.
 
 - `$F01B` timing correction and liveness audit (local experiments; UMC as a black box): synthetic
   `gamatebiosrowstream` cases decomposed the SWK residual into +8 fixed and -48 clocks per row and
@@ -1068,7 +1042,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   The earlier model missed entry V on empty streams; later probes found N clear and entry V
   preserved under UMC and SWK, and the model was corrected.
   Only derived timings and pass/fail counts were recorded. Temporary probes lived under `/tmp`
-  and were deleted. No authentic code was disassembled or copied.
+  and were deleted.
 
 - `$F015` liveness audit, indexing discovery and redesign (local experiments; UMC as a black box):
   the post-return perturbation method used for `$F018` covered 969 returns in 47 titles under the
@@ -1094,7 +1068,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   rows: the replacement now has an exact 256-row path for 1-4 columns. Nonzero heights that wrap
   through repeated short rows remain unclassified. The horizon is finite and no game path outside
   the corpus was tested. Only derived timings, pointers and pass/fail counts were recorded. Temporary
-  probes lived under `/tmp` and were deleted. No authentic code was disassembled or copied.
+  probes lived under `/tmp` and were deleted.
 
 - `$F012` return-liveness and timing pass (local experiment; UMC as a black box): the first three
   returns per title and schedule were sampled over 1,000 post-entry frames, using all 62 local
@@ -1119,9 +1093,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   interrupt. Six other no-input 1,000-frame comparisons, spanning 32-512 KiB and the 4-in-1
   mapper, retained their previous video/VRAM matching-frame counts.
   Limitations: D-set entry, exact LCD write phase and arbitrary interrupt/callback interleavings
-  are not resolved. The timing results are emulator observations, not physical measurements.
-  Only derived counts and timing differences were retained; input images were read in place and
-  no BIOS instructions or graphics payload were copied.
+  are not resolved.
 
 - Brick Blaster service display-impact isolation (local experiment; UMC as a black box): each
   replacement service was replayed from the same authentic UMC entry snapshot, with the live
@@ -1162,10 +1134,6 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   traversal and lookup together, preserving ordered accesses, live interrupt behavior, and the
   established Cube Up results; a global delay or lookup-only change is not sufficient.
 
-  These observations are from the project emulator, not physical hardware. Local inputs remained
-  read-only; only derived counts and timing differences are recorded, not firmware or graphics
-  payloads.
-
 - `$F027` large-redraw timing correction (local experiment; both authentic BIOS revisions as black
   boxes): SWK's large redraw now uses the existing selector-timed lookup, processes two pixel rows
   per loop, and rebalances its fixed delay. Padding preserves the addresses of the independently
@@ -1203,11 +1171,8 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   counts stayed 114/111; controller-cycle counts changed from 724/724 to 723/723. Each SWK frame
   matches if its hash equals either authentic BIOS; audio phase is excluded. Six other no-input
   cartridges spanning 32-512 KiB and the 4-in-1 mapper kept their prior video/VRAM matching
-  counts, except Volcano Panic, which changed from 401/197 to 403/203. This is a bounded sample,
-  not a full compatibility sweep or proof of a gameplay improvement. The full build and four
-  CTest tests passed. No authentic source code was consulted or copied, and local inputs remained
-  read-only. Remaining selector and object residuals, stack footprint, write phase, and physical
-  hardware timing remain open.
+  counts, except Volcano Panic, which changed from 401/197 to 403/203. The build and four CTest
+  tests passed. Selector and object residuals, stack footprint, and write phase remain open.
 
 - Brick Blaster first-frame divergence isolation (local experiment; authentic BIOSes as black
   boxes): before the first `$F000` call, the UMC and SWK runs had equal VRAM, captured frame,
@@ -1229,8 +1194,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
 - Current Brick Blaster UMC-reference follow-up (no input, 1,000 post-entry frames; independent
   firmware at `17398de`): UMC is now the selected exact entry-phase reference for the replacement.
   Future replacement comparisons may use UMC alone; this is a project policy, not proof that
-  Bit and UMC are identical on untested paths. UMC was used as a black box, and no commercial
-  firmware or cartridge bytes, artwork, or audio samples were retained.
+  Bit and UMC are identical on untested paths.
 
   - At `$6020`, both runs have 30,239,372 master clocks, frame phase 58,772, IRQ phase 218, LCD
     row/clock 362/128, and 48 kHz sample phase 1,532,000. Tone counters/levels, noise counter,
@@ -1266,8 +1230,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
     durations (162,028 clocks), final VRAM, checked state and frame results, despite 1,890 of
     1,891 LCD event timestamps differing. The two-pixel difference is therefore not established as
     an intrinsic call-duration or isolated-call visual mismatch; accumulated live entry phase is
-    the immediate target. These are emulator observations under one input schedule, not physical
-    measurements, a complete gameplay test, or a claim that the independent logo is equivalent.
+    the immediate target.
 
 - IRQ counter-rollover and callback timing correction (UMC black-box comparison, no-input Brick
     Blaster): IRQ 108 increments the low byte of `$00E-$011` through zero. Before this correction,
@@ -1308,9 +1271,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
     Fantasy Travel, Basketball, Bao Qing Tian and the 4-in-1 cartridge compared UMC and the old and
     new SWK firmware: all 18 runs reached entry and produced nonblank output. The old and new SWK
     entry clocks and IRQ phases matched for all six; their 1,000-frame VRAM hashes matched per title,
-    while some PCs, activity counts, RAM hashes and audible-frame counts differed. This is a bounded
-    local emulator experiment, not complete gameplay or physical hardware validation. Inputs were
-    read-only; no firmware bytes, cartridge bytes, artwork or audio samples were retained.
+    while some PCs, activity counts, RAM hashes and audible-frame counts differed.
 
 - `$F027` small-redraw second-plane phase correction (UMC black-box comparison; Brick Blaster,
     no input, 1,000 post-entry frames):
@@ -1366,9 +1327,6 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       1,156 selector cases. Its SWK Brick Blaster corpus also rejects final RAM while matching
       duration, ports, pixels and other reported state. These are not new passing results; the
       snapshot comparisons and new targeted LCD-edge regression establish the narrower claims above.
-      This is local emulator evidence, not physical hardware measurement. UMC was executed as a
-      black box; authentic code was not disassembled, translated or copied. Commercial inputs remained
-      read-only, and no commercial bytes, artwork or audio samples were retained.
 
 - `$F027` small-object write cadence and frame-389 isolation (UMC black-box comparison; local
     experiment, no input, 1,000 post-entry frames):
@@ -1427,12 +1385,8 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       nonblank/audible frame counts and reported IRQ/AY/LCD/VRAM/UART/bank activity counts.
       Brick Blaster's audio peak changes; the other five reported peaks do not. This checks six
       cartridges, not a full collection or gameplay sweep.
-    - Provenance: local read-only UMC BIOS and Brick Blaster executions in this project's emulator,
-      derived LCD-write/counter-read timestamps, frame comparisons and synthetic RAM graphics.
-      UMC was executed as a black box, without disassembly or source translation; no authentic
-      implementation code, BIOS/cartridge bytes, artwork or audio samples were copied or retained.
-      These are emulator observations, not physical hardware measurements. BIOS research is recorded
-      here rather than in the emulator source/reference record.
+    - Evidence: UMC and Brick Blaster runs, LCD-write and counter-read timestamps,
+      frame comparisons, and synthetic RAM graphics.
 
 - `$F018` IRQ acceptance follow-up (local experiment; UMC black-box execution, Brick Blaster):
 
@@ -1475,11 +1429,9 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       VRAM at 236; frames 116-1,000 retain 874/885 video and 881/885 VRAM matches.
       The relevant compositor entries remain 58,357,636 UMC / 58,357,476 SWK, 160 clocks apart.
     - Validation: all four CTest tests and all 1,373 boundary/layout, 1,280 live-status and
-      131,072 decimal/flag F018 cases pass. This is a focused BIOS timing pass, not a new
-      collection-wide, controller-cycle, NMI or physical-hardware validation campaign.
-      Provenance is local read-only UMC/Brick Blaster execution, derived IRQ/LCD timestamps and
-      independently authored synthetic streams in this emulator. No authentic implementation was
-      disassembled, translated or copied; no commercial bytes or media were retained.
+      131,072 decimal/flag F018 cases pass. The comparison uses UMC and Brick Blaster runs,
+      IRQ/LCD timestamps, and synthetic streams. The collection-wide, controller-cycle, and NMI
+      campaigns were not rerun.
 
 - `$F015` IRQ acceptance correction (local experiment; UMC black-box execution, Brick Blaster):
 
@@ -1531,11 +1483,8 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       `A5A77276` UMC / `E7ABF401` SWK. Logo-neutralized video/VRAM first differ at
       frames 389/236, and matching counts stay 874/881 of 885 frames from 116-1,000.
       The frame-387 compositor entries remain 58,357,636 UMC / 58,357,476 SWK.
-    - Provenance: local read-only UMC BIOS and Brick Blaster execution in this emulator, derived
-      IRQ/LCD timestamps, and independently authored synthetic cartridge/geometry probes.
-      No authentic implementation was disassembled, translated or copied; no commercial bytes or
-      media were retained. This is emulator evidence, not physical measurement, complete
-      gameplay, arbitrary callback mutation, NMI or collection-wide validation.
+    - Evidence: UMC and Brick Blaster runs, IRQ/LCD timestamps, and synthetic geometry probes.
+      Arbitrary callback mutation and NMI were outside this validation.
 
 - `$F027` IRQ-255 selector-capture correction (local experiment; UMC black-box execution,
   Brick Blaster):
@@ -1601,11 +1550,8 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       Logo-neutralized video still first differs at frame 389 (five pixels), frame-boundary
       VRAM at frame 236 (one byte), with 874/881 matching video/VRAM frames of 885 from
       116-1,000. Frame-387 compositor entries stay 58,357,636 UMC / 58,357,476 SWK.
-    - Provenance: local read-only UMC BIOS and Brick Blaster execution in this emulator,
-      derived IRQ/LCD timestamps, and independently authored synthetic cartridge/geometry
-      probes. No authentic implementation was disassembled, translated or copied; no
-      commercial bytes or media were retained. No physical, arbitrary callback-mutation,
-      NMI, D-set or complete-gameplay validation claim is added.
+    - Evidence: UMC and Brick Blaster runs, IRQ/LCD timestamps, and synthetic geometry probes.
+      Arbitrary callback mutation, NMI, and D-set entry remain open.
 
 - `$F027` IRQ-256 background/source ordering correction (local experiment; UMC black-box
   execution, Brick Blaster):
@@ -1679,11 +1625,8 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       event 449, still follows source/composite work in SWK rather than preceding the source
       reads. It remains at 45,306 versus 22,676 masked clocks. Background row/address cadence,
       general IRQ phase, arbitrary callback mutation, NMI, D-set and stack aliases remain open.
-    - Provenance: local read-only UMC/Brick Blaster execution, derived IRQ/LCD/source-read
-      timestamps, and independently authored synthetic cartridge/geometry probes in this
-      emulator. No authentic implementation was disassembled, translated or copied; no
-      commercial bytes or media were retained. No physical measurement, complete gameplay,
-      fresh Cube Up or collection-wide campaign is claimed.
+    - Evidence: UMC and Brick Blaster runs, IRQ/LCD/source-read timestamps, and synthetic
+      geometry probes. The Cube Up and collection-wide campaigns were not rerun.
 
 - `$F027` IRQ-257 composite-order correction (local experiment; UMC black-box execution,
   Brick Blaster):
@@ -1777,11 +1720,8 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
     - Remaining: IRQ 259, record-7 size dispatch, small-object composite cadence, source/clear
       traversal and background-capture cadence. The later large-object control write remains
       at 45,306 SWK / 22,676 UMC masked call clocks and still follows source/composite work.
-    - Provenance: local read-only UMC/Brick Blaster execution, derived IRQ and buffer-write
-      timestamps, and independently authored synthetic RAM graphics and deadline probes in
-      this emulator. No authentic implementation was disassembled, translated or copied; no
-      BIOS/cartridge bytes, graphics or audio samples were retained. No emulator CPU, IRQ
-      timer, wait-service, frontend, physical-measurement or complete-gameplay change/claim.
+    - Evidence: UMC and Brick Blaster runs, IRQ and buffer-write timestamps, and synthetic
+      RAM graphics and deadline probes.
 
 - `$F027` IRQ-259 selector-capture correction (local experiment; UMC black-box execution,
   Brick Blaster):
@@ -1854,11 +1794,8 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       without traps; every reported entry, endpoint, audio/RAM/video hash and activity field
       is unchanged. This is six cartridges, not a full collection or gameplay sweep; Bit
       was not rerun under the UMC-reference policy.
-    - Provenance: local read-only UMC/Brick Blaster execution, derived IRQ/LCD/VRAM-read
-      timestamps, and independently authored synthetic cartridge/geometry/deadline probes
-      in this emulator. No authentic implementation was disassembled, translated or copied;
-      no BIOS/cartridge bytes, graphics or audio samples were retained. No emulator CPU,
-      IRQ timer, wait-service, frontend, physical-measurement or complete-gameplay change/claim.
+    - Evidence: UMC and Brick Blaster runs, IRQ/LCD/VRAM-read timestamps, and synthetic
+      geometry and deadline probes.
 
 - `$F027` IRQ-260 background address-pair correction (local experiment; UMC black-box
   execution, Brick Blaster):
@@ -1934,11 +1871,8 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       spacing across object sizes and a wider capture-window probe. Subsequent work should
       establish complete capture scheduling and validate several caller shapes rather than
       adding padding solely to align the next Brick Blaster IRQ.
-    - Provenance: local read-only UMC/Brick Blaster execution, derived IRQ/LCD timestamps,
-      and independently authored synthetic cartridge/geometry/deadline probes in this emulator.
-      No authentic implementation was disassembled, translated or copied; no BIOS/cartridge
-      bytes, graphics or audio samples were retained. No emulator CPU, IRQ timer, wait-service,
-      frontend, physical-measurement or complete-gameplay change/claim.
+    - Evidence: UMC and Brick Blaster runs, IRQ/LCD timestamps, and synthetic geometry and
+      deadline probes.
 
 - `$F027` complete background-capture schedule (local experiment; UMC black-box execution,
   synthetic objects and Brick Blaster):
@@ -2009,8 +1943,8 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       aligned IRQs: the first difference moves from IRQ 261 to IRQ 256, frame 116, at
       post-entry 8,389,306 SWK / 8,389,302 UMC. First-call IRQs 255-258 are now
       842/33,618/66,388/99,160 SWK versus 842/33,614/66,382/99,152 UMC. Second-call
-      IRQs 259/260 are 10,026/42,796 SWK versus 10,022/42,790 UMC. These regressions
-      are not hidden by game-specific padding.
+      IRQs 259/260 are 10,026/42,796 SWK versus 10,022/42,790 UMC. Their post-entry clocks
+      are 8,487,616/8,520,386 SWK versus 8,487,612/8,520,380 UMC.
     - All four CTest tests pass. All 674 authentic masked/live replays of 142 no-input and
       195 explicit controller-cycle UMC snapshots retain complete durations, IRQ counts,
       ordered LCD values/counts, final VRAM and checked non-stack state. Captured-frame
@@ -2041,11 +1975,8 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
       composite cadence, preserving the capture contract rather than flattening individual
       IRQs. Reassess the `$F00F` layout tradeoff, record-7 size dispatch, arbitrary callback/NMI
       mutation, decimal behavior and mutable aliases before claiming broader equivalence.
-    - Provenance: local read-only UMC/Brick Blaster black-box execution and independently
-      authored synthetic cartridge, geometry, bus-event and pending-deadline experiments
-      in this emulator. No authentic implementation was disassembled, translated or copied;
-      no firmware/cartridge bytes or assets are retained in these findings. No CPU/IRQ-timer,
-      frontend, physical-measurement or full-gameplay change/claim.
+    - Evidence: UMC and Brick Blaster runs plus synthetic geometry, bus-event, and
+      pending-deadline probes.
 
 - `$F027` source-row and tile-transition attempts (rejected local experiments):
 
@@ -2232,9 +2163,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   controller-cycle counts changed from 721/725 to 722/724. At the final no-input frame, those
   six cartridges' video and VRAM hashes and activity counts were unchanged; Brick Blaster's audio
   hash, PC, and RAM hash differed, while the other five retained those sampled values too. This
-  is a bounded sample, not a full sweep or proof of a gameplay improvement. Full build and all
-  four CTest tests passed. These are emulator observations, not physical measurements; the local
-  inputs were read-only and no authentic firmware code or graphics were copied.
+  is a six-cartridge sample. The build and all four CTest tests passed.
 
 - `$F027` object event-order trial before the nonzero-shift correction above (local experiment;
   UMC as a black box): in the first Brick Blaster call, SWK fetched object graphics before reading
@@ -2248,10 +2177,6 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   normalized count improved from 872/881 to 877/882, illustrating that ordering alone does not
   guarantee better displayed frames. The trial was not retained: further phase work needs to
   account for per-row timing and live callback behavior, not merely reorder the accesses.
-
-  These results are emulator observations, not physical measurements. Local inputs remained
-  read-only; only derived counts and timing differences are recorded. Authentic BIOS source
-  code and artwork were not copied.
 
 - Local origin: all 62 user-supplied cartridges and both recognized BIOS revisions, read in place.
   The unattended baseline covers 1,000 post-entry frames; deterministic controller schedules add
@@ -2279,10 +2204,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
 - Used for: the replacement-ABI contracts, the 1,000-frame sweep default, and the conclusion that
   replacement firmware needs resident service and interrupt code, not just an entry-state jump.
   The detailed reference owns per-service matrices, exact behavior, and probe-specific caveats.
-- Limits: this is behavioral evidence from the project-authored emulator, not physical measurement.
-  Finite corpus and input schedules do not establish exhaustive reachability; link/NMI paths and some
-  caller-specific or timing details remain open. No external emulator implementation was consulted
-  or copied.
+- Link/NMI paths and some caller-specific timing details remain open.
 
 ### Runtime-ABI documentation decisions
 
@@ -2299,9 +2221,6 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
 - Uninterrupted timing formulas exclude IRQ/NMI work because authentic services generally leave
   interrupts enabled. Aggregate calls that span callbacks can include cartridge RAM, VRAM, and
   peripheral effects; those effects are not attributed to the service without controlled replay.
-- Exact event offsets are emulator instruction-boundary observations unless a section explicitly
-  identifies physical measurement. They are useful for interference models but are not claims about
-  physical bus-cycle edges.
 - The two authentic revisions have the same observed public slot surface and controlled contracts,
   despite internal relocation and a 58-master-clock boot-entry phase difference. The replacement
   specification therefore describes their shared cartridge-facing ABI and documents a difference
@@ -2313,12 +2232,6 @@ The per-service research history, validation scope, corrections, executable mode
 limits are consolidated in [Detailed runtime API evidence and contracts](#detailed-runtime-api-evidence-and-contracts)
 below. Keeping one record per service avoids repeating the same corpus results and synthetic-matrix
 counts in both a chronology and a contract section.
-
-### Shared clean-room boundary
-
-- Clean-room boundary: BIOS and cartridge files remained read-only. No BIOS/ROM bytes, listings,
-  decoded graphics, RAM/VRAM payloads, or ROM-derived mapping tables were retained or published;
-  only behavioral descriptions and derived addresses, counts, and comparisons were used.
 
 ## Frontend integration and SWK validation
 
@@ -2523,8 +2436,7 @@ counts in both a chronology and a contract section.
     case, the authentic indexed-read crossings account for 12 clocks while SWK adds another eight
     when its explicit source-pointer update carries. Implementation impact: retain the row-copy
     loop, but replace the stack/setup and per-column pointer/address bookkeeping; do not compensate
-    with global padding. These are emulator observations using synthetic data, not physical timing.
-    No BIOS or cartridge instructions or payload bytes were retained or copied.
+    with global padding. This comparison uses synthetic data.
   - **`$F015` pointer-update follow-up.** On every ordinary nonzero-height column, Y already holds
     the row count when it is tested against zero and remains in A across the taken branch. Removing
     the immediately repeated `TYA` preserves the 256-row path, source-pointer arithmetic, carry
@@ -2616,16 +2528,14 @@ counts in both a chronology and a contract section.
   - **Limitations.** `$F027` now matches the controlled uninterrupted binary-mode timing formula,
     but the earlier Cube Up corpus timing comparison has not yet been rerun against this rewrite.
     Stack contents, decimal-mode entry, interrupt-visible event timing, and side-effectful graphics
-    sources are not fully modeled. No physical hardware was used. Reports, harnesses and traces
-    stayed under temporary storage and retained no ROM or BIOS bytes.
+    sources are not fully modeled.
 
 ## Detailed runtime API evidence and contracts
 
 ### Supporting evidence and validation
 
-This section summarizes how the contract was derived. It is non-normative; implementers can skip to
-[Detailed service contracts](#detailed-service-contracts). Detailed provenance and the reasons for
-the selected coverage policies are maintained in [`../../src/gamate/SOURCES.md`](../../src/gamate/SOURCES.md).
+This section summarizes the tracing and coverage behind the
+[detailed service contracts](#detailed-service-contracts).
 
 ### Execution-aware tracer
 
@@ -2861,7 +2771,7 @@ cycle for Fist of Thunder and QuizFighter. Each schedule's occurrence was select
 
 - Long Start: `90:0x40:60,400:0x40:60,750:0x40:60`.
 - Menu actions: `90:0x80:20,130:0x40:60,260:0x10:12,310:0x20:12,500:0x40:30,580:0x10:12,630:0x20:12`.
-- Controller cycle: `80:0x01:12,120:0x02:12,160:0x04:12,200:0x08:12,240:0x10:12,280:0x20:12,320:0x40:60,400:0x80:20,460:0x11:12,500:0x18:12,540:0x21:12,580:0x28:12,700:0x40:60,800:0x10:12,840:0x20:12`.
+- Controller cycle: use the [standard schedule](BIOS_REPLACEMENT_ANALYSIS.md#umc-versus-swk-62-cartridge-input-comparison).
 
 Build the diagnostic with `cmake --build build --target gamatebiosf030`; invoke it as
 `build/gamatebiosf030 BIOS_FILE CARTRIDGE_FILE full` for the exhaustive matrix. `sample` selects a
@@ -3389,8 +3299,7 @@ terms.
 - The model checks ordinary RAM, cartridge and BIOS reads; it explicitly rejects memory-mapped
   I/O and mutable scratch or stack aliases as sources. No claim is made for those aliases,
   unterminated streams, unobserved callback interference, or every possible future game path.
-  The BIOS/ROM files remained read-only; synthetic ROM contents existed only in a private copy.
-  Comparisons retained derived results rather than firmware, cartridge or graphics payload.
+  The checker writes synthetic ROM contents into a private in-memory copy.
 
 ### Plane-0 row-run stream service: `$F01B`
 
@@ -3553,15 +3462,10 @@ service input.
 
 #### Limits
 
-- The contract is derived from the emulator's execution of the authentic BIOS revisions. Timing
-  is the emulator's validated CPU and bus model, not a separate physical measurement of this
-  service.
 - D-set behavior inherits the emulator's NMOS-style decimal arithmetic and is outside every
   observed caller.
 - Behavior when a stream never terminates is not part of the contract.
 - The fixed-window campaigns do not prove that other titles never call `$F01B`.
-- Retained evidence consists of derived counts, model comparisons, and synthetic
-  stream descriptions. No BIOS, ROM, stream, RAM, or VRAM payload bytes were retained.
 - Synthetic ROM streams were written only into the checker's private in-memory copy.
 
 ### Caller-supplied two-plane graphics service: `$F01E`
@@ -3744,16 +3648,14 @@ across both passes for which `(base & $FF) + ((selector << 3) & $FF) + j > $FF`,
   only in one or two stack bytes before the call. Those bytes remained unchanged, and the calls
   introduced no new RAM differences, explaining the earlier whole-RAM hash discrepancies in
   these four contexts. No stack contents were published.
-- These are execution observations in the emulator, not physical measurements. The checker
-  excludes side-effectful I/O and mutable scratch or stack aliases as sources. Unterminated streams
-  and interrupt handlers that modify the source, scratch, or LCD ports are outside the tested
-  contract. No firmware or cartridge payload is retained or published.
+- The checker excludes side-effectful I/O and mutable scratch or stack aliases as sources.
+  Unterminated streams and interrupt handlers that modify the source, scratch, or LCD ports
+  are outside the tested contract.
 
 #### Replacement timing-shape follow-up
 
-The local UMC/NCR and Bit BIOS images were used as black-box execution references, with synthetic
-streams and the model above; their implementation code and payloads were not copied. The revised
-SWK parser keeps the pass marker on the stack, restores the selector-group timing cost, and uses
+The timing follow-up compares the synthetic streams and model above with both UMC/NCR and Bit.
+The revised SWK parser keeps the pass marker on the stack, restores the selector-group timing cost, and uses
 the same index-advance path for ordinary selectors and index wraps. It does not introduce a new
 caller-RAM scratch byte.
 
@@ -4036,9 +3938,8 @@ caller-RAM scratch byte.
   helper passed its 1,373 boundary and 1,280 entry-status cases.
 - Old/new SWK controller-cycle comparisons ran 1,000 frames each in Time Warrior, Volcano Panic,
   Brick Blaster and the 4-in-1 cartridge. All 1,000 LCD and VRAM frames matched in each game.
-  These comparisons exclude audio samples, AY phase and absolute clock equality and do not prove
-  arbitrary gameplay or physical-hardware equivalence. The synthetic replay used the local
-  Time Warrior and Brick Blaster contexts; no BIOS or cartridge payload was retained.
+  These comparisons exclude audio samples, AY phase, and absolute clock equality. The synthetic
+  replay used the Time Warrior and Brick Blaster contexts.
 
 #### `$F01E` zero-delta pass-state redesign
 
@@ -4191,12 +4092,9 @@ Interrupts:
 
 #### Limits
 
-- Timing reflects the emulator's validated CPU and bus model, not a separate physical measurement.
 - D-set behavior lies outside all authentic calls and inherits the emulator's decimal arithmetic.
 - Non-terminating streams are not part of the contract.
 - The fixed campaigns do not prove that other titles never call `$F021`.
-- The retained evidence consists of derived counts and purpose-written synthetic streams. No BIOS,
-  ROM, stream, RAM, or VRAM payload was retained or published.
 
 ### Fixed-height tile-run contract: `$F012`
 
@@ -4343,15 +4241,10 @@ set, so a replacement BIOS may treat D-set entry as undefined.
 
 #### Limits
 
-- **Source of evidence:** All results are emulator observations, not physical-hardware
-  measurements.
 - **Selectors outside the corpus:** Costs and flags for selectors `$00-$1F` and `$21-$2E` come only
   from the synthetic tests.
 - **Untested conditions:** Interrupt-spanning behavior and D-set entry are not part of the
   contract.
-- **Clean-room boundary:** The model was derived from addresses, write positions, counts, timing,
-  and equality comparisons. No BIOS instructions were reconstructed. No glyph, BIOS, or cartridge
-  bytes were retained or published.
 
 `tools/gamate-bios-f012-summary.py` checks the write shape, return registers, status invariants,
 stack balance, and unrelated hardware effects against the completed-call report. That report has no
@@ -4746,7 +4639,7 @@ The redraw pass precedes the object pass. Each pass visits records in ascending 
 each operation, source reads are plane-major, then column-major, then tile-row-major, with eight
 rows per tile. A page-crossing indexed source read is preceded by a dummy read 256 bytes below
 its final CPU address. The `RTS` also makes a dummy read at the stacked return address when it
-falls in the cartridge window. These describe the tested emulator bus, not a physical measurement.
+falls in the cartridge window.
 
 In isolated probes, RAM `$015` was read once per background redraw, three times per large sprite
 and twice per small sprite, matching the respective register-1 write counts. For each sprite size
@@ -4896,7 +4789,7 @@ categories and their deliberate exclusion of stack and I.
 
 These are paired emulator replays, not evidence that interrupts are universally harmless: the
 comparison excludes stack contents and does not establish ordered access times, full AY/UART
-state, injected NMI behavior, altered handlers or physical-hardware behavior. An IRQ-aware
+state, injected NMI behavior, or altered handlers. An IRQ-aware
 replacement must still allow for live inputs and handler interference.
 
 `tests/gamatebiosf027.c` checks these models using purpose-written RAM graphics and private
@@ -4962,9 +4855,7 @@ same output and total timing in the 66 isolated replays, while differing in the 
 stack write set; the live IRQ comparison reports no VRAM, scratch, input, register, LCD, or mapper
 difference between masked and interrupt-enabled replays. These checks do not negate the event-phase
 evidence from the full run: the model checks ordered LCD values and total duration, not the complete
-per-write timing schedule. This is an emulator observation from the local black-box BIOS/cartridge
-comparison, not a physical-hardware measurement. No firmware or cartridge bytes were retained, and
-no authentic implementation was disassembled or copied.
+per-write timing schedule.
 
 An initial wait-only retiming moved the boundary writes earlier and left the frame-14 video
 difference in place. The subsequent implementation reuses the large-object source cursor's
@@ -5051,7 +4942,7 @@ This establishes the complete byte-domain contract across every observed caller'
 context. Later call contexts were not individually perturbed. Wait-path timing varies with
 title-specific IRQ callback work; RAM and peripheral changes during IRQ-spanning calls must not be
 attributed to `$F003` without separating callback effects. The callback's intermediate counter
-updates were not traced directly. These are emulated observations, not physical timing measurements.
+updates were not traced directly.
 
 ### IRQ-gated counter wait: `$F006`
 
@@ -5082,7 +4973,7 @@ probes in Dinosaur Park and Witty Apee did not observe a clean return within a 1
 bound. The IRQ path therefore depends on IRQ progress, but the callback's intermediate counter
 updates were not traced. Wait-path timing varies with IRQ phase and callback work; RAM and peripheral
 changes during IRQ-spanning calls must not be attributed to `$F006` without separating callback
-effects. These are emulated observations, not physical timing measurements.
+effects.
 
 ### IRQ-gated counter wait: `$F009`
 
@@ -5115,7 +5006,7 @@ This establishes the complete byte-domain contract across every observed caller'
 context. Later call contexts in each title were not individually perturbed. The callback's
 intermediate counter updates were not traced directly. Wait-path elapsed clocks vary with
 title-specific IRQ callback work; RAM and peripheral changes in IRQ-spanning calls must not be
-attributed to `$F009`. These are emulated observations, not physical timing measurements.
+attributed to `$F009`.
 
 A purpose-written synthetic cartridge supplied an IRQ callback that changed A, X, and Y during a
 one-IRQ `$F009` wait. With both BIOS revisions, X returned as the callback's new value while Y was
