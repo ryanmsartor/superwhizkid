@@ -23,6 +23,45 @@ See the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md) for current status 
   Uninterrupted service timing excludes IRQ and NMI handler work. Live call totals can include
   effects from cartridge callbacks.
 
+## Box Forum audio and display phase
+
+- Local experiment: Box Forum, UMC versus SWK firmware SHA-256
+  `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard
+  controller-cycle schedule, 50 post-entry frames. No buttons are pressed in this window. Both
+  reach entry at the same master clock, frame and IRQ phase. The display trace uses the current
+  entry-display and `$F000` controls; the raw audio first mismatch is also reproduced. Times below
+  are master clocks relative to entry, not physical measurements. Temporary traces contain derived
+  event metadata and are not retained in the repository.
+- The first audio mismatch is frame 42, stereo sample index 351 (zero-based); 438 of that frame's
+  789 stereo samples differ. Frame-boundary audio matches through frame 41. The first differing
+  AY write timestamps occur in frame 28: matching cartridge writes are six clocks earlier under
+  SWK. In frame 35 the corresponding channel-B period and mixer writes are 14 clocks earlier;
+  in frame 42 the matching writes are also 14 clocks earlier. Channel B has already acquired a
+  different oscillator phase before it becomes audible at the frame-42 mismatch.
+- In the `$F027` call returning in frame 35, both runs start at 2,359,976 and return at 2,456,790,
+  taking 96,814 clocks and two IRQs. The second IRQ is accepted at 2,424,818 under UMC and
+  2,424,804 under SWK, leaving IRQ ages of 31,972 and 31,986 at the common return. As a diagnostic
+  intervention, setting only SWK's IRQ age to UMC's at that return aligns the frame-35 and frame-42
+  AY write timestamps and leaves every audio sample equal through frame 50. The same intervention
+  at the previous `$F027` return in frame 24 also leaves audio equal through frame 50. Separately,
+  aligning the frame-42 IRQ by adding 14 clocks aligns its AY writes but does not fix the audio;
+  additionally matching channel B's oscillator counter and level at that IRQ does. These private
+  state interventions demonstrate sensitivity, not a proposed machine or firmware fix.
+- The controlled LCD output first differs at frame 45: ten pixels on rows 16 and 19 differ while
+  frame-boundary VRAM matches. The `$F027` call starts at 3,146,494 under UMC and 3,146,474 under
+  SWK, and both finish after 96,814 clocks. At plane-0 VRAM address `$0211`, the respective writes
+  occur at 3,156,556 and 3,156,930, straddling the row-16 scan at 3,156,766. At `$0272`, writes
+  occur at 3,157,998 and 3,158,282, straddling the row-19 scan at 3,158,224. These two scan crossings
+  account for the eight and two differing pixels. The corresponding writes have the same destination
+  order; SWK's internal write phase differs despite the matched total call duration.
+- A diagnostic 20-clock delay at SWK's frame-44 `$F027` entry leaves the ten pixels different.
+  Matching IRQ age at the frame-35 return aligns the next `$F027` entry exactly and removes the
+  frame-42 audio mismatch, but still leaves the same ten pixels at frame 45. Thus the observed
+  audio path runs through `$F027` IRQ acceptance and later sound/oscillator phase, while the video
+  path also depends on the service's internal write schedule. They share a service and timing
+  context, but the interventions do not establish that fixing either phase alone fixes both. No
+  firmware change was made; caller-shaped timing work and a full corpus comparison remain needed.
+
 ## Entry display neutralization in paired comparisons
 
 The paired UMC/SWK comparison now clears VRAM and progressive LCD history at cartridge entry in
