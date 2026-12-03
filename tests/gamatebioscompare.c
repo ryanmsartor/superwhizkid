@@ -117,6 +117,26 @@ struct PairMetrics {
 	unsigned maxPixels, maxPixelsFrame, maxVramBytes, maxVramBytesFrame;
 };
 
+struct AudioMetrics {
+	unsigned firstMatch, nextDifference, matches, active[2];
+};
+
+static void recordAudioFrame(struct AudioMetrics* m, const struct Gamate* a,
+		const struct Gamate* b, unsigned frame) {
+	const struct Gamate* machines[2] = { a, b };
+	for (unsigned i = 0; i < 2; i++) {
+		for (size_t j = 0; j < machines[i]->audioCount * 2; j++) {
+			if (machines[i]->audioOut[j]) { m->active[i]++; break; }
+		}
+	}
+	bool equal = a->audioCount == b->audioCount &&
+		!memcmp(a->audioOut, b->audioOut, a->audioCount * 2 * sizeof(*a->audioOut));
+	if (equal) {
+		m->matches++;
+		if (!m->firstMatch) m->firstMatch = frame;
+	} else if (m->firstMatch && !m->nextDifference) m->nextDifference = frame;
+}
+
 static void recordPairFrame(struct PairMetrics* m, const struct Gamate* a,
 		const struct Gamate* b, unsigned frame) {
 	unsigned different[2] = { 0, 0 };
@@ -235,7 +255,11 @@ static int comparePair(int argc, char** argv) {
 		free(rom); free(bios[0]); free(bios[1]); free(g);
 		return 2;
 	}
-	for (unsigned i = 0; i < 4; i++) gamateInit(&g[i]);
+	int16_t audio[2][2048 * 2];
+	for (unsigned i = 0; i < 4; i++) {
+		gamateInit(&g[i]);
+		if (i < 2) gamateSetAudio(&g[i], audio[i], 2048, 48000);
+	}
 	int status = 1;
 	for (unsigned i = 0; i < 4; i++) {
 		if (!gamateLoad(&g[i], rom, romSize, bios[i % 2], biosSize[i % 2]) || !boot(&g[i])) {
@@ -248,11 +272,13 @@ static int comparePair(int argc, char** argv) {
 	uint64_t pressed[2] = { g[0].diagnostics.pressedControllerReads,
 		g[1].diagnostics.pressedControllerReads };
 	struct PairMetrics metrics = { 0 }, controlled = { 0 };
+	struct AudioMetrics audioMetrics = { 0 };
 	for (unsigned n = 0; n < frames; n++) {
 		unsigned frame = n + 1;
 		for (unsigned i = 0; i < 4; i++) {
 			g[i].buttons = buttonsForFrame(frame, true);
 			g[i].frameDone = false;
+			g[i].audioCount = 0;
 			unsigned instructions = 0;
 			while (!g[i].frameDone) {
 				uint16_t pc = g[i].cpu.pc;
@@ -270,6 +296,11 @@ static int comparePair(int argc, char** argv) {
 				}
 			}
 		}
+		if (g[0].audioCount > 2048 || g[1].audioCount > 2048) {
+			fprintf(stderr, "audio buffer overflow at frame %u\n", frame);
+			goto cleanup;
+		}
+		recordAudioFrame(&audioMetrics, &g[0], &g[1], frame);
 		recordPairFrame(&metrics, &g[0], &g[1], frame);
 		recordPairFrame(&controlled, &g[2], &g[3], frame);
 	}
@@ -277,13 +308,15 @@ static int comparePair(int argc, char** argv) {
 		metrics.firstMatch[0], metrics.nextDifference[0],
 		metrics.firstMatch[1], metrics.nextDifference[1],
 		metrics.matches[0], metrics.matches[1]);
-	if (frames == 1) printf("-\t-\t-\t");
+	if (frames == 1) printf("-\t-\t-\t-\t");
 	else printf("%u\t%u\t%u\t%u\t", metrics.maxPixels, metrics.maxPixelsFrame,
 		metrics.maxVramBytes, metrics.maxVramBytesFrame);
-	printf("%llu\t%llu\t%u\t%u\n",
+	printf("%llu\t%llu\t%u\t%u\t%u\t%u\t%u\t%u\t%u\n",
 		(unsigned long long) (g[0].diagnostics.pressedControllerReads - pressed[0]),
 		(unsigned long long) (g[1].diagnostics.pressedControllerReads - pressed[1]),
-		controlled.matches[0], controlled.matches[1]);
+		controlled.matches[0], controlled.matches[1], audioMetrics.firstMatch,
+		audioMetrics.nextDifference, audioMetrics.matches, audioMetrics.active[0],
+		audioMetrics.active[1]);
 	status = 0;
 cleanup:
 	for (unsigned i = 0; i < 4; i++) gamateFree(&g[i]);

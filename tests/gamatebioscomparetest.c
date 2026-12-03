@@ -47,6 +47,24 @@ static void testF000Control(void) {
 	free(g);
 }
 
+static void testAudioComparison(void) {
+	struct Gamate machines[2] = { 0 };
+	int16_t samples[2][4] = { { 0 }, { 0 } };
+	struct AudioMetrics metrics = { 0 };
+	for (unsigned i = 0; i < 2; i++) {
+		machines[i].audioOut = samples[i];
+		machines[i].audioCount = 2;
+	}
+	samples[1][0] = 1;
+	recordAudioFrame(&metrics, machines, machines + 1, 1);
+	samples[0][0] = 1;
+	recordAudioFrame(&metrics, machines, machines + 1, 2);
+	machines[1].audioCount = 1;
+	recordAudioFrame(&metrics, machines, machines + 1, 3);
+	assert(metrics.firstMatch == 2 && metrics.nextDifference == 3 && metrics.matches == 1);
+	assert(metrics.active[0] == 2 && metrics.active[1] == 3);
+}
+
 int main(void) {
 	struct Gamate* machines = calloc(2, sizeof(*machines));
 	assert(machines);
@@ -124,6 +142,7 @@ int main(void) {
 	assert(metrics.maxVramBytes == 1 && metrics.maxVramBytesFrame == 4);
 	free(machines);
 	testF000Control();
+	testAudioComparison();
 	puts("BIOS pair comparison tests passed");
 	return 0;
 }

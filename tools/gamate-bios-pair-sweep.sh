@@ -35,9 +35,10 @@ if (( ${#cartridges[@]} == 0 )); then
 	exit 2
 fi
 
-printf '| Cartridge | First LCD match | Next LCD diff | First VRAM match | Next VRAM diff | LCD equal (F000) | VRAM equal (F000) | Max pixels [frame] | Max VRAM bytes [frame] | Pressed reads UMC/SWK |\n'
-printf '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n'
+printf '| Cartridge | First LCD match | Next LCD diff | First VRAM match | Next VRAM diff | LCD equal (F000) | VRAM equal (F000) | Max pixels [frame] | Max VRAM bytes [frame] |\n'
+printf '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n'
 titles=()
+audio_rows=()
 for cartridge in "${cartridges[@]}"; do
 	filename=${cartridge##*/}
 	title=$(printf '%s' "$filename" | sed -E 's/ \((Bit Corp|UMC|Phinnex|World)\).*\.bin$//; s/\.bin$//')
@@ -55,11 +56,11 @@ for cartridge in "${cartridges[@]}"; do
 		exit 1
 	fi
 	IFS=$'\t' read -r -a fields <<< "$result"
-	if (( ${#fields[@]} != 14 )); then
+	if (( ${#fields[@]} != 19 )); then
 		echo "unexpected comparator field count for $filename" >&2
 		exit 1
 	fi
-	for index in 0 1 2 3 4 5 10 11 12 13; do
+	for index in 0 1 2 3 4 5 10 11 12 13 14 15 16 17 18; do
 		if [[ ! ${fields[index]} =~ ^[0-9]+$ ]]; then
 			echo "invalid comparator value for $filename" >&2
 			exit 1
@@ -82,9 +83,18 @@ for cartridge in "${cartridges[@]}"; do
 		exit 1
 	fi
 	title=${title//|/\\|}
-	printf '| %s | %s | %s | %s | %s | %s<br>(%s) | %s<br>(%s) | %s | %s | %s<br>%s |\n' \
+	printf '| %s | %s | %s | %s | %s | %s<br>(%s) | %s<br>(%s) | %s | %s |\n' \
 		"$title" "${fields[0]}" "${fields[1]}" "${fields[2]}" "${fields[3]}" \
-		"${fields[4]}" "${fields[12]}" "${fields[5]}" "${fields[13]}" "$max_pixels" "$max_vram" \
-		"${fields[10]}" "${fields[11]}"
+		"${fields[4]}" "${fields[12]}" "${fields[5]}" "${fields[13]}" "$max_pixels" "$max_vram"
+	for index in 14 15; do
+		[[ ${fields[index]} != 0 ]] || fields[index]=—
+	done
+	printf -v row '| %s | %s | %s | %s | %s<br>%s | %s<br>%s |' \
+		"$title" "${fields[14]}" "${fields[15]}" "${fields[16]}" \
+		"${fields[17]}" "${fields[18]}" "${fields[10]}" "${fields[11]}"
+	audio_rows+=("$row")
 done
+printf '\n| Cartridge | First audio match | Next audio diff | Audio equal | Audio active UMC/SWK | Pressed reads UMC/SWK |\n'
+printf '| --- | ---: | ---: | ---: | ---: | ---: |\n'
+printf '%s\n' "${audio_rows[@]}"
 printf 'completed %d cartridges\n' "${#cartridges[@]}" >&2
