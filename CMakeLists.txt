@@ -147,4 +147,8 @@ set(LIBRETRO_CORE_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/libretro" CACHE PATH
 set(LIBRETRO_INFO_INSTALL_DIR "${CMAKE_INSTALL_DATADIR}/libretro/info" CACHE PATH
 	"Installation directory for libretro core info files")
 install(TARGETS superwhizkid_libretro LIBRARY DESTINATION "${LIBRETRO_CORE_INSTALL_DIR}")
-install(FILES libretro/superwhizkid_libretro.info DESTINATION "${LIBRETRO_INFO_INSTALL_DIR}")
+install(TARGETS superwhizkid_dual_libretro LIBRARY DESTINATION "${LIBRETRO_CORE_INSTALL_DIR}")
+install(FILES
+	libretro/superwhizkid_libretro.info
+	libretro/superwhizkid_dual_libretro.info
+	DESTINATION "${LIBRETRO_INFO_INSTALL_DIR}")

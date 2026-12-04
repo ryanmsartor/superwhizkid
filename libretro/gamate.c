@@ -197,6 +197,7 @@ static void flushLink(void) {
 	linkBitCount = 0;
 }
 
+#ifndef SWK_DUAL
 static void queueLinkBit(void* context, bool bit) {
 	(void) context;
 	if (!linkActive || !linkPeerConnected || !linkCanSend) return;
@@ -204,6 +205,7 @@ static void queueLinkBit(void* context, bool bit) {
 	linkBitClocks[linkBitCount] = gamate.masterClocks;
 	if (++linkBitCount == sizeof(linkBits)) flushLink();
 }
+#endif
 
 static void linkStart(uint16_t clientId, retro_netpacket_send_t send,
 		retro_netpacket_poll_receive_t pollReceive) {
@@ -313,6 +315,7 @@ static void runDualFrame(void) {
 }
 #endif
 
+#ifndef SWK_DUAL
 static void runLinkedFrame(void) {
 	gamate.frameDone = false;
 	gamate.audioCount = 0;
@@ -336,6 +339,7 @@ static void runLinkedFrame(void) {
 		gamateRunClocks(&gamate, clocks);
 	}
 }
+#endif
 
 static void message(const char* text) {
 	struct retro_message msg = { text, 300 };
