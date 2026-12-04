@@ -126,6 +126,15 @@ target_link_options(superwhizkid_libretro PRIVATE
 	-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/shared/libretro/link.T
 	-Wl,--no-undefined)
 
+add_library(superwhizkid_dual_libretro SHARED libretro/gamate.c)
+target_compile_definitions(superwhizkid_dual_libretro PRIVATE SWK_DUAL)
+target_include_directories(superwhizkid_dual_libretro PRIVATE shared/libretro)
+target_link_libraries(superwhizkid_dual_libretro superwhizkid)
+set_target_properties(superwhizkid_dual_libretro PROPERTIES PREFIX "")
+target_link_options(superwhizkid_dual_libretro PRIVATE
+	-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/shared/libretro/link.T
+	-Wl,--no-undefined)
+
 add_executable(gamatecoretest tests/gamatecoretest.c)
 target_include_directories(gamatecoretest PRIVATE shared/libretro)
 target_link_libraries(gamatecoretest dl)
