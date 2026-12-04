@@ -428,6 +428,80 @@ at plane-1 `$024D`, but the `$086D` write still lands ten clocks before the row 
 pixels still differ. The experiment separates the caller phase from the large-object write
 schedule. Matching the earlier capture phases alone leaves both downstream timing targets.
 
+#### Matching the large-object LCD write schedule
+
+An independently written trial reuses one row loop for the first two columns of each plane and
+uses a separate loop for the third. The branch paths give the five intercolumn gaps measured
+from UMC, 76, 70, 76, 76, and 70 master clocks. The 46-clock spacing within each column holds.
+The trial also moves two scratch writes into the setup so the call completes on schedule.
+Splitting a few small-object row writes into a helper fits both paths in the 4 KiB image.
+
+The masked matrix matches all 16,384 LCD data writes per selector, including their values,
+addresses, planes, and timestamps, and all 256 call durations. It covers the 16 record slots,
+eight X shifts, two wrap shapes, and seven selectors (`$00,$1F,$20,$40,$7F,$80,$FE`). The
+existing prototype test expects the current SWK's first large data write at 20,864 in case 0
+and stops on the trial's 20,862, which the UMC probe also measures. This is a controlled object
+matrix. Source fetch and live IRQ timing still differ.
+
+The writer restores Box Forum's plane-0 write to `$03D0` at clock 4,767,368 and clears frame 67.
+In Mars Voyage it eliminates the 22-clock error within the frame-89 call. The write remains
+32 clocks early in absolute time because the caller enters 32 clocks early. A diagnostic
+same-entry replay then hits the UMC write at 6,389,326 and removes both the frame-89 LCD difference
+and the frame-90 VRAM difference. Mars Voyage's first sound-register update in frame 14 remains
+14 clocks early in the trial. The first live IRQ split is already visible in the preceding
+`$F01E` stream in frame 5, and the offset grows during the first active `$F027` call.
+
+A follow-up moves the third large-object LCD control write 92 clocks later, matching UMC on
+all three large control writes in the selector-`$80` matrix while preserving the address, data,
+and return times. A separate version restores the earlier small-object timing and reproduces
+the same Box Forum audio result. The writer alone leaves Box Forum's first different continuous
+stereo sample at index 95,934 (frame 123). With the control change, the frame-123 sound-register
+writes land on the UMC clocks and the first different sample is index 151,987 (frame 194).
+The frame-88 audio-table difference is a buffer split. The control trial raises equal continuous
+samples from 311,420 to 443,477 of 788,716 and moves the first controlled LCD difference to
+frame 196. It still introduces an earlier continuous difference in Incantational Couple
+(frame 217 versus 220), and Mars Voyage falls from 601,732 to 221,585 matching samples with
+the first difference still in frame 14.
+
+Moving the final small-object control write 126 clocks later also matches its UMC timestamp
+while preserving the measured object data and call durations. The first small-object control
+write remains two clocks late. This extra change gives the same six-title comparison as the
+version with the earlier small-object timing.
+
+In the control trial, Box Forum's first continuous difference in frame 194 follows a frame-190
+sound update whose register writes are 26 clocks late. That call to `$F027` enters 20 clocks
+late, takes 96,814 clocks on both BIOSes, and leaves the subsequent IRQ 26 clocks late. The
+entry offset is already present in the call returning in frame 172. Vindicators' new frame-31
+VRAM difference is one byte at plane-0 `$1036`. Its call enters 16 clocks late and the traced
+write within the call matches UMC relative to entry. Delaying UMC's entry by those 16 clocks
+in a diagnostic replay makes the frame boundary agree.
+
+Both the writer-only trial and the large-control trial with the original small-object control
+phase were swept across 62 cartridges for 1,000 frames per cartridge. Controlled LCD matches
+were 61,230 for the current firmware, 61,216 for the writer trial, and 61,220 for the control
+trial. Controlled VRAM matches went from 61,403 to 61,375 in both trials. Matching audio frames
+were 40,956, 40,569, and 40,725 respectively. The biggest audio loss is Mars Voyage (488 fewer
+matching frames). Continuous comparison also confirms earlier waveform departures in Brick Blaster
+(136 to 125), Incantational Couple (220 to 217), and Pipemania (926 to 913). Nightmare of Santa
+Claus goes from fully equal continuous audio to a first difference at frame 513. Vindicators
+and Kill Shot lose matching samples after their existing first differences. These are
+temporary firmware trials, so the current comparison tables still describe the firmware
+in the source tree.
+
+A small-object source trial moves 162 clocks out of preparation before the first plane and
+adds 272 clocks between the planes. It pays for the remaining 110 clocks from the final
+source delay. With selector `$80`, the first plane's reads move from 164 clocks late to two
+clocks late, and the second plane's reads move from 110 clocks early to exact across all
+128 small-object cases. The capture addresses, output data and call duration still match.
+The second-plane read timestamps also match for selectors `$00,$1F,$20,$40,$7F,$FE`. The
+first-plane residual across these seven selectors is `-88 + 90*b7 + 46*b6 + 24*b5` master
+clocks, where `b7` through `b5` are the selector's high bits. This identifies which
+selector-dependent work must move between the planes while holding their combined duration.
+The six-title screen recovers Incantational Couple's first continuous audio difference at
+the original sample 172,940 in frame 220. Box Forum and Mars Voyage repeat the control
+trial's results. An additional audio screen still finds the earlier departures in Brick
+Blaster, Nightmare of Santa Claus, and Pipemania.
+
 - Local experiment: Box Forum, UMC versus SWK firmware SHA-256
   `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard
   controller-cycle schedule, 50 post-entry frames. No buttons are pressed in this window. Both
