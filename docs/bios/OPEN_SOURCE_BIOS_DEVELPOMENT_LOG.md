@@ -942,6 +942,51 @@ No title has an earlier reported first later LCD, VRAM, or audio difference. The
 are per-frame comparisons and include silence. The firmware SHA-256 is
 `77659a604ee5c900515623dc10155616b87707eee3f0430ab22089e8974e7218`.
 
+#### Fortune 'n Luck audio phase
+
+In the 1,000-frame controller-cycle UMC/SWK comparison, all 1,000 controlled LCD
+and VRAM frames match. Audio first differs at frame 17, and 16 frame buffers match.
+A continuous stereo comparison first differs at sample 12,070 and finds 12,424 of
+788,716 samples equal. The entry clock and audio sample phase match. These are exact
+sample comparisons and do not measure perceptual similarity.
+
+The frame-17 sound update follows an IRQ accepted 20 master clocks early under SWK.
+All nine corresponding AY writes also occur 20 clocks early, with matching register
+numbers and values. The preceding `$F027` calls enter and return at the same clocks
+under both BIOSes, but their IRQ acceptance differs. For example, the frame-10 call
+returns at clock 669,320 with SWK's IRQ two clocks early. Later calls and cartridge
+execution accumulate more IRQ phase difference before the first audible mismatch.
+
+As diagnostic interventions, subtracting two clocks from SWK's IRQ age at the
+frame-10 compositor return, or subtracting 12 clocks at the frame-15 compositor
+entry, aligns the frame-17 IRQ and all nine AY writes. Both interventions move the
+first continuous audio difference to sample 64,585 in frame 83 and increase matching
+samples to 124,448. Other tested interventions at the frame-13 return and frame-16
+entry give the same result. These temporary IRQ-age changes establish sensitivity
+to the incoming phase and do not establish a firmware fix. Four temporary large
+capture instruction schedules leave the complete Fortune 'n Luck report row unchanged.
+The next divergence at frame 83 and the IRQ boundaries in the earlier calls remain
+open. The experiment used UMC as a black box and retained no generated traces.
+
+The first Fortune 'n Luck compositor IRQ discrepancy occurs in the frame-10 call
+while SWK scans background records. Both calls enter at clock 655,034 and return at
+669,320. UMC accepts the IRQ at 655,214 and SWK at 655,212. Four temporary schedules
+moved one to four existing NOPs from the end of `$F027` to before the redraw scan.
+The four-NOP schedule moved Fortune's first differing audio buffer from frame 17 to
+51 and raised matching audio buffers from 16 to 184, while keeping all controlled
+video and VRAM frames equal. It also moved Magic Jigsaw's first LCD difference from
+frame 20 to 14 and Galaxy Invaders' first LCD and audio differences from frames 32
+and 33 to 22 and 17. The other schedules also caused earlier departures in these
+callers. These are 1,000-frame controlled comparisons of four titles.
+
+A further temporary schedule moved a NOP from the scan helper before the redraw scan
+and balanced the code layout using later padding. It produced 30 matching Fortune
+audio buffers, with the first difference still at frame 17. Galaxy Invaders lost 14
+controlled LCD and two VRAM matches. None of these schedules was retained. The scan
+boundary remains a concrete target, and future work must preserve the observed redraw
+and output event phases across callers. No full-corpus sweep was run for these rejected
+experiments.
+
 - Local experiment: Box Forum, UMC versus SWK firmware SHA-256
   `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard
   controller-cycle schedule, 50 post-entry frames. No buttons are pressed in this window. Both
@@ -6765,6 +6810,67 @@ split moves from frame 31 to 44. Its maximum VRAM difference falls from 66 to 65
 comparison row is unchanged. Aggregate raw LCD/VRAM matches are 55,284/55,264, and controlled
 matches are 59,343/59,367. No title loses matching frames in either measure. The firmware SHA-256
 is `4faf9391f580e058ae53998a97f743b9ba879d36ddb48a2ca2671873ace4569a`.
+
+#### Follow-up on Mighty Tank's pair stream
+
+A fresh trace of the current firmware reproduces the opening `$F018` call entering
+at clock 30,505,422 and returning at 30,700,014 under both BIOSes. UMC's IRQ age
+at return is 2,068 master clocks and SWK's is 2,078. The call accepts six IRQs.
+The prior `$F00F` already leaves SWK two clocks ahead at entry.
+
+A diagnostic adjustment subtracting ten clocks from SWK's IRQ age at the `$F018`
+return matches UMC's timer. In the 1,000-frame controller-cycle run, it leaves
+Mighty Tank's 994 controlled LCD matches, 995 controlled VRAM matches, first later
+differences at frames 333 and 231, and continuous audio result unchanged. Audio
+first differs at sample 35,461 in frame 46, with 519,135 of 788,716 stereo samples
+matching. This tests one return boundary, not the effect of correcting the sequence
+of IRQs within the call.
+
+Three distinct temporary schedules reordered existing NOP and comparison instructions
+in the opaque column writer. One moved the first IRQ in the call two clocks closer to
+UMC, but subsequent acceptance clocks and the ten-clock return-age difference stayed
+the same. Mighty Tank's comparison row did not change. Screened over 1,000 frames,
+Brick Blaster, Devil Castle, and Magic Jigsaw also retained the same reported rows.
+These schedules do not resolve the measured discrepancy and were not retained.
+Further work should distinguish the earlier `$F00F` phase from the acceptance
+boundaries in the tile-pointer and column-writer paths. UMC was used as a black-box
+reference and all traces were temporary.
+
+#### Mighty Tank's preceding fixed clear
+
+In the current firmware, the IRQ inside Mighty Tank's frame-5 `$F00F` is accepted at
+30,501,308, two master clocks before UMC. The following `$F018` calls start at the
+same clock, with SWK's IRQ age two clocks ahead. A temporary `$F00F` schedule delays
+the clear writes by two clocks and rebalances the tail to retain the same total call
+duration. It moves that IRQ to UMC's acceptance clock and aligns the timer at `$F018`
+entry. The `$F018` return still has SWK's timer ten clocks ahead, and Mighty Tank's
+complete 1,000-frame comparison row is unchanged. Magic Jigsaw and Box Forum also
+have unchanged rows in the same screening window.
+
+The temporary schedule uses the fixed-clear scratch value as a zero source. It shifts
+all clear writes and relies on that scratch remaining zero through the call, including
+callback activity. A synthetic grid of 80 disabled-callback deadlines spanning the
+fixed clear matches UMC's first IRQ acceptance in 27 cases, versus 28 for the retained
+firmware. All call durations match. The grid did not match the complete timed LCD
+signature for either schedule. These results do not establish a generally more accurate
+clear path, so the schedule remains temporary. The entry correction isolates the
+remaining ten-clock `$F018` return-age discrepancy for further investigation. UMC was
+observed as a black box. The synthetic and game traces remain temporary.
+
+A subsequent temporary fixed-clear schedule avoids reading scratch RAM to obtain the
+final zero. It delays the setup by one CPU cycle and repays that cycle after the clear,
+using the known zero X register. This adds a final write of zero to `$1A`, a difference
+in the bus sequence that needs separate justification. Mighty Tank's frame-5 IRQ
+aligns with UMC, and the reported 1,000-frame rows for Mighty Tank, Magic Jigsaw,
+Box Forum, Brick Blaster, and Devil Castle are unchanged. The prototype test passes.
+On the same 80-deadline grid, exact IRQ acceptance matches fall from 28 to 27. The
+candidate gains 26 individual deadlines and loses 27, so its change affects more than
+one caller phase. UMC's first clear data write is at call-relative clock 200, current
+SWK's at 116, and the temporary schedule's at 118. The next writes are spaced 18 clocks
+apart in all three cases. These first-write measurements use a synthetic call with IRQs
+masked. The proposed adjustment moves the first write toward UMC but leaves an 82-clock
+residual and introduces an extra scratch write. It was not retained; a schedule matching
+the observed port timing and the live IRQ boundary across callers remains open.
 
 ### Separate mapper investigation
 
