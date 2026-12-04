@@ -623,6 +623,119 @@ selector loop IRQ accepts at 65,540,112, six clocks before UMC. The current comp
 keeps its frame-926 continuous audio departure. The experimental compositor writer
 still diverges in frame 913 when paired with this schedule.
 
+#### Further selector-loop schedules
+
+Six temporary schedules distribute the existing three NOPs before the page increment,
+inside the increment/decrement pair, and between the decrement and branch. The synthetic
+7,200-deadline grid retains the same ordered LCD address/data events and call durations
+for all six. Exact IRQ acceptance matches range from 3,803 to 4,195, versus 3,915 for
+the retained firmware. The 4,195-match schedule puts two NOPs before the increment and
+one after the decrement. It reproduces Hot Hero's audio departure at frame 15; Riddle of
+the Ancient Tomb retains complete continuous audio agreement, while Pipemania first
+diverges at frame 925 instead of 926.
+
+Two other schedules preserve Hot Hero's 788,716 matching stereo samples, but Riddle
+first diverges at frame 16 or 23 instead of matching throughout. These three candidates
+were checked for 1,000 controller-cycle frames in Hot Hero, Pipemania, Riddle of the
+Ancient Tomb, and Time Warrior. These are sample-aligned audio comparisons; they do not
+establish the complete video or corpus impact. None of the schedules is retained. The
+results show that moving the existing NOPs alone does not resolve the caller-phase tradeoff;
+a final-iteration restructuring remains a hypothesis to investigate.
+
+Three further temporary schedules replace the three NOPs with two zero-page loads,
+distributed around the page increment. An equivalent one-byte shortening later in the
+opaque path accommodates the extra byte. All three preserve the synthetic grid's LCD
+events and durations, but each matches 3,691 of 7,200 IRQ acceptance points, down from
+3,915. In 1,000-frame continuous-audio comparisons across the same four games, two
+preserve Hot Hero while Riddle first differs at frame 16 or 23; the third loses Hot Hero
+at frame 15 and Riddle at frame 23. Pipemania first differs at frame 925 or 926. Time
+Warrior's first difference remains frame 31. These experiments do not establish callback
+behavior or full-corpus results and were not retained. They vary instruction boundaries
+within the shared loop; they do not yet separate the final iteration.
+
+A separate-final-iteration experiment decrements the group count before dispatch,
+then uses separate nonfinal and final paths with the original per-iteration cycle
+budgets. Three temporary layouts vary placement of the nonfinal padding. On the same
+7,200-deadline grid they match 4,069, 3,859, and 3,775 UMC IRQ acceptance points,
+respectively, versus 3,915 for the retained firmware; all 7,200 LCD signatures and
+call durations match. These are synthetic, disabled-callback results.
+
+The expanded loop does not fit in the current firmware layout. To run this experiment,
+the temporary image moves other code and replaces a compositor helper with a stub; it
+is unsuitable for game comparisons or retention. The final path also temporarily
+changes the accumulator during the loop, so callback-visible state would require
+further examination. The first layout is a promising boundary result, not yet an
+implementation: fit and live-caller behavior remain unresolved.
+
+A subsequent temporary layout fits the separate-final path into the existing image by
+moving opaque-path delay into three bytes of previously unused space, shortening a
+register load, and rewriting the transparent advance. The best of three final-loop
+schedules matches 4,101 of 7,200 synthetic IRQ deadlines, versus 3,915 retained;
+all LCD signatures and durations match. The other two match 3,891 and 3,807.
+
+In 1,000-frame controller-cycle runs of Hot Hero, Pipemania, Riddle of the Ancient
+Tomb, and Time Warrior, the best schedule keeps the first three titles' complete
+comparison rows unchanged. Time Warrior gains one controlled LCD match and 27
+matching audio frames, but its first later controlled VRAM difference moves earlier,
+from frame 891 to 811. Continuous audio remains fully matched for Hot Hero and Riddle;
+Pipemania first differs at frame 926, and Time Warrior at frame 31. The other two
+schedules also retain complete continuous audio agreement in Hot Hero and Riddle.
+
+This image is an experiment, not a candidate for retention: its space-saving opaque
+delay changes carry residue, its transparent advance can change carry on column wrap,
+and the final loop changes the accumulator temporarily. Callback-visible state and the
+earlier Time Warrior VRAM departure need investigation. No full-corpus campaign was run.
+
+An isolation run compares the retained firmware with the fitted experiment's opaque
+delay and transparent advance individually, and both together, before adding the new
+selector loop. In Time Warrior, the opaque-delay change alone moves the first later
+controlled VRAM difference from frame 891 to 811; adding the transparent change does
+not change that result. The transparent change alone leaves the entire comparison row
+unchanged. The full loop experiment also has its first later controlled VRAM difference
+at frame 811. These are 1,000-frame controller-cycle pair comparisons.
+
+A direct retained-versus-opaque-delay trace enters the same `$F01E` call at clock
+1,779,742 in frame 26. The next two IRQ acceptance clocks match; the following one
+in frame 27 is six clocks later with the relocated delay. This identifies an earlier
+phase divergence in the changed service, but does not establish whether the eventual
+frame-811 VRAM difference is caused by IRQ phase, changed flag residue, stack depth,
+or a combination. Moving the delay into a subroutine adds a return address on the
+stack during its execution. The IRQ wrapper restores interrupted A and Y after the
+callback, but a callback can observe the live X and Y, the stack, and preserved flags;
+the proposed final loop decrements Y earlier than the retained loop. These observations
+need callback-enabled verification before an implementation can be retained.
+
+A callback-enabled version of the 7,200-deadline synthetic grid records callback-entry
+Y, X, stack pointer, carry, and overflow. Comparing the temporary opaque-delay-only
+image with retained SWK at deadlines where IRQ acceptance clocks agree, 20 cases
+have different stack pointers and 165 have different recorded flag values. Adding
+the separate-final loop also changes callback-entry Y in 280 such cases. These are
+field counts, not necessarily distinct deadlines. They demonstrate observable state
+differences; they do not establish how any commercial callback uses that state.
+The probe's callback changes registers and this run does not prove output equivalence.
+The final-loop image remains unsuitable for retention, and the space problem remains
+open without moving the opaque delay or otherwise changing observable behavior.
+
+A direct Pipemania intervention tests whether this upstream IRQ phase affects the
+experimental compositor writer. At clock 65,540,100, during the long `$F01E` call,
+the diagnostic subtracts four clocks from SWK's IRQ age. The unmodified writer takes
+the next IRQ at 65,540,112; the intervention moves acceptance to 65,540,122, while
+UMC accepts at 65,540,118. This is a diagnostic perturbation of emulated state, not
+a firmware implementation or an exact reproduction of the UMC boundary.
+
+Over 1,000 controller-cycle frames, the writer's first continuous audio difference
+moves from sample 719,611 in frame 913 to sample 729,557 in frame 926. The retained
+firmware first differs at sample 729,945 in frame 926. The writer's total matching
+continuous stereo samples decrease from 742,912 to 735,951 under the intervention;
+the retained firmware has 739,999. In this trace all captured video and VRAM frames
+match UMC for both writer runs. The intervention occurs in frame 900, so earlier
+frames are unaffected. Frame-buffered audio mismatch counts are 65 without the
+intervention and 71 with it; sample-aligned counts above avoid conflating buffer splits
+with waveform differences. Applying the same intervention to the retained compositor
+moves its first continuous audio difference from frame 926 to frame 925. This supports
+an interaction between upstream phase and the writer, rather than a generally safe
+phase adjustment. It does not establish a callback-safe `$F01E` fix or corpus impact.
+
 - Local experiment: Box Forum, UMC versus SWK firmware SHA-256
   `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard
   controller-cycle schedule, 50 post-entry frames. No buttons are pressed in this window. Both
