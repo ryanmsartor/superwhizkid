@@ -7024,6 +7024,43 @@ same frames, but their continuous matching stereo samples fall from 673,971 to 3
 and from 601,732 to 330,171 respectively. Mars Voyage also gains first later LCD and
 VRAM differences at frames 317 and 514. These regressions remain open work.
 
+#### Mighty Tank pair-stream follow-up after fixed-clear alignment
+
+With the retained fixed-clear row schedule, Mighty Tank's opening `$F00F` accepts its
+IRQ at the UMC clock. Both BIOSes enter `$F018` at clock 30,505,422 with IRQ age
+4,112. The six SWK interrupt acceptances during that call are 2, 4, 10, 8, 8 and
+10 master clocks early relative to UMC. Both calls return at 30,700,014, but the SWK
+timer age is 2,078 rather than 2,068. Thus the ten-clock residual is generated inside
+the pair stream in this run, without an incoming fixed-clear phase difference.
+
+Three temporary schedules rearranged existing instructions within the opaque column
+writer. All passed the experimental firmware's synthetic tests. One moves the first
+IRQ two clocks later, to UMC's clock; the following five acceptances and the return
+age remain unchanged. In 250-frame controlled Mighty Tank runs, none changes the
+frame-46 first audio difference or the frame-231 two-byte VRAM difference. These are
+bounded tests, and no schedule was retained.
+
+As a stronger diagnostic, a 1,000-frame controller-cycle run replaced SWK with UMC
+only from entry to return of the opening `$F018`, including its resident IRQ wrapper.
+This aligns the measured return timer age. The first VRAM and LCD differences still
+occur at frames 231 and 333, and the first differing continuous audio sample remains
+35,461 in frame 46. Compared with the normal SWK run, the control gains LCD matches
+at frames 821 and 948, loses one at 951, and gains a VRAM match at 926. Continuous
+matching stereo samples change from 519,135 to 518,501 out of 788,716. The traced
+audio-buffer counts use this diagnostic runner and are not the comparison-table audio
+metric. The substitution also changes return status residue, so it does not isolate
+IRQ timing alone or establish a firmware fix. It shows that the present first frame
+departures are not cleared simply by replacing this complete call; their immediate
+causes still need tracing independently.
+
+The frame-231 boundary occurs at post-entry clock 16,781,128. The `$F027` call
+starts 16 clocks earlier in SWK, but its writes to plane-0 addresses `$0F92` and
+`$0FB2` occur 46 clocks later than UMC. UMC clears those bytes at 16,781,088 and
+16,781,120, just before the boundary; SWK clears them at 16,781,134 and 16,781,166,
+just after it. Both bytes match again at frame 232, and no pixels differ at frame 231.
+This locates the immediate VRAM split in `$F027` write scheduling and call phase,
+without establishing which earlier phase discrepancy is responsible for the entry.
+
 ### Separate mapper investigation
 
 Mapper activation is a separate question from the service ABI. Its hardware evidence, lazy-activation
