@@ -689,12 +689,14 @@ row:
 	inx
 	iny
 	.if large
+	; Place the existing padding before the stack pair to align capture IRQ phase.
+	nop
 	pha
 	pla
 	.else
 	bit $00
-	.endif
 	nop
+	.endif
 	cpy $18
 	beq last
 	lda $02

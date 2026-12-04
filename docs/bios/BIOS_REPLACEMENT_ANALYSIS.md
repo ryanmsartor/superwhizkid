@@ -244,7 +244,7 @@ stay under temporary local storage.
 ### UMC versus SWK: current 62-cartridge input comparison
 
 This comparison uses the current experimental SWK firmware image with SHA-256
-`df8bac0e12ee2db666da64c358b9f3aed5c4392d4a8ccbf0863da039e6758eee` and the same emulator core
+`77659a604ee5c900515623dc10155616b87707eee3f0430ab22089e8974e7218` and the same emulator core
 for both BIOSes.
 Each cartridge independently boots to `$6020`, then runs for
 1,000 frame boundaries with the same `controller_cycle` input schedule. Frame 1 is the first
@@ -286,11 +286,11 @@ frame.
 | Bomb Blaster (Alt) | 2<br>(1) | 8<br>(550) | 5<br>(1) | 8<br>(39) | 168<br>(942) | 172<br>(954) | 171<br>[802] | 68<br>[765] |
 | Bomb Blaster | 2<br>(1) | 8<br>(550) | 5<br>(1) | 8<br>(39) | 168<br>(942) | 172<br>(954) | 171<br>[802] | 68<br>[765] |
 | Boom | 2<br>(1) | 475<br>(475) | 5<br>(1) | 514<br>(514) | 973<br>(974) | 975<br>(979) | 8<br>[971] | 1<br>[514] |
-| Box Forum | 2<br>(1) | 67<br>(67) | 5<br>(1) | 152<br>(152) | 992<br>(993) | 992<br>(996) | 16<br>[717] | 5<br>[714] |
+| Box Forum | 2<br>(1) | 67<br>(67) | 5<br>(1) | 152<br>(152) | 993<br>(994) | 993<br>(997) | 10<br>[268] | 4<br>[714] |
 | Brick Blaster | 2<br>(1) | 116<br>(793) | 5<br>(1) | 116<br>(236) | 729<br>(994) | 723<br>(992) | 123<br>[116] | 65<br>[236] |
-| Cosmic Fighter | 2<br>(1) | 472<br>(472) | 5<br>(1) | 488<br>(488) | 991<br>(992) | 990<br>(994) | 8<br>[495] | 2<br>[488] |
+| Cosmic Fighter | 2<br>(1) | 472<br>(472) | 5<br>(1) | 488<br>(488) | 989<br>(990) | 988<br>(992) | 8<br>[495] | 2<br>[488] |
 | Cube Up | 2<br>(1) | 9<br>(581) | 5<br>(1) | 9<br>(325) | 685<br>(999) | 679<br>(999) | 123<br>[9] | 64<br>[9] |
-| Devil Castle | 2<br>(1) | 418<br>(418) | 5<br>(1) | 10<br>(10) | 943<br>(944) | 969<br>(973) | 30<br>[875] | 5<br>[683] |
+| Devil Castle | 2<br>(1) | 418<br>(418) | 5<br>(1) | 10<br>(10) | 951<br>(952) | 971<br>(975) | 30<br>[875] | 4<br>[683] |
 | Dino Ball | 2<br>(1) | 786<br>(786) | 5<br>(1) | —<br>(—) | 997<br>(998) | 996<br>(1000) | 5<br>[959] | 0<br>— |
 | Dino Bibo | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Dinosaur Park | 2<br>(1) | 244<br>(244) | 5<br>(1) | 200<br>(200) | 995<br>(996) | 967<br>(971) | 6<br>[497] | 2<br>[497] |
@@ -310,14 +310,14 @@ frame.
 | Insect War | 89<br>(1) | —<br>(—) | 88<br>(1) | —<br>(—) | 912<br>(1000) | 913<br>(1000) | 0<br>— | 0<br>— |
 | Jewelriss | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Kiki Inland | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
-| Kill Shot | 2<br>(1) | 409<br>(409) | 5<br>(1) | 381<br>(381) | 992<br>(993) | 988<br>(992) | 36<br>[409] | 9<br>[726] |
+| Kill Shot | 2<br>(1) | 409<br>(409) | 5<br>(1) | 381<br>(381) | 991<br>(992) | 988<br>(992) | 36<br>[409] | 9<br>[726] |
 | Kung-Fu Fighter | 2<br>(1) | 89<br>(89) | 5<br>(1) | 64<br>(64) | 986<br>(987) | 988<br>(992) | 30<br>[611] | 2<br>[605] |
 | Legend of Dragon Knight | 2<br>(1) | 98<br>(98) | 5<br>(1) | 173<br>(173) | 927<br>(928) | 932<br>(936) | 176<br>[778] | 19<br>[744] |
-| Magic Jigsaw | 2<br>(1) | 20<br>(20) | 5<br>(1) | 13<br>(13) | 932<br>(933) | 978<br>(982) | 99<br>[321] | 10<br>[322] |
+| Magic Jigsaw | 2<br>(1) | 20<br>(20) | 5<br>(1) | 19<br>(19) | 985<br>(986) | 985<br>(989) | 12<br>[869] | 3<br>[152] |
 | Marauder | 2<br>(1) | 23<br>(23) | 5<br>(1) | 35<br>(35) | 964<br>(965) | 971<br>(975) | 150<br>[708] | 4<br>[711] |
 | Mars Voyage | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Mighty Boxer | 2<br>(1) | 82<br>(82) | 5<br>(1) | 81<br>(81) | 971<br>(972) | 979<br>(983) | 62<br>[503] | 2<br>[722] |
-| Mighty Tank | 2<br>(1) | 260<br>(260) | 5<br>(1) | 160<br>(160) | 987<br>(992) | 982<br>(991) | 123<br>[343] | 65<br>[347] |
+| Mighty Tank | 2<br>(1) | 333<br>(333) | 5<br>(1) | 231<br>(231) | 989<br>(994) | 984<br>(995) | 123<br>[343] | 64<br>[343] |
 | Mini Golf | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Money Maze | 2<br>(1) | 210<br>(210) | 5<br>(1) | 151<br>(151) | 996<br>(997) | 992<br>(996) | 5<br>[210] | 1<br>[151] |
 | Monster Pitfall | 2<br>(1) | 198<br>(198) | 5<br>(1) | 209<br>(209) | 993<br>(994) | 993<br>(997) | 10<br>[327] | 1<br>[209] |
@@ -339,15 +339,15 @@ frame.
 | Treasure Hunter | 2<br>(1) | —<br>(—) | 5<br>(1) | 770<br>(770) | 999<br>(1000) | 992<br>(996) | 0<br>— | 2<br>[949] |
 | Vindicators | 2<br>(1) | 343<br>(825) | 5<br>(1) | 231<br>(231) | 632<br>(995) | 630<br>(999) | 123<br>[343] | 64<br>[343] |
 | Volcano Panic | 2<br>(1) | 543<br>(543) | 5<br>(1) | 229<br>(229) | 977<br>(978) | 972<br>(976) | 23<br>[806] | 8<br>[704] |
-| Witty Apee | 2<br>(1) | 18<br>(18) | 5<br>(1) | 23<br>(23) | 837<br>(985) | 837<br>(991) | 134<br>[172] | 66<br>[172] |
+| Witty Apee | 2<br>(1) | 18<br>(18) | 5<br>(1) | 23<br>(23) | 837<br>(985) | 837<br>(990) | 134<br>[172] | 65<br>[172] |
 | World Cup Soccer | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 
-Across 62,000 sampled frames, 55,357 LCD frames and 55,332 VRAM frames matched in the raw runs.
-The controlled runs matched 61,226 and 61,415 respectively. All 62 cartridges matched at least one
+Across 62,000 sampled frames, 55,418 LCD frames and 55,342 VRAM frames matched in the raw runs.
+The controlled runs matched 61,287 and 61,426 respectively. All 62 cartridges matched at least one
 LCD and VRAM frame. After their first raw match, 38 later diverged in LCD and 39 in VRAM. A
 [Bomb Blaster investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-display-comparison-diagnosis)
 found that the differing BIOS marks account for many of its raw mismatches. Current residuals
-include Galaxy Invaders (LCD frame 32, VRAM frame 83), Magic Jigsaw (LCD frame 20, VRAM frame 13),
+include Galaxy Invaders (LCD frame 32, VRAM frame 83), Magic Jigsaw (LCD frame 20, VRAM frame 19),
 Witty Apee (LCD frame 18, VRAM frame 23), and
 Devil Castle (LCD frame 418, VRAM frame 10). Insect War first matches at VRAM frame 88 and LCD
 frame 89, then stays matched through frame 1,000. Causal traces and service-level results are in the
@@ -380,10 +380,10 @@ show UMC above SWK. These counts describe the scripted input window, not complet
 | Bomb Blaster | 1 | 17 | 626 | 266<br>[572] | 837<br>837 | 55<br>55 |
 | Boom | 1 | 502 | 560 | 436<br>[565] | 892<br>892 | 20<br>20 |
 | Box Forum | 1 | 123 | 393 | 607<br>[123] | 729<br>729 | 35<br>35 |
-| Brick Blaster | 1 | 122 | 713 | 34<br>[333] | 390<br>390 | 49<br>49 |
-| Cosmic Fighter | 1 | 435 | 701 | 226<br>[507] | 632<br>632 | 3030<br>3030 |
+| Brick Blaster | 1 | 122 | 714 | 34<br>[333] | 390<br>390 | 49<br>49 |
+| Cosmic Fighter | 1 | 435 | 698 | 226<br>[507] | 632<br>632 | 3030<br>3030 |
 | Cube Up | 1 | 343 | 875 | 29<br>[581] | 408<br>408 | 27<br>27 |
-| Devil Castle | 1 | 464 | 698 | 122<br>[860] | 780<br>780 | 50<br>50 |
+| Devil Castle | 1 | 464 | 692 | 122<br>[860] | 780<br>780 | 50<br>50 |
 | Dino Ball | 1 | 970 | 998 | 2<br>[970] | 808<br>808 | 8<br>8 |
 | Dino Bibo | 1 | — | 1000 | 0<br>— | 322<br>322 | 712<br>712 |
 | Dinosaur Park | 1 | 157 | 354 | 96<br>[317] | 773<br>773 | 32<br>32 |
@@ -403,14 +403,14 @@ show UMC above SWK. These counts describe the scripted input window, not complet
 | Insect War | 1 | — | 1000 | 0<br>— | 558<br>558 | 537<br>537 |
 | Jewelriss | 1 | 763 | 990 | 2<br>[763] | 600<br>600 | 68068<br>68070 |
 | Kiki Inland | 1 | — | 1000 | 0<br>— | 481<br>481 | 3539<br>3539 |
-| Kill Shot | 1 | 71 | 206 | 271<br>[71] | 918<br>918 | 297933<br>297890 |
+| Kill Shot | 1 | 71 | 163 | 329<br>[421] | 918<br>918 | 297933<br>297889 |
 | Kung-Fu Fighter | 1 | 85 | 327 | 462<br>[539] | 784<br>784 | 26<br>26 |
 | Legend of Dragon Knight | 1 | 34 | 125 | 393<br>[302] | 929<br>929 | 1<br>1 |
-| Magic Jigsaw | 1 | 17 | 397 | 334<br>[23] | 612<br>613 | 52864<br>52887 |
+| Magic Jigsaw | 1 | 17 | 403 | 334<br>[23] | 612<br>612 | 52864<br>52867 |
 | Marauder | 1 | 36 | 324 | 195<br>[188] | 703<br>701 | 3<br>3 |
 | Mars Voyage | 1 | 14 | 757 | 153<br>[14] | 749<br>749 | 45<br>45 |
 | Mighty Boxer | 1 | 86 | 276 | 714<br>[86] | 728<br>728 | 43332<br>43333 |
-| Mighty Tank | 1 | 46 | 597 | 241<br>[96] | 452<br>453 | 163713<br>163712 |
+| Mighty Tank | 1 | 46 | 624 | 221<br>[116] | 452<br>453 | 163713<br>163713 |
 | Mini Golf | 1 | 329 | 706 | 290<br>[455] | 740<br>740 | 185688<br>185688 |
 | Money Maze | 1 | 17 | 31 | 710<br>[204] | 999<br>999 | 47<br>47 |
 | Monster Pitfall | 1 | 32 | 373 | 535<br>[32] | 996<br>996 | 40<br>40 |
@@ -432,12 +432,12 @@ show UMC above SWK. These counts describe the scripted input window, not complet
 | Treasure Hunter | 1 | 797 | 984 | 12<br>[801] | 555<br>555 | 62<br>62 |
 | Vindicators | 1 | 46 | 923 | 13<br>[152] | 453<br>453 | 34<br>34 |
 | Volcano Panic | 1 | 139 | 237 | 661<br>[340] | 1000<br>1000 | 8<br>8 |
-| Witty Apee | 1 | 11 | 818 | 168<br>[29] | 195<br>195 | 54079<br>54079 |
+| Witty Apee | 1 | 11 | 810 | 186<br>[11] | 195<br>195 | 54079<br>54079 |
 | World Cup Soccer | 1 | 733 | 957 | 41<br>[733] | 968<br>968 | 223528<br>223528 |
 
-Across 62,000 sampled frames, 41,636 had exactly matching audio. All 62 cartridges had at
+Across 62,000 sampled frames, 41,610 had exactly matching audio. All 62 cartridges had at
 least one matching frame, and 13 matched for all 1,000 frames. Matching silence contributes to these
-totals. The large-object first-write correction gains 16 matching audio frames overall.
+totals. The large-object capture timing change loses 26 matching audio frames overall.
 Incantational Couple has an earlier continuous waveform difference at frame 217, previously 220.
 Nightmare of Santa Claus first reports a different audio buffer at frame 780, previously 953,
 while all 788,716 continuous stereo samples still match UMC.
@@ -466,11 +466,11 @@ in the [runtime API](BIOS_RUNTIME_API_ANALYSIS.md); experiment history is in the
 
 | Area | Current gap | Next work |
 | --- | --- | --- |
-| `$F027` output timing | The first large-object write now matches UMC at the same entry phase. Galaxy Invaders first differs again at LCD frame 32 instead of 22. Magic Jigsaw has a one-byte VRAM difference at frame 13 when its call starts 20 clocks early. Incantational Couple first differs in continuous audio at frame 217 instead of 220. | Trace IRQ phase in the calls leading to the Magic Jigsaw and Incantational Couple differences. Match the remaining column transition timings. [First-write evidence](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#matching-the-first-large-object-write) |
+| `$F027` output timing | The first large-object write now matches UMC at the same entry phase. Galaxy Invaders first differs again at LCD frame 32 instead of 22. Magic Jigsaw next differs in VRAM at frame 19 after its earlier call-entry offset is cleared. Incantational Couple first differs in continuous audio at frame 217 instead of 220. | Trace IRQ phase in the calls leading to the Magic Jigsaw and Incantational Couple differences. Match the remaining column transition timings. [First-write evidence](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#matching-the-first-large-object-write) |
 | Tough Guy audio sync | The first audio difference moves from frame 372 to 208 after redraw retiming. | Trace the service and IRQ phase preceding the audible difference. |
 | Box Forum audio and frame sync | Frame 67 differs at eight pixels. A four-clock IRQ acceptance delay in the preceding `$F027` moves the next call entry 20 clocks later. Within that call, object record 0 writes plane-0 VRAM `$03D0` two clocks later again, crossing the row-30 latch. The first audio difference is frame 123. | A temporary writer and control schedule clears frame 67 and delays Box Forum's first continuous audio difference to frame 194. Trace the IRQ phase before the call returning in frame 172 and the later sound update in frame 190. [Write schedule and live replays](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#matching-the-large-object-lcd-write-schedule) |
 | IRQ phase entering `$F027` | Pipemania now matches the transparent tile IRQ in `$F01E`. The following page-loop IRQ still accepts six clocks early. A trial with both IRQs aligned lets the compositor writer match UMC's live write and IRQ, but introduces an earlier departure in Hot Hero. Mars Voyage still enters its first active compositor call with the IRQ timer ahead. | Align the selector-loop exit across callers and continue tracing Mars Voyage's IRQ differences before and within its first active compositor call. [Retained timing and remaining gaps](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#retained-tile-stream-irq-adjustments) |
-| Mighty Tank frame sync | The opening `$F018` returns with its timer 10 clocks ahead of UMC. After redraw retiming the first later VRAM split moves from frame 44 to 160. The first LCD difference is still at frame 260. | Trace the frame-160 VRAM split and the remaining LCD write phase at frame 260. [Mighty Tank traces and controls](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#mighty-tank-frame-and-vram-timing) |
+| Mighty Tank frame sync | The opening `$F018` returns with its timer 10 clocks ahead of UMC. The first later VRAM and LCD differences occur at frames 231 and 333. | Trace the frame-231 VRAM split and the LCD write phase at frame 333. [Mighty Tank traces and controls](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#mighty-tank-frame-and-vram-timing) |
 | Bomb Blaster frame sync | With entry display and `$F000` controlled, both dumps match LCD output through frame 549 and differ at frame 550. Each matches 942 LCD and 954 VRAM frames in the current 1,000-frame run. | Trace the frame-550 write and LCD sampling boundary. [Glyph write-phase evidence](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-frame-9-glyph-write-phase) |
 | Service interrupt phase | `$F015`, `$F018`, `$F027`, and `$F00F` have measured IRQ-boundary or live-event residuals outside their exact tested cases. | Extend representative caller, source-wrap, IRQ, and callback cases where output depends on the boundary; do not infer success from isolated IRQ matches alone. |
 | Callback and alias behavior | Arbitrary callback mutation, nested IRQ/NMI, D-set paths, and mutable I/O/stack aliases are not fully specified. | Add caller-shaped probes for demonstrated cases and document the supported boundary in each service contract. |

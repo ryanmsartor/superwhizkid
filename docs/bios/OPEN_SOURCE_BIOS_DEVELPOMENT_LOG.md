@@ -919,6 +919,29 @@ continuous waveform still matches UMC. These regressions leave caller phase and
 column timing open. The firmware SHA-256 is
 `df8bac0e12ee2db666da64c358b9f3aed5c4392d4a8ccbf0863da039e6758eee`.
 
+#### Magic Jigsaw capture IRQ timing
+
+Moving an existing NOP ahead of the stack pair in large-object background capture
+changes instruction boundaries while preserving the ordered LCD accesses and total
+row duration. In Magic Jigsaw, the frame-9 compositor IRQ moves from two clocks
+early to two clocks late compared with UMC. By the next frame the IRQ and cartridge
+execution align. The frame-12 compositor enters at UMC's clock and frame-13 VRAM
+matches. The next controlled VRAM difference moves from frame 13 to 19. Controlled
+LCD and VRAM matching frames rise by 53 and seven. Continuous audio first differs
+at sample 17,043 in frame 23, instead of sample 12,778 in frame 17. Matching stereo
+samples increase from 331,609 to 335,781 out of 788,716.
+
+The complete 62-cartridge, 1,000-frame UMC sweep yields 61,287 controlled LCD and
+61,426 controlled VRAM matches, gains of 61 and 11. Raw LCD and VRAM matches are
+55,418 and 55,342. Audio-buffer matches fall by 26 to 41,610. Mighty Tank's first
+later LCD and VRAM differences move from frames 260 and 160 to 333 and 231. Box
+Forum gains one controlled LCD and VRAM match. Devil Castle gains eight LCD and two
+VRAM matches. Cosmic Fighter loses two matches in each video measure. Kill Shot
+loses 43 audio-buffer matches with its first difference unchanged at frame 71.
+No title has an earlier reported first later LCD, VRAM, or audio difference. These
+are per-frame comparisons and include silence. The firmware SHA-256 is
+`77659a604ee5c900515623dc10155616b87707eee3f0430ab22089e8974e7218`.
+
 - Local experiment: Box Forum, UMC versus SWK firmware SHA-256
   `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard
   controller-cycle schedule, 50 post-entry frames. No buttons are pressed in this window. Both
