@@ -218,7 +218,7 @@ stay under temporary local storage.
 | `$F01E` two-pass tile stream | Exact tested duration; partial live event phase | Address and data writes match UMC in the Insect War frame-502 replay. Tested matrices and callback cases retain A/X/Y/V/D/I. N/Z/C and final `$000-$003`/`$018-$01B` remain relaxed. Control and general live event timing remain partial |
 | `$F021` literal row stream | Exact tested duration; IRQ phase partial | 320 synthetic streams and 27 authentic-entry calls per BIOS match UMC/Bit duration and checked output; callback and general IRQ contexts remain open |
 | `$F024` record initialization | Exact controlled | 824 clocks and 32 `$FF` writes in D-clear synthetic calls; D-set/interrupt spans remain open |
-| `$F027` compositor | Exact duration for measured ordinary masked calls; partial event/IRQ phase | Large background redraw matches UMC selector capture and writes tile rows at the measured 32-clock cadence before source page crossings. Tile starts differ by up to 86 clocks in the tested redraws. Large-object reads retain the 52-clock cadence and 32 clocks per selector group on each plane |
+| `$F027` compositor | Exact duration for measured ordinary masked calls; partial event/IRQ phase | Large background redraw matches UMC selector capture and writes tile rows at the measured 32-clock cadence before source page crossings. Tile starts differ by up to 86 clocks in the tested redraws. Large-object reads retain the 52-clock cadence and 32 clocks per selector group on each plane. The first large-object output write matches UMC in 896 masked cases. Column transitions still differ |
 | `$F02A` plane-0 fill | Exact controlled duration; IRQ phase partial | `126 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 202/350/19,582/4,792; address/data write phase matches the measured Dinosaur Park call |
 | `$F02D` plane-1 fill | Exact controlled duration; IRQ phase partial | `120 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 196/344/19,576/4,786; address/data write phase matches the measured Dinosaur Park call |
 | `$F030` pseudorandom step | Exact uninterrupted | 174 clocks for nonzero input, 188 for zero |
@@ -244,7 +244,7 @@ stay under temporary local storage.
 ### UMC versus SWK: current 62-cartridge input comparison
 
 This comparison uses the current experimental SWK firmware image with SHA-256
-`e8588d8102ba7aad04aa4f70e8bd9957629ce5f0c4615b778643ed028d18a054` and the same emulator core
+`df8bac0e12ee2db666da64c358b9f3aed5c4392d4a8ccbf0863da039e6758eee` and the same emulator core
 for both BIOSes.
 Each cartridge independently boots to `$6020`, then runs for
 1,000 frame boundaries with the same `controller_cycle` input schedule. Frame 1 is the first
@@ -286,15 +286,15 @@ frame.
 | Bomb Blaster (Alt) | 2<br>(1) | 8<br>(550) | 5<br>(1) | 8<br>(39) | 168<br>(942) | 172<br>(954) | 171<br>[802] | 68<br>[765] |
 | Bomb Blaster | 2<br>(1) | 8<br>(550) | 5<br>(1) | 8<br>(39) | 168<br>(942) | 172<br>(954) | 171<br>[802] | 68<br>[765] |
 | Boom | 2<br>(1) | 475<br>(475) | 5<br>(1) | 514<br>(514) | 973<br>(974) | 975<br>(979) | 8<br>[971] | 1<br>[514] |
-| Box Forum | 2<br>(1) | 67<br>(67) | 5<br>(1) | 152<br>(152) | 992<br>(993) | 992<br>(996) | 8<br>[67] | 1<br>[152] |
-| Brick Blaster | 2<br>(1) | 116<br>(793) | 5<br>(1) | 116<br>(236) | 729<br>(994) | 726<br>(995) | 123<br>[116] | 66<br>[236] |
-| Cosmic Fighter | 2<br>(1) | 472<br>(472) | 5<br>(1) | 488<br>(488) | 988<br>(989) | 991<br>(995) | 8<br>[495] | 2<br>[488] |
+| Box Forum | 2<br>(1) | 67<br>(67) | 5<br>(1) | 152<br>(152) | 992<br>(993) | 992<br>(996) | 16<br>[717] | 5<br>[714] |
+| Brick Blaster | 2<br>(1) | 116<br>(793) | 5<br>(1) | 116<br>(236) | 729<br>(994) | 723<br>(992) | 123<br>[116] | 65<br>[236] |
+| Cosmic Fighter | 2<br>(1) | 472<br>(472) | 5<br>(1) | 488<br>(488) | 991<br>(992) | 990<br>(994) | 8<br>[495] | 2<br>[488] |
 | Cube Up | 2<br>(1) | 9<br>(581) | 5<br>(1) | 9<br>(325) | 685<br>(999) | 679<br>(999) | 123<br>[9] | 64<br>[9] |
-| Devil Castle | 2<br>(1) | 418<br>(418) | 5<br>(1) | 10<br>(10) | 940<br>(941) | 962<br>(966) | 38<br>[875] | 5<br>[683] |
+| Devil Castle | 2<br>(1) | 418<br>(418) | 5<br>(1) | 10<br>(10) | 943<br>(944) | 969<br>(973) | 30<br>[875] | 5<br>[683] |
 | Dino Ball | 2<br>(1) | 786<br>(786) | 5<br>(1) | —<br>(—) | 997<br>(998) | 996<br>(1000) | 5<br>[959] | 0<br>— |
 | Dino Bibo | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Dinosaur Park | 2<br>(1) | 244<br>(244) | 5<br>(1) | 200<br>(200) | 995<br>(996) | 967<br>(971) | 6<br>[497] | 2<br>[497] |
-| Enchanted Bricks | 2<br>(1) | 8<br>(8) | 5<br>(1) | 8<br>(13) | 240<br>(976) | 238<br>(990) | 133<br>[233] | 70<br>[761] |
+| Enchanted Bricks | 2<br>(1) | 8<br>(8) | 5<br>(1) | 8<br>(13) | 240<br>(975) | 238<br>(988) | 133<br>[233] | 70<br>[761] |
 | Famous 7 | 553<br>(1) | —<br>(—) | 555<br>(1) | —<br>(—) | 448<br>(1000) | 446<br>(1000) | 0<br>— | 0<br>— |
 | Fantasy Travel | 2<br>(1) | —<br>(—) | 5<br>(1) | 334<br>(334) | 999<br>(1000) | 995<br>(999) | 0<br>— | 1<br>[334] |
 | Fist of Thunder | 2<br>(1) | 731<br>(731) | 5<br>(1) | —<br>(—) | 997<br>(998) | 996<br>(1000) | 3<br>[731] | 0<br>— |
@@ -304,24 +304,24 @@ frame.
 | Fortune 'n Luck | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Further Adventures of Hannibal The Cat | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | GP Race | 2<br>(1) | 6<br>(6) | 5<br>(1) | —<br>(—) | 998<br>(999) | 996<br>(1000) | 5<br>[6] | 0<br>— |
-| Galaxy Invaders | 7<br>(1) | 22<br>(22) | 10<br>(1) | 83<br>(83) | 966<br>(972) | 976<br>(985) | 13<br>[49] | 2<br>[100] |
+| Galaxy Invaders | 7<br>(1) | 32<br>(32) | 10<br>(1) | 83<br>(83) | 960<br>(966) | 973<br>(982) | 13<br>[49] | 2<br>[100] |
 | Hot Hero | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
-| Incantational Couple | 2<br>(1) | 254<br>(254) | 5<br>(1) | 319<br>(319) | 993<br>(994) | 988<br>(992) | 8<br>[484] | 2<br>[319] |
+| Incantational Couple | 2<br>(1) | 254<br>(254) | 5<br>(1) | 319<br>(319) | 993<br>(994) | 987<br>(991) | 8<br>[484] | 2<br>[504] |
 | Insect War | 89<br>(1) | —<br>(—) | 88<br>(1) | —<br>(—) | 912<br>(1000) | 913<br>(1000) | 0<br>— | 0<br>— |
 | Jewelriss | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Kiki Inland | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Kill Shot | 2<br>(1) | 409<br>(409) | 5<br>(1) | 381<br>(381) | 992<br>(993) | 988<br>(992) | 36<br>[409] | 9<br>[726] |
-| Kung-Fu Fighter | 2<br>(1) | 89<br>(89) | 5<br>(1) | 64<br>(64) | 988<br>(989) | 989<br>(993) | 30<br>[611] | 1<br>[64] |
-| Legend of Dragon Knight | 2<br>(1) | 98<br>(98) | 5<br>(1) | 173<br>(173) | 927<br>(928) | 931<br>(935) | 176<br>[778] | 19<br>[744] |
-| Magic Jigsaw | 2<br>(1) | 20<br>(20) | 5<br>(1) | 88<br>(88) | 935<br>(936) | 980<br>(984) | 99<br>[321] | 9<br>[322] |
+| Kung-Fu Fighter | 2<br>(1) | 89<br>(89) | 5<br>(1) | 64<br>(64) | 986<br>(987) | 988<br>(992) | 30<br>[611] | 2<br>[605] |
+| Legend of Dragon Knight | 2<br>(1) | 98<br>(98) | 5<br>(1) | 173<br>(173) | 927<br>(928) | 932<br>(936) | 176<br>[778] | 19<br>[744] |
+| Magic Jigsaw | 2<br>(1) | 20<br>(20) | 5<br>(1) | 13<br>(13) | 932<br>(933) | 978<br>(982) | 99<br>[321] | 10<br>[322] |
 | Marauder | 2<br>(1) | 23<br>(23) | 5<br>(1) | 35<br>(35) | 964<br>(965) | 971<br>(975) | 150<br>[708] | 4<br>[711] |
 | Mars Voyage | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Mighty Boxer | 2<br>(1) | 82<br>(82) | 5<br>(1) | 81<br>(81) | 971<br>(972) | 979<br>(983) | 62<br>[503] | 2<br>[722] |
 | Mighty Tank | 2<br>(1) | 260<br>(260) | 5<br>(1) | 160<br>(160) | 987<br>(992) | 982<br>(991) | 123<br>[343] | 65<br>[347] |
 | Mini Golf | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
-| Money Maze | 2<br>(1) | 210<br>(210) | 5<br>(1) | 151<br>(151) | 998<br>(999) | 992<br>(996) | 5<br>[210] | 1<br>[151] |
+| Money Maze | 2<br>(1) | 210<br>(210) | 5<br>(1) | 151<br>(151) | 996<br>(997) | 992<br>(996) | 5<br>[210] | 1<br>[151] |
 | Monster Pitfall | 2<br>(1) | 198<br>(198) | 5<br>(1) | 209<br>(209) | 993<br>(994) | 993<br>(997) | 10<br>[327] | 1<br>[209] |
-| Myth of Asamia | 2<br>(1) | 70<br>(70) | 5<br>(1) | 447<br>(447) | 959<br>(960) | 970<br>(974) | 28<br>[447] | 7<br>[989] |
+| Myth of Asamia | 2<br>(1) | 70<br>(70) | 5<br>(1) | 447<br>(447) | 958<br>(959) | 970<br>(974) | 28<br>[447] | 7<br>[989] |
 | Nightmare of Santa Claus | 2<br>(1) | 640<br>(640) | 5<br>(1) | 650<br>(650) | 987<br>(988) | 984<br>(988) | 12<br>[942] | 4<br>[978] |
 | One Million Whys | 553<br>(1) | 764<br>(764) | 555<br>(1) | 760<br>(760) | 447<br>(999) | 445<br>(999) | 4<br>[764] | 1<br>[760] |
 | Pharaoh Revenger | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
@@ -336,18 +336,19 @@ frame.
 | Time Warrior | 2<br>(1) | 331<br>(331) | 5<br>(1) | 332<br>(891) | 628<br>(997) | 624<br>(999) | 123<br>[332] | 64<br>[332] |
 | Tornado | 2<br>(1) | 557<br>(557) | 5<br>(1) | 98<br>(98) | 988<br>(989) | 974<br>(978) | 32<br>[557] | 2<br>[556] |
 | Tough Guy | 2<br>(1) | 515<br>(515) | 5<br>(1) | 9<br>(9) | 998<br>(999) | 990<br>(994) | 17<br>[515] | 2<br>[462] |
-| Treasure Hunter | 2<br>(1) | 960<br>(960) | 5<br>(1) | 770<br>(770) | 998<br>(999) | 992<br>(996) | 1<br>[960] | 2<br>[949] |
+| Treasure Hunter | 2<br>(1) | —<br>(—) | 5<br>(1) | 770<br>(770) | 999<br>(1000) | 992<br>(996) | 0<br>— | 2<br>[949] |
 | Vindicators | 2<br>(1) | 343<br>(825) | 5<br>(1) | 231<br>(231) | 632<br>(995) | 630<br>(999) | 123<br>[343] | 64<br>[343] |
 | Volcano Panic | 2<br>(1) | 543<br>(543) | 5<br>(1) | 229<br>(229) | 977<br>(978) | 972<br>(976) | 23<br>[806] | 8<br>[704] |
-| Witty Apee | 2<br>(1) | 18<br>(18) | 5<br>(1) | 23<br>(23) | 836<br>(984) | 835<br>(989) | 131<br>[172] | 65<br>[172] |
+| Witty Apee | 2<br>(1) | 18<br>(18) | 5<br>(1) | 23<br>(23) | 837<br>(985) | 837<br>(991) | 134<br>[172] | 66<br>[172] |
 | World Cup Soccer | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 
-Across 62,000 sampled frames, 55,363 LCD frames and 55,333 VRAM frames matched in the raw runs.
-The controlled runs matched 61,233 and 61,418 respectively. All 62 cartridges matched at least one
-LCD and VRAM frame. After their first raw match, 39 later diverged in LCD and 39 in VRAM. A
+Across 62,000 sampled frames, 55,357 LCD frames and 55,332 VRAM frames matched in the raw runs.
+The controlled runs matched 61,226 and 61,415 respectively. All 62 cartridges matched at least one
+LCD and VRAM frame. After their first raw match, 38 later diverged in LCD and 39 in VRAM. A
 [Bomb Blaster investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-display-comparison-diagnosis)
 found that the differing BIOS marks account for many of its raw mismatches. Current residuals
-include Magic Jigsaw (LCD frame 20, VRAM frame 88), Witty Apee (LCD frame 18, VRAM frame 23), and
+include Galaxy Invaders (LCD frame 32, VRAM frame 83), Magic Jigsaw (LCD frame 20, VRAM frame 13),
+Witty Apee (LCD frame 18, VRAM frame 23), and
 Devil Castle (LCD frame 418, VRAM frame 10). Insect War first matches at VRAM frame 88 and LCD
 frame 89, then stays matched through frame 1,000. Causal traces and service-level results are in the
 [development log](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md).
@@ -379,14 +380,14 @@ show UMC above SWK. These counts describe the scripted input window, not complet
 | Bomb Blaster | 1 | 17 | 626 | 266<br>[572] | 837<br>837 | 55<br>55 |
 | Boom | 1 | 502 | 560 | 436<br>[565] | 892<br>892 | 20<br>20 |
 | Box Forum | 1 | 123 | 393 | 607<br>[123] | 729<br>729 | 35<br>35 |
-| Brick Blaster | 1 | 122 | 704 | 75<br>[323] | 390<br>390 | 49<br>49 |
-| Cosmic Fighter | 1 | 435 | 721 | 226<br>[507] | 632<br>632 | 3030<br>3030 |
+| Brick Blaster | 1 | 122 | 713 | 34<br>[333] | 390<br>390 | 49<br>49 |
+| Cosmic Fighter | 1 | 435 | 701 | 226<br>[507] | 632<br>632 | 3030<br>3030 |
 | Cube Up | 1 | 343 | 875 | 29<br>[581] | 408<br>408 | 27<br>27 |
-| Devil Castle | 1 | 464 | 683 | 122<br>[860] | 780<br>780 | 50<br>50 |
+| Devil Castle | 1 | 464 | 698 | 122<br>[860] | 780<br>780 | 50<br>50 |
 | Dino Ball | 1 | 970 | 998 | 2<br>[970] | 808<br>808 | 8<br>8 |
 | Dino Bibo | 1 | — | 1000 | 0<br>— | 322<br>322 | 712<br>712 |
 | Dinosaur Park | 1 | 157 | 354 | 96<br>[317] | 773<br>773 | 32<br>32 |
-| Enchanted Bricks | 1 | 37 | 407 | 290<br>[57] | 637<br>637 | 17<br>17 |
+| Enchanted Bricks | 1 | 37 | 406 | 291<br>[57] | 637<br>637 | 17<br>17 |
 | Famous 7 | 1 | — | 1000 | 0<br>— | 479<br>479 | 16596<br>16596 |
 | Fantasy Travel | 1 | 348 | 805 | 67<br>[463] | 966<br>966 | 5<br>5 |
 | Fist of Thunder | 1 | — | 1000 | 0<br>— | 182<br>182 | 197753<br>197753 |
@@ -396,25 +397,25 @@ show UMC above SWK. These counts describe the scripted input window, not complet
 | Fortune 'n Luck | 1 | 17 | 16 | 984<br>[17] | 996<br>996 | 517<br>517 |
 | Further Adventures of Hannibal The Cat | 1 | — | 1000 | 0<br>— | 292<br>292 | 542<br>542 |
 | GP Race | 1 | 9 | 866 | 42<br>[34] | 597<br>597 | 9131<br>9131 |
-| Galaxy Invaders | 1 | 33 | 487 | 226<br>[202] | 540<br>539 | 34<br>34 |
+| Galaxy Invaders | 1 | 33 | 507 | 226<br>[202] | 540<br>539 | 34<br>34 |
 | Hot Hero | 1 | — | 1000 | 0<br>— | 681<br>681 | 542<br>542 |
-| Incantational Couple | 1 | 220 | 227 | 412<br>[589] | 992<br>992 | 23<br>23 |
+| Incantational Couple | 1 | 217 | 227 | 412<br>[589] | 992<br>992 | 23<br>23 |
 | Insect War | 1 | — | 1000 | 0<br>— | 558<br>558 | 537<br>537 |
 | Jewelriss | 1 | 763 | 990 | 2<br>[763] | 600<br>600 | 68068<br>68070 |
 | Kiki Inland | 1 | — | 1000 | 0<br>— | 481<br>481 | 3539<br>3539 |
 | Kill Shot | 1 | 71 | 206 | 271<br>[71] | 918<br>918 | 297933<br>297890 |
 | Kung-Fu Fighter | 1 | 85 | 327 | 462<br>[539] | 784<br>784 | 26<br>26 |
 | Legend of Dragon Knight | 1 | 34 | 125 | 393<br>[302] | 929<br>929 | 1<br>1 |
-| Magic Jigsaw | 1 | 17 | 407 | 334<br>[23] | 612<br>613 | 52864<br>52884 |
+| Magic Jigsaw | 1 | 17 | 397 | 334<br>[23] | 612<br>613 | 52864<br>52887 |
 | Marauder | 1 | 36 | 324 | 195<br>[188] | 703<br>701 | 3<br>3 |
 | Mars Voyage | 1 | 14 | 757 | 153<br>[14] | 749<br>749 | 45<br>45 |
 | Mighty Boxer | 1 | 86 | 276 | 714<br>[86] | 728<br>728 | 43332<br>43333 |
 | Mighty Tank | 1 | 46 | 597 | 241<br>[96] | 452<br>453 | 163713<br>163712 |
 | Mini Golf | 1 | 329 | 706 | 290<br>[455] | 740<br>740 | 185688<br>185688 |
-| Money Maze | 1 | 17 | 26 | 775<br>[204] | 999<br>999 | 47<br>47 |
+| Money Maze | 1 | 17 | 31 | 710<br>[204] | 999<br>999 | 47<br>47 |
 | Monster Pitfall | 1 | 32 | 373 | 535<br>[32] | 996<br>996 | 40<br>40 |
 | Myth of Asamia | 1 | 15 | 34 | 567<br>[15] | 980<br>980 | 42<br>42 |
-| Nightmare of Santa Claus | 1 | 953 | 996 | 2<br>[953] | 662<br>662 | 8<br>8 |
+| Nightmare of Santa Claus | 1 | 780 | 994 | 2<br>[780] | 662<br>662 | 8<br>8 |
 | One Million Whys | 1 | 565 | 584 | 241<br>[760] | 553<br>553 | 195548<br>195549 |
 | Pharaoh Revenger | 1 | 458 | 869 | 66<br>[487] | 936<br>936 | 195573<br>195573 |
 | Pipemania | 1 | 926 | 932 | 36<br>[926] | 534<br>535 | 138154<br>138154 |
@@ -425,19 +426,21 @@ show UMC above SWK. These counts describe the scripted input window, not complet
 | Snowman Legend | 1 | — | 1000 | 0<br>— | 702<br>702 | 24716<br>24716 |
 | Tennis | 1 | 22 | 531 | 148<br>[309] | 463<br>463 | 275503<br>275509 |
 | The Golden Pyramid | 1 | — | 1000 | 0<br>— | 856<br>856 | 542<br>542 |
-| Time Warrior | 1 | 31 | 672 | 171<br>[156] | 366<br>366 | 173214<br>173214 |
+| Time Warrior | 1 | 31 | 668 | 174<br>[156] | 366<br>366 | 173214<br>173214 |
 | Tornado | 1 | 325 | 762 | 145<br>[702] | 407<br>407 | 12<br>12 |
 | Tough Guy | 1 | 208 | 531 | 328<br>[413] | 596<br>596 | 88<br>88 |
-| Treasure Hunter | 1 | 797 | 982 | 12<br>[801] | 555<br>555 | 62<br>62 |
+| Treasure Hunter | 1 | 797 | 984 | 12<br>[801] | 555<br>555 | 62<br>62 |
 | Vindicators | 1 | 46 | 923 | 13<br>[152] | 453<br>453 | 34<br>34 |
 | Volcano Panic | 1 | 139 | 237 | 661<br>[340] | 1000<br>1000 | 8<br>8 |
-| Witty Apee | 1 | 11 | 816 | 168<br>[29] | 195<br>195 | 54079<br>54079 |
+| Witty Apee | 1 | 11 | 818 | 168<br>[29] | 195<br>195 | 54079<br>54079 |
 | World Cup Soccer | 1 | 733 | 957 | 41<br>[733] | 968<br>968 | 223528<br>223528 |
 
-Across 62,000 sampled frames, 41,620 had exactly matching audio. All 62 cartridges had at
+Across 62,000 sampled frames, 41,636 had exactly matching audio. All 62 cartridges had at
 least one matching frame, and 13 matched for all 1,000 frames. Matching silence contributes to these
-totals. The latest tile-stream timing change gains 687 matching audio frames in Riddle of the
-Ancient Tomb and loses 23 in Time Warrior, with the same first audio departure in Time Warrior.
+totals. The large-object first-write correction gains 16 matching audio frames overall.
+Incantational Couple has an earlier continuous waveform difference at frame 217, previously 220.
+Nightmare of Santa Claus first reports a different audio buffer at frame 780, previously 953,
+while all 788,716 continuous stereo samples still match UMC.
 
 To regenerate both tables with the current source, build the experimental firmware and comparison
 tool, then run the corpus driver. The directory must contain `gamate_bios_umc.bin` and the
@@ -463,7 +466,8 @@ in the [runtime API](BIOS_RUNTIME_API_ANALYSIS.md); experiment history is in the
 
 | Area | Current gap | Next work |
 | --- | --- | --- |
-| `$F027` output timing | Magic Jigsaw first diverges again at LCD frame 20 and VRAM frame 88, and Witty Apee at LCD frame 18 and VRAM frame 23. Tough Guy's first audio difference moves from frame 372 to 208 after redraw retiming. | Trace the Tough Guy audio regression and the write and scan boundaries associated with the remaining LCD differences. |
+| `$F027` output timing | The first large-object write now matches UMC at the same entry phase. Galaxy Invaders first differs again at LCD frame 32 instead of 22. Magic Jigsaw has a one-byte VRAM difference at frame 13 when its call starts 20 clocks early. Incantational Couple first differs in continuous audio at frame 217 instead of 220. | Trace IRQ phase in the calls leading to the Magic Jigsaw and Incantational Couple differences. Match the remaining column transition timings. [First-write evidence](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#matching-the-first-large-object-write) |
+| Tough Guy audio sync | The first audio difference moves from frame 372 to 208 after redraw retiming. | Trace the service and IRQ phase preceding the audible difference. |
 | Box Forum audio and frame sync | Frame 67 differs at eight pixels. A four-clock IRQ acceptance delay in the preceding `$F027` moves the next call entry 20 clocks later. Within that call, object record 0 writes plane-0 VRAM `$03D0` two clocks later again, crossing the row-30 latch. The first audio difference is frame 123. | A temporary writer and control schedule clears frame 67 and delays Box Forum's first continuous audio difference to frame 194. Trace the IRQ phase before the call returning in frame 172 and the later sound update in frame 190. [Write schedule and live replays](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#matching-the-large-object-lcd-write-schedule) |
 | IRQ phase entering `$F027` | Pipemania now matches the transparent tile IRQ in `$F01E`. The following page-loop IRQ still accepts six clocks early. A trial with both IRQs aligned lets the compositor writer match UMC's live write and IRQ, but introduces an earlier departure in Hot Hero. Mars Voyage still enters its first active compositor call with the IRQ timer ahead. | Align the selector-loop exit across callers and continue tracing Mars Voyage's IRQ differences before and within its first active compositor call. [Retained timing and remaining gaps](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#retained-tile-stream-irq-adjustments) |
 | Mighty Tank frame sync | The opening `$F018` returns with its timer 10 clocks ahead of UMC. After redraw retiming the first later VRAM split moves from frame 44 to 160. The first LCD difference is still at frame 260. | Trace the frame-160 VRAM split and the remaining LCD write phase at frame 260. [Mighty Tank traces and controls](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#mighty-tank-frame-and-vram-timing) |

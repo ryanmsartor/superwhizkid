@@ -845,6 +845,80 @@ phase correction cannot isolate the whole downstream chain. These observations f
 continuing to study capture IRQ boundaries and caller phase together; they do not
 justify retaining this specific reorder without broader timing and callback evidence.
 
+Galaxy Invaders' retained and reordered SWK IRQ streams diverge in the frame-67
+capture, realign by frame 85, diverge again in frame 170, and realign in frame 178.
+They also realign after a frame-216 difference. The streams diverge again in frame 285,
+then progressively separate through later calls and cartridge execution. This is not
+a single phase shift carried unchanged from frame 67. At frame 453 the reordered call
+is 144 clocks earlier than the retained call, matching the difference in their offsets
+from UMC. These observations compare IRQ acceptance times, not entire machine state.
+
+The last equal UMC/retained IRQ before frame 285 occurs in frame 220 at 15,958,774.
+The next IRQ is two clocks late under SWK. Both enter the following frame-221 `$F027`
+call at 15,992,980 with identical A, X, Y, and status, but SWK's IRQ age is two clocks
+less. The first IRQ inside that call is two clocks early, and the five-IRQ call returns
+at the same clock on both sides with SWK's IRQ age six clocks greater. A diagnostic
+adjustment to match IRQ age at entry does not change that first acceptance: SWK's
+instruction boundaries straddle UMC's acceptance clock. A separate diagnostic delay
+of that IRQ by two or four clocks changes its acceptance from 16,024,316 to
+16,024,320, two clocks after UMC, but the frame-453 LCD match remains. These are
+state interventions, not production changes, and do not establish a complete fix.
+
+During frames 348–423 the trace records 160 paired `$F02A`/`$F02D` calls, all entering
+at the same absolute clocks under UMC and reordered SWK, while IRQ acceptance phase
+differs. In a separate synthetic 31-column by 100-row fill, 128 IRQ deadlines per
+plane, spaced 256 master clocks apart, produce identical first IRQ acceptance, timed
+LCD address/data signatures, and complete duration between UMC and retained SWK.
+Callbacks were disabled. This sample supports treating the incoming IRQ phase as the
+current lead; it does not prove rectangle-fill timing for all shapes and deadlines.
+
+#### Matching the first large-object write
+
+In Galaxy Invaders, the first controlled LCD difference was two pixels on row 130 in
+frame 22. UMC writes plane-1 VRAM address `$104B` at clock 1,535,614, 18 clocks before
+the LCD sample. SWK wrote the same value at 1,535,632, coinciding with the sample.
+Earlier writes in the same object were two clocks late at the start, and the column
+and plane transitions increased the lag. The retained correction clears V directly in
+the large writer setup and spends the saved CPU cycle on its final scratch store.
+SWK now writes the disputed byte at 1,535,630 and matches the frame. The next controlled
+LCD difference is frame 32. The experimental capture reorder still loses frame 453
+when combined with this change. The retained firmware matches UMC at frame 453.
+
+The first output write matches UMC in 896 masked synthetic runs of the 16-row path.
+These cover 128 combinations of record, horizontal shift, and source/position wrap
+for each of seven tile selectors. All 1,792 large- and small-object cases have matching
+total durations. The prototype test checks the revised first-write clocks of 20,862
+and 24,468 and all 96 write timestamps in the two large cases. Within-column cadence
+is 46 clocks. Column transition gaps remain 78/78/82/78/78 clocks versus UMC's
+76/70/76/76/70. UMC timings come from observable emulator events using the local
+user-supplied firmware and cartridges.
+
+The complete 62-cartridge, 1,000-frame controller-cycle sweep changes reported rows
+for 16 titles. Raw LCD/VRAM matches are 55,357/55,332, down six and one. Controlled
+matches are 61,226/61,415, down seven and three. Audio matches rise by 16 to 41,636.
+Galaxy Invaders loses six controlled LCD and three controlled VRAM matches overall
+while gaining 20 audio-buffer matches. Its continuous first audio difference
+stays at sample 25,134, with 75 fewer matching stereo samples. Devil Castle gains
+three controlled LCD, seven controlled VRAM, and 15 audio matches. Cosmic Fighter
+gains three controlled LCD matches and loses 20 audio-buffer matches, while gaining
+1,868 matching continuous samples at the same first waveform difference. Treasure
+Hunter clears its sole later LCD difference and gains two audio matches. Box Forum
+has the same first departures and match counts, with larger maximum later video
+differences. Pipemania's report and checked continuous samples are unchanged.
+
+Magic Jigsaw's first later VRAM difference moves from frame 88 to 13. In frame 13
+one byte at plane-0 address `$05AD` crosses the frame boundary. The call starts 20
+clocks ahead of UMC and has the same 107,034-clock duration. A diagnostic 20-clock
+pause at call entry clears the byte difference. The frame pixels agree even without
+the pause. Incantational Couple's first continuous waveform difference moves from
+sample 172,940 (frame 220) to 170,345 (frame 217), with 637 more matching stereo
+samples overall. The first IRQ shift between the two SWK runs occurs inside the
+large writer in frame 153. Nightmare of Santa Claus reports two fewer matching audio
+buffers and a frame-780 first buffer difference, previously frame 953. Its entire
+continuous waveform still matches UMC. These regressions leave caller phase and
+column timing open. The firmware SHA-256 is
+`df8bac0e12ee2db666da64c358b9f3aed5c4392d4a8ccbf0863da039e6758eee`.
+
 - Local experiment: Box Forum, UMC versus SWK firmware SHA-256
   `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard
   controller-cycle schedule, 50 post-entry frames. No buttons are pressed in this window. Both

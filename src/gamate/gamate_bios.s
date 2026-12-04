@@ -2046,7 +2046,8 @@ draw_object:
 	sta $01
 	lda $08
 	sta $02
-	bit $00
+	; $00 holds $B0, so clear V directly and reach the first write a cycle sooner.
+	clv
 	nop
 	ldx #$00
 	beq @write_column
@@ -2074,7 +2075,7 @@ draw_object:
 @write_done:
 	sta $1C                      ; A is zero at the end of each column.
 	lda #$01
-	sta $1B
+	sta a:$001B                   ; Spend the saved cycle after the last write.
 	rts
 finish_small_object_state:
 	ldy $1C

@@ -1904,7 +1904,7 @@ static void testObjectBackgroundPhase(struct Gamate* g) {
 	static const struct {
 		unsigned record, x, y, firstData;
 	} cases[] = {
-		{ 0, 40, 104, 20864 }, { 6, 249, 255, 24470 },
+		{ 0, 40, 104, 20862 }, { 6, 249, 255, 24468 },
 		{ 8, 40, 104, 0 }, { 15, 249, 255, 0 },
 	};
 	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
@@ -1991,8 +1991,8 @@ static void testObjectBackgroundPhase(struct Gamate* g) {
 		if (large) {
 			gamateSetLcdDiagnosticWatch(g, NULL, NULL);
 			assert(dataTrace.count == 96);
-			// The first write is two clocks after UMC. Within columns the
-			// cadence is exact, and the remaining delay is at column changes.
+			// The first write and the cadence within each column match UMC.
+			// The column changes still have a different cadence.
 			uint64_t tick = cases[i].firstData;
 			for (unsigned row = 0; row < dataTrace.count; row++) {
 				uint64_t actual = dataTrace.ticks[row] - start;
