@@ -790,6 +790,61 @@ counts compared with the writer prototype. This subset does not establish full-c
 or callback equivalence. The reordered stack operation changes callback-visible state
 at some instruction boundaries and requires further assessment before retention.
 
+The capture reorder also assembles against the current retained firmware without
+moving other code. A 2,000-deadline synthetic large-object case with a callback that
+returns immediately changes IRQ acceptance at 114 deadlines. Both versions match
+UMC acceptance at 1,042 deadlines, with no matching cases gained or lost; all call
+durations match UMC. At deadlines where the two SWK versions accept IRQ at the same
+clock, the recorded callback-entry X, Y, stack pointer, carry, and overflow do not
+differ. This single shape and callback do not establish complete callback equivalence.
+
+With the two Pipemania phase interventions described above, both retained firmware
+and the stand-alone reorder first differ in continuous audio at sample 728,830 in
+frame 925, with 732,976 matching samples. Thus the demonstrated improvement at this
+boundary depends on the experimental writer, and the reorder alone has not yet shown
+a game-level benefit. Six 1,000-frame standalone comparisons (Box Forum, Mars Voyage,
+Tough Guy, Incantational Couple, Magic Jigsaw, and Kung-Fu Fighter) have unchanged
+reported controlled LCD, VRAM, and audio metrics versus retained firmware.
+
+The complete 62-cartridge, 1,000-frame UMC pair sweep of the stand-alone reorder
+changes the reported rows for three titles. Cosmic Fighter loses two controlled VRAM
+matches (995 to 993) and 24 audio matches (721 to 697), with unchanged first later
+departures. Galaxy Invaders loses 27 controlled LCD matches (972 to 945) and five
+controlled VRAM matches (985 to 980), while gaining 19 audio matches (487 to 506);
+its maximum pixel, VRAM, and audio differences increase. Treasure Hunter gains two
+audio matches (982 to 984) and its first later audio difference moves from frame 797
+to 801, with unchanged video row. The other 59 titles' video and audio report rows are
+unchanged. These are aggregate row comparisons, not proof that every underlying frame
+is identical. No earlier first departure is introduced in these reported rows. The
+reorder is not retained: the small Treasure Hunter gain and conditional writer result
+need to be weighed against the observed downstream losses and other timing work.
+
+Galaxy Invaders' first controlled LCD frame lost by the standalone capture reorder
+is frame 453: retained SWK matches UMC, while the reorder has three different pixels.
+The first IRQ divergence between the two SWK versions occurs in a frame-67 `$F027`
+background capture: UMC accepts at 4,784,246, retained SWK at 4,784,242, and the
+reorder at 4,784,244. The next IRQ in the same call is UMC 4,817,016, retained SWK
+4,817,010, and reorder 4,817,020. These two acceptance points are closer to UMC with
+the reorder, although that alone does not establish that all capture timing improves.
+
+At the frame-453 call, UMC enters `$F027` at 32,917,898; retained SWK enters 32 clocks
+later and the reorder 112 clocks earlier. All three calls take 41,924 clocks and
+finish the frame with matching VRAM. A diagnostic pause of 80, 112, or 144 master
+clocks at the reordered call entry clears the three-pixel difference; a 32-clock pause
+does not. The 112-clock pause aligns entry with UMC. This advances hardware without
+executing CPU instructions, and is not a firmware fix. It establishes that the lost
+frame is sensitive to call timing and progressive display sampling, not a persistent
+frame-end VRAM difference; it does not prove which earlier event caused the phase shift.
+
+Matching the reordered run's IRQ age to retained SWK at the frame-69 return temporarily
+realigns subsequent IRQs, but a new divergence occurs within another `$F027` call in
+frame 170. Both calls begin and end together; their differing acceptance clocks are
+12 and eight clocks late relative to UMC, respectively. The frame-453 loss remains
+after this intervention. The capture reorder can affect repeated calls, so a single
+phase correction cannot isolate the whole downstream chain. These observations favor
+continuing to study capture IRQ boundaries and caller phase together; they do not
+justify retaining this specific reorder without broader timing and callback evidence.
+
 - Local experiment: Box Forum, UMC versus SWK firmware SHA-256
   `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard
   controller-cycle schedule, 50 post-entry frames. No buttons are pressed in this window. Both
