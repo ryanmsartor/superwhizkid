@@ -736,6 +736,60 @@ moves its first continuous audio difference from frame 926 to frame 925. This su
 an interaction between upstream phase and the writer, rather than a generally safe
 phase adjustment. It does not establish a callback-safe `$F01E` fix or corpus impact.
 
+Following the Pipemania writer intervention above, the IRQs in frame 913 are six
+clocks late at the first sound update, and all twelve corresponding AY writes are
+six clocks late. A second diagnostic intervention adds six clocks to SWK IRQ age at
+66,457,636. The next IRQ and all twelve writes then occur at the UMC clocks.
+The first continuous audio difference moves from sample 729,557 in frame 926 to
+sample 738,061 in frame 936, with 758,796 of 788,716 stereo samples matching instead
+of 735,951. All 1,000 captured video and VRAM frames still match. This modifies
+emulated IRQ state and demonstrates sensitivity; it is not a proposed emulator fix.
+
+A later intervention just before the next frame-913 IRQ can change its acceptance
+but does not improve the frame-926 first audio difference. Correcting phase before
+the sound update is therefore consequential in this trace. The earlier phase offset
+persists through matched-duration `$F027` calls in frames 902, 903, and 909; the
+frame-909 calls both take 41,318 clocks and one IRQ. The evidence does not isolate
+which preceding service or callback causes the residual offset, or establish corpus
+behavior. The next target is the first divergence of IRQ acceptance and relevant
+caller state between the frame-900 intervention and that sound update.
+
+A further Pipemania diagnostic adjusts IRQ age by four clocks at 65,572,870, after
+the frame-900 intervention. It aligns the next `$F01E` IRQ acceptance at 65,572,886.
+The `$F021` call begins at 65,590,492 on both sides; its next IRQ differs by four
+clocks, but the subsequent cartridge IRQ realigns. IRQs remain aligned through the
+frame-903 compositor call and until frame 909. The frame-909 `$F027` calls both
+start at 66,147,854 and return at 66,189,172, yet SWK accepts their IRQ at
+66,162,734, four clocks before UMC. In the independently authored writer prototype,
+the interrupted boundary is inside the large-object background capture row, immediately
+before its timing padding. An earlier attribution to small-object source loading was
+incorrect: it confused equal offsets in different firmware segments. The paired UMC
+address is only a black-box observation and is not interpreted as firmware implementation.
+
+A third diagnostic change delays the frame-909 acceptance to 66,162,740, two clocks
+after UMC. This leaves frame-913 sound writes six clocks late and the first audio
+difference at sample 729,557 in frame 926. Aligning the frame-909 IRQ precisely has
+not yet been achieved by this perturbation: tested adjustments jump over the desired
+instruction boundary. These interventions establish a concrete independent
+compositor boundary to investigate, not a game-specific fix.
+
+In the writer prototype, moving the large background-capture row's `PHA` between
+`INX` and `INY` preserves the row's total instruction time and LCD access order. With
+the two preceding Pipemania IRQ interventions, it moves frame-909 acceptance from
+66,162,734 to 66,162,736, versus UMC at 66,162,738. The following IRQ and the
+frame-913 sound-update IRQ then match UMC; the first continuous audio difference
+moves from frame 926 to 936, and matching stereo samples rise from 740,011 to 758,796.
+All 1,000 captured video and VRAM frames match UMC. This result remains conditional
+on diagnostic IRQ adjustments and uses the unretained compositor prototype.
+
+Without interventions, the Pipemania pair-comparison row is unchanged by the reorder.
+Six additional 1,000-frame title comparisons (Box Forum, Mars Voyage, Tough Guy,
+Incantational Couple, Magic Jigsaw, and Kung-Fu Fighter) show unchanged first controlled
+LCD, VRAM, and audio differences and unchanged controlled LCD, VRAM, and audio match
+counts compared with the writer prototype. This subset does not establish full-corpus
+or callback equivalence. The reordered stack operation changes callback-visible state
+at some instruction boundaries and requires further assessment before retention.
+
 - Local experiment: Box Forum, UMC versus SWK firmware SHA-256
   `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard
   controller-cycle schedule, 50 post-entry frames. No buttons are pressed in this window. Both
