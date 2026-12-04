@@ -502,6 +502,95 @@ the original sample 172,940 in frame 220. Box Forum and Mars Voyage repeat the c
 trial's results. An additional audio screen still finds the earlier departures in Brick
 Blaster, Nightmare of Santa Claus, and Pipemania.
 
+#### Separating caller IRQ phase from the object writer
+
+These diagnostic replays use UMC as a black box and the standard 1,000-frame controller
+schedule. They adjust only the SWK IRQ timer age at a specified service entry or return.
+The replays establish whether an IRQ phase correction at that boundary is sufficient.
+The timer changes are diagnostic and do not represent firmware fixes.
+
+In Pipemania, the frame-903 `$F027` has the same entry clock and call duration on both
+BIOSes. SWK arrives with its IRQ timer six clocks ahead. The writer trial accepts the
+IRQ at 65,703,958, before writing plane-0 `$0F47`. UMC writes at 65,703,958 and accepts
+the IRQ eight clocks later. Matching the timer at call entry makes the trial match both
+that write and the IRQ, plus the next write at 65,704,378. The current firmware with the
+same timer correction writes and accepts the IRQ four clocks late.
+
+The timer is already eight clocks ahead on return from the preceding `$F01E`, after a
+439,164-clock call on both BIOSes. Correcting only the timer at that return gives the
+same matching write and IRQ in the writer trial. The first continuous audio difference
+returns from frame 913 to 926, and 740,011 of 788,716 samples match versus 739,999 for
+the unmodified current firmware. This isolates an upstream `$F01E` timing dependency
+for the writer correction. The observed SWK IRQ phase starts to diverge inside the
+tile stream in frame 900.
+
+Nightmare of Santa Claus and Brick Blaster already reproduce their earlier waveform
+departures on the capture and record-copy trial that precedes the writer rewrite. In
+Nightmare, the frame-504 `$F027` enters and returns at matching clocks, with equal IRQ
+phase before entry and a six-clock timer lead on return. Matching the return timer
+restores all 788,716 continuous samples in the writer trial. In Brick Blaster, matching
+the return timer after either the frame-118 or frame-120 `$F027` restores the original
+frame-136 first difference, with fewer total matching samples than current firmware
+(564,255 versus 590,612). Incantational Couple's first difference similarly returns
+to sample 172,940 in frame 220 after matching the timer at the frame-208 `$F027` return.
+These cases leave live timing work within the compositor.
+
+In Mars Voyage, the two-clock IRQ error in the opening `$F01E` cancels at the next IRQ.
+Further IRQ differences precede the first active `$F027`. Correcting the six-clock timer
+lead at that call's entry moves the frame-14 sound update from 14 clocks early to eight
+clocks late and the first continuous difference to frame 22. It recovers 286,115 matching
+samples out of 788,716, compared with 221,585 for the unadjusted trial and 601,732 for current firmware. A
+separate return-only timer correction leaves the frame-14 mismatch in place because
+the sound update occurs during the call. The entry correction isolates part of the
+loss and leaves additional live timing differences to trace.
+
+#### Retiming the upstream tile stream
+
+A temporary `$F01E` patch changes two instruction boundaries in Pipemania's frame-900
+tile stream. The transparent tile path increments the stream index before a five-cycle
+indirect jump. This moves an IRQ from 65,507,338 to UMC's 65,507,342 while reaching the
+same next selector read. In the selector page loop, moving two existing NOPs ahead of
+the page increment moves the next IRQ from 65,540,110 to UMC's 65,540,118. The last
+three IRQs in the call then match, and the eight-clock timer lead at return
+disappears. Two earlier IRQs within the call still differ by two clocks in opposite
+directions.
+
+The 439,164-clock call preserves all 6,101 ordered LCD port values. It matches 6,100
+UMC port timestamps before and after the patch, with the control write 24 clocks
+early in both. In the combined firmware, the later `$F027` write to plane-0 `$0F47`
+and the following IRQ land exactly on UMC's clocks without a diagnostic timer change.
+Pipemania's first continuous audio difference returns from frame 913 to 926, with
+740,011 matching samples. Applying only the `$F01E` patch to current firmware leaves
+the later compositor write and IRQ four clocks late and shifts the first audio
+difference to frame 925.
+
+A synthetic two-tile row, containing one transparent tile and one opaque tile, was
+run at 900 even IRQ deadlines for each of the eight selector groups. Matching IRQ
+acceptance counts out of 7,200 were 3,755 on current firmware, 3,803 with the
+transparent-path change alone, and 4,195 with both changes. The ordered LCD address
+and data writes and call durations matched in all 7,200 cases in each version.
+The standalone trial passes the firmware prototype checks and the existing 838
+boundary, 1,280 entry-status, and 1,024 flag cases.
+
+The page-loop change also introduces a real Hot Hero regression. The transparent
+change alone preserves all 788,716 continuous audio samples. The page-loop change
+moves the first different sample to frame 15 and the first controlled VRAM difference
+to frame 66. The frame-11 IRQ in the last page iteration accepts ten clocks late
+under the trial. Pipemania reaches that iteration with the same SWK timer age,
+but starts it on a different UMC schedule. The two live contexts have selector group
+counts of two and three respectively. Moving all three NOPs ahead of the increment
+preserves Hot Hero's audio and accepts Pipemania's IRQ six clocks early, leaving
+the combined writer's frame-913 departure in place. Moving one NOP ahead leaves
+Pipemania's IRQ four clocks early and retains the Hot Hero audio regression.
+
+The full sweeps cover 62 cartridges at 1,000 controller-cycle frames each. Against
+current firmware, the standalone trial changes controlled LCD, controlled VRAM,
+and audio match totals by −6, +7, and +86. The combined writer trial changes them
+by −16, −21, and −119. In both trials, Hot Hero loses 577 matching audio frames
+and Riddle of the Ancient Tomb gains 687. The firmware variants remain temporary.
+The next measurement is the UMC selector-group phase across loop entries and
+exits, including the last iterations in both live callers.
+
 - Local experiment: Box Forum, UMC versus SWK firmware SHA-256
   `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard
   controller-cycle schedule, 50 post-entry frames. No buttons are pressed in this window. Both
