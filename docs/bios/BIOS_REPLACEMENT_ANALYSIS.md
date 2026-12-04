@@ -244,7 +244,7 @@ stay under temporary local storage.
 ### UMC versus SWK: current 62-cartridge input comparison
 
 This comparison uses the current experimental SWK firmware image with SHA-256
-`08c1aac614d343bdead1a43a2082561cfe50b18f669ab8e1107521ea7fd6230f` and the same emulator core
+`e8588d8102ba7aad04aa4f70e8bd9957629ce5f0c4615b778643ed028d18a054` and the same emulator core
 for both BIOSes.
 Each cartridge independently boots to `$6020`, then runs for
 1,000 frame boundaries with the same `controller_cycle` input schedule. Frame 1 is the first
@@ -328,7 +328,7 @@ frame.
 | Pipemania | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Punk Boy | 4<br>(1) | —<br>(—) | 4<br>(1) | —<br>(—) | 997<br>(1000) | 997<br>(1000) | 0<br>— | 0<br>— |
 | QuizFighter | 553<br>(1) | 560<br>(345) | 555<br>(1) | 565<br>(263) | 362<br>(913) | 376<br>(928) | 15<br>[566] | 1<br>[565] |
-| Riddle of the Ancient Tomb | 2<br>(1) | 96<br>(96) | 5<br>(1) | 95<br>(95) | 996<br>(997) | 981<br>(985) | 3<br>[96] | 1<br>[95] |
+| Riddle of the Ancient Tomb | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Robin Hood | 2<br>(1) | —<br>(—) | 5<br>(1) | 120<br>(120) | 999<br>(1000) | 994<br>(998) | 0<br>— | 10<br>[120] |
 | Snowman Legend | 2<br>(1) | —<br>(—) | 5<br>(1) | 548<br>(548) | 999<br>(1000) | 994<br>(998) | 0<br>— | 1<br>[548] |
 | Tennis | 2<br>(1) | 48<br>(48) | 5<br>(1) | 324<br>(324) | 965<br>(966) | 982<br>(986) | 16<br>[48] | 2<br>[713] |
@@ -342,9 +342,9 @@ frame.
 | Witty Apee | 2<br>(1) | 18<br>(18) | 5<br>(1) | 23<br>(23) | 836<br>(984) | 835<br>(989) | 131<br>[172] | 65<br>[172] |
 | World Cup Soccer | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 
-Across 62,000 sampled frames, 55,360 LCD frames and 55,318 VRAM frames matched in the raw runs.
-The controlled runs matched 61,230 and 61,403 respectively. All 62 cartridges matched at least one
-LCD and VRAM frame. After their first raw match, 40 later diverged in LCD and 40 in VRAM. A
+Across 62,000 sampled frames, 55,363 LCD frames and 55,333 VRAM frames matched in the raw runs.
+The controlled runs matched 61,233 and 61,418 respectively. All 62 cartridges matched at least one
+LCD and VRAM frame. After their first raw match, 39 later diverged in LCD and 39 in VRAM. A
 [Bomb Blaster investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-display-comparison-diagnosis)
 found that the differing BIOS marks account for many of its raw mismatches. Current residuals
 include Magic Jigsaw (LCD frame 20, VRAM frame 88), Witty Apee (LCD frame 18, VRAM frame 23), and
@@ -420,12 +420,12 @@ show UMC above SWK. These counts describe the scripted input window, not complet
 | Pipemania | 1 | 926 | 932 | 36<br>[926] | 534<br>535 | 138154<br>138154 |
 | Punk Boy | 1 | — | 1000 | 0<br>— | 542<br>542 | 61<br>61 |
 | QuizFighter | 1 | 277 | 484 | 209<br>[277] | 510<br>510 | 23<br>23 |
-| Riddle of the Ancient Tomb | 1 | 16 | 313 | 202<br>[707] | 760<br>760 | 557<br>557 |
+| Riddle of the Ancient Tomb | 1 | — | 1000 | 0<br>— | 760<br>760 | 557<br>557 |
 | Robin Hood | 1 | 871 | 911 | 21<br>[885] | 741<br>741 | 217<br>217 |
 | Snowman Legend | 1 | — | 1000 | 0<br>— | 702<br>702 | 24716<br>24716 |
 | Tennis | 1 | 22 | 531 | 148<br>[309] | 463<br>463 | 275503<br>275509 |
 | The Golden Pyramid | 1 | — | 1000 | 0<br>— | 856<br>856 | 542<br>542 |
-| Time Warrior | 1 | 31 | 695 | 171<br>[156] | 366<br>365 | 173214<br>173214 |
+| Time Warrior | 1 | 31 | 672 | 171<br>[156] | 366<br>366 | 173214<br>173214 |
 | Tornado | 1 | 325 | 762 | 145<br>[702] | 407<br>407 | 12<br>12 |
 | Tough Guy | 1 | 208 | 531 | 328<br>[413] | 596<br>596 | 88<br>88 |
 | Treasure Hunter | 1 | 797 | 982 | 12<br>[801] | 555<br>555 | 62<br>62 |
@@ -434,10 +434,10 @@ show UMC above SWK. These counts describe the scripted input window, not complet
 | Witty Apee | 1 | 11 | 816 | 168<br>[29] | 195<br>195 | 54079<br>54079 |
 | World Cup Soccer | 1 | 733 | 957 | 41<br>[733] | 968<br>968 | 223528<br>223528 |
 
-Across 62,000 sampled frames, 40,956 had exactly matching audio. All 62 cartridges had at
-least one matching frame, and 12 matched for all 1,000 frames. Matching silence contributes to these
-totals. The redraw retiming costs 166 matching audio frames overall, with the largest loss in
-Tough Guy (127 frames).
+Across 62,000 sampled frames, 41,620 had exactly matching audio. All 62 cartridges had at
+least one matching frame, and 13 matched for all 1,000 frames. Matching silence contributes to these
+totals. The latest tile-stream timing change gains 687 matching audio frames in Riddle of the
+Ancient Tomb and loses 23 in Time Warrior, with the same first audio departure in Time Warrior.
 
 To regenerate both tables with the current source, build the experimental firmware and comparison
 tool, then run the corpus driver. The directory must contain `gamate_bios_umc.bin` and the
@@ -465,7 +465,7 @@ in the [runtime API](BIOS_RUNTIME_API_ANALYSIS.md); experiment history is in the
 | --- | --- | --- |
 | `$F027` output timing | Magic Jigsaw first diverges again at LCD frame 20 and VRAM frame 88, and Witty Apee at LCD frame 18 and VRAM frame 23. Tough Guy's first audio difference moves from frame 372 to 208 after redraw retiming. | Trace the Tough Guy audio regression and the write and scan boundaries associated with the remaining LCD differences. |
 | Box Forum audio and frame sync | Frame 67 differs at eight pixels. A four-clock IRQ acceptance delay in the preceding `$F027` moves the next call entry 20 clocks later. Within that call, object record 0 writes plane-0 VRAM `$03D0` two clocks later again, crossing the row-30 latch. The first audio difference is frame 123. | A temporary writer and control schedule clears frame 67 and delays Box Forum's first continuous audio difference to frame 194. Trace the IRQ phase before the call returning in frame 172 and the later sound update in frame 190. [Write schedule and live replays](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#matching-the-large-object-lcd-write-schedule) |
-| IRQ phase entering `$F027` | Pipemania's `$F01E` leaves the timer eight clocks ahead. A firmware trial aligns the timer and lets the `$F027` writer match UMC's live write and IRQ. Its selector page-loop change introduces earlier audio and video differences in Hot Hero. Mars Voyage still enters its first active compositor call with the IRQ timer ahead. | Measure the selector-group phase in both tile streams and retime the page loop across caller shapes. Continue tracing Mars Voyage's IRQ differences before and within its first active compositor call. [Tile stream and writer trials](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#retiming-the-upstream-tile-stream) |
+| IRQ phase entering `$F027` | Pipemania now matches the transparent tile IRQ in `$F01E`. The following page-loop IRQ still accepts six clocks early. A trial with both IRQs aligned lets the compositor writer match UMC's live write and IRQ, but introduces an earlier departure in Hot Hero. Mars Voyage still enters its first active compositor call with the IRQ timer ahead. | Align the selector-loop exit across callers and continue tracing Mars Voyage's IRQ differences before and within its first active compositor call. [Retained timing and remaining gaps](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#retained-tile-stream-irq-adjustments) |
 | Mighty Tank frame sync | The opening `$F018` returns with its timer 10 clocks ahead of UMC. After redraw retiming the first later VRAM split moves from frame 44 to 160. The first LCD difference is still at frame 260. | Trace the frame-160 VRAM split and the remaining LCD write phase at frame 260. [Mighty Tank traces and controls](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#mighty-tank-frame-and-vram-timing) |
 | Bomb Blaster frame sync | With entry display and `$F000` controlled, both dumps match LCD output through frame 549 and differ at frame 550. Each matches 942 LCD and 954 VRAM frames in the current 1,000-frame run. | Trace the frame-550 write and LCD sampling boundary. [Glyph write-phase evidence](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-frame-9-glyph-write-phase) |
 | Service interrupt phase | `$F015`, `$F018`, `$F027`, and `$F00F` have measured IRQ-boundary or live-event residuals outside their exact tested cases. | Extend representative caller, source-wrap, IRQ, and callback cases where output depends on the boundary; do not infer success from isolated IRQ matches alone. |

@@ -976,6 +976,10 @@ copy_object_record_penultimate:
 	jmp copy_object_record_last
 f01e_return:
 	rts
+f01e_skip_advance:
+	; Preserve the selector-read clock while spanning the measured IRQ edge.
+	iny
+	jmp (f01e_skip_vector)
 	.res 15 - (* - copy_object_record_penultimate), $EA
 draw_tile_stream:
 	lda LCD_CONTROL_BASE
@@ -1012,6 +1016,7 @@ draw_tile_stream:
 	sta $18
 @next_tile:
 	iny
+@next_tile_test:
 	bne @tile
 	inc $01
 @tile:
@@ -1038,11 +1043,11 @@ draw_tile_stream:
 	beq :+
 	clv
 @page:
-	inc $03
-	; Restore the measured selector-group cost without changing V or D.
+	; Keep the measured group duration and expose the earlier IRQ boundaries.
 	.repeat 3
 	nop
 	.endrepeat
+	inc $03
 	dey
 	bne @page
 :
@@ -1093,7 +1098,7 @@ draw_tile_stream:
 	sta $18
 	pla
 	tay
-	jmp @tile_done
+	jmp f01e_skip_advance
 @end_row:
 	; Pay back row setup cycles after the last selector.
 	pha
@@ -1108,7 +1113,9 @@ draw_tile_stream:
 	nop
 	.endrepeat
 	jmp @row
+	.assert @next_tile_test - @row = $20, error, "F01E selector test offset changed"
 tile_stream_row = @row
+f01e_next_tile_test = tile_stream_row + $20
 
 	.res $C4 - (* - tile_stream_start), $EA
 ; Two-pass row stream of (tile, count) pairs; tile zero advances the column by count.
@@ -1385,7 +1392,9 @@ startup_art:
 	.byte $42, $42, $42, $5A, $5A, $66, $42, $00
 	.byte $42, $44, $48, $70, $48, $44, $42, $00
 	.byte $00, $18, $5A, $3C, $3C, $5A, $18, $00
-	.res 2, $EA
+f01e_skip_vector:
+	.word f01e_next_tile_test
+	.assert .lobyte(f01e_skip_vector) <> $FF, lderror, "F01E jump vector must stay within a page"
 
 ; Use the gap before the compositor's page alignment for the object fetch entry.
 large_tile_high:

@@ -873,6 +873,44 @@ static void testTileStreamIrqCallbacks(const struct Gamate* base) {
 	}
 }
 
+static void testTileStreamIrqPhase(const struct Gamate* base) {
+	// Synthetic row with one transparent tile followed by a group-two opaque tile.
+	static const uint8_t stream[] = { 3, 0, 0x41, 0xFF, 0xFE };
+	static const struct {
+		unsigned deadline;
+		unsigned accepted;
+	} cases[] = {
+		{ 290, 296 }, // UMC IRQ during the advance past the transparent tile.
+		{ 418, 420 }, // UMC IRQ before the first graphics source page increment.
+	};
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		struct Gamate g = *base;
+		memcpy(g.ram + 0x300, stream, sizeof(stream));
+		g.ram[0] = 0;
+		g.ram[1] = 3;
+		g.ram[6] = 0x11;
+		g.ram[7] = 0x62;
+		g.ram[8] = 0x29;
+		g.ram[9] = 0x63;
+		g.ram[0x0B] = g.ram[0x0C] = g.ram[0x15] = 0;
+		memset(g.ram + 0x0E, 0, 4);
+		prepareCall(&g, 0xF01E, 0x42, 0x55, 0x71, 0x20);
+		g.irqClocks = GAMATE_IRQ_PERIOD - cases[i].deadline;
+		g.irq = false;
+		uint64_t start = g.masterClocks;
+		uint64_t irqs = g.diagnostics.irqsTaken;
+		uint64_t elapsed = 0;
+		while (g.diagnostics.irqsTaken == irqs) {
+			elapsed = g.masterClocks - start;
+			assert(elapsed <= cases[i].accepted);
+			step(&g);
+		}
+		assert(elapsed == cases[i].accepted);
+		runUntil(&g, RETURN, 10000);
+		assert(g.diagnostics.irqsTaken == irqs + 1);
+	}
+}
+
 static void testRectangle(struct Gamate* g) {
 	for (unsigned plane = 0; plane < 2; plane++) {
 		for (unsigned shape = 0; shape < 4; shape++) {
@@ -2437,6 +2475,7 @@ int main(int argc, char** argv) {
 	testStartupPresentation(&g);
 	testBoot(&g);
 	testTileStreamIrqCallbacks(&g);
+	testTileStreamIrqPhase(&g);
 	testIrq(&g);
 	testIrqWaitRollover(&g);
 	testNmi(&g);

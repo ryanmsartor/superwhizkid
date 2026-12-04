@@ -591,6 +591,38 @@ and Riddle of the Ancient Tomb gains 687. The firmware variants remain temporary
 The next measurement is the UMC selector-group phase across loop entries and
 exits, including the last iterations in both live callers.
 
+#### Retained tile-stream IRQ adjustments
+
+The retained `$F01E` schedule moves all three existing NOPs before the source page
+increment and keeps the transparent tile advance from the earlier trial. It keeps
+the per-group cycle budget and the next selector-read clock. UMC observations came
+from black-box emulator runs of the local user-supplied firmware and cartridges.
+The replacement schedule uses the observed timings and was written independently.
+
+In Riddle of the Ancient Tomb, the previous firmware returns to the wait loop with
+its IRQ chain 16 master clocks late. With the retained schedule the IRQ at 720,720
+matches UMC, as does the next `$F009` entry at 786,808. The title gains 687 matching
+audio frames, three controlled LCD matches, and 15 controlled VRAM matches. Its
+788,716 continuous stereo samples all match, up from 286,715. Hot Hero preserves
+all 788,716 matching samples. Time Warrior still first diverges in continuous audio
+at sample 23,511 in frame 31, with 20,199 fewer matching samples over the full run.
+Across 62 cartridges at 1,000 controller-cycle frames each, controlled LCD and VRAM
+matching frames increase by three and 15, and audio matches increase by 664. The
+audio change consists of Riddle's 687-frame gain and Time Warrior's 23-frame loss.
+No cartridge has an earlier first controlled LCD, controlled VRAM, or audio
+departure. The transparent change on its own leaves all comparison rows unchanged.
+
+The two-tile synthetic IRQ matrix improves from 3,755 to 3,915 exact acceptance
+matches out of 7,200 while retaining exact ordered address and data events and call
+durations. Two regression checks cover a deadline during the transparent advance
+and another before the group-two source page increment. The earlier firmware fails
+the transparent-advance check.
+
+In Pipemania, the transparent tile IRQ now matches at 65,507,342. The following
+selector loop IRQ accepts at 65,540,112, six clocks before UMC. The current compositor
+keeps its frame-926 continuous audio departure. The experimental compositor writer
+still diverges in frame 913 when paired with this schedule.
+
 - Local experiment: Box Forum, UMC versus SWK firmware SHA-256
   `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`, the standard
   controller-cycle schedule, 50 post-entry frames. No buttons are pressed in this window. Both
