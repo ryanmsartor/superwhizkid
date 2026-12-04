@@ -1071,16 +1071,17 @@ struct LcdWritePhase {
 
 struct FixedRectangleTrace {
 	uint8_t registers[838], values[838];
+	uint64_t start, ticks[838];
 	unsigned events;
 };
 
 static void captureFixedRectangle(void* context, const struct Gamate* g,
 		uint8_t reg, uint8_t value) {
 	struct FixedRectangleTrace* trace = context;
-	(void) g;
 	if (trace->events < sizeof(trace->registers)) {
 		trace->registers[trace->events] = reg;
 		trace->values[trace->events] = value;
+		trace->ticks[trace->events] = g->masterClocks - trace->start;
 	}
 	trace->events++;
 }
@@ -1220,7 +1221,7 @@ static void testFixedRectangle(struct Gamate* g) {
 			uint64_t writes = g->diagnostics.vramWrites;
 			uint64_t lcd = g->diagnostics.lcdWrites;
 			uint64_t clocks = g->masterClocks;
-			struct FixedRectangleTrace trace = { 0 };
+			struct FixedRectangleTrace trace = { .start = clocks };
 			gamateSetLcdDiagnosticWatch(g, captureFixedRectangle, &trace);
 			prepareCall(g, 0xF00F, 0xA5, 0x35, 0x68, ps[p]);
 			for (unsigned instruction = 0; instruction < 20000 && g->cpu.pc != RETURN; instruction++)
@@ -1240,8 +1241,12 @@ static void testFixedRectangle(struct Gamate* g) {
 				unsigned event = 1 + column * 27;
 				assert(trace.registers[event] == 5 && trace.values[event] == 0xE6);
 				assert(trace.registers[event + 1] == 4 && trace.values[event + 1] == column);
-				for (unsigned row = 0; row < 25; row++)
+				assert(trace.ticks[event] == 132 + 508 * column);
+				assert(trace.ticks[event + 1] == 144 + 508 * column);
+				for (unsigned row = 0; row < 25; row++) {
 					assert(trace.registers[event + 2 + row] == 7);
+					assert(trace.ticks[event + 2 + row] == 164 + 508 * column + 18 * row);
+				}
 			}
 			assert(g->masterClocks - clocks == 15930);
 			assert(g->cpu.a == 0 && g->cpu.x == 0 && g->cpu.y == 0);

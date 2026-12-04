@@ -210,7 +210,7 @@ stay under temporary local storage.
 | `$F006` counter wait | Exact | 42-clock ready path, 5-n IRQ wait and zeroed `$00B` |
 | `$F009` long wait | Exact isolated; live phase partial | 42-clock ready path, 24-n IRQ wait and callback-modified X preserved; Brick Blaster IRQ 109 matches UMC |
 | `$F00C` plane clear | Exact controlled/lived scope | 247,326-master-clock uninterrupted duration, 12,800 VRAM writes and 13,602 LCD writes; Brick Blaster 7/8-IRQ calls match |
-| `$F00F` fixed clear | Exact tested write order and duration | 775 VRAM writes, 838 ordered LCD writes and 15,930 master clocks |
+| `$F00F` fixed clear | Exact tested write order and duration; partial event/IRQ phase | 775 VRAM writes, 838 ordered LCD writes and 15,930 master clocks. The 14-clock column-transition deficit is corrected in a masked synthetic call. Data writes lead UMC by 36 clocks |
 | `$F012` glyph run | Exact tested duration; phase partial | Selector, crossing, width and first Brick Blaster live-call durations match. In the Bomb Blaster frame-9 replay, the first four `$41-$60` glyph writes match UMC within two clocks; general LCD-write and callback phase remain partial |
 | `$F015` bitmap copy | Exact tested duration; ordinary write phase matched | 1x256-4x256 durations 19,822/39,410/58,998/78,586 are exact. In the first frame-22 LDK call, all 73 UMC LCD-write timestamps and the 2,994-clock duration match with ordered writes and final VRAM. Synthetic 2-column/16-row phase coverage holds all 73 writes at the UMC-derived cadence. A/N/Z/C remain observed residue, not a caller requirement. The encoded 256-row helper accepts the bounded synthetic IRQ two clocks earlier than UMC; broader source-wrap, IRQ and callback phase remain open |
 | `$F018` pair stream | Exact tested duration; partial event/IRQ phase | First Devil Castle and Brick Blaster call write timestamps are within eight clocks of UMC. All five IRQs in Brick Blaster's first call match. Broader IRQ acceptance remains partial |
@@ -244,7 +244,7 @@ stay under temporary local storage.
 ### UMC versus SWK: current 62-cartridge input comparison
 
 This comparison uses the current experimental SWK firmware image with SHA-256
-`77659a604ee5c900515623dc10155616b87707eee3f0430ab22089e8974e7218` and the same emulator core
+`6a5fcbe110c63450127e01380e79621662e0560f7d92d67b409ba3fe11624d69` and the same emulator core
 for both BIOSes.
 Each cartridge independently boots to `$6020`, then runs for
 1,000 frame boundaries with the same `controller_cycle` input schedule. Frame 1 is the first
@@ -303,7 +303,7 @@ frame.
 | Fortress of Fierceness | 2<br>(1) | 6<br>(6) | 5<br>(1) | —<br>(—) | 998<br>(999) | 996<br>(1000) | 12<br>[6] | 0<br>— |
 | Fortune 'n Luck | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Further Adventures of Hannibal The Cat | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
-| GP Race | 2<br>(1) | 6<br>(6) | 5<br>(1) | —<br>(—) | 998<br>(999) | 996<br>(1000) | 5<br>[6] | 0<br>— |
+| GP Race | 2<br>(1) | 6<br>(6) | 5<br>(1) | 242<br>(242) | 995<br>(996) | 991<br>(995) | 16<br>[709] | 1<br>[242] |
 | Galaxy Invaders | 7<br>(1) | 32<br>(32) | 10<br>(1) | 83<br>(83) | 960<br>(966) | 973<br>(982) | 13<br>[49] | 2<br>[100] |
 | Hot Hero | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Incantational Couple | 2<br>(1) | 254<br>(254) | 5<br>(1) | 319<br>(319) | 993<br>(994) | 987<br>(991) | 8<br>[484] | 2<br>[504] |
@@ -315,8 +315,8 @@ frame.
 | Legend of Dragon Knight | 2<br>(1) | 98<br>(98) | 5<br>(1) | 173<br>(173) | 927<br>(928) | 932<br>(936) | 176<br>[778] | 19<br>[744] |
 | Magic Jigsaw | 2<br>(1) | 20<br>(20) | 5<br>(1) | 19<br>(19) | 985<br>(986) | 985<br>(989) | 12<br>[869] | 3<br>[152] |
 | Marauder | 2<br>(1) | 23<br>(23) | 5<br>(1) | 35<br>(35) | 964<br>(965) | 971<br>(975) | 150<br>[708] | 4<br>[711] |
-| Mars Voyage | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
-| Mighty Boxer | 2<br>(1) | 82<br>(82) | 5<br>(1) | 81<br>(81) | 971<br>(972) | 979<br>(983) | 62<br>[503] | 2<br>[722] |
+| Mars Voyage | 2<br>(1) | 317<br>(317) | 5<br>(1) | 514<br>(514) | 997<br>(998) | 995<br>(999) | 48<br>[653] | 1<br>[514] |
+| Mighty Boxer | 2<br>(1) | 98<br>(98) | 5<br>(1) | 294<br>(294) | 982<br>(983) | 990<br>(994) | 62<br>[503] | 1<br>[294] |
 | Mighty Tank | 2<br>(1) | 333<br>(333) | 5<br>(1) | 231<br>(231) | 989<br>(994) | 984<br>(995) | 123<br>[343] | 64<br>[343] |
 | Mini Golf | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Money Maze | 2<br>(1) | 210<br>(210) | 5<br>(1) | 151<br>(151) | 996<br>(997) | 992<br>(996) | 5<br>[210] | 1<br>[151] |
@@ -329,21 +329,21 @@ frame.
 | Punk Boy | 4<br>(1) | —<br>(—) | 4<br>(1) | —<br>(—) | 997<br>(1000) | 997<br>(1000) | 0<br>— | 0<br>— |
 | QuizFighter | 553<br>(1) | 560<br>(345) | 555<br>(1) | 565<br>(263) | 362<br>(913) | 376<br>(928) | 15<br>[566] | 1<br>[565] |
 | Riddle of the Ancient Tomb | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
-| Robin Hood | 2<br>(1) | —<br>(—) | 5<br>(1) | 120<br>(120) | 999<br>(1000) | 994<br>(998) | 0<br>— | 10<br>[120] |
-| Snowman Legend | 2<br>(1) | —<br>(—) | 5<br>(1) | 548<br>(548) | 999<br>(1000) | 994<br>(998) | 0<br>— | 1<br>[548] |
-| Tennis | 2<br>(1) | 48<br>(48) | 5<br>(1) | 324<br>(324) | 965<br>(966) | 982<br>(986) | 16<br>[48] | 2<br>[713] |
+| Robin Hood | 2<br>(1) | —<br>(—) | 5<br>(1) | 120<br>(120) | 999<br>(1000) | 994<br>(998) | 0<br>— | 1<br>[120] |
+| Snowman Legend | 2<br>(1) | —<br>(—) | 5<br>(1) | 548<br>(548) | 999<br>(1000) | 995<br>(999) | 0<br>— | 1<br>[548] |
+| Tennis | 2<br>(1) | 48<br>(48) | 5<br>(1) | 324<br>(324) | 973<br>(974) | 988<br>(992) | 16<br>[48] | 1<br>[324] |
 | The Golden Pyramid | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 | Time Warrior | 2<br>(1) | 331<br>(331) | 5<br>(1) | 332<br>(891) | 628<br>(997) | 624<br>(999) | 123<br>[332] | 64<br>[332] |
-| Tornado | 2<br>(1) | 557<br>(557) | 5<br>(1) | 98<br>(98) | 988<br>(989) | 974<br>(978) | 32<br>[557] | 2<br>[556] |
+| Tornado | 2<br>(1) | 557<br>(557) | 5<br>(1) | 98<br>(98) | 994<br>(995) | 980<br>(984) | 24<br>[557] | 1<br>[98] |
 | Tough Guy | 2<br>(1) | 515<br>(515) | 5<br>(1) | 9<br>(9) | 998<br>(999) | 990<br>(994) | 17<br>[515] | 2<br>[462] |
 | Treasure Hunter | 2<br>(1) | —<br>(—) | 5<br>(1) | 770<br>(770) | 999<br>(1000) | 992<br>(996) | 0<br>— | 2<br>[949] |
 | Vindicators | 2<br>(1) | 343<br>(825) | 5<br>(1) | 231<br>(231) | 632<br>(995) | 630<br>(999) | 123<br>[343] | 64<br>[343] |
-| Volcano Panic | 2<br>(1) | 543<br>(543) | 5<br>(1) | 229<br>(229) | 977<br>(978) | 972<br>(976) | 23<br>[806] | 8<br>[704] |
+| Volcano Panic | 2<br>(1) | 543<br>(543) | 5<br>(1) | 320<br>(320) | 977<br>(978) | 973<br>(977) | 23<br>[806] | 8<br>[704] |
 | Witty Apee | 2<br>(1) | 18<br>(18) | 5<br>(1) | 23<br>(23) | 837<br>(985) | 837<br>(990) | 134<br>[172] | 65<br>[172] |
 | World Cup Soccer | 2<br>(1) | —<br>(—) | 5<br>(1) | —<br>(—) | 999<br>(1000) | 996<br>(1000) | 0<br>— | 0<br>— |
 
-Across 62,000 sampled frames, 55,418 LCD frames and 55,342 VRAM frames matched in the raw runs.
-The controlled runs matched 61,287 and 61,426 respectively. All 62 cartridges matched at least one
+Across 62,000 sampled frames, 55,438 LCD frames and 55,361 VRAM frames matched in the raw runs.
+The controlled runs matched 61,307 and 61,445 respectively. All 62 cartridges matched at least one
 LCD and VRAM frame. After their first raw match, 38 later diverged in LCD and 39 in VRAM. A
 [Bomb Blaster investigation](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-display-comparison-diagnosis)
 found that the differing BIOS marks account for many of its raw mismatches. Current residuals
@@ -396,20 +396,20 @@ show UMC above SWK. These counts describe the scripted input window, not complet
 | Fortress of Fierceness | 1 | — | 1000 | 0<br>— | 510<br>510 | 25<br>25 |
 | Fortune 'n Luck | 1 | 17 | 16 | 984<br>[17] | 996<br>996 | 517<br>517 |
 | Further Adventures of Hannibal The Cat | 1 | — | 1000 | 0<br>— | 292<br>292 | 542<br>542 |
-| GP Race | 1 | 9 | 866 | 42<br>[34] | 597<br>597 | 9131<br>9131 |
+| GP Race | 1 | 9 | 403 | 187<br>[704] | 597<br>596 | 9131<br>9132 |
 | Galaxy Invaders | 1 | 33 | 507 | 226<br>[202] | 540<br>539 | 34<br>34 |
 | Hot Hero | 1 | — | 1000 | 0<br>— | 681<br>681 | 542<br>542 |
 | Incantational Couple | 1 | 217 | 227 | 412<br>[589] | 992<br>992 | 23<br>23 |
 | Insect War | 1 | — | 1000 | 0<br>— | 558<br>558 | 537<br>537 |
 | Jewelriss | 1 | 763 | 990 | 2<br>[763] | 600<br>600 | 68068<br>68070 |
 | Kiki Inland | 1 | — | 1000 | 0<br>— | 481<br>481 | 3539<br>3539 |
-| Kill Shot | 1 | 71 | 163 | 329<br>[421] | 918<br>918 | 297933<br>297889 |
+| Kill Shot | 1 | 71 | 166 | 329<br>[421] | 918<br>918 | 297933<br>297889 |
 | Kung-Fu Fighter | 1 | 85 | 327 | 462<br>[539] | 784<br>784 | 26<br>26 |
 | Legend of Dragon Knight | 1 | 34 | 125 | 393<br>[302] | 929<br>929 | 1<br>1 |
 | Magic Jigsaw | 1 | 17 | 403 | 334<br>[23] | 612<br>612 | 52864<br>52867 |
 | Marauder | 1 | 36 | 324 | 195<br>[188] | 703<br>701 | 3<br>3 |
-| Mars Voyage | 1 | 14 | 757 | 153<br>[14] | 749<br>749 | 45<br>45 |
-| Mighty Boxer | 1 | 86 | 276 | 714<br>[86] | 728<br>728 | 43332<br>43333 |
+| Mars Voyage | 1 | 14 | 339 | 153<br>[14] | 749<br>749 | 45<br>45 |
+| Mighty Boxer | 1 | 86 | 276 | 714<br>[86] | 728<br>728 | 43332<br>43332 |
 | Mighty Tank | 1 | 46 | 624 | 221<br>[116] | 452<br>453 | 163713<br>163713 |
 | Mini Golf | 1 | 329 | 706 | 290<br>[455] | 740<br>740 | 185688<br>185688 |
 | Money Maze | 1 | 17 | 31 | 710<br>[204] | 999<br>999 | 47<br>47 |
@@ -424,20 +424,21 @@ show UMC above SWK. These counts describe the scripted input window, not complet
 | Riddle of the Ancient Tomb | 1 | — | 1000 | 0<br>— | 760<br>760 | 557<br>557 |
 | Robin Hood | 1 | 871 | 911 | 21<br>[885] | 741<br>741 | 217<br>217 |
 | Snowman Legend | 1 | — | 1000 | 0<br>— | 702<br>702 | 24716<br>24716 |
-| Tennis | 1 | 22 | 531 | 148<br>[309] | 463<br>463 | 275503<br>275509 |
+| Tennis | 1 | 22 | 527 | 148<br>[309] | 463<br>463 | 275503<br>275509 |
 | The Golden Pyramid | 1 | — | 1000 | 0<br>— | 856<br>856 | 542<br>542 |
 | Time Warrior | 1 | 31 | 668 | 174<br>[156] | 366<br>366 | 173214<br>173214 |
-| Tornado | 1 | 325 | 762 | 145<br>[702] | 407<br>407 | 12<br>12 |
+| Tornado | 1 | 325 | 751 | 146<br>[702] | 407<br>407 | 12<br>12 |
 | Tough Guy | 1 | 208 | 531 | 328<br>[413] | 596<br>596 | 88<br>88 |
 | Treasure Hunter | 1 | 797 | 984 | 12<br>[801] | 555<br>555 | 62<br>62 |
 | Vindicators | 1 | 46 | 923 | 13<br>[152] | 453<br>453 | 34<br>34 |
-| Volcano Panic | 1 | 139 | 237 | 661<br>[340] | 1000<br>1000 | 8<br>8 |
+| Volcano Panic | 1 | 139 | 164 | 663<br>[338] | 1000<br>1000 | 8<br>8 |
 | Witty Apee | 1 | 11 | 810 | 186<br>[11] | 195<br>195 | 54079<br>54079 |
 | World Cup Soccer | 1 | 733 | 957 | 41<br>[733] | 968<br>968 | 223528<br>223528 |
 
-Across 62,000 sampled frames, 41,610 had exactly matching audio. All 62 cartridges had at
+Across 62,000 sampled frames, 40,644 had exactly matching audio. All 62 cartridges had at
 least one matching frame, and 13 matched for all 1,000 frames. Matching silence contributes to these
-totals. The large-object capture timing change loses 26 matching audio frames overall.
+totals. The provisional fixed-clear row and column timing changes lose 966 matching audio frames
+overall compared with the prior firmware.
 Incantational Couple has an earlier continuous waveform difference at frame 217, previously 220.
 Nightmare of Santa Claus first reports a different audio buffer at frame 780, previously 953,
 while all 788,716 continuous stereo samples still match UMC.

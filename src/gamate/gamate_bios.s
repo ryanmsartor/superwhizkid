@@ -606,7 +606,7 @@ clear_fixed_rectangle:
 	ora #$40
 	sta LCD_CONTROL
 	lda #$00
-	sta $A8
+	sta a:$00A8
 	sta $1A
 	lda #$1F
 	sta $18
@@ -617,6 +617,8 @@ clear_fixed_rectangle:
 	lda #$19
 	sta $1D
 	ldx #$00
+	; Move fixed delay ahead of the clear while keeping its total duration.
+	jsr object_scan_delay
 @column:
 	lda #$E6
 	sta LCD_VRAM_ADDR_HI
@@ -625,13 +627,15 @@ clear_fixed_rectangle:
 	ldy #25
 	lda #$00
 @row:
-	sta LCD_VRAM_WRITE
 	dey
+	sta LCD_VRAM_WRITE
 	bne @row
 	inx
+	; Match the measured cost between successive columns.
+	pha
+	pla
 	cpx #31
 	bne @column
-	ldx #$00
 	jmp fixed_rectangle_after_pad
 ; Y holds the source page and X holds selector >> 5. Each group adds 16 CPU cycles.
 large_tile_page_loop:
@@ -649,13 +653,10 @@ large_tile_page_loop:
 fixed_rectangle_after_pad:
 fixed_rectangle_space:
 	; Keep the measured duration and V while matching the row/column port sequence.
-	ldy #$31
+	ldy #$02
 @delay:
 	dey
 	bne @delay
-	.repeat 1
-	nop
-	.endrepeat
 	lda #$00
 	tax
 	tay
@@ -768,7 +769,7 @@ large_tile_group_end:
 	lsr a
 	tax
 	jmp large_tile_page_loop
-	.res 212 - (* - fixed_rectangle_space), $EA
+	.res 211 - (* - fixed_rectangle_space), $EA
 
 draw_startup_art:
 	lda LCD_CONTROL_BASE
@@ -969,7 +970,7 @@ draw_glyph_run:
 	iny
 	jmp @tile
 
-	.res $F3 - (* - draw_glyph_run), $EA
+	.res $F0 - (* - draw_glyph_run), $EA
 tile_stream_start:
 copy_object_record_penultimate:
 	lda a:$0021,x

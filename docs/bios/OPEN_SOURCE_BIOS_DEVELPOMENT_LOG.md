@@ -6872,6 +6872,158 @@ masked. The proposed adjustment moves the first write toward UMC but leaves an 8
 residual and introduces an extra scratch write. It was not retained; a schedule matching
 the observed port timing and the live IRQ boundary across callers remains open.
 
+A further temporary `$F00F` schedule moves two existing delay calls ahead of the
+clear and removes the same number of cycles from the tail. In a masked synthetic call,
+the first data write now matches UMC at clock 200 and all 25 data writes in that first
+column match. The first two address-port writes are six and four clocks late. The next
+column's first data write is 14 clocks early, and that offset grows by 14 clocks per
+column, reaching 420 clocks early in the final column. All 837 tested address/data
+writes have matching ordered registers and values, and both calls take 15,930 clocks.
+
+The 80-deadline synthetic grid matches UMC's first IRQ acceptance at 19 deadlines,
+compared with 28 for retained SWK. It gains 12 and loses 21. In 1,000-frame comparisons
+of Mighty Tank, Magic Jigsaw, Box Forum, Brick Blaster, Devil Castle, and Galaxy
+Invaders, only Mighty Tank's reported row changes: one fewer controlled VRAM match
+and ten fewer audio-buffer matches, with the first differences unchanged. The trial
+moves code in other services to make room for delay calls, so it is not isolated to
+`$F00F`. The prototype firmware test passes. This schedule remains temporary. The
+next target is the 14-clock deficit at each column transition, together with the
+address-port offsets and the time available after the final write.
+
+A further temporary experiment adds seven CPU cycles to each clear-column transition
+and moves fixed delay ahead of the clear while preserving the 15,930-clock call duration.
+In a masked synthetic call, all 775 data writes now occur at a constant 38-clock lead
+relative to UMC. The address-high and address-low writes lead by 32 and 34 clocks,
+respectively. The previous first-write-only trial's lead grew to 420 clocks by the
+last data write. Both runs have the same ordered 837 address/data writes and values.
+These offsets describe one synthetic shape with IRQs masked.
+
+This experiment needed temporary changes to glyph-run code to fit the binary layout,
+and the glyph duration regression fails. It is not retained and has not been screened
+against games. The result isolates the missing 14-clock column-transition cost; fitting
+that cadence while preserving glyph timing, callback-visible state, complete duration,
+and the remaining fixed offset is still required.
+
+#### Fitted fixed-clear column schedule
+
+The retained fixed-clear schedule moves fixed work before output and adds seven CPU
+cycles at each column transition, paying for both from the final delay. Removing a
+redundant X initialization makes room for the transition work. The first glyph-run
+code moves within its reserved area, and calibrated later entry addresses stay fixed.
+The replacement and comparator were rebuilt, and the firmware image used for the
+complete 62-cartridge sweep is byte-identical to the retained source build.
+
+In a synthetic UMC/SWK comparison with IRQs masked, all 837 address/data writes have
+the same order and values. The 775 data writes now occur consistently 40 clocks
+before UMC. Previously their lead grew by 14 clocks at each column transition. The
+31 address-high writes lead by 34 clocks and the 31 address-low writes by 36 clocks.
+Both calls take 15,930 clocks. The prototype test checks the timing of every address
+and data event over 16 input/control combinations. Callback-visible stack timing and
+the remaining fixed offset need further investigation. On an 80-deadline synthetic
+grid with callbacks disabled, IRQ acceptance matches UMC at 19 deadlines versus 28
+before the change. Eight deadlines improve and 17 regress.
+
+The complete 1,000-frame controller-cycle sweep records 61,293 controlled LCD matches
+and 61,433 controlled VRAM matches, gains of six and seven. Raw LCD/VRAM matches are
+55,424/55,349. Tornado gains six matches in both controlled video measures. Volcano
+Panic's first later VRAM difference moves from frame 229 to 320. Mighty Tank loses one
+controlled VRAM match. Audio buffers matching UMC fall by 120 to 41,490. Robin Hood's
+first differing buffer moves from frame 871 to 397, while its first differing continuous
+stereo sample and all 723,790 matching samples are unchanged. GP Race loses 16,500
+continuous matching samples, and Volcano Panic loses 57,772, with their first differing
+samples remaining in the same frames. Mighty Tank's continuous audio is unchanged.
+The matching sample counts include silence and do not measure perceived differences.
+The firmware SHA-256 is
+`a42a4d6e344757ea6554a80b7b5e4d0ebe439b9ce2b0765cc8ba090846934ca8`.
+
+#### Volcano Panic after the fixed-clear change
+
+The first IRQ acceptance difference between the previous and revised SWK runs occurs
+inside the same frame-94 `$F00F` call. Both BIOSes enter at clock 6,741,552 and return
+at 6,757,710. UMC accepts its IRQ at 6,750,376, revised SWK at 6,750,374, and previous
+SWK at 6,750,372. The revised return IRQ age is two clocks ahead of UMC. Despite this
+closer boundary, by the frame-127 sound update all ten corresponding AY writes are
+30 clocks early in revised SWK and 20 clocks early in previous SWK. Register numbers
+and values match. These are local controller-cycle traces against UMC as a black box.
+
+The next `$F01E` call starts at 6,782,934 and returns at 6,930,322 under both BIOSes,
+after five IRQs. Its return IRQ age is 16,092 in UMC and 16,100 in revised SWK.
+A diagnostic subtraction of eight clocks from SWK's IRQ age at that return restores
+the previous first differing continuous stereo sample, 120,785 in frame 154, and
+raises matching samples from 134,693 to 191,900 of 788,716. Previous SWK matches
+192,465 samples. Adjustments of minus four, plus four, and plus eight clocks leave the
+revised continuous comparison unchanged. Correcting the two-clock `$F00F` return
+age alone also leaves the continuous result unchanged. These are in-memory diagnostic
+interventions; they do not establish a firmware implementation or perceptual impact.
+
+Six temporary `$F01E` page-loop schedules left Volcano Panic's 1,000-frame report row
+unchanged. Four introduced Hot Hero audio differences at frame 15, and four introduced
+earlier Riddle of the Ancient Tomb departures. Forty temporary opaque-tile tail
+instruction schedules split into two outcomes: 20 retained Volcano's current row,
+and 20 raised its matching audio buffers from 164 to 178 while moving the first
+mismatching buffer from frame 139 to 92. Two alternate `$F00F` column-boundary
+instruction orders left Volcano's report row unchanged. These are focused experiments,
+not a full-corpus evaluation. No additional firmware change was retained. The evidence
+connects the loss to the interaction between incoming IRQ phase and `$F01E`; the exact
+caller-independent instruction schedule remains unresolved.
+
+Six further temporary `$F00F` schedules move nine CPU cycles from the final delay
+to the setup and vary the order of the added stack pair and NOP. They preserve the
+measured clear duration and column cadence, with the first data write 22 clocks early
+rather than 40. All six leave Volcano Panic's 1,000-frame report row unchanged and
+move Magic Jigsaw's first later VRAM difference from frame 19 to 13. The variants are
+temporary and were not run through the full corpus. Together with the `$F01E` trials,
+this leaves the audio recovery demonstrated by the IRQ-age intervention without a
+caller-independent firmware implementation.
+
+#### Fixed-clear row instruction order
+
+A temporary `$F00F` schedule moves the row decrement before its data write. It preserves
+the 18-clock data cadence and 15,930-clock complete duration, while making each data
+write four clocks later and 36 clocks early relative to UMC in the masked synthetic
+case. The adjusted prototype test passes. On the 80-deadline IRQ grid, UMC acceptance
+matches increase from 19 to 45, gaining 26 and losing none. The callback-enabled grid
+with an immediate-return synthetic callback has the same acceptance counts. At cases
+where both SWK schedules accept at the same clock, its recorded callback-entry X, Y,
+stack pointer, carry, and overflow agree. This does not establish arbitrary callback
+or nested interrupt equivalence.
+
+The complete 62-cartridge, 1,000-frame sweep gains 14 controlled LCD and 12 controlled
+VRAM matches but loses 846 audio-buffer matches. Mighty Boxer gains 11 in each video
+measure, and Mighty Tank regains one VRAM match. GP Race gains a one-byte transient
+VRAM difference at frame 242; its `$F00C` call begins 16 clocks before UMC, compared
+with matching entry clocks before this trial. Mars Voyage gains its first later LCD and
+VRAM differences at frames 317 and 514. Its matching continuous stereo samples fall
+from 601,732 to 330,171. GP Race falls from 673,971 to 337,894. Both first differing
+continuous samples stay in the same frames. The row reorder is retained provisionally despite
+these cross-service losses, to trace the downstream phase chain. The current comparison tables
+include the trial.
+
+#### GP Race phase following the fixed-clear row reorder
+
+In GP Race, both SWK schedules and UMC enter the opening `$F00F` at clock 256,048.
+The previous SWK schedule accepts the IRQ at 261,948, four clocks after UMC. The
+reordered schedule accepts at 261,944, the same clock as UMC. The following `$F018`
+starts at the same clock in both runs; its next IRQ accepts at 294,714 in revised SWK,
+compared with 294,720 in UMC and 294,724 in previous SWK. This is the first IRQ
+acceptance difference between the two SWK schedules. The frame-9 AY update is then
+22 clocks early in revised SWK versus ten clocks early previously.
+
+At frame 242, the revised run enters `$F00C` 16 clocks before UMC and has one
+differing VRAM byte at the frame boundary. Previous SWK enters at the UMC clock and
+matches VRAM there. Pixels match throughout the boundary in both runs, and VRAM
+matches again at frame 243. These observations locate a downstream call-phase
+change; they do not prove that the entire audio loss has one cause.
+
+The provisional firmware has SHA-256
+`6a5fcbe110c63450127e01380e79621662e0560f7d92d67b409ba3fe11624d69`.
+Both comparison tables were refreshed from the complete 62-cartridge, 1,000-frame
+sweep. Controlled LCD/VRAM matches increase by 14/12, while audio-buffer matches
+fall by 846. The earliest audio differences for GP Race and Mars Voyage remain in the
+same frames, but their continuous matching stereo samples fall from 673,971 to 337,894
+and from 601,732 to 330,171 respectively. Mars Voyage also gains first later LCD and
+VRAM differences at frames 317 and 514. These regressions remain open work.
+
 ### Separate mapper investigation
 
 Mapper activation is a separate question from the service ABI. Its hardware evidence, lazy-activation
