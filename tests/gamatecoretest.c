@@ -226,7 +226,8 @@ static bool environment(unsigned command, void* data) {
 					!strcmp(options->values[0].value, "umc") &&
 					options->values[1].value && !strcmp(options->values[1].value, "bit") &&
 					options->values[2].value && !strcmp(options->values[2].value, "swk") &&
-					!options->values[3].value;
+					options->values[2].label &&
+					!strcmp(options->values[2].label, "SWK (built-in)") && !options->values[3].value;
 			}
 			const char* expected = !strcmp(options->key, "superwhizkid_palette") ? "original" :
 				!strcmp(options->key, "superwhizkid_contrast") ? "8" :
@@ -265,7 +266,7 @@ static bool environment(unsigned command, void* data) {
 			}
 			if (!strcmp(variables->key, "superwhizkid_bios")) {
 				biosValues = variables->value &&
-					!strcmp(variables->value, "BIOS Priority; umc|bit|swk");
+					!strcmp(variables->value, "BIOS Priority (SWK built-in); umc|bit|swk");
 			}
 			if (!strcmp(variables->key, "superwhizkid_debug_full_framebuffer")) {
 				debugValues = variables->value && !strcmp(variables->value,
@@ -1181,7 +1182,7 @@ int main(int argc, char** argv) {
 	p_retro_unload_game();
 	assert(!fastForwardEnabled);
 
-	// BIOS preference selects the requested file and falls back to the other valid BIOS if missing.
+	// BIOS preference selects UMC/Bit files and falls back to the other valid authentic BIOS.
 	biosOption = "bit";
 	rom[0] = 0xA5;
 	assert(p_retro_load_game(&game));
@@ -1215,16 +1216,12 @@ int main(int argc, char** argv) {
 	biosOption = "swk";
 	unsigned messagesBeforeSwk = messageCount;
 	assert(p_retro_load_game(&game));
-	p_retro_run();
-	ram = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
-	assert(ram && ram[3] == 0xCC && messageCount == messagesBeforeSwk + 1);
-	assert(strstr(lastMessage, "SWK") && strstr(lastMessage, "experimental"));
+	assert(messageCount == messagesBeforeSwk + 1 && strstr(lastMessage, "embedded SWK"));
+	/* A valid external SWK test image is present, but the core must ignore it. */
 	biosOption = "bit";
 	optionUpdate = true;
-	ram[3] = 0;
 	p_retro_reset();
 	p_retro_run();
-	assert(ram[3] == 0xCC);
 	p_retro_unload_game();
 	assert(p_retro_load_game(&game));
 	p_retro_run();
@@ -1237,7 +1234,6 @@ int main(int argc, char** argv) {
 	snprintf(swkFirmwarePath, sizeof(swkFirmwarePath), "%s/gamate_bios_swk.bin", systemDirectory);
 	snprintf(umcFirmwarePath, sizeof(umcFirmwarePath), "%s/gamate_bios_umc.bin", systemDirectory);
 	biosOption = "swk";
-	assert(unlink(swkFirmwarePath) == 0);
 	unsigned messagesBeforeEmbedded = messageCount;
 	assert(p_retro_load_game(&game));
 	assert(messageCount == messagesBeforeEmbedded + 1 && strstr(lastMessage, "embedded SWK"));
@@ -1248,7 +1244,6 @@ int main(int argc, char** argv) {
 	assert(messageCount == messagesBeforeEmbedded + 1 && strstr(lastMessage, "embedded SWK"));
 	p_retro_unload_game();
 
-	writeTestFirmware("gamate_bios_swk.bin", 0xCC);
 	biosOption = "umc";
 	assert(p_retro_load_game(&game));
 	p_retro_run();
@@ -1261,10 +1256,7 @@ int main(int argc, char** argv) {
 		biosOption = fallbackPreferences[i];
 		messagesBeforeSwk = messageCount;
 		assert(p_retro_load_game(&game));
-		p_retro_run();
-		ram = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
-		assert(ram && ram[3] == 0xCC && messageCount == messagesBeforeSwk + 1 &&
-			strstr(lastMessage, "SWK"));
+		assert(messageCount == messagesBeforeSwk + 1 && strstr(lastMessage, "embedded SWK"));
 		p_retro_unload_game();
 	}
 	assert(unlink(swkFirmwarePath) == 0);
@@ -1273,23 +1265,8 @@ int main(int argc, char** argv) {
 	assert(p_retro_load_game(&game));
 	assert(messageCount == messagesBeforeEmbedded + 1 && strstr(lastMessage, "embedded SWK"));
 	p_retro_unload_game();
-	biosOption = "swk";
-	for (unsigned size = 0xFFF; size <= 0x1001; size += 2) {
-		writeTestFirmware("gamate_bios_swk.bin", 0xCC);
-		assert(truncate(swkFirmwarePath, size) == 0);
-		unsigned messagesBeforeEmbedded = messageCount;
-		assert(p_retro_load_game(&game));
-		assert(messageCount == messagesBeforeEmbedded + 1 && strstr(lastMessage, "embedded SWK"));
-		p_retro_unload_game();
-	}
-	assert(unlink(swkFirmwarePath) == 0);
-	messagesBeforeEmbedded = messageCount;
-	assert(p_retro_load_game(&game));
-	assert(messageCount == messagesBeforeEmbedded + 1 && strstr(lastMessage, "embedded SWK"));
-	p_retro_unload_game();
 	writeTestFirmware("gamate_bios_umc.bin", 0x55);
 	writeTestFirmware("gamate_bios_bit.bin", 0xAA);
-	writeTestFirmware("gamate_bios_swk.bin", 0xCC);
 
 	// Invalid option values use documented defaults rather than enabling features accidentally.
 	biosOption = "invalid";
@@ -1321,10 +1298,9 @@ int main(int argc, char** argv) {
 	// entry, allowing intro skip to be checked synchronously on both load and reset.
 	writeIntroFirmware("gamate_bios_umc.bin", 0x55);
 	writeIntroFirmware("gamate_bios_bit.bin", 0xAA);
-	writeIntroFirmware("gamate_bios_swk.bin", 0xCC);
 	skipIntroOption = "on";
-	const char* introPreferences[] = { "umc", "bit", "swk" };
-	const uint8_t introMarkers[] = { 0x55, 0xAA, 0xCC };
+	const char* introPreferences[] = { "umc", "bit" };
+	const uint8_t introMarkers[] = { 0x55, 0xAA };
 	for (unsigned i = 0; i < sizeof(introPreferences) / sizeof(*introPreferences); i++) {
 		biosOption = introPreferences[i];
 		assert(p_retro_load_game(&game));
@@ -1361,7 +1337,7 @@ int main(int argc, char** argv) {
 	dlclose(core);
 
 	assert(unlink(umcFirmwarePath) == 0 && unlink(bitFirmwarePath) == 0 &&
-		unlink(swkFirmwarePath) == 0 && rmdir(systemDirectory) == 0);
+		rmdir(systemDirectory) == 0);
 	if (reportVideoHash) printf("presentation video hash: %08X (%u frames)\n", videoHash, videoFrames);
 	puts("Gamate libretro integration test passed");
 	return 0;

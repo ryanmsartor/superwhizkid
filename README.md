@@ -12,8 +12,9 @@ known uncertainties are recorded in [`src/gamate/SOURCES.md`](src/gamate/SOURCES
 
 ## Libretro Core
 
-Gamate emulation requires `gamate_bios_umc.bin`, `gamate_bios_bit.bin`, or our own independently authored
-`gamate_bios_swk.bin` in the frontend's system directory. The SWK BIOS remains experimental, but has broad compatibility across the library.
+Gamate emulation can use `gamate_bios_umc.bin` or `gamate_bios_bit.bin` from the frontend's system
+directory. The independently authored SWK BIOS is embedded in the core as a fallback and can be
+selected directly. It remains experimental and has broad compatibility across the library.
 No commercial BIOS or game images are included with superwhizkid.
 
 ### Default Controls
@@ -42,7 +43,7 @@ quality of life features or change presentation.
 | LCD Ghosting | **Off**, Very light, Light, Medium, Strong, Very strong | Applies an estimated slow-panel response. |
 | Redraw Flicker Reduction | **Off**, Auto, 1 Frame, 2 Frames, 3 Frames | Auto selects the per-ROM setting by CRC32; unknown or unconfigured CRCs use 1 Frame. This setting reduces the frequent redraw flashes that are apparent in many games, but may delay genuine lightening changes. |
 | Debug: Display Full Framebuffer | **Off**, On | Shows the raw 256×256 two-plane bitmap, with wrapped viewport and fixed-window outlines. |
-| BIOS Priority | **UMC**, Bit, SWK | UMC/Bit fall back to each other, then SWK; SWK falls back to UMC, then Bit. Reload content to apply. |
+| BIOS Priority | **UMC**, Bit, SWK | UMC/Bit fall back to each other, then the built-in SWK BIOS. Selecting SWK always uses the built-in copy. Reload content to apply. |
 | Skip BIOS intro | **Off**, On | Runs the BIOS logo sequence instantly at power-on and reset. |
 
 ### Link Cable support
@@ -58,9 +59,9 @@ focuses on targeted research on understanding the Gamate hardware and software.
 
 Current research revolves around implementing an open-source, clean room boot firmware replacement
 that is 100% compatible across the library. See the `docs/` folder for work that has been done
-so far in this area. The separately built, incomplete
-[SWK BIOS replacement prototype](docs/bios/BIOS_REPLACEMENT_ANALYSIS.md) can be selected as SWK in the libretro core and is the fallback when neither
-authentic BIOS is available.
+so far in this area. The [SWK BIOS replacement](docs/bios/BIOS_REPLACEMENT_ANALYSIS.md)
+is embedded in the libretro core and can be selected as SWK. The core does not load external SWK BIOS
+files, so an older development image cannot override the embedded version.
 
 Future lines of research and development will hopefully allow us to create tools to make homebrewing
 for this system more feasible.
