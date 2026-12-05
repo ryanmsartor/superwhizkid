@@ -5489,6 +5489,58 @@ The retained correction fixes the demonstrated frame-9 sampling error and gives 
 timestamps, with these measured cross-title tradeoffs. The refreshed current table uses firmware
 SHA-256 `cdca56189349bf5f844b294d418b4e9513be590dbb41cc46fbdd97552ee88561`.
 
+#### Bomb Blaster frame-550 service inventory
+
+The current comparison reports the next controlled LCD difference at frame 550 after the frame-9
+glyph sampling issue is corrected. A completed-call inventory through post-entry frame 551, using
+current SWK firmware SHA-256
+`6a5fcbe110c63450127e01380e79621662e0560f7d92d67b409ba3fe11624d69`, found 37 `$F015` calls
+entered during frame 550 under each BIOS and no `$F027` call in that frame. The calls have identical
+service order, duration, and per-call IRQ counts; SWK enters every corresponding call 16 master
+clocks earlier. One call in that group spans an IRQ in both runs, while the other 36 do not.
+
+The earliest IRQ-phase divergence is before that frame-550 burst. In a no-input service trace, the
+frame-7 `$F021` call begins at the same master clock with IRQ clock 22,794 under both BIOSes. Each
+call lasts 24,460 clocks and takes one IRQ, but SWK accepts it at call offset 9,988, two clocks
+before UMC's 9,990. The first later observed IRQ-clock difference is at frame-8 `$F000` entry: SWK
+is two clocks ahead, although master clocks still match. Instruction addresses are omitted because
+the BIOS layouts differ and the PCs do not establish equivalent instruction boundaries.
+
+Subsequent IRQ-spanning `$F012` calls change that relative IRQ phase while preserving each call's
+duration and master-clock entry. In the completed-call sequence, the phase offset changes from +2
+to 0 during a frame-8 glyph call, then to +4 during a later frame-8 call, +8 during a frame-9 call,
+and +12 during a frame-10 call. The first master-clock drift occurs when the frame-10 `$F003` wait
+returns in frame 13: it begins at the same master clock with SWK's IRQ clock 12 clocks ahead, takes
+eight IRQs in each run, and returns 16 clocks earlier under SWK. The corresponding Bomb Blaster
+`$F015` calls in frame 550 inherit the established 16-clock master-time lead and have equal
+durations. This places the beginning of the timing chain in `$F021`, with later phase changes in
+`$F012` and the first visible master-time slip at `$F003`.
+
+The remaining plan is to trace the IRQ-spanning `$F012` calls that move the phase from +2 to +12,
+then trace the `$F003` poll/exit boundary and connect the resulting 16-clock lead to the first
+frame-550 pixel and plane/row data write. Replays should hold entry state constant and compare IRQ
+enabled/masked paths. Do not add a fixed delay to `$F015`; its observed calls have matching duration
+and inherit the offset at entry.
+
+#### `$F021` one-cycle acceptance trial
+
+A temporary SWK-only timing candidate replaced the service-entry two-cycle NOP with a three-cycle
+jump to the next instruction. Two same-cycle branch substitutions reclaim its added code bytes
+without changing the row path's cycle count or flags. The candidate image SHA-256 is
+`b397517335e74194abcab892567df03dd9df69705859518797ddf0c01a3a3255`. In the no-input Bomb Blaster
+frame-7 call, SWK's single IRQ acceptance moved from call offset 9,988 to 9,990, matching UMC.
+However, `$F021`'s complete call duration increased by two master clocks. The focused row-stream
+model also reported a clock mismatch.
+
+The candidate completed the full 62-cartridge, 1,000-frame UMC comparison. Controlled LCD matches
+fell from 61,307 to 61,288 (−19), VRAM matches fell from 61,445 to 61,420 (−25), and exact audio
+buffers fell from 40,644 to 38,030 (−2,614). LCD gained two titles and lost six; VRAM gained four
+and lost five; audio gained two and lost fourteen. The largest audio losses were Fantasy Travel
+(−637), Famous 7 (−439), and both Bomb Blaster images (−363 each). The candidate is rejected: an
+isolated IRQ match does not justify the duration and corpus regressions. Further `$F021` work needs
+to move the acceptance boundary while keeping the complete call duration exact; the timing shift
+cannot be spent as a fixed entry delay.
+
 ### Two-plane bitmap-copy contract: `$F015`
 
 The combined completed-call corpus contains 41,824 balanced `$F015` calls, evenly split between BIOS
@@ -7523,6 +7575,44 @@ rejected. Taken together, these trials show that moving the acceptance edge by o
 possible in a live caller, but the current branch layouts disturb group transitions or later output
 phase. The next candidate must preserve the per-group writer schedule as well as the IRQ boundary;
 clock alignment by itself is insufficient.
+
+The next layout kept the small-object route intact and replaced the immediate row mask with an
+absolute read from the existing `$0F` operand in the compositor. A taken branch returned to a
+nearby row trampoline, leaving the within-column writer cadence unchanged while moving the live
+IRQ check. The candidate SHA-256 was
+`d209738095e055f2c6550bef80049e1ede363adf2c7949630d368139d8db1be3`. In the no-input Mighty Tank
+frame-8 trace, the selected SWK IRQ moved from four clocks early to UMC's +524,128 boundary; the
+next two were eight and four clocks early. The accepted interrupt's pushed status still differed
+in carry. The isolated large-object duration was 30,694 clocks versus UMC's 30,676, and the wrapped
+case was 32,258 versus 32,242. Row writes remained 46 clocks apart, while group-start residuals
+grew from 0 to +4, +14, +28, +32, and +42 clocks. The full 62-cartridge, 1,000-frame sweep fell to
+54,624 controlled LCD matches, 54,546 VRAM matches, and 39,754 exact audio buffers: losses of
+6,683, 6,899, and 890 against the current build. This candidate is rejected. It confirms that
+preserving row cadence is not enough; the column and plane transition paths are the dominant
+remaining target. A direct per-write comparison against current SWK shows the candidate adds two
+clocks of drift by the second group, four by the third, twelve at the plane transition, fourteen
+by the next group, and sixteen by the final group. This concentrates the next trace on the plane
+switch and post-switch setup rather than the steady row loop.
+
+#### Mighty Tank live plane-switch instruction trace
+
+An instruction-stepped frame-8 Mighty Tank run captured `$F027` writes in both UMC and current SWK.
+At the first plane switch, UMC's final old-plane write was at call offset 22,362 and its first
+new-plane write at 22,438, a 76-clock gap. SWK wrote those bytes at 22,372 and 22,454, an 82-clock
+gap. Between the writes, SWK executes the row-mask branch, the `$60` completion check, the `$30`
+plane check, and then loads the plane selector before programming the LCD address. UMC's path
+branches directly from its column check into the plane setup. At the later measured plane switch,
+both BIOSes have a 76-clock write gap (UMC offsets 42,194–42,270; SWK offsets 42,194–42,270).
+This identifies a one-time first-switch path difference rather than a repeated cost at every plane
+boundary.
+
+The rejected absolute-mask candidate's first old/new plane writes were at offsets 22,376 and
+22,466, a 90-clock gap. Its later measured switch also retained the 76-clock gap. Thus the earlier
+IRQ-alignment result came with a 14-clock first-switch penalty against UMC and should not be used
+as a template for another row-loop rewrite. A targeted code-layout hypothesis is to make the
+`$30` transition branch directly into plane setup before the `$60` completion path; the BIOS image
+has no spare byte, so any such candidate must account for its code size and preserve the final
+column's returned register state. No new candidate was retained or corpus sweep run for this trace.
 
 ### Separate mapper investigation
 
