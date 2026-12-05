@@ -7430,6 +7430,100 @@ The candidate was rejected because it did not align IRQ acceptance and caused
 large cross-title regressions. Current firmware and comparison tables remain
 unchanged.
 
+#### Page-crossing row continuation trial
+
+A temporary layout redirected the continuing row branch to a NOP/JMP trampoline
+in the previous code page. The taken branch crosses the page boundary, adding the
+two CPU cycles needed for an instruction boundary at the IRQ deadline. The
+small-background path was arranged to share the trampoline bytes while retaining
+its measured duration. Removing the setup NOP compensated the first column
+transition. Candidate SHA-256:
+`12e4df0cfadd62f4ac5e6b3572ce1d279eea21542d423ca34fad9f4daf32e7e7`.
+
+In the frame-8 Mighty Tank matched-entry replay, the first SWK IRQ now aligns
+exactly with UMC at 21,586; it interrupts at trampoline address `$FCF6`. The second
+acceptance moved from 54,352 to 54,358, four clocks early instead of ten. The call
+returned 16 clocks later than UMC, while checked non-stack RAM, VRAM, framebuffer
+pixels, AY registers and final A/X/Y/P still matched. The continuing-row cadence
+was preserved, but the column-end path now spends two extra CPU cycles on its
+branch and jump.
+
+The full 62-cartridge, 1,000-frame controller-cycle sweep against UMC reduced
+controlled LCD matches from 61,307 to 60,488, controlled VRAM matches from 61,445
+to 60,627, and matching audio buffers from 40,644 to 39,649. Galaxy Invaders lost
+588 controlled LCD and 590 controlled VRAM matches; Witty Apee lost 71 and 54;
+Incantational Couple lost 159 matching audio buffers. Mighty Tank lost two
+controlled LCD and five controlled VRAM matches but gained 32 audio matches. The
+candidate aligned the first IRQ edge but was rejected because the uncorrected
+column-transition cost caused broad output regressions. Current firmware and
+comparison tables remain unchanged.
+
+#### Two-branch row continuation follow-up
+
+A follow-up layout retained the original zero-test branch for the column transition, then used a
+page-crossing `BNE` to reach a bare `JMP` back to the row writer. Its intended cycle count matched
+the original continuing-row and column-transition paths while preserving the trampoline layout.
+The temporary build SHA-256 was
+`a29638381444f62b1fae1f3de7ef19e355c4aea90ce907e4f9aec50fa7c97ae7`.
+
+The 62-cartridge, 1,000-frame controller-cycle sweep against UMC reported 54,548 controlled LCD
+matches, 54,531 controlled VRAM matches, and 39,037 exact audio buffers. Relative to the current
+comparison totals (61,307, 61,445, and 40,644), this is a loss of 6,759 LCD matches, 6,914 VRAM
+matches, and 1,607 audio buffers. The candidate is rejected; the current firmware and comparison
+tables remain unchanged.
+
+The temporary artifacts from the first run of this branch arrangement disappeared before its
+sweep report was collected. Rebuilding the arrangement produced the hash above, which differs from
+the first run's hash, so the earlier matched-entry IRQ trace is not attributed to this image. No
+matched-entry replay was completed for this reconstructed build. Its sweep gives no evidence that
+the branch rearrangement improves caller-visible behavior. The next experiment should inspect the
+specific instruction boundary that accepts Mighty Tank's first IRQ and find a one-time phase shift
+that leaves subsequent row cadence and column transitions unchanged.
+
+#### Live IRQ trace and one-shot phase trials
+
+A no-input Mighty Tank replay measured the eighth post-entry frame with the current UMC and SWK
+images. The first two UMC IRQs occurred at offsets 458,588 and 491,356; current SWK accepted at
+458,578 (10 clocks early) and 491,356 (aligned). The third UMC IRQ occurred at 524,128 while SWK
+accepted at 524,124, before executing the row-loop `BIT` at `$FD6E`. The recorded PC is the next
+instruction at the IRQ check. The two-branch row candidate with the extra small-background branch
+accepted this third IRQ at 524,128, at `$FCF8`, but retained the first IRQ's 10-clock lead. This
+was a live post-entry trace, not the matched-entry replay, and its corpus regression is recorded
+above.
+
+A follow-up removed that small-background branch, restoring its original route. This build,
+`0636ee0044c2c3538f50e422553fc070b7f1285fa2f8e95fe7dcdee40d3fbb36`, returned the selected IRQ
+to 524,124. Its full 62-cartridge, 1,000-frame sweep produced 55,155 controlled LCD matches,
+55,180 controlled VRAM matches, and 39,710 exact audio buffers: losses of 6,152, 6,265, and 934
+against the current totals. It is rejected.
+
+Adding one setup `NOP` before the large writer moved the selected IRQ to 524,128, matching UMC.
+The following two SWK IRQs moved to 556,900 and 589,668, each four clocks early versus UMC's
+556,904 and 589,672. The build SHA-256 was
+`6afe3110ed185c8c99e1fc3400beade3f51c7c090e5c9118c06444d9360447aa7`. Its full sweep reported
+55,212 controlled LCD matches, 55,224 VRAM matches, and 39,607 exact audio buffers, losses of
+6,095, 6,221, and 1,037. A same-cycle variant that restored `CLV` instead of the `NOP` had SHA-256
+`130addbf13caa060a28805e5a85707664c38add5265166905bab84b090d28e3a` and identical sweep totals.
+Neither candidate is retained: aligning this one live IRQ shifts the service's output schedule and
+does not improve corpus agreement.
+
+A code-layout trial moved the row loop before the compositor and used a page-crossing branch to a
+zero-page `BIT` trampoline, which then fell through to the row data loop. This retained the tested
+46-master-clock within-column cadence and the `BIT` flag effects. The isolated large-object call,
+however, took 30,720 clocks versus UMC's 30,676; its wrapped large-object case took 32,284 versus
+32,242. The two small-object controls were each two clocks longer. Group-start write residuals
+against UMC were -2, +8, +24, +44, +54, and +70 clocks for the six 16-byte groups; row writes
+within each group retained their 46-clock spacing. The selected live IRQ occurred at 524,126,
+two clocks early. Candidate SHA-256:
+`6d853d42e02be84a0e6ac183d30a48301d883a0a1c813e16891432cc0f6bc28e`.
+
+Its full 62-cartridge, 1,000-frame sweep produced 54,459 controlled LCD matches, 54,374 VRAM
+matches, and 39,297 exact audio buffers, losses of 6,848, 7,071, and 1,347. The layout is
+rejected. Taken together, these trials show that moving the acceptance edge by one CPU cycle is
+possible in a live caller, but the current branch layouts disturb group transitions or later output
+phase. The next candidate must preserve the per-group writer schedule as well as the IRQ boundary;
+clock alignment by itself is insufficient.
+
 ### Separate mapper investigation
 
 Mapper activation is a separate question from the service ABI. Its hardware evidence, lazy-activation
