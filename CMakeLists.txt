@@ -92,12 +92,12 @@ add_executable(gamatebiosf033 tests/gamatebiosf033.c)
 target_link_libraries(gamatebiosf033 superwhizkid_diagnostics)
 
 option(SUPERWHIZKID_EXPERIMENTAL_BIOS "Build the independent experimental firmware" OFF)
+find_program(SUPERWHIZKID_CA65 ca65)
+find_program(SUPERWHIZKID_LD65 ld65)
+if(SUPERWHIZKID_EXPERIMENTAL_BIOS AND (NOT SUPERWHIZKID_CA65 OR NOT SUPERWHIZKID_LD65))
+	message(FATAL_ERROR "Experimental firmware requires ca65 and ld65 from cc65")
+endif()
 if(SUPERWHIZKID_EXPERIMENTAL_BIOS)
-	find_program(SUPERWHIZKID_CA65 ca65)
-	find_program(SUPERWHIZKID_LD65 ld65)
-	if(NOT SUPERWHIZKID_CA65 OR NOT SUPERWHIZKID_LD65)
-		message(FATAL_ERROR "Experimental firmware requires ca65 and ld65 from cc65")
-	endif()
 	set(EXPERIMENTAL_BIOS "${CMAKE_CURRENT_BINARY_DIR}/gamate_bios_swk.bin")
 	set(EXPERIMENTAL_BIOS_OBJECT "${CMAKE_CURRENT_BINARY_DIR}/experimental-gamate-bios.o")
 	add_custom_command(OUTPUT "${EXPERIMENTAL_BIOS}"
@@ -118,7 +118,27 @@ if(SUPERWHIZKID_EXPERIMENTAL_BIOS)
 		COMMAND gamatebiosprototypetest "${EXPERIMENTAL_BIOS}")
 endif()
 
-add_library(superwhizkid_libretro SHARED libretro/gamate.c)
+# The libretro cores always carry the independently authored SWK BIOS as their last-resort BIOS.
+# Keep the firmware generated from its source and embed it as a read-only byte array.
+if(NOT SUPERWHIZKID_CA65 OR NOT SUPERWHIZKID_LD65)
+	message(FATAL_ERROR "Building libretro cores requires ca65 and ld65 from cc65 to embed the SWK BIOS")
+endif()
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(EMBEDDED_SWK_BIOS "${CMAKE_CURRENT_BINARY_DIR}/gamate_bios_swk_embedded.c")
+set(EMBEDDED_SWK_BIN "${CMAKE_CURRENT_BINARY_DIR}/gamate_bios_swk_embedded.bin")
+set(EMBEDDED_SWK_OBJECT "${CMAKE_CURRENT_BINARY_DIR}/embedded-gamate-bios.o")
+add_custom_command(OUTPUT "${EMBEDDED_SWK_BIOS}"
+	COMMAND "${SUPERWHIZKID_CA65}" -o "${EMBEDDED_SWK_OBJECT}"
+		"${CMAKE_CURRENT_SOURCE_DIR}/src/gamate/gamate_bios.s"
+	COMMAND "${SUPERWHIZKID_LD65}" -C "${CMAKE_CURRENT_SOURCE_DIR}/src/gamate/gamate_bios.cfg"
+		-o "${EMBEDDED_SWK_BIN}" "${EMBEDDED_SWK_OBJECT}"
+	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed-binary.py"
+		"${EMBEDDED_SWK_BIN}" "${EMBEDDED_SWK_BIOS}"
+	DEPENDS src/gamate/gamate_bios.s src/gamate/gamate_bios.cfg tools/embed-binary.py
+	BYPRODUCTS "${EMBEDDED_SWK_BIN}" "${EMBEDDED_SWK_OBJECT}"
+	VERBATIM)
+
+add_library(superwhizkid_libretro SHARED libretro/gamate.c "${EMBEDDED_SWK_BIOS}")
 target_include_directories(superwhizkid_libretro PRIVATE shared/libretro)
 target_link_libraries(superwhizkid_libretro superwhizkid)
 set_target_properties(superwhizkid_libretro PROPERTIES PREFIX "")
@@ -126,7 +146,7 @@ target_link_options(superwhizkid_libretro PRIVATE
 	-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/shared/libretro/link.T
 	-Wl,--no-undefined)
 
-add_library(superwhizkid_dual_libretro SHARED libretro/gamate.c)
+add_library(superwhizkid_dual_libretro SHARED libretro/gamate.c "${EMBEDDED_SWK_BIOS}")
 target_compile_definitions(superwhizkid_dual_libretro PRIVATE SWK_DUAL)
 target_include_directories(superwhizkid_dual_libretro PRIVATE shared/libretro)
 target_link_libraries(superwhizkid_dual_libretro superwhizkid)

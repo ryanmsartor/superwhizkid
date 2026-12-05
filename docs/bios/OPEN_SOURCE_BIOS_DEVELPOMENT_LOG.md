@@ -3400,8 +3400,17 @@ counts in both a chronology and a contract section.
 
 ## Frontend integration and SWK validation
 
-- Replacement BIOS discovery (project design decision, user-directed): the independent firmware's
-  public filename and optional build output are `gamate_bios_swk.bin`. The libretro adapter retains
+- Embedded-core follow-up (2026-12-04): the libretro core now always uses the SWK image generated
+  from `gamate_bios.s`; it no longer reads `gamate_bios_swk.bin` from the system directory. SWK
+  priority selects the embedded image directly, while UMC/Bit retain their preferred-then-alternate
+  external search and then use embedded SWK. Metadata no longer advertises external SWK firmware.
+  The libretro test supplies a purpose-written external SWK image with a distinct RAM marker and
+  verifies the embedded-selection notice is still emitted. It also checks embedded fallback after
+  both authentic candidates are missing.
+
+- Former replacement BIOS discovery policy (superseded by the embedded-core follow-up above): the
+  independent firmware's public filename and optional build output are `gamate_bios_swk.bin`. The
+  libretro adapter retains
   UMC priority by default, tries the other authentic BIOS before SWK, and permits explicit SWK
   priority with UMC then Bit fallback. Invalid values use UMC priority; reset retains the loaded
   BIOS and content reload applies preference changes. Each candidate must be exactly 4 KiB.

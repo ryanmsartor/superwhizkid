@@ -286,7 +286,10 @@ hardware measurements take precedence where they conflict with an emulator.
   exact 4,096-byte output size before copying it into `output/bios/`. The spruce archive includes
   `bios/gamate_bios_swk.bin` alongside `cores/`, `cores64/`, and `info/`. This packages a documented
   synthetic/incomplete replacement experiment, not an authentic, commercial, or substitute firmware
-  image.
+  image. Both CMake libretro targets also assemble that same source and compile its bytes into the
+  core as a BIOS fallback. UMC/Bit external fallback order remains unchanged before the embedded
+  image; selecting SWK always uses the embedded copy. The libretro adapter does not inspect external
+  SWK BIOS files, preventing older development builds from overriding the embedded firmware.
 
 - Three-instance interactive differential method: [tools/gamate-three-bios-diff.py](../../tools/gamate-three-bios-diff.py)
   isolates UMC, Bit, and SWK in separate RetroArch system/config/state/screenshot directories.

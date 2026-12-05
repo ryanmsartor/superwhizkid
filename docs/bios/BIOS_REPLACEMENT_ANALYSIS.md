@@ -138,8 +138,10 @@ likely to create special CPU paths.
 
 The independent SWK firmware is a 4 KiB resident experiment, not a drop-in BIOS replacement.
 It targets the 18 observed service slots, preserving ordinary cartridge-facing ABI behavior rather
-than authentic instruction sequences or assets. The libretro core accepts `gamate_bios_swk.bin`
-through explicit SWK priority or fallback only when neither authentic BIOS is available.
+than authentic instruction sequences or assets. The libretro core embeds this firmware: explicit
+SWK priority always selects the embedded image, and UMC/Bit selection falls back to it only after
+the preferred and alternate authentic BIOS files are unavailable or invalid. External SWK files
+are not read by the core.
 
 The build and test interface are:
 
