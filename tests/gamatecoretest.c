@@ -1238,16 +1238,14 @@ int main(int argc, char** argv) {
 	snprintf(umcFirmwarePath, sizeof(umcFirmwarePath), "%s/gamate_bios_umc.bin", systemDirectory);
 	biosOption = "swk";
 	assert(unlink(swkFirmwarePath) == 0);
+	unsigned messagesBeforeEmbedded = messageCount;
 	assert(p_retro_load_game(&game));
-	p_retro_run();
-	ram = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
-	assert(ram && ram[3] == 0x55);
+	assert(messageCount == messagesBeforeEmbedded + 1 && strstr(lastMessage, "embedded SWK"));
 	p_retro_unload_game();
 	assert(unlink(umcFirmwarePath) == 0);
+	messagesBeforeEmbedded = messageCount;
 	assert(p_retro_load_game(&game));
-	p_retro_run();
-	ram = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
-	assert(ram && ram[3] == 0xAA);
+	assert(messageCount == messagesBeforeEmbedded + 1 && strstr(lastMessage, "embedded SWK"));
 	p_retro_unload_game();
 
 	writeTestFirmware("gamate_bios_swk.bin", 0xCC);
@@ -1269,22 +1267,26 @@ int main(int argc, char** argv) {
 			strstr(lastMessage, "SWK"));
 		p_retro_unload_game();
 	}
+	assert(unlink(swkFirmwarePath) == 0);
+	biosOption = "umc";
+	messagesBeforeEmbedded = messageCount;
+	assert(p_retro_load_game(&game));
+	assert(messageCount == messagesBeforeEmbedded + 1 && strstr(lastMessage, "embedded SWK"));
+	p_retro_unload_game();
 	biosOption = "swk";
 	for (unsigned size = 0xFFF; size <= 0x1001; size += 2) {
 		writeTestFirmware("gamate_bios_swk.bin", 0xCC);
 		assert(truncate(swkFirmwarePath, size) == 0);
-		unsigned messagesBeforeFailure = messageCount;
-		assert(!p_retro_load_game(&game));
-		assert(messageCount == messagesBeforeFailure + 1 &&
-			strstr(lastMessage, "gamate_bios_swk.bin"));
+		unsigned messagesBeforeEmbedded = messageCount;
+		assert(p_retro_load_game(&game));
+		assert(messageCount == messagesBeforeEmbedded + 1 && strstr(lastMessage, "embedded SWK"));
+		p_retro_unload_game();
 	}
 	assert(unlink(swkFirmwarePath) == 0);
-	unsigned messagesBeforeMissing = messageCount;
-	assert(!p_retro_load_game(&game));
-	assert(messageCount == messagesBeforeMissing + 1 &&
-		strstr(lastMessage, "gamate_bios_umc.bin") &&
-		strstr(lastMessage, "gamate_bios_bit.bin") &&
-		strstr(lastMessage, "gamate_bios_swk.bin"));
+	messagesBeforeEmbedded = messageCount;
+	assert(p_retro_load_game(&game));
+	assert(messageCount == messagesBeforeEmbedded + 1 && strstr(lastMessage, "embedded SWK"));
+	p_retro_unload_game();
 	writeTestFirmware("gamate_bios_umc.bin", 0x55);
 	writeTestFirmware("gamate_bios_bit.bin", 0xAA);
 	writeTestFirmware("gamate_bios_swk.bin", 0xCC);

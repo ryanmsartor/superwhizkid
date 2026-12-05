@@ -10,6 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+extern const uint8_t embeddedSwkBios[GAMATE_BIOS_SIZE];
+
 static retro_environment_t environCb;
 static retro_video_refresh_t videoCb;
 static retro_audio_sample_batch_t audioCb;
@@ -402,7 +404,7 @@ void retro_set_environment(retro_environment_t cb) {
 				{ "3", "3 Frames" }, { NULL, NULL } }, "off" },
 		{ "superwhizkid_debug_full_framebuffer", "Debug: Display Full Framebuffer", "Displays the raw 256x256 two-plane bitmap. Red outlines mark the ordinary display region and yellow outlines mark fixed window regions. LCD ghosting and redraw filtering do not alter this debug view.",
 			{ { "off", "Off" }, { "on", "On" }, { NULL, NULL } }, "off" },
-		{ "superwhizkid_bios", "BIOS Priority", "Selects the preferred BIOS at content load. UMC and Bit fall back to each other, then SWK; SWK falls back to UMC, then Bit. SWK is currently experimental and targets standalone Cube Up. Reload content to apply a change. Reset continues using the currently loaded BIOS.",
+		{ "superwhizkid_bios", "BIOS Priority", "Selects the preferred BIOS at content load. UMC and Bit fall back to each other, then SWK; SWK uses its embedded copy if no valid external SWK BIOS is found. Reload content to apply a change; reset continues using the currently loaded BIOS.",
 			{ { "umc", "UMC (gamate_bios_umc.bin)" }, { "bit", "Bit (gamate_bios_bit.bin)" },
 				{ "swk", "SWK (gamate_bios_swk.bin)" }, { NULL, NULL } }, "umc" },
 		{ "superwhizkid_skip_intro", "Skip BIOS intro", "Runs the BIOS logo sequence instantly at power-on and reset, starting at the cartridge.",
@@ -1088,9 +1090,9 @@ void retro_run(void) {
 	audioCb(audio, frames);
 }
 
-static bool readBios(uint8_t* out) {
+static void readBios(uint8_t* out) {
 	const char* system = NULL;
-	if (!environCb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system) || !system) return false;
+	bool haveSystem = environCb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system) && system;
 	struct retro_variable var = { "superwhizkid_bios", NULL };
 	const char* preference = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value ?
 		var.value : "umc";
@@ -1105,28 +1107,33 @@ static bool readBios(uint8_t* out) {
 	}
 	char path[4096];
 	for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++) {
-		if (snprintf(path, sizeof(path), "%s/%s", system, names[i]) >= (int) sizeof(path)) continue;
-		FILE* file = fopen(path, "rb");
-		if (!file) continue;
-		size_t got = fread(out, 1, GAMATE_BIOS_SIZE, file);
-		int extra = fgetc(file);
-		fclose(file);
-		if (got == GAMATE_BIOS_SIZE && extra == EOF) {
-			if (!strcmp(names[i], "gamate_bios_swk.bin"))
-				message("superwhizkid: using SWK replacement BIOS (experimental)");
-			return true;
+		if (haveSystem && snprintf(path, sizeof(path), "%s/%s", system, names[i]) < (int) sizeof(path)) {
+			FILE* file = fopen(path, "rb");
+			if (file) {
+				size_t got = fread(out, 1, GAMATE_BIOS_SIZE, file);
+				int extra = fgetc(file);
+				fclose(file);
+				if (got == GAMATE_BIOS_SIZE && extra == EOF) {
+					if (!strcmp(names[i], "gamate_bios_swk.bin"))
+						message("superwhizkid: using SWK replacement BIOS (experimental)");
+					return;
+				}
+			}
+		}
+		if (i == 0 && !strcmp(preference, "swk")) {
+			memcpy(out, embeddedSwkBios, GAMATE_BIOS_SIZE);
+			message("superwhizkid: using embedded SWK replacement BIOS (experimental)");
+			return;
 		}
 	}
-	return false;
+	memcpy(out, embeddedSwkBios, GAMATE_BIOS_SIZE);
+	message("superwhizkid: using embedded SWK replacement BIOS (experimental)");
 }
 
 bool retro_load_game(const struct retro_game_info* game) {
 	if (!game || !game->data || !game->size) return false;
 	uint8_t bios[GAMATE_BIOS_SIZE];
-	if (!readBios(bios)) {
-		message("superwhizkid: gamate_bios_umc.bin, gamate_bios_bit.bin or gamate_bios_swk.bin is required");
-		return false;
-	}
+	readBios(bios);
 #ifdef SWK_DUAL
 	if (!gamateLoad(&machines[0], game->data, game->size, bios, sizeof(bios)) ||
 			!gamateLoad(&machines[1], game->data, game->size, bios, sizeof(bios))) {
