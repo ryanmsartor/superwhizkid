@@ -7070,6 +7070,75 @@ just after it. Both bytes match again at frame 232, and no pixels differ at fram
 This locates the immediate VRAM split in `$F027` write scheduling and call phase,
 without establishing which earlier phase discrepancy is responsible for the entry.
 
+#### Mighty Tank IRQ phase chain into the frame-333 pixel difference
+
+A fresh trace used the current SWK image (SHA-256
+`6a5fcbe110c63450127e01380e79621662e0560f7d92d67b409ba3fe11624d69`), UMC, and the
+same local read-only Mighty Tank cartridge under the 1,000-frame `controller_cycle`
+comparison. It reproduced the first VRAM difference at frame 231 and first LCD
+difference at frame 333. A diagnostic instruction/LCD-write trace ran both machines
+through frame 336 with the same controller schedule. The trace retained only derived
+call, IRQ, address, clock, byte-difference, and pixel-difference data; no ROM or BIOS
+bytes or machine-state snapshots were retained.
+
+Both BIOSes entered at master clock 30,239,372, frame phase 58,772, and IRQ clock
+218. At frame 231, the `$F027` call from `$63CC` began at post-entry clocks 16,779,594
+(UMC) and 16,779,578 (SWK), with IRQ clock 822 in both. The calls each lasted 98,790
+clocks and took three IRQs. For plane-0 addresses `$0F92` and `$0FB2`, UMC's zero
+writes occurred at call offsets 1,494 and 1,526; SWK's occurred at 1,556 and 1,588.
+The SWK writes were therefore 46 clocks later in absolute time. They straddled the
+frame-231 boundary, producing two different VRAM bytes but no different LCD pixels;
+both bytes matched again at frame 232. This is a transient VRAM split, not a displayed
+frame regression.
+
+The frame-333 LCD difference has a separate, traceable phase chain. In the frame-318
+`$F027` call, both machines entered with IRQ clock 812 and ran for 115,654 clocks,
+but SWK's three IRQ acceptances occurred 2, 6, and 8 clocks later relative to call
+entry. Its IRQ clock at return was 18,148 versus UMC's 18,156, an eight-clock phase
+residual. In the following frame-319 `$F009` wait, SWK began with IRQ clock 18,338
+versus UMC's 18,346, took the same 21 IRQs, and ran 16 clocks longer; this brought
+both machines back to the same master clock while leaving SWK's IRQ clock 354 versus
+UMC's 344. At frame 329, `$F003` began at the same master clock in both machines,
+with IRQ clocks 366 (SWK) and 356 (UMC). Both took eight IRQs, but SWK returned
+16 clocks earlier, with IRQ clocks 344 (SWK) and 354 (UMC). The next `$F027`
+therefore began 16 clocks earlier in SWK.
+
+In that frame-332 `$F027` call, both BIOSes wrote `$40` to plane 1, VRAM address
+`$1032`, at the same call offset, 96,528 clocks. UMC wrote at post-entry clock
+24,216,928, exactly at its frame-333 boundary; SWK wrote at 24,216,912, 16 clocks
+before its boundary. At frame 333, this left one different VRAM byte (`$00` UMC,
+`$40` SWK) and one different pixel at `(137, 131)` (shade 2 UMC, shade 3 SWK). Both
+outputs matched again by frame 334. The immediate displayed difference comes from
+the earlier `$F003` return-phase chain moving the otherwise equal-offset `$F027`
+write across the LCD sample boundary. No firmware change was made; a caller-shaped
+phase correction and regression check remain open.
+
+#### Mighty Tank wait-entry phase intervention
+
+In a temporary diagnostic replay of the same 1,000-frame controller-cycle run, SWK's
+IRQ clock was reduced by ten master clocks at entry to the frame-329 `$F003` call,
+from 366 to UMC's 356. This changes emulated machine timing in memory and is a causal
+probe, not a firmware implementation. The following `$F027` then entered at the same
+post-entry clock and IRQ clock as UMC (24,120,400 and 828). The frame-333 pixel and
+VRAM difference disappeared; frame 334 also matched. Across the raw 1,000-frame run,
+matching LCD frames rose from 989 to 990 and matching VRAM frames from 984 to 985.
+This single-cartridge intervention does not establish behavior across other callers,
+audio, or other games. A firmware schedule that reproduces the phase relationship
+without altering the ready-path contract and other callers remains to be found.
+
+#### Mighty Tank compositor-return phase intervention
+
+In the same 1,000-frame controller-cycle replay, a separate in-memory intervention
+increased SWK's IRQ clock by eight at the frame-318 `$F027` return, from 18,148 to
+UMC's 18,156. This matched that one observed return value while leaving the prior
+execution and master clock unchanged. The later frame-332 `$F027` still started 16
+clocks earlier in SWK, although both entry IRQ clocks were 828. Frame 333 retained
+one differing LCD pixel and one differing VRAM byte. Raw LCD matches remained 989;
+VRAM matches fell from 984 to 983. Audio was not compared. The intervention is not
+a firmware change and does not establish what a complete caller-shaped correction
+would do. It shows that matching the frame-318 return IRQ clock alone is insufficient
+to reproduce the successful frame-329 wait-entry intervention.
+
 ### Separate mapper investigation
 
 Mapper activation is a separate question from the service ABI. Its hardware evidence, lazy-activation
