@@ -7236,13 +7236,62 @@ counter agree at return; those checks do not cover every peripheral phase or
 intermediate display event.
 
 In SWK, the interrupted instruction boundaries are `$FD6E` in the large-object
-row writer and `$FDB6` in object scratch compositing. These locations refer only
+row writer and `$FDB6` in small-object source preparation. These locations refer only
 to the independently authored SWK firmware. This replay establishes that the
 ten-clock IRQ-clock difference at this return can arise within `$F027` even at
 the same entry state; matching total duration and final output is insufficient
 to align its IRQ phase. The single live caller does not establish a general
 replacement schedule or show that fixing either individual IRQ improves audio
 or displayed gameplay. No firmware change or authentic BIOS bytes were retained.
+
+#### Large-object row padding IRQ trial
+
+A temporary independently authored SWK candidate replaced the large-object
+row writer's four-cycle absolute `BIT` padding with two two-cycle `NOP`s. An
+unexecuted byte after the writer preserved later code placement. The generated
+4 KiB image had SHA-256
+`73915831fdc96d0a7babf7cf926edc367479702493b079eb2f0fe776f9783469`.
+The frame-8 Mighty Tank matched-entry replay retained the 68,048-clock duration,
+the checked final state and both early IRQ offsets. The first targeted IRQ occurs
+before the padding instruction, so splitting that instruction does not move its
+acceptance. This candidate also changes status flags visible to an interrupt
+callback, because `BIT` updates flags and `NOP` does not.
+
+The required complete 62-cartridge, 1,000-frame controller-cycle comparison
+against UMC reduced controlled LCD matches from 61,307 to 61,295 and controlled
+VRAM matches from 61,445 to 61,436. Matching audio buffers fell from 40,644 to
+40,629. Devil Castle lost 12 controlled LCD and eight controlled VRAM matches;
+its audio matches fell by 12. Brick Blaster gained 12 audio matches, while
+Galaxy Invaders lost 12 and Money Maze lost four. These are frame-buffer metrics,
+not measurements of perceived audio or complete gameplay. The candidate was
+rejected: it does not align the targeted IRQ and changes callback-visible flags.
+The current firmware and its comparison tables remain those of the prior image.
+
+#### Large-object row increment reorder
+
+A second temporary 4 KiB SWK candidate moved the large-object writer's `INX`
+before its LCD data store. This preserves each row's total instruction time and
+final X, but moves the data write four master clocks later and changes when an IRQ
+callback observes X and its flags. The candidate SHA-256 is
+`1144a57265ee2c44272ecc073f666b9371b5af279c14164a62cc603c9ece7120`.
+In the Mighty Tank frame-8 matched-entry replay, both IRQ acceptances remained
+four and ten clocks early; duration and checked final state remained unchanged.
+The first IRQ is accepted at the deadline immediately after the row-loop branch,
+so moving an earlier increment without changing that boundary does not move it.
+
+The complete 62-cartridge, 1,000-frame controller-cycle sweep against UMC raised
+controlled LCD matches from 61,307 to 61,322, controlled VRAM from 61,445 to
+61,448, and matching audio buffers from 40,644 to 40,867. Box Forum gained 246
+audio-buffer matches and Devil Castle gained 12 controlled LCD matches. Against
+those gains, Mighty Tank's first later LCD difference moved from frame 333 to 304,
+Galaxy Invaders' from 32 to 22, Incantational Couple's from 254 to 230, and
+Vindicators' first later VRAM difference from frame 231 to 203. Devil Castle's
+first differing audio buffer moved from frame 464 to 361 and it lost 14 audio
+matches; Galaxy Invaders also lost 14. Frame-buffer equality is not a direct
+measure of audibility or perceived quality. The candidate was rejected because
+it does not align the targeted IRQ and introduces earlier displayed differences;
+the callback-visible change also needs its own contract evidence. Current
+firmware and comparison tables remain unchanged.
 
 ### Separate mapper investigation
 
