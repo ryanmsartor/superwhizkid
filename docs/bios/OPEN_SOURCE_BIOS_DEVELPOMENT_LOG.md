@@ -7139,6 +7139,111 @@ a firmware change and does not establish what a complete caller-shaped correctio
 would do. It shows that matching the frame-318 return IRQ clock alone is insufficient
 to reproduce the successful frame-329 wait-entry intervention.
 
+#### Mighty Tank wait-phase origin and cross-frame control
+
+Fresh UMC/SWK call and IRQ traces under the same controller-cycle schedule locate
+an earlier persistent master-clock lead. The frame-16 `$F027` starts and returns at
+the same master clocks in both runs, but returns with IRQ clock 26,592 in UMC and
+26,604 in SWK. The frame-17 `$F009` begins at post-entry clock 1,173,556 in both,
+with IRQ clocks 26,782 and 26,794 respectively. It returns at 1,835,326 in UMC and
+1,835,310 in SWK, with IRQ clock 344 in both. The resulting 16-clock SWK lead
+persists through the following `$F003` and most later calls into frame 318.
+
+At the frame-319 `$F009`, the last three IRQ acceptances in the ordinary run are
+ten clocks early in SWK. At frame 329, the last three `$F003` acceptances are six
+clocks early. The ten-clock wait-entry intervention aligns all eight observed
+frame-329 IRQ acceptances with UMC. By contrast, aligning the frame-318 `$F027`
+return IRQ clock makes the frame-319 wait duration and return IRQ clock match UMC
+but retains the 16-clock master-clock lead; the frame-329 wait then also retains
+that lead. These observations distinguish IRQ-clock phase from the absolute clock
+offset that determines the later LCD sampling relationship.
+
+A separate in-memory diagnostic reduced SWK's IRQ clock by 12 at frame-17 `$F009`
+entry, from 26,794 to 26,782. At frame 332 the subsequent `$F027` begins at UMC's
+master clock, though its IRQ clock is ten behind UMC; frame 333 then matches in LCD
+and VRAM. Over 1,000 raw frames, LCD matches fall from 989 to 986: frame 333 improves
+while frames 160, 304, 876 and 963 regress. VRAM matches remain 984, with frames
+303 and 333 improving and frames 893 and 990 regressing. Audio was not compared.
+These in-memory changes probe causality rather than implement a firmware policy; no
+claim is made that a schedule matching the entry IRQ clock would produce exactly
+the same result. The control demonstrates that removing this single lead can move
+visible differences elsewhere, so the frame-333 gain alone does not justify it.
+
+#### Mighty Tank frame-16 compositor IRQ trace
+
+In the same controlled-input run, both frame-16 `$F027` calls enter at post-entry
+clock 1,049,280, with IRQ clocks 818 (UMC) and 828 (SWK). Their three IRQ
+acceptances are 12, 10 and 12 master clocks earlier in SWK. Both return at
+1,173,366 after 124,086 clocks, with IRQ clocks 26,592 and 26,604 respectively.
+Thus ten clocks of the final twelve-clock timer discrepancy were present at entry;
+the call changes the residual by a net two clocks. These are instruction-boundary
+measurements in the emulator, not physical timing measurements.
+
+An in-memory diagnostic subtracting ten clocks from SWK's IRQ clock at this
+`$F027` entry yields the same 1,000-frame raw LCD/VRAM match totals and the same
+improved and regressed frames as the frame-17 `$F009` entry adjustment above. It
+clears frame 333 but loses LCD matches at frames 160, 304, 876 and 963. Audio was
+not measured. This intervention changes the machine's IRQ timer; it is not an
+implementable firmware change or proof that a different instruction schedule would
+have those effects.
+
+The incoming ten-clock discrepancy follows the frame-12 `$F003` wait: SWK enters
+16 master clocks earlier with IRQ clock 356 versus UMC's 366, and both return at
+the same master clock with IRQ clocks 354 and 344. A separate diagnostic adds ten
+to SWK's IRQ clock at that wait entry. Its 1,000-frame raw LCD and VRAM difference
+sets are identical to the unmodified run, including frame 333. Aligning the timer
+at that point therefore does not by itself supply a useful correction. These
+controls favor investigating the actual wait and callback instruction boundaries
+across callers before changing the resident firmware.
+
+#### Mighty Tank matched-entry wait replay
+
+The frame-12 `$F003` and frame-17 `$F009` calls were traced with the same local
+read-only cartridge and standard controller-cycle schedule. The eight frame-12
+callbacks and 21 frame-17 callbacks each entered 108 master clocks after IRQ
+acceptance in both BIOSes. Individual callback durations ranged from 156 to 392
+clocks for frame 12 and from 156 to 3,128 clocks for frame 17; corresponding
+durations matched. The final frame-12 callback returned at post-entry clocks
+1,048,726 (UMC) and 1,048,716 (SWK); the final frame-17 callback returned at
+1,835,246 and 1,835,230 respectively. These are cartridge callback effects in
+this run, not a general callback-duration contract.
+
+To isolate the wait from its incoming phase, copied the UMC machine state in memory
+immediately after the frame-17 `$F009` call entry and replayed it twice: once with
+UMC resident and once with SWK resident, including each BIOS's IRQ wrapper. Both
+replays took 661,770 master clocks, accepted 21 IRQs, and entered the cartridge
+callback 21 times. All 21 IRQ acceptance offsets and all 21 callback-entry offsets
+matched. Both returned with IRQ clock 344, wait counter zero, and matching A/X/Y/P
+values. The first and last IRQ acceptances occurred 5,990 and 661,426 clocks after
+entry. This is a single caller context with its held input and in-memory snapshot;
+it does not cover other phases, arbitrary callbacks, or prove full state equality.
+No authentic BIOS bytes or captured state were retained. The result supports an
+incoming-phase explanation for this observed wait difference, while leaving open
+the upstream source and whether correcting it improves output across games.
+
+#### Mighty Tank frame-8 compositor matched-entry replay
+
+Replayed the frame-8 `$F027` call from a single in-memory UMC entry state using
+UMC and SWK as resident firmware, including their IRQ wrappers. The local
+read-only Mighty Tank cartridge and the controller-cycle run supplied the call
+context; input remained held at its entry value during the replay. Both calls
+returned after 68,048 master clocks with two IRQs and two cartridge callbacks.
+UMC accepted the IRQs at offsets 21,586 and 54,362, and SWK at 21,582 and
+54,352: SWK leads by four and ten clocks. Callback-entry offsets have the same
+differences. The final IRQ clocks are 13,686 and 13,696 respectively. Checked
+non-stack RAM, VRAM, framebuffer pixels, AY registers, A/X/Y/P and the wait
+counter agree at return; those checks do not cover every peripheral phase or
+intermediate display event.
+
+In SWK, the interrupted instruction boundaries are `$FD6E` in the large-object
+row writer and `$FDB6` in object scratch compositing. These locations refer only
+to the independently authored SWK firmware. This replay establishes that the
+ten-clock IRQ-clock difference at this return can arise within `$F027` even at
+the same entry state; matching total duration and final output is insufficient
+to align its IRQ phase. The single live caller does not establish a general
+replacement schedule or show that fixing either individual IRQ improves audio
+or displayed gameplay. No firmware change or authentic BIOS bytes were retained.
+
 ### Separate mapper investigation
 
 Mapper activation is a separate question from the service ABI. Its hardware evidence, lazy-activation
