@@ -7293,6 +7293,143 @@ it does not align the targeted IRQ and introduces earlier displayed differences;
 the callback-visible change also needs its own contract evidence. Current
 firmware and comparison tables remain unchanged.
 
+#### Large-object row branch inversion trial
+
+A temporary SWK candidate inverted the large-object writer's row-ending branch,
+used a jump on the column-ending path, and changed the continuing path's
+absolute `BIT` to a zero-page `BIT`. The continuing path retains its total
+duration and reads the same low-RAM byte, but the column-ending path takes two
+additional CPU cycles. The two-byte expansion was accommodated by removing two
+unused bytes from the end of the adjacent small-redraw segment; this relocates
+that segment's code and can itself change instruction-boundary timing. The
+candidate SHA-256 is
+`b5409154c7e35ce099807a57f58ff45fac4944af05bb6c4f714a38dace93b085`.
+
+In the frame-8 Mighty Tank matched-entry replay, both IRQ acceptances remained
+four and ten master clocks early. The call duration rose from 68,048 to 68,072
+clocks, while the checked final non-stack RAM, VRAM, framebuffer pixels, AY
+registers and A/X/Y/P matched. The first IRQ still arrived at the exact timer
+deadline but interrupted an earlier writer instruction, because accumulated
+column-transition time moved the row schedule. This replay does not establish
+callback-state equivalence or intermediate LCD equality.
+
+The complete 62-cartridge, 1,000-frame controller-cycle sweep against UMC
+reduced controlled LCD matches from 61,307 to 60,445, controlled VRAM matches
+from 61,445 to 60,575, and matching audio buffers from 40,644 to 39,755.
+Galaxy Invaders lost 597 controlled LCD and 610 controlled VRAM matches;
+Mighty Tank's first later LCD difference moved from frame 333 to 260. Devil
+Castle gained seven controlled LCD and two controlled VRAM matches, and
+Enchanted Bricks gained ten and two respectively. These frame-buffer counts
+do not establish perceived differences. The candidate was rejected because it
+does not align the targeted IRQ and introduces substantial timing regressions.
+Current firmware and its comparison tables remain unchanged.
+
+#### Mighty Tank first compositor IRQ deadline intervention
+
+In the frame-8 matched-entry `$F027` replay, the first SWK IRQ deadline lands
+exactly after the large-object row-loop branch, at call offset 21,582. A temporary
+in-memory intervention subtracted two master clocks from the SWK IRQ clock just
+before that branch. The branch then finished before the deadline and the following
+four-CPU-cycle padding instruction spanned it. SWK accepted the first IRQ at
+21,590, four clocks later than UMC's 21,586; its second IRQ aligned at 54,362.
+Both replays still returned after 68,048 clocks with matching checked non-stack
+RAM, VRAM, framebuffer pixels, AY registers and A/X/Y/P; IRQ clock was 13,686 in
+both. This intervention changes the emulated timer and is not firmware code.
+
+Applied at the same point in a complete Mighty Tank 1,000-frame controller-cycle
+run, this control cleared the frame-333 LCD and VRAM difference. Relative to the
+unmodified raw run, LCD matching frames fell from 989 to 986: frame 333 improved,
+while frames 160, 304, 876 and 963 regressed. VRAM remained at 984 matching frames:
+303 and 333 improved, while 893 and 990 regressed. Audio was not compared. This
+matches the observed difference sets of the frame-17 wait-entry control, but does
+not prove that an instruction schedule would have the same effects. In this caller,
+merely delaying the first IRQ past the current eight-master-clock padding moves it
+from four clocks early to four clocks late. A useful schedule must expose the
+intermediate instruction boundary while preserving row and column timing and
+callback-visible behavior, then demonstrate a net output benefit across callers.
+
+The matched-entry replay's IRQ stack also exposes callback-visible status. At the
+first UMC acceptance, the pushed status byte is `$21`; SWK pushes `$20`. At the
+second acceptance they are `$20` and `$A0`, respectively. These are the 6502
+status bytes recorded by interrupt entry. A temporary replacement of the four-
+cycle `BIT` padding with `SEC; NOP` kept call duration and final checked outputs,
+but did not change either acceptance: the first SWK IRQ is already pending when
+the CPU next reaches `$FD6E`, before either replacement instruction can execute.
+The early edge therefore cannot be fixed by changing only the padding after the
+current branch. A candidate must move an instruction boundary across the timer
+deadline and account for the interrupt-pushed status as part of callback-visible
+equivalence.
+
+To check whether this byte difference is consumed by current callers, a temporary
+diagnostic watchpoint tracked reads of each hardware-pushed IRQ status and return-
+address byte while execution was inside the cartridge IRQ callback. It observed
+zero such reads in the first 336 post-entry frames of Mighty Tank, Devil Castle,
+and Galaxy Invaders, under both UMC and SWK. This narrows the practical concern for
+these runs but does not specify arbitrary callbacks, all call sites, or later
+gameplay. The current contract has no verified behavior for callbacks that inspect
+or alter the saved IRQ frame; prioritize demonstrated IRQ timing and output effects
+meanwhile.
+
+The complete 62-cartridge, 1,000-frame controller-cycle sweep against UMC used
+firmware SHA-256
+`d9ad5fee640b335b3af1c904032fbf61964379f6065754c0862b3c3780150657`. The
+controlled LCD and VRAM totals fell from 61,307 to 61,295 and from 61,445 to
+61,436; matching audio buffers fell from 40,644 to 40,629. Devil Castle lost 12
+controlled LCD and eight controlled VRAM matches, and Galaxy Invaders lost 12
+audio matches. Incantational Couple gained one controlled LCD match; other small
+changes do not offset the aggregate losses. The candidate was rejected: it does
+not move the Mighty Tank IRQ edges and regresses aggregate comparison results.
+Current firmware and its comparison tables remain unchanged.
+
+#### Large-object branch inversion with entry-cycle removal
+
+A follow-up trial combined the prior branch inversion with removal of the two-CPU-
+cycle `NOP` between `CLV` and the first writer-column setup. The intended change
+was to offset the accumulated column-transition delay before the first IRQ. The
+candidate SHA-256 is
+`89b28ed05fb329f9dd6ac2fb8c94479f66d97d95cff073f95636f561f21557fd`.
+
+The frame-8 Mighty Tank matched-entry replay still accepted SWK's IRQs at offsets
+21,582 and 54,352, four and ten clocks before UMC. Its duration increased from
+68,048 to 68,068 clocks, and its ending IRQ clock shifted from 13,686 to 13,716.
+The first IRQ interrupted the branch at `$FD6B`; the NOP removal changed the
+surrounding address and schedule but did not move the acceptance edge.
+
+The complete 62-cartridge, 1,000-frame controller-cycle sweep against UMC reduced
+controlled LCD matches from 61,307 to 60,538, controlled VRAM matches from 61,445
+to 60,630, and matching audio buffers from 40,644 to 39,919. Galaxy Invaders lost
+592 controlled LCD and 600 controlled VRAM matches; Witty Apee lost 77 and 61,
+and Mars Voyage lost 25 and 14. Mighty Tank gained one raw VRAM match and 50 audio
+matches, while its controlled LCD count was unchanged. This schedule was rejected:
+it did not move IRQ acceptance and caused broad output regressions. Current
+firmware and comparison tables remain unchanged.
+
+#### Move the row mask test before its conditional branch
+
+A separate temporary candidate moved the row loop's four-cycle absolute `BIT`
+before the branch and pointed it at the `$0F` immediate operand of the preceding
+`AND`. Because A already held the low nibble, the `BIT` retained the branch's
+zero-test while placing an instruction across the pending IRQ deadline. It also
+removed the preceding `CLV` and `NOP` setup to offset the added cycles at the prior
+column transition. Candidate SHA-256:
+`cd5a870018b95bc731ee87a1f7efd8ca314f6666b39c12b21dd0fbad945706a9`.
+
+In the frame-8 Mighty Tank replay, the first IRQ still arrived at 21,582, four
+clocks early, and the second moved from 54,352 to 54,350, twelve clocks early.
+The first event interrupted at `$FD68`, before the moved `BIT`. The call duration
+increased from 68,048 to 68,088 clocks. Its first large-object write was eight
+clocks later than baseline. The intended deadline crossing did not occur.
+
+The full 62-cartridge, 1,000-frame controller-cycle sweep against UMC reduced
+controlled LCD matches from 61,307 to 60,431, controlled VRAM matches from 61,445
+to 60,556, and matching audio buffers from 40,644 to 39,845. Galaxy Invaders lost
+607 controlled LCD and 623 controlled VRAM matches; Witty Apee lost 89 and 77;
+Incantational Couple lost 144 matching audio buffers. Mighty Tank gained two
+controlled LCD matches and 40 audio matches, but lost two controlled VRAM matches.
+The candidate was rejected because it did not align IRQ acceptance and caused
+large cross-title regressions. Current firmware and comparison tables remain
+unchanged.
+
 ### Separate mapper investigation
 
 Mapper activation is a separate question from the service ABI. Its hardware evidence, lazy-activation
