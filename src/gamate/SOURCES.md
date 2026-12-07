@@ -1051,6 +1051,20 @@ copied into the repository, build output, tests, or releases.
   including ARM, is unmeasured. The runs used the local user-supplied BIOS and cartridge corpus
   read-only, retained summary outputs only under temporary storage, and consulted or copied no
   external emulator source or implementation.
+- Group-1 absolute (mode 3) accounted for 46.1% of instrumented group-1 calls in the UMC corpus
+  profile. The opcode histogram shows that mode-3 instructions were 3.61% of all fetched opcodes:
+  `$8D` STA absolute was 1.940%, `$AD` LDA absolute 1.145%, and `$CD` CMP absolute 0.409%; all other
+  mode-3 operations together were about 0.115%. A temporary specialization that handled mode 3
+  directly inside `group1()` matched the existing output summaries across all 62 cartridges in
+  three UMC/controller-cycle rounds, but aggregate runtime changed by only +0.10%, +0.20%, and
+  -0.04% (candidate faster is positive), too small and inconsistent to retain. A second temporary
+  candidate added direct handling for `$8D`, `$AD`, and `$CD` inside `group1()`; it also matched all
+  outputs and measured +0.08%, +0.18%, and +0.31% across three full-corpus rounds, about +0.19% on
+  average. The small aggregate change did not justify adding three more opcode checks to the group-1
+  hot path, so neither candidate was retained. These local UMC measurements do not establish gains
+  on other compilers or targets. The runs used local user-supplied content read-only; harnesses and
+  reports stayed in temporary storage, and no external emulator source or implementation was
+  consulted or copied.
 
 ### Frontend presentation
 
