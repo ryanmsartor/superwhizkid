@@ -939,6 +939,31 @@ copied into the repository, build output, tests, or releases.
   was 44.2% for UMC and 52.2% for SWK. The most frequent reads were BIOS space (64.5% UMC/Bit,
   64.7% SWK), cartridge/protection space (23.2%/23.1%), and RAM (12.0%/11.9%). The hottest read
   page was `$F2xx` for UMC/Bit (58.2% of reads) and `$F1xx` for SWK (58.6%).
+- To see whether read-region mix changes later in play, the UMC capture was extended to 2,000
+  post-entry frames over the same 62-cartridge corpus. The existing 1,000-frame `controller_cycle`
+  schedule was repeated in frames 1,001–2,000. A 1,000-frame Box Forum run reproduced its saved
+  read-region counters exactly, confirming the schedule. Including BIOS startup, the 1,000-frame
+  corpus had 3,128,754,310 reads: 64.54% BIOS space, 23.19% cartridge/protection, 11.98% RAM, and
+  0.29% other regions. The 2,000-frame corpus had 5,315,278,657 reads: 56.15% BIOS, 31.55%
+  cartridge/protection, 11.88% RAM, and 0.42% other. Subtracting the matching 1,000-frame totals
+  isolates the added interval: its 2,186,524,347 reads were 44.15% BIOS, 43.51% cartridge/protection,
+  11.74% RAM, and 0.59% other. BIOS read share declined in 56 of 62 cartridges (median change
+  -7.88 percentage points), so the aggregate shift is broad across the corpus. These are software
+  workload measurements, not evidence about physical use; reports stayed in temporary storage and
+  no BIOS or cartridge data was retained.
+- This longer workload was then used to test read-dispatch changes. Moving the BIOS-space check
+  ahead of cartridge dispatch, while retaining the common completion path for open bus and
+  watchpoints, matched outputs in all 186 UMC pairs and measured 0.62%, 0.53%, and 0.55% aggregate
+  gains over three alternating 2,000-frame rounds (0.57% average). Next, the protected cartridge
+  path read directly from the resolved mapper offset, retaining protection fallback, ROM coverage
+  diagnostics, watchpoint handling, and open-bus updates. Compared with BIOS-first dispatch, this
+  matched all outputs and measured 5.42%, 5.20%, and 5.33% gains (5.32% average); it was faster on
+  all 62 cartridges in the first round and 61 in each of the next two. The combined candidate
+  matched the baseline's video, audio, RAM, VRAM, PC, cycle, master-clock, and AY summaries across
+  all 62 cartridges with each of UMC, Bit, and SWK at 2,000 frames (186/186 pairs). All four CTest
+  targets passed. These are local host measurements; other compilers and targets remain unmeasured.
+  The read-path experiments used the local user-supplied corpus read-only, kept reports under
+  temporary storage, and consulted or copied no external emulator source or implementation.
 - Branch outcomes varied by branch opcode. UMC/Bit `$90` BCC was taken without crossing a page on
   99.41% of calls, while `$D0` BNE was taken without crossing on 92.42%, not taken on 4.63%, and
   taken across a page on 2.95%. SWK's corresponding `$D0` shares were 92.43%, 4.77%, and 2.80%.

@@ -449,17 +449,19 @@ uint8_t gamateRead(struct Gamate* g, uint16_t address) {
 		value = readValue(g, address);
 		goto done;
 	}
+	if (address >= 0xE000) {
+		value = readValue(g, address);
+		goto done;
+	}
 	if (address >= 0x6000) {
-		if (address < 0xE000 && g->protectionPassed && g->rom) {
-#ifdef GAMATE_ACCESS_DIAGNOSTICS
+		if (g->protectionPassed && g->rom) {
 			size_t offset = romOffset(g, address);
+#ifdef GAMATE_ACCESS_DIAGNOSTICS
 			markRomRead(g, address, offset);
 #endif
-			value = readValue(g, address);
-		} else if (address < 0xE000) {
-			value = protectionRead(g) << 1;
+			value = g->rom[offset];
 		} else {
-			value = readValue(g, address);
+			value = protectionRead(g) << 1;
 		}
 		goto done;
 	}
