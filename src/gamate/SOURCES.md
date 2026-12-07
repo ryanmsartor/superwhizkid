@@ -936,6 +936,13 @@ copied into the repository, build output, tests, or releases.
   workload. The candidate was not retained; no sample timing or event-loop behavior changed.
   Temporary sources, harnesses, and timing reports remained outside the repository, and no external
   emulator source or implementation was consulted or copied.
+- The LCD-row deadline was also moved to the first fast-path predicate position, ahead of the noise,
+  tone, and sample checks. Three alternating 2,000-frame UMC corpus rounds matched all 62 cartridge
+  summaries (186/186 pairs) and measured gains of 0.212%, 0.236%, and 0.403% over noise-first order
+  (0.284% mean). The LCD-first ordering was applied. All four CTest targets passed, and output/state
+  summaries matched across all 62 cartridges under UMC, Bit, and SWK at 2,000 frames (186/186 pairs).
+  These results are specific to the tested host, compiler, and workload; other targets remain
+  unmeasured. No external emulator source or implementation was consulted or copied.
 
 ### LCD row expansion
 
