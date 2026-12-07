@@ -929,6 +929,25 @@ copied into the repository, build output, tests, or releases.
   user-supplied BIOS and cartridges without retaining their payloads, and no external emulator
   source was consulted or copied. These results do not establish ARM performance, exhaustive
   compatibility, or new physical hardware accuracy.
+- A temporary out-of-tree counter build captured implied-opcode-fetch hits, group-1 and group-2
+  addressing modes, branch outcomes by opcode, and `gamateRead` address regions/high bytes during the
+  same 62-cartridge, 1,000-post-entry-frame `controller_cycle` workload under UMC, Bit, and SWK.
+  All 186 runs passed. Counters include BIOS startup and post-entry execution. Across all runs,
+  the implied-fetch helper matched 245,838,503 of 3,460,759,668 fetched opcodes (7.10%); `$88` was
+  the largest individual match (3.12%), followed by `$CA` (0.95%), `$C8` (0.76%), and `$0A` (0.70%).
+  Group-1 mode 3 (absolute) was 46.1% of UMC calls and 46.6% for SWK; group-2 mode 2 (accumulator)
+  was 44.2% for UMC and 52.2% for SWK. The most frequent reads were BIOS space (64.5% UMC/Bit,
+  64.7% SWK), cartridge/protection space (23.2%/23.1%), and RAM (12.0%/11.9%). The hottest read
+  page was `$F2xx` for UMC/Bit (58.2% of reads) and `$F1xx` for SWK (58.6%).
+- Branch outcomes varied by branch opcode. UMC/Bit `$90` BCC was taken without crossing a page on
+  99.41% of calls, while `$D0` BNE was taken without crossing on 92.42%, not taken on 4.63%, and
+  taken across a page on 2.95%. SWK's corresponding `$D0` shares were 92.43%, 4.77%, and 2.80%.
+  Thus opcode frequency alone does not predict the branch helper's fast/slow paths. Region, mode,
+  and outcome counters were added only to temporary diagnostic sources; a Box Forum UMC smoke run
+  matched the existing runner's normal report with profile lines removed. These counts characterize
+  this software corpus and input schedule, not physical use or performance. Per-run outputs and the
+  aggregate histogram remain under temporary storage; no diagnostic instrumentation or generated
+  report was added to the repository, and no external emulator source was consulted or copied.
 
 ### Opcode-frequency dispatch
 
@@ -1006,6 +1025,21 @@ copied into the repository, build output, tests, or releases.
   displayed shares remain close. BIOS choice does not materially change the frequency case for the
   existing fast paths. Because counts include BIOS startup, small differences are whole-run
   workload differences, not a separately measured post-entry game-only distribution.
+- The first implied-fetch optimization prototype replaced the mask-plus-switch classifier with a
+  32-byte bitmap for the same 22 opcodes. The all-BIOS profile above shows that this helper matches
+  7.10% of fetched opcodes across the corpus, so most calls previously took its negative path. Three
+  alternating full-corpus production-harness rounds under UMC measured aggregate time changes of
+  64.842 to 64.520 seconds, 65.242 to 64.533 seconds, and 64.800 to 64.457 seconds, for average
+  per-game improvement of 0.64% (faster on 53 games, slower on 8; one tie). The helper's benchmark
+  workload was 62 cartridges with 1,000 controller-cycle frames each, including BIOS startup. Video,
+  audio, RAM, VRAM, PC, cycle, master-clock, and AY summaries matched in all 186 UMC pairs; a separate
+  baseline-versus-bitmap parity run matched all 62 cartridges under each of UMC, Bit, and SWK (186
+  pairs total). The bitmap build's text section was 350 bytes smaller in the same local build. All
+  four CTest targets passed. This local experiment supports keeping the prototype on the tested
+  compiler and host; performance on other compilers and targets, including ARM, is unmeasured. The
+  experiment used the local user-supplied BIOS and cartridge corpus read-only, retained only summary
+  outputs under temporary storage, consulted no external emulator source, and copied no external
+  implementation.
 
 ### Frontend presentation
 
