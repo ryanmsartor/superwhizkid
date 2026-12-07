@@ -918,6 +918,15 @@ copied into the repository, build output, tests, or releases.
   remain unmeasured. The temporary profiling code and harnesses were not retained; the local BIOS
   and cartridge corpus was read-only, and no external emulator source or implementation was
   consulted or copied.
+- Noise-period check ordering was then compared with the retained tone-first predicate. A
+  short-circuit candidate checked the noise deadline first, followed by AY tone channels 2, 1, and 0.
+  Across three alternating 2,000-frame UMC corpus rounds, all 62 cartridge summaries matched in
+  each round (186/186 pairs); aggregate times were 106.807/106.161 seconds, 106.783/106.073 seconds,
+  and 106.823/106.121 seconds (tone-first/noise-first), gains of 0.605%, 0.664%, and 0.657% (0.642%
+  mean). The noise-first order was applied. All four CTest targets passed, and output/state summaries
+  matched the tone-first baseline across all 62 cartridges under UMC, Bit, and SWK at 2,000 frames
+  (186/186 pairs). The gain is small and specific to the tested host, compiler, and workload; other
+  targets remain unmeasured. No external emulator source or implementation was consulted or copied.
 
 ### LCD row expansion
 
