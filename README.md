@@ -45,12 +45,74 @@ quality of life features or change presentation.
 | Debug: Display Full Framebuffer | **Off**, On | Shows the raw 256×256 two-plane bitmap, with wrapped viewport and fixed-window outlines. |
 | BIOS Priority | **UMC**, Bit, SWK | UMC/Bit fall back to each other, then the built-in SWK BIOS. Selecting SWK always uses the built-in copy. Reload content to apply. |
 | Skip BIOS intro | **Off**, On | Runs the BIOS logo sequence instantly at power-on and reset. |
+| Local Two-Player Mode | **Off**, On | Runs two synchronized, cable-connected Gamates in one core instance, with controller port 1 for Gamate 1 and port 2 for Gamate 2. Requires a core restart to apply. |
+| Screen | **Gamate 1**, Gamate 2, Side by Side, Head to Head | Chooses which local two-player screen or screens to display. Composite views use dedicated control mappings; audio follows Gamate 1. |
 
 ### Link Cable support
 
-For link play, both players run the same game and core build, then host or join a standard RetroArch
-netplay room. The transport accepts one remote peer and requires a frontend implementing libretro's
-Netpacket interface.
+The core supports local two-player play with two synchronized Gamates, as well as a remote link
+through RetroArch Netplay. Both consoles in a link session run the same game and core build.
+
+#### Local two-player mode
+
+Set **Local Two-Player Mode** to **On** to run two cable-connected Gamates in one core instance.
+Player 1 uses controller port 1 and Player 2 uses port 2. This option takes effect after restarting
+the core. The **Screen** option chooses what is shown:
+
+| Screen | Display | Audio |
+|---|---|---|
+| **1P** | Gamate 1 | Gamate 1 |
+| **2P** | Gamate 2 | Gamate 2 |
+| **Side by Side** | Both screens, upright | Gamate 1 |
+| **Head to Head** | Both screens rotated toward one another | Gamate 1 |
+
+In the **1P** and **2P** views, each controller uses the default controls listed above for its
+respective console. The composite views use these mappings instead. Directions below describe the
+physical controller input and the resulting Gamate input. RetroArch's X/Y labels refer to the
+controller's face buttons in their usual SNES arrangement.
+
+##### Side by Side controls
+
+| Player | Controller input | Gamate action |
+|---|---|---|
+| P1 (port 1) | D-pad or left stick | D-pad directions |
+| P1 | L1 | B |
+| P1 | L2 | A |
+| P1 | L3 | Start |
+| P1 | Select | Select |
+| P2 (port 2) | X / B / Y / A | Up / Down / Left / Right |
+| P2 | Right stick | D-pad directions |
+| P2 | R1 | B |
+| P2 | R2 | A |
+| P2 | R3 | Start |
+| P2 | Start | Select |
+
+##### Head to Head controls
+
+The displays rotate P1 clockwise and P2 counterclockwise. The direction mappings follow those
+rotations so pushing toward the top of either rotated display moves toward the top of that Gamate's
+logical screen.
+
+| Player | Controller input | Gamate action |
+|---|---|---|
+| P1 (port 1) | D-pad Up / Right / Down / Left | Left / Up / Right / Down |
+| P1 | Left stick up or down | A |
+| P1 | Left stick left or right | B |
+| P1 | L3 | Start |
+| P1 | Select | Select |
+| P2 (port 2) | Right stick Left / Up / Right / Down | Up / Right / Down / Left |
+| P2 | X | A |
+| P2 | A | B |
+| P2 | R3 | Start |
+| P2 | Start | Select |
+
+For composite views, L3/R3 are assigned to Start, so the contrast shortcuts are disabled. Holding
+R2 on port 1 still activates fast-forward when available.
+
+#### Remote Netplay
+
+For remote link play, host or join a standard RetroArch Netplay room. The transport accepts one
+remote peer and requires a frontend implementing libretro's Netpacket interface.
 
 ## Research and Development
 
