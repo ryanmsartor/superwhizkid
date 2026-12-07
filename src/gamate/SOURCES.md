@@ -980,6 +980,19 @@ copied into the repository, build output, tests, or releases.
   -0.09% across three alternating rounds (candidate faster is positive), averaging about 0.08%
   slower. The direct BIOS read was not retained. The experiment used temporary harnesses and reports;
   no external emulator source or implementation was consulted or copied.
+- A temporary `gamateRead()` candidate replaced calls to `readValue()` with direct reads or fixed
+  values after the dispatch had already established the RAM, BIOS, `$4000`, `$4400`, `$4800`,
+  `$4C00`, and VRAM-data ranges. It retained the cartridge fast path, UART clock and VRAM increment
+  side effects, diagnostics, watchpoints, and shared open-bus completion. All 62 cartridges matched
+  baseline output summaries in each of three alternating UMC rounds at 2,000 repeated-input frames
+  (186/186 pairs). Aggregate timing was 107.525/107.525 seconds, 107.419/107.501 seconds, and
+  107.470/107.661 seconds (baseline/candidate), corresponding to 0.000%, -0.077%, and -0.177%
+  change with positive meaning faster; mean change was about 0.085% slower. The candidate was not
+  retained. Removing the calls did not produce a measurable gain, consistent with the compiler
+  already simplifying the known-range `readValue()` calls; this result applies only to the tested
+  compiler, host, and workload. The experiment used temporary sources, harnesses, and reports with
+  the local user-supplied corpus read-only. No external emulator source or implementation was
+  consulted or copied.
 - A temporary write counter profiled the same 62-cartridge UMC corpus for 2,000 post-entry frames,
   repeating the 1,000-frame `controller_cycle` schedule. Of 140,626,703 writes, 73.88% targeted
   RAM, 25.20% the LCD/VRAM register range, 0.19% AY registers, and the remaining 0.73% UART,
