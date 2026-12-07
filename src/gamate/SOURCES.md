@@ -927,6 +927,15 @@ copied into the repository, build output, tests, or releases.
   matched the tone-first baseline across all 62 cartridges under UMC, Bit, and SWK at 2,000 frames
   (186/186 pairs). The gain is small and specific to the tested host, compiler, and workload; other
   targets remain unmeasured. No external emulator source or implementation was consulted or copied.
+- A sample-deadline candidate delayed computing `sampleAfter` until after noise, tone, envelope,
+  IRQ, LCD, and frame checks passed, so calls already headed to the event loop would avoid the
+  64-bit multiply/add. It matched all 62 UMC cartridge summaries in three alternating 2,000-frame
+  rounds (186/186 pairs), including audio and video hashes, but was slower than the retained
+  noise-first version by 6.303%, 6.389%, and 6.471%. The repeated regression indicates that the
+  nested fast-path structure costs more than the skipped arithmetic saves on this compiler and
+  workload. The candidate was not retained; no sample timing or event-loop behavior changed.
+  Temporary sources, harnesses, and timing reports remained outside the repository, and no external
+  emulator source or implementation was consulted or copied.
 
 ### LCD row expansion
 
