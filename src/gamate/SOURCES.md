@@ -963,6 +963,40 @@ copied into the repository, build output, tests, or releases.
   under both UMC and Bit BIOSes (124/124). Counter builds and benchmark harnesses were temporary;
   no ROM or BIOS bytes or generated reports were retained in the repository. No external emulator
   implementation or source code informed or was copied for this experiment.
+- The same counter experiment was repeated for all 62 cartridges under UMC, Bit, and the
+  independently authored SWK BIOS, each with the same 1,000-frame controller-cycle schedule. All
+  186 runs passed. Counts include BIOS startup and all post-entry frames, matching the original UMC
+  methodology; the UMC total exactly reproduces its earlier 1,152,532,814-opcode result. Bit totaled
+  1,152,532,310 opcodes, only 504 fewer than UMC. SWK totaled 1,155,694,544, about 0.27% more. Across
+  all three BIOSes the runs executed 3,460,759,668 fetched opcodes. Top pooled frequencies and the
+  per-BIOS counts are:
+
+  | Opcode | UMC count (share) | Bit count (share) | SWK count (share) | Pooled count (share) |
+  | --- | ---: | ---: | ---: | ---: |
+  | `$A5` | 291,630,609 (25.303%) | 291,630,527 (25.303%) | 291,942,763 (25.261%) | 875,203,899 (25.289%) |
+  | `$90` | 282,068,296 (24.474%) | 282,068,212 (24.474%) | 282,323,565 (24.429%) | 846,460,073 (24.459%) |
+  | `$C9` | 281,613,790 (24.434%) | 281,613,690 (24.434%) | 281,809,353 (24.384%) | 845,036,833 (24.418%) |
+  | `$D0` | 66,247,957 (5.748%) | 66,247,890 (5.748%) | 67,912,226 (5.876%) | 200,408,073 (5.791%) |
+  | `$88` | 36,170,975 (3.138%) | 36,170,948 (3.138%) | 35,535,175 (3.075%) | 107,877,098 (3.117%) |
+  | `$8D` | 22,360,900 (1.940%) | 22,360,892 (1.940%) | 22,717,115 (1.966%) | 67,438,907 (1.949%) |
+  | `$AD` | 13,196,238 (1.145%) | 13,196,176 (1.145%) | 13,290,437 (1.150%) | 39,682,851 (1.147%) |
+  | `$F0` | 11,896,825 (1.032%) | 11,896,787 (1.032%) | 11,175,124 (0.967%) | 34,968,736 (1.010%) |
+  | `$CA` | 10,627,485 (0.922%) | 10,627,479 (0.922%) | 11,556,212 (1.000%) | 32,811,176 (0.948%) |
+  | `$C8` | 8,595,568 (0.746%) | 8,595,562 (0.746%) | 9,146,420 (0.791%) | 26,337,550 (0.761%) |
+  | `$C5` | 8,468,671 (0.735%) | 8,468,664 (0.735%) | 8,577,169 (0.742%) | 25,514,504 (0.737%) |
+  | `$0A` | 8,109,658 (0.704%) | 8,109,636 (0.704%) | 8,033,974 (0.695%) | 24,253,268 (0.701%) |
+  | `$B1` | 6,256,241 (0.543%) | 6,256,239 (0.543%) | 6,815,227 (0.590%) | 19,327,707 (0.558%) |
+  | `$85` | 5,958,667 (0.517%) | 5,958,725 (0.517%) | 5,519,971 (0.478%) | 17,437,363 (0.504%) |
+  | `$A9` | 5,518,914 (0.479%) | 5,518,961 (0.479%) | 5,475,602 (0.474%) | 16,513,477 (0.477%) |
+  | `$4C` | 4,459,151 (0.387%) | 4,459,148 (0.387%) | 5,884,306 (0.509%) | 14,802,605 (0.428%) |
+
+- The exact full 256-opcode histogram, including per-BIOS counts and shares, was written to a
+  temporary TSV for this analysis and was not added to the repository. The top three remain `$A5`,
+  `$90`, and `$C9` on each BIOS, so the UMC-only trace did not misidentify the common dispatch paths.
+  SWK raises `$D0` BNE from 5.75% to 5.88% and `$4C` JMP absolute from 0.39% to 0.51%; other
+  displayed shares remain close. BIOS choice does not materially change the frequency case for the
+  existing fast paths. Because counts include BIOS startup, small differences are whole-run
+  workload differences, not a separately measured post-entry game-only distribution.
 
 ### Frontend presentation
 
