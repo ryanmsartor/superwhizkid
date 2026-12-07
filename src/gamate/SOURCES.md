@@ -964,6 +964,22 @@ copied into the repository, build output, tests, or releases.
   targets passed. These are local host measurements; other compilers and targets remain unmeasured.
   The read-path experiments used the local user-supplied corpus read-only, kept reports under
   temporary storage, and consulted or copied no external emulator source or implementation.
+- The 2,000-frame UMC read profile attributed 819,493,687 cartridge reads to plain 32 KiB ROMs,
+  812,923,441 to ordinary banked ROMs, and 44,033,274 to the 4-in-1; plain 16 KiB ROMs accounted
+  for another 523,896. Temporary `romOffset()` early returns were tested for plain ROMs of at least
+  32 KiB and for the fixed lower window on ordinary banked ROMs. The combined version measured
+  +0.02%, -0.06%, and -0.21% over three 2,000-frame UMC rounds (candidate faster is positive).
+  Testing the paths separately was also slower: plain-only measured -0.13%, -0.29%, and -0.35%;
+  banked-only measured -0.18%, -0.12%, and -0.09%. All 186 UMC output pairs matched for each
+  candidate. None was retained. These local measurements do not establish performance on other
+  compilers or targets; harnesses and reports remained under temporary storage, and no external
+  emulator source or implementation was consulted or copied.
+- A direct BIOS-array read (`g->bios[address & 0x0FFF]`) was compared with the existing `readValue()`
+  call after the BIOS range check, using the same 62-cartridge UMC, repeated-input, 2,000-frame
+  workload. All 186 output pairs matched, but aggregate timing changes were +0.05%, -0.19%, and
+  -0.09% across three alternating rounds (candidate faster is positive), averaging about 0.08%
+  slower. The direct BIOS read was not retained. The experiment used temporary harnesses and reports;
+  no external emulator source or implementation was consulted or copied.
 - A temporary write counter profiled the same 62-cartridge UMC corpus for 2,000 post-entry frames,
   repeating the 1,000-frame `controller_cycle` schedule. Of 140,626,703 writes, 73.88% targeted
   RAM, 25.20% the LCD/VRAM register range, 0.19% AY registers, and the remaining 0.73% UART,
