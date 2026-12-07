@@ -964,6 +964,17 @@ copied into the repository, build output, tests, or releases.
   targets passed. These are local host measurements; other compilers and targets remain unmeasured.
   The read-path experiments used the local user-supplied corpus read-only, kept reports under
   temporary storage, and consulted or copied no external emulator source or implementation.
+- A temporary write counter profiled the same 62-cartridge UMC corpus for 2,000 post-entry frames,
+  repeating the 1,000-frame `controller_cycle` schedule. Of 140,626,703 writes, 73.88% targeted
+  RAM, 25.20% the LCD/VRAM register range, 0.19% AY registers, and the remaining 0.73% UART,
+  protection, mapper, or other addresses. The RAM path is already first in `gamateWrite()`. About
+  62.95% of LCD/VRAM-range writes targeted the VRAM data port. Moving the LCD branch ahead of the
+  rare AY/UART branches matched outputs across all 186 UMC pairs and measured 0.17%, 0.04%, and
+  0.34% faster over three alternating 2,000-frame rounds (0.18% average). A direct `$5007` port
+  shortcut inside that branch added no measurable gain: +0.05%, +0.02%, and -0.03% (0.01% average).
+  The LCD branch was moved ahead of AY/UART handling; the direct data-port shortcut was not kept.
+  Counters and reports stayed under temporary storage. These are local workload measurements, not
+  hardware usage evidence; no external emulator source or implementation was consulted or copied.
 - Branch outcomes varied by branch opcode. UMC/Bit `$90` BCC was taken without crossing a page on
   99.41% of calls, while `$D0` BNE was taken without crossing on 92.42%, not taken on 4.63%, and
   taken across a page on 2.95%. SWK's corresponding `$D0` shares were 92.43%, 4.77%, and 2.80%.

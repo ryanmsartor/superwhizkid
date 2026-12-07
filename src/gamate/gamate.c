@@ -522,6 +522,46 @@ void gamateWrite(struct Gamate* g, uint16_t address, uint8_t value) {
 #endif
 		return;
 	}
+	if ((address & 0xFC00) == 0x5000) {
+		g->diagnostics.lcdWrites++;
+#ifdef GAMATE_ACCESS_DIAGNOSTICS
+		if (g->diagnostics.lcdWriteCallback) {
+			g->diagnostics.lcdWriteCallback(g->diagnostics.lcdWriteContext, g,
+				(uint8_t) (address & 7), value);
+		}
+#endif
+		switch (address & 7) {
+		case 1:
+			g->displayBlank = value & 0x80;
+			g->incrementRow = value & 0x40;
+			g->window = value & 0x20;
+			g->swapPlanes = value & 0x10;
+			g->displayStopped = value & 0x01;
+			break;
+		case 2: g->scrollX = value; break;
+		case 3: g->scrollY = value; break;
+		case 4:
+			g->vramPlane = value & 0x80;
+			g->vramAddress = (g->vramAddress & 0x3FE0) | (value & 0x1F);
+			break;
+		case 5: g->vramAddress = (g->vramAddress & 0x001F) | ((uint16_t) value << 5); break;
+		case 7: {
+			uint16_t offset = (g->vramAddress << 1) | g->vramPlane;
+			g->vram[offset] = value;
+#ifdef GAMATE_ACCESS_DIAGNOSTICS
+			markVramWrite(g, offset);
+#endif
+			g->diagnostics.vramWrites++;
+			incrementVram(g);
+			break;
+		}
+		default: break;
+		}
+#ifdef GAMATE_ACCESS_DIAGNOSTICS
+		markWatchpointAccess(g, address, true, watchpointPrevious, value);
+#endif
+		return;
+	}
 	if ((address & 0xFC00) == 0x4000) {
 		static const uint8_t masks[16] = {
 			0xFF, 0x0F, 0xFF, 0x0F, 0xFF, 0x0F, 0x1F, 0x3F,
@@ -569,46 +609,6 @@ void gamateWrite(struct Gamate* g, uint16_t address, uint8_t value) {
 	}
 	if ((address & 0xFC00) == 0x4C00) {
 		uartClock(g);
-#ifdef GAMATE_ACCESS_DIAGNOSTICS
-		markWatchpointAccess(g, address, true, watchpointPrevious, value);
-#endif
-		return;
-	}
-	if ((address & 0xFC00) == 0x5000) {
-		g->diagnostics.lcdWrites++;
-#ifdef GAMATE_ACCESS_DIAGNOSTICS
-		if (g->diagnostics.lcdWriteCallback) {
-			g->diagnostics.lcdWriteCallback(g->diagnostics.lcdWriteContext, g,
-				(uint8_t) (address & 7), value);
-		}
-#endif
-		switch (address & 7) {
-		case 1:
-			g->displayBlank = value & 0x80;
-			g->incrementRow = value & 0x40;
-			g->window = value & 0x20;
-			g->swapPlanes = value & 0x10;
-			g->displayStopped = value & 0x01;
-			break;
-		case 2: g->scrollX = value; break;
-		case 3: g->scrollY = value; break;
-		case 4:
-			g->vramPlane = value & 0x80;
-			g->vramAddress = (g->vramAddress & 0x3FE0) | (value & 0x1F);
-			break;
-		case 5: g->vramAddress = (g->vramAddress & 0x001F) | ((uint16_t) value << 5); break;
-		case 7: {
-			uint16_t offset = (g->vramAddress << 1) | g->vramPlane;
-			g->vram[offset] = value;
-#ifdef GAMATE_ACCESS_DIAGNOSTICS
-			markVramWrite(g, offset);
-#endif
-			g->diagnostics.vramWrites++;
-			incrementVram(g);
-			break;
-		}
-		default: break;
-		}
 #ifdef GAMATE_ACCESS_DIAGNOSTICS
 		markWatchpointAccess(g, address, true, watchpointPrevious, value);
 #endif
