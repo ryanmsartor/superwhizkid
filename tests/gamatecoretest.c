@@ -15,6 +15,8 @@
 static char systemDirectory[] = "/tmp/superwhizkid-coretest-XXXXXX";
 static unsigned activeButton = ~0u, polls, videoFrames, audioBatches;
 static int16_t activeAnalogX, activeAnalogY;
+static int16_t activeRightAnalogX, activeRightAnalogY;
+static unsigned extraActiveButton[2] = { ~0u, ~0u };
 static bool videoVaries, audioActive, audioChannelsDiffer, lastAudioChannelsEqual;
 static bool sawAccurateBackground;
 static int16_t lastAudio[2048 * 2];
@@ -37,6 +39,7 @@ static const char* dualScreenOption = "1P";
 static bool optionUpdate, modernOptions, legacyOptions, supportModernOptions = true;
 static unsigned coreOptionsVersion = 2;
 static unsigned dualModeReads, controllerPortCount;
+static bool sideBySideInputDescriptors;
 static struct retro_core_options_update_display_callback optionsDisplayCallback;
 static unsigned customOptionsShown, customOptionsHidden;
 static bool sawPaletteLight, frameIsGreyscale;
@@ -424,8 +427,31 @@ static bool environment(unsigned command, void* data) {
 			controllerPortCount++;
 		return true;
 	}
-	case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+	case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS: {
+		const struct retro_input_descriptor* descriptors = data;
+		bool p1Start = false, p2Start = false, p1Stick = false, p2Stick = false;
+		bool p2FaceUp = false, p1Shoulders = false, p2Shoulders = false;
+		for (const struct retro_input_descriptor* input = descriptors;
+				input && input->description; input++) {
+			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_L3 &&
+				!strcmp(input->description, "Start")) p1Start = true;
+			if (input->port == 1 && input->id == RETRO_DEVICE_ID_JOYPAD_R3 &&
+				!strcmp(input->description, "Start")) p2Start = true;
+			if (input->port == 0 && input->device == RETRO_DEVICE_ANALOG &&
+				input->index == RETRO_DEVICE_INDEX_ANALOG_LEFT) p1Stick = true;
+			if (input->port == 1 && input->device == RETRO_DEVICE_ANALOG &&
+				input->index == RETRO_DEVICE_INDEX_ANALOG_RIGHT) p2Stick = true;
+			if (input->port == 1 && input->id == RETRO_DEVICE_ID_JOYPAD_X &&
+				!strcmp(input->description, "Up")) p2FaceUp = true;
+			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_L &&
+				!strcmp(input->description, "B") && input->index == 0) p1Shoulders = true;
+			if (input->port == 1 && input->id == RETRO_DEVICE_ID_JOYPAD_R2 &&
+				!strcmp(input->description, "A") && input->index == 0) p2Shoulders = true;
+		}
+		sideBySideInputDescriptors = p1Start && p2Start && p1Stick && p2Stick &&
+			p2FaceUp && p1Shoulders && p2Shoulders;
 		return true;
+	}
 	case RETRO_ENVIRONMENT_SET_MESSAGE:
 		messageCount++;
 		snprintf(lastMessage, sizeof(lastMessage), "%s", ((const struct retro_message*) data)->msg);
@@ -501,10 +527,17 @@ static void inputPoll(void) { polls++; }
 static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id) {
 	if (port > 1) return 0;
 	unsigned button = port ? secondActiveButton : activeButton;
-	if (device == RETRO_DEVICE_JOYPAD) return index == 0 && id == button;
-	if (device == RETRO_DEVICE_ANALOG && index == RETRO_DEVICE_INDEX_ANALOG_LEFT) {
-		if (id == RETRO_DEVICE_ID_ANALOG_X) return activeAnalogX;
-		if (id == RETRO_DEVICE_ID_ANALOG_Y) return activeAnalogY;
+	if (device == RETRO_DEVICE_JOYPAD)
+		return index == 0 && (id == button || id == extraActiveButton[port]);
+	if (device == RETRO_DEVICE_ANALOG) {
+		if (port == 0 && index == RETRO_DEVICE_INDEX_ANALOG_LEFT) {
+			if (id == RETRO_DEVICE_ID_ANALOG_X) return activeAnalogX;
+			if (id == RETRO_DEVICE_ID_ANALOG_Y) return activeAnalogY;
+		}
+		if (port == 1 && index == RETRO_DEVICE_INDEX_ANALOG_RIGHT) {
+			if (id == RETRO_DEVICE_ID_ANALOG_X) return activeRightAnalogX;
+			if (id == RETRO_DEVICE_ID_ANALOG_Y) return activeRightAnalogY;
+		}
 	}
 	return 0;
 }
@@ -1426,6 +1459,7 @@ int main(int argc, char** argv) {
 	uint16_t expectedScreens[2][160 * 150];
 	activeButton = secondActiveButton = ~0u;
 	p_retro_reset();
+	contrastOption = "8";
 	dualScreenOption = "side_by_side";
 	optionUpdate = true;
 	p_retro_run();
@@ -1465,11 +1499,39 @@ int main(int argc, char** argv) {
 				expectedScreens[1][y * 160 + x]);
 		}
 	}
+	dualScreenOption = "side_by_side";
+	optionUpdate = true;
+	p_retro_reset();
+	p_retro_run();
+	assert(lastVideoWidth == 320 && lastVideoHeight == 150 && geometryUpdates == 7);
+	assert(sideBySideInputDescriptors);
 	uint8_t* primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 	assert(primaryRam);
+	activeButton = secondActiveButton = ~0u;
+	extraActiveButton[0] = extraActiveButton[1] = ~0u;
+	activeAnalogX = activeAnalogY = activeRightAnalogX = activeRightAnalogY = 0;
+	activeButton = RETRO_DEVICE_ID_JOYPAD_UP;
+	p_retro_run();
+	assert(primaryRam[0] == 0xFE); /* player 1 D-pad up */
+	activeButton = ~0u;
+	activeAnalogY = -32767;
+	p_retro_run();
+	assert(primaryRam[0] == 0xFE); /* player 1 left stick also moves up */
+	activeAnalogY = 0;
+	static const unsigned p1ButtonIds[] = {
+		RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_L2,
+		RETRO_DEVICE_ID_JOYPAD_L3, RETRO_DEVICE_ID_JOYPAD_SELECT
+	};
+	static const uint8_t p1ButtonValues[] = { 0xDF, 0xEF, 0xBF, 0x7F };
+	for (unsigned i = 0; i < sizeof(p1ButtonIds) / sizeof(*p1ButtonIds); i++) {
+		activeButton = p1ButtonIds[i];
+		p_retro_run();
+		assert(primaryRam[0] == p1ButtonValues[i]);
+	}
+	assert(!strcmp(contrastOption, "8")); /* L3 is Start, not a contrast shortcut. */
+	activeButton = ~0u;
 	primaryRam[2] = 0; /* pause primary synthetic firmware's controller read */
 	primaryRam[4] = 0;
-	activeButton = secondActiveButton = ~0u;
 	uint8_t* stateBeforePad2 = malloc(dualStateSize);
 	uint8_t* stateAfterPad2 = malloc(dualStateSize);
 	uint8_t* stateRoundTrip = malloc(dualStateSize);
@@ -1484,12 +1546,42 @@ int main(int argc, char** argv) {
 	primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 	primaryRam[2] = 0;
 	primaryRam[4] = 0;
-	secondActiveButton = RETRO_DEVICE_ID_JOYPAD_A;
+	secondActiveButton = RETRO_DEVICE_ID_JOYPAD_X;
 	p_retro_run();
 	assert(p_retro_serialize(stateAfterPad2, dualStateSize));
 	assert(!memcmp(stateBeforePad2, stateAfterPad2, soloStateSize));
 	assert(memcmp(stateBeforePad2 + soloStateSize, stateAfterPad2 + soloStateSize,
-		soloStateSize));
+		soloStateSize)); /* player 2's SNES-top X button reaches its machine */
+	static const unsigned p2ButtonIds[] = {
+		RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_A,
+		RETRO_DEVICE_ID_JOYPAD_R, RETRO_DEVICE_ID_JOYPAD_R2,
+		RETRO_DEVICE_ID_JOYPAD_R3, RETRO_DEVICE_ID_JOYPAD_SELECT
+	};
+	for (unsigned i = 0; i < sizeof(p2ButtonIds) / sizeof(*p2ButtonIds); i++) {
+		p_retro_reset();
+		primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+		primaryRam[2] = 0;
+		primaryRam[4] = 0;
+		secondActiveButton = p2ButtonIds[i];
+		p_retro_run();
+		assert(p_retro_serialize(stateRoundTrip, dualStateSize));
+		assert(!memcmp(stateBeforePad2, stateRoundTrip, soloStateSize));
+		assert(memcmp(stateBeforePad2 + soloStateSize, stateRoundTrip + soloStateSize,
+			soloStateSize));
+	}
+	p_retro_reset();
+	primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	primaryRam[2] = 0;
+	primaryRam[4] = 0;
+	secondActiveButton = ~0u;
+	activeRightAnalogY = -32767;
+	p_retro_run();
+	assert(p_retro_serialize(stateRoundTrip, dualStateSize));
+	assert(!memcmp(stateBeforePad2, stateRoundTrip, soloStateSize));
+	assert(memcmp(stateBeforePad2 + soloStateSize, stateRoundTrip + soloStateSize,
+		soloStateSize)); /* player 2's right stick also reaches its machine */
+	activeRightAnalogY = 0;
+	assert(p_retro_unserialize(stateAfterPad2, dualStateSize));
 	/* A malformed second half must reject the pair without changing either machine. */
 	memcpy(stateRoundTrip, stateAfterPad2, dualStateSize);
 	stateAfterPad2[soloStateSize] ^= 0xFF;

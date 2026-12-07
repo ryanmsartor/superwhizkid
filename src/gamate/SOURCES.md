@@ -752,7 +752,12 @@ copied into the repository, build output, tests, or releases.
   outer sides. Both composite layouts keep separate ghosting and redraw-filter history per machine;
   audio follows Gamate 1, and the debug full-framebuffer view remains a single selected machine.
   The synthetic integration test checks live geometry and exact pixel mappings against the
-  corresponding unrotated 1P and 2P views.
+  corresponding unrotated 1P and 2P views. Side by Side also selects a split control scheme: player
+  1 uses D-pad and left-stick directions, L1=B, L2=A, L3=Start; player 2 uses SNES-positioned
+  ABXY and right-stick directions, R1=B, R2=A, R3=Start. Each player's Select remains mapped to
+  that player's Select input, and the contrast shortcuts are suppressed while L3/R3 are reassigned.
+  The 1P, 2P, and Head to Head layouts retain the standard controls for now. Input descriptors and
+  synthetic tests cover the live layout-specific mappings.
 - A direct solo-core timing comparison ran 2,000 frames after 100 warm-up frames for five local
   cartridges, under UMC, Bit, and embedded SWK BIOS selection, with two paired runs per combination
   against the preserved pre-merge core (30 pairs total). The aggregate elapsed time was 0.02%

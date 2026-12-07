@@ -108,6 +108,70 @@ static unsigned linkReceiveHead, linkReceiveCount;
 static uint64_t linkRemoteBase, linkLocalBase, linkLastRemoteClock;
 static bool linkClockSynchronized;
 
+static const struct retro_input_descriptor soloInputs[] = {
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP, "Up" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN, "Down" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT, "Left" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A, "A" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B, "B" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "Start" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "Select" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3, "Contrast Down" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3, "Contrast Up" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, "Fast Forward (hold)" },
+	{ 0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT,
+		RETRO_DEVICE_ID_ANALOG_X, "Left Stick X" },
+	{ 0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT,
+		RETRO_DEVICE_ID_ANALOG_Y, "Left Stick Y" },
+	{ 0 }
+};
+static const struct retro_input_descriptor sideBySideInputs[] = {
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP, "Up" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN, "Down" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT, "Left" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L, "B" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2, "A" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3, "Start" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "Select (both players)" },
+	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, "Fast Forward (hold)" },
+	{ 0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT,
+		RETRO_DEVICE_ID_ANALOG_X, "D-pad Left/Right" },
+	{ 0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT,
+		RETRO_DEVICE_ID_ANALOG_Y, "D-pad Up/Down" },
+	{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X, "Up" },
+	{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B, "Down" },
+	{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_Y, "Left" },
+	{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A, "Right" },
+	{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R, "B" },
+	{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, "A" },
+	{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3, "Start" },
+	{ 1, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "Select (both players)" },
+	{ 1, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT,
+		RETRO_DEVICE_ID_ANALOG_X, "D-pad Left/Right" },
+	{ 1, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT,
+		RETRO_DEVICE_ID_ANALOG_Y, "D-pad Up/Down" },
+	{ 0 }
+};
+static struct retro_input_descriptor dualInputs[27];
+
+static void setInputDescriptors(void) {
+	if (!dualMode) {
+		environCb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, (void*) soloInputs);
+	} else if (viewed == 2) {
+		environCb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, (void*) sideBySideInputs);
+	} else {
+		size_t count = sizeof(soloInputs) / sizeof(*soloInputs) - 1;
+		memcpy(dualInputs, soloInputs, count * sizeof(*soloInputs));
+		for (size_t i = 0; i < count; i++) {
+			dualInputs[count + i] = soloInputs[i];
+			dualInputs[count + i].port = 1;
+		}
+		environCb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, (void*) dualInputs);
+	}
+}
+
 enum { INTRO_SKIP_CLOCK_LIMIT = 4433000 * 12, LINK_PACKET_HEADER = 13 };
 enum { AUDIO_STEREO, AUDIO_MONO, AUDIO_SPEAKER };
 
@@ -401,7 +465,7 @@ void retro_set_environment(retro_environment_t cb) {
 			{ { "off", "Off" }, { "on", "On" }, { NULL, NULL } }, "off" },
 		{
 			"superwhizkid_dual_screen", "Screen",
-			"Choose Gamate 1, Gamate 2, both LCDs side by side, or a rotated head-to-head view. Composite-view audio follows Gamate 1; the debug full-framebuffer view remains a single screen.",
+			"Choose Gamate 1, Gamate 2, both LCDs side by side, or a rotated head-to-head view. Side by Side enables split controller mappings. Composite-view audio follows Gamate 1; the debug full-framebuffer view remains a single screen.",
 			{ { "1P", "Gamate 1" }, { "2P", "Gamate 2" },
 				{ "side_by_side", "Side by Side" }, { "head_to_head", "Head to Head" },
 				{ NULL, NULL } },
@@ -689,6 +753,7 @@ static void readOptions(void) {
 		flickerSnap[0] = flickerSnap[1] = true;
 		resetAudioPresentation();
 		setVideoGeometry();
+		setInputDescriptors();
 	}
 	var.key = "superwhizkid_lcd_ghosting";
 	var.value = NULL;
@@ -911,35 +976,7 @@ void retro_init(void) {
 	};
 	environCb(RETRO_ENVIRONMENT_SET_CONTROLLER_INFO,
 		(void*) (dualMode ? dualControllers : soloControllers));
-	static const struct retro_input_descriptor inputs[] = {
-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP, "Up" },
-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN, "Down" },
-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT, "Left" },
-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right" },
-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A, "A" },
-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B, "B" },
-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START, "Start" },
-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, "Select" },
-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3, "Contrast Down" },
-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3, "Contrast Up" },
-		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, "Fast Forward (hold)" },
-		{ 0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT,
-			RETRO_DEVICE_ID_ANALOG_X, "Left Stick X" },
-		{ 0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT,
-			RETRO_DEVICE_ID_ANALOG_Y, "Left Stick Y" },
-		{ 0 }
-	};
-	static struct retro_input_descriptor dualInputs[27];
-	if (dualMode) {
-		size_t inputCount = sizeof(inputs) / sizeof(*inputs) - 1;
-		memcpy(dualInputs, inputs, inputCount * sizeof(*inputs));
-		for (size_t i = 0; i < inputCount; i++) {
-			dualInputs[inputCount + i] = inputs[i];
-			dualInputs[inputCount + i].port = 1;
-		}
-	}
-	environCb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS,
-		(void*) (dualMode ? dualInputs : inputs));
+	setInputDescriptors();
 	static const struct retro_netpacket_callback netpacket = {
 		linkStart, linkReceive, linkStop, linkPoll, linkConnected, linkDisconnected,
 		"superwhizkid-gamate-link-1"
@@ -1014,11 +1051,14 @@ void retro_reset(void) {
 
 static void readInput(void) {
 	inputPollCb();
+	bool sideBySideControls = dualMode && viewed == 2;
 	setFastForwardOverride(!linkActive &&
 		inputStateCb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2));
 	uint8_t shortcuts = 0;
-	shortcuts |= inputStateCb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3) ? 1 : 0;
-	shortcuts |= inputStateCb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3) ? 2 : 0;
+	if (!sideBySideControls) {
+		shortcuts |= inputStateCb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L3) ? 1 : 0;
+		shortcuts |= inputStateCb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3) ? 2 : 0;
+	}
 	unsigned oldContrast = contrastLevel;
 	if ((shortcuts & 1) && !(contrastShortcutButtons & 1) && contrastLevel > 1) contrastLevel--;
 	if ((shortcuts & 2) && !(contrastShortcutButtons & 2) && contrastLevel < 16) contrastLevel++;
@@ -1031,6 +1071,49 @@ static void readInput(void) {
 		environCb(RETRO_ENVIRONMENT_SET_VARIABLE, &contrast);
 	}
 	contrastShortcutButtons = shortcuts;
+	if (sideBySideControls) {
+		uint8_t player1 = 0xFF;
+		uint8_t player2 = 0xFF;
+#define SIDE_BUTTON(buttons, port, id, bit) \
+		do { if (inputStateCb(port, RETRO_DEVICE_JOYPAD, 0, id)) buttons &= (uint8_t) ~(1u << bit); } while (0)
+		SIDE_BUTTON(player1, 0, RETRO_DEVICE_ID_JOYPAD_UP, 0);
+		SIDE_BUTTON(player1, 0, RETRO_DEVICE_ID_JOYPAD_DOWN, 1);
+		SIDE_BUTTON(player1, 0, RETRO_DEVICE_ID_JOYPAD_LEFT, 2);
+		SIDE_BUTTON(player1, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, 3);
+		SIDE_BUTTON(player1, 0, RETRO_DEVICE_ID_JOYPAD_L2, 4);
+		SIDE_BUTTON(player1, 0, RETRO_DEVICE_ID_JOYPAD_L, 5);
+		SIDE_BUTTON(player1, 0, RETRO_DEVICE_ID_JOYPAD_L3, 6);
+		SIDE_BUTTON(player1, 0, RETRO_DEVICE_ID_JOYPAD_SELECT, 7);
+		SIDE_BUTTON(player2, 1, RETRO_DEVICE_ID_JOYPAD_X, 0);
+		SIDE_BUTTON(player2, 1, RETRO_DEVICE_ID_JOYPAD_B, 1);
+		SIDE_BUTTON(player2, 1, RETRO_DEVICE_ID_JOYPAD_Y, 2);
+		SIDE_BUTTON(player2, 1, RETRO_DEVICE_ID_JOYPAD_A, 3);
+		SIDE_BUTTON(player2, 1, RETRO_DEVICE_ID_JOYPAD_R2, 4);
+		SIDE_BUTTON(player2, 1, RETRO_DEVICE_ID_JOYPAD_R, 5);
+		SIDE_BUTTON(player2, 1, RETRO_DEVICE_ID_JOYPAD_R3, 6);
+		SIDE_BUTTON(player2, 1, RETRO_DEVICE_ID_JOYPAD_SELECT, 7);
+#undef SIDE_BUTTON
+		int16_t analogX = inputStateCb(0, RETRO_DEVICE_ANALOG,
+			RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X);
+		int16_t analogY = inputStateCb(0, RETRO_DEVICE_ANALOG,
+			RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y);
+		if (analogY < -0x4000) player1 &= (uint8_t) ~(1u << 0);
+		if (analogY > 0x4000) player1 &= (uint8_t) ~(1u << 1);
+		if (analogX < -0x4000) player1 &= (uint8_t) ~(1u << 2);
+		if (analogX > 0x4000) player1 &= (uint8_t) ~(1u << 3);
+		analogX = inputStateCb(1, RETRO_DEVICE_ANALOG,
+			RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X);
+		analogY = inputStateCb(1, RETRO_DEVICE_ANALOG,
+			RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y);
+		if (analogY < -0x4000) player2 &= (uint8_t) ~(1u << 0);
+		if (analogY > 0x4000) player2 &= (uint8_t) ~(1u << 1);
+		if (analogX < -0x4000) player2 &= (uint8_t) ~(1u << 2);
+		if (analogX > 0x4000) player2 &= (uint8_t) ~(1u << 3);
+		gamate.buttons = player1;
+		secondMachine.buttons = player2;
+		pendingPresses = 0;
+		return;
+	}
 	uint8_t buttons = 0xFF;
 #define BUTTON(port, id, bit) do { if (inputStateCb(port, RETRO_DEVICE_JOYPAD, 0, id)) buttons &= ~(1 << bit); } while (0)
 	BUTTON(0, RETRO_DEVICE_ID_JOYPAD_UP, 0);
