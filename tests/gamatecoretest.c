@@ -175,7 +175,8 @@ static bool environment(unsigned command, void* data) {
 			if (!strcmp(option->key, "superwhizkid_dual_screen"))
 				dualScreenValues = option->values[0].value && !strcmp(option->values[0].value, "1P") &&
 					option->values[1].value && !strcmp(option->values[1].value, "2P") &&
-					!option->values[2].value;
+					option->values[2].value && !strcmp(option->values[2].value, "side_by_side") &&
+					!option->values[3].value;
 			if (!strcmp(option->key, "superwhizkid_dual_link"))
 				dualLinkValues = option->values[0].value && !strcmp(option->values[0].value, "on") &&
 					option->values[1].value && !strcmp(option->values[1].value, "off") &&
@@ -264,7 +265,8 @@ static bool environment(unsigned command, void* data) {
 			if (!strcmp(options->key, "superwhizkid_dual_screen"))
 				dualScreenValues = options->values[0].value && !strcmp(options->values[0].value, "1P") &&
 					options->values[1].value && !strcmp(options->values[1].value, "2P") &&
-					!options->values[2].value;
+					options->values[2].value && !strcmp(options->values[2].value, "side_by_side") &&
+					!options->values[3].value;
 			if (!strcmp(options->key, "superwhizkid_dual_link"))
 				dualLinkValues = options->values[0].value && !strcmp(options->values[0].value, "on") &&
 					options->values[1].value && !strcmp(options->values[1].value, "off") &&
@@ -320,7 +322,8 @@ static bool environment(unsigned command, void* data) {
 				dualModeValues = option->value && strstr(option->value,
 					"Local Two-Player Mode (requires core restart); off|on");
 			if (!strcmp(option->key, "superwhizkid_dual_screen"))
-				dualScreenValues = option->value && strstr(option->value, "Screen; 1P|2P");
+				dualScreenValues = option->value && strstr(option->value,
+					"Screen; 1P|2P|side_by_side");
 			if (!strcmp(option->key, "superwhizkid_dual_link"))
 				dualLinkValues = option->value && strstr(option->value, "Link Cable; on|off");
 		}
@@ -450,9 +453,9 @@ static bool environment(unsigned command, void* data) {
 }
 
 static void video(const void* data, unsigned width, unsigned height, size_t pitch) {
-	assert(data && (width == 160 || width == 256) &&
-		(height == 150 || height == 256) && pitch >= width * sizeof(uint16_t));
-	assert((width == 160) == (height == 150));
+	assert(data && (width == 160 || width == 256 || width == 320) &&
+		pitch >= width * sizeof(uint16_t));
+	assert((width == 160 || width == 320) ? height == 150 : height == 256);
 	lastVideoWidth = width;
 	lastVideoHeight = height;
 	const uint16_t* first = data;
@@ -464,10 +467,10 @@ static void video(const void* data, unsigned width, unsigned height, size_t pitc
 		fullFramebufferPixel = row10[0];
 		fullFramebufferOutline = row9[0] == 0xF800 && row10[255] == 0xF800 &&
 			row10[160] == 0xF800 && row160[0] == 0xF800;
-		for (unsigned y = 0; y < height; y++) {
-			const uint16_t* row = (const uint16_t*) ((const uint8_t*) data + y * pitch);
-			memcpy(capturedVideo + y * width, row, width * sizeof(*row));
-		}
+	}
+	for (unsigned y = 0; y < height; y++) {
+		const uint16_t* row = (const uint16_t*) ((const uint8_t*) data + y * pitch);
+		memcpy(capturedVideo + y * width, row, width * sizeof(*row));
 	}
 	frameIsGreyscale = true;
 	for (unsigned y = 0; y < height; y++) {
@@ -812,7 +815,7 @@ int main(int argc, char** argv) {
 	assert(lastVideoWidth == 256 && lastVideoHeight == 256 && fullFramebufferOutline);
 	assert(firstVideoPixel == 0xCE93 && fullFramebufferPixel == 0x8CEB);
 	assert(geometryUpdates == 1 && lastGeometry.base_width == 256 &&
-		lastGeometry.base_height == 256 && lastGeometry.max_width == 256 &&
+		lastGeometry.base_height == 256 && lastGeometry.max_width == 320 &&
 		lastGeometry.max_height == 256 && lastGeometry.aspect_ratio == 1.0f);
 	// The ordinary viewport wraps independently across the 256-pixel X axis and 200-row
 	// scrolling region.
@@ -851,7 +854,7 @@ int main(int argc, char** argv) {
 	p_retro_run();
 	assert(lastVideoWidth == 160 && lastVideoHeight == 150 && geometryUpdates == 2);
 	assert(lastGeometry.base_width == 160 && lastGeometry.base_height == 150 &&
-		lastGeometry.max_width == 256 && lastGeometry.max_height == 256);
+		lastGeometry.max_width == 320 && lastGeometry.max_height == 256);
 	fullFramebufferOption = "off";
 	static const unsigned ids[8] = {
 		RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_DOWN,
@@ -1431,6 +1434,33 @@ int main(int argc, char** argv) {
 	assert(p_retro_load_game(&game));
 	size_t dualStateSize = p_retro_serialize_size();
 	assert(dualStateSize == soloStateSize * 2);
+	uint16_t expectedScreens[2][160 * 150];
+	activeButton = secondActiveButton = ~0u;
+	p_retro_reset();
+	dualScreenOption = "side_by_side";
+	optionUpdate = true;
+	p_retro_run();
+	assert(lastVideoWidth == 320 && lastVideoHeight == 150 && geometryUpdates == 3);
+	assert(lastGeometry.base_width == 320 && lastGeometry.base_height == 150 &&
+		lastGeometry.max_width == 320 && lastGeometry.max_height == 256 &&
+		lastGeometry.aspect_ratio == (float) 320 / 150);
+	for (unsigned y = 0; y < 150; y++) {
+		memcpy(expectedScreens[0] + y * 160, capturedVideo + y * 320, 160 * sizeof(uint16_t));
+		memcpy(expectedScreens[1] + y * 160, capturedVideo + y * 320 + 160,
+			160 * sizeof(uint16_t));
+	}
+	dualScreenOption = "2P";
+	optionUpdate = true;
+	p_retro_reset();
+	p_retro_run();
+	assert(lastVideoWidth == 160 && lastVideoHeight == 150 && geometryUpdates == 4);
+	assert(!memcmp(capturedVideo, expectedScreens[1], sizeof(expectedScreens[1])));
+	dualScreenOption = "1P";
+	optionUpdate = true;
+	p_retro_reset();
+	p_retro_run();
+	assert(lastVideoWidth == 160 && lastVideoHeight == 150 && geometryUpdates == 5);
+	assert(!memcmp(capturedVideo, expectedScreens[0], sizeof(expectedScreens[0])));
 	uint8_t* primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 	assert(primaryRam);
 	primaryRam[2] = 0; /* pause primary synthetic firmware's controller read */
@@ -1440,6 +1470,10 @@ int main(int argc, char** argv) {
 	uint8_t* stateAfterPad2 = malloc(dualStateSize);
 	uint8_t* stateRoundTrip = malloc(dualStateSize);
 	assert(stateBeforePad2 && stateAfterPad2 && stateRoundTrip);
+	p_retro_reset();
+	primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	primaryRam[2] = 0;
+	primaryRam[4] = 0;
 	p_retro_run();
 	assert(p_retro_serialize(stateBeforePad2, dualStateSize));
 	p_retro_reset();

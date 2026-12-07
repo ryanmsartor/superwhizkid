@@ -26,8 +26,13 @@ static unsigned viewed;
 static bool dualLink = true;
 static int16_t otherAudio[4096 * 2];
 static bool loaded;
-enum { DEBUG_FRAMEBUFFER_WIDTH = 256, DEBUG_FRAMEBUFFER_HEIGHT = 256 };
-static uint16_t video[DEBUG_FRAMEBUFFER_WIDTH * DEBUG_FRAMEBUFFER_HEIGHT];
+enum {
+	DEBUG_FRAMEBUFFER_WIDTH = 256,
+	DEBUG_FRAMEBUFFER_HEIGHT = 256,
+	SIDE_BY_SIDE_WIDTH = GAMATE_WIDTH * 2
+};
+static uint16_t video[SIDE_BY_SIDE_WIDTH * DEBUG_FRAMEBUFFER_HEIGHT];
+static uint16_t lcdVideo[2][GAMATE_WIDTH * GAMATE_HEIGHT];
 static int16_t audio[2048 * 2];
 static bool tapLatch, skipIntro;
 static bool fullFramebuffer;
@@ -84,12 +89,12 @@ static const struct AutoProfile autoProfiles[] = {
 static const struct AutoProfile* loadedAutoProfile;
 static unsigned selectedPaletteIndex;
 static uint16_t shades[3 * 256 + 1];
-static uint16_t lcdLevel[GAMATE_WIDTH * GAMATE_HEIGHT];
+static uint16_t lcdLevel[2][GAMATE_WIDTH * GAMATE_HEIGHT];
 static unsigned lcdDarken = 256, lcdFade = 256;
-static uint8_t flickerPixel[GAMATE_WIDTH * GAMATE_HEIGHT];
-static uint8_t flickerPending[GAMATE_WIDTH * GAMATE_HEIGHT];
-static uint8_t flickerPendingFrames[GAMATE_WIDTH * GAMATE_HEIGHT];
-static bool lcdSnap = true, flickerSnap = true;
+static uint8_t flickerPixel[2][GAMATE_WIDTH * GAMATE_HEIGHT];
+static uint8_t flickerPending[2][GAMATE_WIDTH * GAMATE_HEIGHT];
+static uint8_t flickerPendingFrames[2][GAMATE_WIDTH * GAMATE_HEIGHT];
+static bool lcdSnap[2] = { true, true }, flickerSnap[2] = { true, true };
 static retro_netpacket_send_t linkSend;
 static uint16_t linkLocalId, linkPeerId;
 static bool linkActive, linkPeerConnected, linkCanSend;
@@ -400,8 +405,9 @@ void retro_set_environment(retro_environment_t cb) {
 			{ { "off", "Off" }, { "on", "On" }, { NULL, NULL } }, "off" },
 		{
 			"superwhizkid_dual_screen", "Screen",
-			"Which Gamate this device shows and hears when Local Two-Player Mode is enabled.",
-			{ { "1P", "Gamate 1" }, { "2P", "Gamate 2" }, { NULL, NULL } },
+			"Choose Gamate 1, Gamate 2, or both LCDs side by side. Side-by-side audio follows Gamate 1; the debug full-framebuffer view remains a single screen.",
+			{ { "1P", "Gamate 1" }, { "2P", "Gamate 2" },
+				{ "side_by_side", "Side by Side" }, { NULL, NULL } },
 			"1P"
 		},
 		{
@@ -423,7 +429,7 @@ void retro_set_environment(retro_environment_t cb) {
 		{ "superwhizkid_bios", "BIOS Priority (SWK built-in); umc|bit|swk" },
 		{ "superwhizkid_skip_intro", "Skip BIOS intro; off|on" },
 		{ "superwhizkid_dual_mode", "Local Two-Player Mode (requires core restart); off|on" },
-		{ "superwhizkid_dual_screen", "Screen; 1P|2P" },
+		{ "superwhizkid_dual_screen", "Screen; 1P|2P|side_by_side" },
 		{ "superwhizkid_dual_link", "Link Cable; on|off" },
 		{ NULL, NULL }
 	};
@@ -589,12 +595,15 @@ static void buildShades(void) {
 }
 
 static void setVideoGeometry(void) {
+	bool sideBySide = dualMode && viewed == 2 && !fullFramebuffer;
 	struct retro_game_geometry geometry = {
-		.base_width = fullFramebuffer ? DEBUG_FRAMEBUFFER_WIDTH : GAMATE_WIDTH,
+		.base_width = fullFramebuffer ? DEBUG_FRAMEBUFFER_WIDTH :
+			sideBySide ? SIDE_BY_SIDE_WIDTH : GAMATE_WIDTH,
 		.base_height = fullFramebuffer ? DEBUG_FRAMEBUFFER_HEIGHT : GAMATE_HEIGHT,
-		.max_width = DEBUG_FRAMEBUFFER_WIDTH,
+		.max_width = SIDE_BY_SIDE_WIDTH,
 		.max_height = DEBUG_FRAMEBUFFER_HEIGHT,
-		.aspect_ratio = fullFramebuffer ? 1.0f : 160.0f / 150.0f
+		.aspect_ratio = fullFramebuffer ? 1.0f :
+			sideBySide ? (float) SIDE_BY_SIDE_WIDTH / GAMATE_HEIGHT : 160.0f / 150.0f
 	};
 	environCb(RETRO_ENVIRONMENT_SET_GEOMETRY, &geometry);
 }
@@ -664,10 +673,17 @@ static void readOptions(void) {
 	}
 	var.key = "superwhizkid_dual_screen";
 	var.value = NULL;
-	unsigned newViewed = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
-		!strcmp(var.value, "2P") ? 1 : 0;
-	if (newViewed != viewed) { lcdSnap = flickerSnap = true; resetAudioPresentation(); }
-	viewed = newViewed;
+	const char* screen = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value ?
+		var.value : "1P";
+	unsigned newViewed = !strcmp(screen, "side_by_side") ? 2 :
+		!strcmp(screen, "2P") ? 1 : 0;
+	if (newViewed != viewed) {
+		viewed = newViewed;
+		lcdSnap[0] = lcdSnap[1] = true;
+		flickerSnap[0] = flickerSnap[1] = true;
+		resetAudioPresentation();
+		setVideoGeometry();
+	}
 	var.key = "superwhizkid_dual_link";
 	var.value = NULL;
 	dualLink = !(environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value && !strcmp(var.value, "off"));
@@ -694,7 +710,8 @@ static void readOptions(void) {
 		reduceFlicker = !strcmp(flickerValue, "on") ? 1 :
 			flickerValue[0] >= '1' && flickerValue[0] <= '3' && !flickerValue[1] ?
 			(unsigned) (flickerValue[0] - '0') : 0;
-	if (reduceFlicker != flickerReduction) flickerSnap = true;
+	if (reduceFlicker != flickerReduction)
+		flickerSnap[0] = flickerSnap[1] = true;
 	flickerReduction = reduceFlicker;
 
 	var.key = "superwhizkid_debug_full_framebuffer";
@@ -707,78 +724,81 @@ static void readOptions(void) {
 	}
 	if (loaded && wasRawPresentation &&
 			(flickerReduction || lcdDarken != 256 || lcdFade != 256)) {
-		const uint16_t* frameBuffer = dualMode && viewed ?
-			secondMachine.frameBuffer : gamate.frameBuffer;
-		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
-			uint8_t raw = frameBuffer[i] & 3;
-			flickerPixel[i] = raw;
-			flickerPendingFrames[i] = 0;
-			lcdLevel[i] = raw * 256;
+		unsigned firstMachine = dualMode && viewed == 2 ? 0 : dualMode ? viewed : 0;
+		unsigned endMachine = dualMode && viewed == 2 ? 2 : firstMachine + 1;
+		for (unsigned machine = firstMachine; machine < endMachine; machine++) {
+			const uint16_t* frameBuffer = machine ? secondMachine.frameBuffer : gamate.frameBuffer;
+			for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
+				uint8_t raw = frameBuffer[i] & 3;
+				flickerPixel[machine][i] = raw;
+				flickerPendingFrames[machine][i] = 0;
+				lcdLevel[machine][i] = raw * 256;
+			}
+			lcdSnap[machine] = flickerSnap[machine] = false;
 		}
-		lcdSnap = flickerSnap = false;
 	}
 }
 
 // Estimated physical-panel response; raw LCD-controller output remains available with rates at 256.
-static uint8_t reduceFlickerPixel(size_t i, uint8_t raw) {
-	if (flickerSnap) {
-		flickerPixel[i] = raw;
-		flickerPendingFrames[i] = 0;
-	} else if (raw >= flickerPixel[i]) {
-		flickerPixel[i] = raw;
-		flickerPendingFrames[i] = 0;
-	} else if (flickerPendingFrames[i] && flickerPending[i] == raw &&
-			++flickerPendingFrames[i] > flickerReduction) {
-		flickerPixel[i] = raw;
-		flickerPendingFrames[i] = 0;
-	} else if (!flickerPendingFrames[i] || flickerPending[i] != raw) {
-		flickerPending[i] = raw;
-		flickerPendingFrames[i] = 1;
+static uint8_t reduceFlickerPixel(unsigned machine, size_t i, uint8_t raw) {
+	if (flickerSnap[machine]) {
+		flickerPixel[machine][i] = raw;
+		flickerPendingFrames[machine][i] = 0;
+	} else if (raw >= flickerPixel[machine][i]) {
+		flickerPixel[machine][i] = raw;
+		flickerPendingFrames[machine][i] = 0;
+	} else if (flickerPendingFrames[machine][i] && flickerPending[machine][i] == raw &&
+			++flickerPendingFrames[machine][i] > flickerReduction) {
+		flickerPixel[machine][i] = raw;
+		flickerPendingFrames[machine][i] = 0;
+	} else if (!flickerPendingFrames[machine][i] || flickerPending[machine][i] != raw) {
+		flickerPending[machine][i] = raw;
+		flickerPendingFrames[machine][i] = 1;
 	}
-	return flickerPixel[i];
+	return flickerPixel[machine][i];
 }
 
-static void renderLcd(const uint16_t* frameBuffer) {
+static void renderLcd(const uint16_t* frameBuffer, unsigned machine, uint16_t* output) {
 	if (!flickerReduction && lcdDarken == 256 && lcdFade == 256) {
 		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
 			uint8_t raw = frameBuffer[i] & 3;
-			video[i] = activePalette[raw];
+			output[i] = activePalette[raw];
 		}
-		lcdSnap = flickerSnap = false;
+		lcdSnap[machine] = flickerSnap[machine] = false;
 		return;
 	}
 	if (flickerReduction && lcdDarken == 256 && lcdFade == 256) {
 		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
-			uint8_t pixel = reduceFlickerPixel(i, frameBuffer[i] & 3);
-			lcdLevel[i] = pixel * 256;
-			video[i] = activePalette[pixel];
+			uint8_t pixel = reduceFlickerPixel(machine, i, frameBuffer[i] & 3);
+			lcdLevel[machine][i] = pixel * 256;
+			output[i] = activePalette[pixel];
 		}
-		lcdSnap = flickerSnap = false;
+		lcdSnap[machine] = flickerSnap[machine] = false;
 		return;
 	}
 	if (!flickerReduction) {
 		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
-			int target = (frameBuffer[i] & 3) * 256, level = lcdLevel[i];
+			int target = (frameBuffer[i] & 3) * 256, level = lcdLevel[machine][i];
 			int rate = target > level ? lcdDarken : lcdFade;
 			int step = (target - level) * rate / 256;
-			level = lcdSnap || !step ? target : level + step;
-			lcdLevel[i] = (uint16_t) level;
-			video[i] = shades[level];
+			level = lcdSnap[machine] || !step ? target : level + step;
+			lcdLevel[machine][i] = (uint16_t) level;
+			output[i] = shades[level];
 		}
-		lcdSnap = flickerSnap = false;
+		lcdSnap[machine] = flickerSnap[machine] = false;
 		return;
 	}
 	for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
-		int target = reduceFlickerPixel(i, frameBuffer[i] & 3) * 256;
-		int level = lcdLevel[i];
+		int target = reduceFlickerPixel(machine, i, frameBuffer[i] & 3) * 256;
+		int level = lcdLevel[machine][i];
 		int rate = target > level ? lcdDarken : lcdFade;
 		int step = (target - level) * rate / 256;
-		level = lcdSnap || !step ? target : level + step;
-		lcdLevel[i] = (uint16_t) level;
-		video[i] = shades[level];
+		level = lcdSnap[machine] || !step ? target : level + step;
+		lcdLevel[machine][i] = (uint16_t) level;
+		output[i] = shades[level];
 	}
-	lcdSnap = false;
-	flickerSnap = false;
+	lcdSnap[machine] = false;
+	flickerSnap[machine] = false;
 }
 
 static void drawDebugBox(unsigned x, unsigned y, unsigned width, unsigned height,
@@ -924,11 +944,13 @@ void retro_get_system_info(struct retro_system_info* info) {
 
 void retro_get_system_av_info(struct retro_system_av_info* info) {
 	memset(info, 0, sizeof(*info));
-	info->geometry.base_width = fullFramebuffer ? DEBUG_FRAMEBUFFER_WIDTH : GAMATE_WIDTH;
+	info->geometry.base_width = fullFramebuffer ? DEBUG_FRAMEBUFFER_WIDTH :
+		dualMode && viewed == 2 ? SIDE_BY_SIDE_WIDTH : GAMATE_WIDTH;
 	info->geometry.base_height = fullFramebuffer ? DEBUG_FRAMEBUFFER_HEIGHT : GAMATE_HEIGHT;
-	info->geometry.max_width = DEBUG_FRAMEBUFFER_WIDTH;
+	info->geometry.max_width = SIDE_BY_SIDE_WIDTH;
 	info->geometry.max_height = DEBUG_FRAMEBUFFER_HEIGHT;
-	info->geometry.aspect_ratio = fullFramebuffer ? 1.0f : 160.0f / 150.0f;
+	info->geometry.aspect_ratio = fullFramebuffer ? 1.0f :
+		dualMode && viewed == 2 ? (float) SIDE_BY_SIDE_WIDTH / GAMATE_HEIGHT : 160.0f / 150.0f;
 	info->timing.fps = 4433000.0 / 72900.0;
 	info->timing.sample_rate = 48000.0;
 }
@@ -966,7 +988,8 @@ void retro_reset(void) {
 	if (dualMode) gamateReset(&secondMachine);
 	resetAudioPresentation();
 	if (skipIntro) skipIntroOrReset();
-	lcdSnap = flickerSnap = true;
+	lcdSnap[0] = lcdSnap[1] = true;
+	flickerSnap[0] = flickerSnap[1] = true;
 }
 
 static void readInput(void) {
@@ -1045,10 +1068,11 @@ void retro_run(void) {
 	readInput();
 	uint64_t controllerReads = gamate.diagnostics.controllerReads;
 	struct Gamate* display = &gamate;
+	unsigned displayMachine = viewed == 1 ? 1 : 0;
 	if (dualMode) {
-		display = viewed ? &secondMachine : &gamate;
+		display = displayMachine ? &secondMachine : &gamate;
 		gamateSetAudio(display, audio, sizeof(audio) / sizeof(audio[0]) / 2, 48000);
-		gamateSetAudio(viewed ? &gamate : &secondMachine, otherAudio,
+		gamateSetAudio(displayMachine ? &gamate : &secondMachine, otherAudio,
 			sizeof(otherAudio) / sizeof(otherAudio[0]) / 2, 48000);
 		runDualFrame();
 	} else {
@@ -1060,9 +1084,22 @@ void retro_run(void) {
 		linkCanSend = false;
 		if (gamate.diagnostics.controllerReads != controllerReads) pendingPresses = 0;
 	}
-	renderLcd(display->frameBuffer);
-	if (fullFramebuffer) renderFullFramebuffer(display);
-	unsigned videoWidth = fullFramebuffer ? DEBUG_FRAMEBUFFER_WIDTH : GAMATE_WIDTH;
+	if (fullFramebuffer) {
+		renderFullFramebuffer(display);
+	} else if (dualMode && viewed == 2) {
+		renderLcd(gamate.frameBuffer, 0, lcdVideo[0]);
+		renderLcd(secondMachine.frameBuffer, 1, lcdVideo[1]);
+		for (unsigned y = 0; y < GAMATE_HEIGHT; y++) {
+			uint16_t* row = video + y * SIDE_BY_SIDE_WIDTH;
+			memcpy(row, lcdVideo[0] + y * GAMATE_WIDTH, GAMATE_WIDTH * sizeof(*row));
+			memcpy(row + GAMATE_WIDTH, lcdVideo[1] + y * GAMATE_WIDTH,
+				GAMATE_WIDTH * sizeof(*row));
+		}
+	} else {
+		renderLcd(display->frameBuffer, displayMachine, video);
+	}
+	unsigned videoWidth = fullFramebuffer ? DEBUG_FRAMEBUFFER_WIDTH :
+		dualMode && viewed == 2 ? SIDE_BY_SIDE_WIDTH : GAMATE_WIDTH;
 	unsigned videoHeight = fullFramebuffer ? DEBUG_FRAMEBUFFER_HEIGHT : GAMATE_HEIGHT;
 	videoCb(video, videoWidth, videoHeight, videoWidth * sizeof(*video));
 	size_t frames = display->audioCount < display->audioCapacity ?
@@ -1143,7 +1180,8 @@ bool retro_load_game(const struct retro_game_info* game) {
 	contrastShortcutButtons = 0;
 	clearReceivedLink();
 	if (skipIntro) skipIntroOrReset();
-	lcdSnap = flickerSnap = true;
+	lcdSnap[0] = lcdSnap[1] = true;
+	flickerSnap[0] = flickerSnap[1] = true;
 	resetAudioPresentation();
 	loaded = true;
 	return true;
@@ -1198,7 +1236,8 @@ bool retro_unserialize(const void* data, size_t size) {
 	}
 	clearReceivedLink();
 	contrastShortcutButtons = 0;
-	lcdSnap = flickerSnap = true;
+	lcdSnap[0] = lcdSnap[1] = true;
+	flickerSnap[0] = flickerSnap[1] = true;
 	resetAudioPresentation();
 	return true;
 }

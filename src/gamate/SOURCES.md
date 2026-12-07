@@ -743,7 +743,11 @@ copied into the repository, build output, tests, or releases.
   pair rejection without mutation, and switching back to solo on restart. A direct comparison with
   the preserved dual build matched video and audio hashes for five cartridges under UMC, Bit, and
   embedded SWK BIOS selection (1,000 frames each, 15 combinations). No external hardware or
-  firmware source informed this frontend-only change.
+  firmware source informed this frontend-only change. The Screen option also supports a 320×150
+  side-by-side composition of both 160×150 LCD views, with separate ghosting and redraw-filter
+  history for each machine. Audio follows Gamate 1 in this layout, and the debug full-framebuffer
+  view remains a single selected machine. The synthetic integration test checks live geometry and
+  confirms each side matches the corresponding 1P or 2P selection.
 - A direct solo-core timing comparison ran 2,000 frames after 100 warm-up frames for five local
   cartridges, under UMC, Bit, and embedded SWK BIOS selection, with two paired runs per combination
   against the preserved pre-merge core (30 pairs total). The aggregate elapsed time was 0.02%
