@@ -72,6 +72,8 @@ jobs:
           cmake --build build-bios --parallel "$(nproc)" \
             --target gamatebiosprototypetest gamate-experimental-bios
           test "$(stat -c %s build-bios/gamate_bios_swk.bin)" -eq 4096
+          python3 tools/embed-binary.py build-bios/gamate_bios_swk.bin \
+            build-bios/gamate_bios_swk_embedded.c
           mkdir -p output/bios
           cp build-bios/gamate_bios_swk.bin output/bios/
 
@@ -86,7 +88,7 @@ jobs:
             bash -c '
               set -euo pipefail
               cmake -S . -B build-arm64 -DCMAKE_BUILD_TYPE=Release \
-                -DSUPERWHIZKID_SWK_BIOS_BIN=/src/build-bios/gamate_bios_swk.bin
+                -DSUPERWHIZKID_SWK_BIOS_C=/src/build-bios/gamate_bios_swk_embedded.c
               cmake --build build-arm64 --parallel "$(nproc)" --target superwhizkid_libretro
             '
           cp build-arm64/superwhizkid_libretro.so output/cores64/
@@ -102,7 +104,7 @@ jobs:
             bash -c '
               set -euo pipefail
               cmake -S . -B build-armhf -DCMAKE_BUILD_TYPE=Release \
-                -DSUPERWHIZKID_SWK_BIOS_BIN=/src/build-bios/gamate_bios_swk.bin \
+                -DSUPERWHIZKID_SWK_BIOS_C=/src/build-bios/gamate_bios_swk_embedded.c \
                 -DCMAKE_C_FLAGS="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard"
               cmake --build build-armhf --parallel "$(nproc)" --target superwhizkid_libretro
             '

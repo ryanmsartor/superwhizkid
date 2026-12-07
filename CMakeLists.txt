@@ -119,22 +119,18 @@ if(SUPERWHIZKID_EXPERIMENTAL_BIOS)
 endif()
 
 # The libretro cores always carry the independently authored SWK BIOS as their last-resort BIOS.
-# Cross-build workflows may generate the firmware once on the host and pass the binary into
-# toolchain containers that do not include cc65.
-set(SUPERWHIZKID_SWK_BIOS_BIN "" CACHE FILEPATH
-	"Prebuilt 4 KiB SWK BIOS binary to embed in the libretro core")
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
+# Cross-build workflows may generate this C source on the host and pass it into toolchain
+# containers that do not include cc65 or Python.
+set(SUPERWHIZKID_SWK_BIOS_C "" CACHE FILEPATH
+	"Pre-generated C source containing the embedded SWK BIOS")
 set(EMBEDDED_SWK_BIOS "${CMAKE_CURRENT_BINARY_DIR}/gamate_bios_swk_embedded.c")
-if(SUPERWHIZKID_SWK_BIOS_BIN)
-	if(NOT EXISTS "${SUPERWHIZKID_SWK_BIOS_BIN}")
-		message(FATAL_ERROR "SUPERWHIZKID_SWK_BIOS_BIN does not exist: ${SUPERWHIZKID_SWK_BIOS_BIN}")
+if(SUPERWHIZKID_SWK_BIOS_C)
+	if(NOT EXISTS "${SUPERWHIZKID_SWK_BIOS_C}")
+		message(FATAL_ERROR "SUPERWHIZKID_SWK_BIOS_C does not exist: ${SUPERWHIZKID_SWK_BIOS_C}")
 	endif()
-	add_custom_command(OUTPUT "${EMBEDDED_SWK_BIOS}"
-		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed-binary.py"
-			"${SUPERWHIZKID_SWK_BIOS_BIN}" "${EMBEDDED_SWK_BIOS}"
-		DEPENDS "${SUPERWHIZKID_SWK_BIOS_BIN}" tools/embed-binary.py
-		VERBATIM)
+	set(EMBEDDED_SWK_BIOS "${SUPERWHIZKID_SWK_BIOS_C}")
 else()
+	find_package(Python3 REQUIRED COMPONENTS Interpreter)
 	if(NOT SUPERWHIZKID_CA65)
 		find_program(SUPERWHIZKID_CA65 ca65)
 	endif()
@@ -142,7 +138,7 @@ else()
 		find_program(SUPERWHIZKID_LD65 ld65)
 	endif()
 	if(NOT SUPERWHIZKID_CA65 OR NOT SUPERWHIZKID_LD65)
-		message(FATAL_ERROR "Building libretro cores requires ca65 and ld65 from cc65, or SUPERWHIZKID_SWK_BIOS_BIN")
+		message(FATAL_ERROR "Building libretro cores requires ca65 and ld65 from cc65, or SUPERWHIZKID_SWK_BIOS_C")
 	endif()
 	set(EMBEDDED_SWK_BIN "${CMAKE_CURRENT_BINARY_DIR}/gamate_bios_swk_embedded.bin")
 	set(EMBEDDED_SWK_OBJECT "${CMAKE_CURRENT_BINARY_DIR}/embedded-gamate-bios.o")
