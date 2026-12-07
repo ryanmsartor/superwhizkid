@@ -959,6 +959,15 @@ copied into the repository, build output, tests, or releases.
   despite `$A5`'s slightly higher raw frequency. Source-order frequency alone did not predict the
   fastest generated path, and simply moving a `switch` case had previously produced identical
   machine code.
+- `$D0` BNE was tested as a further fast path in two positions: immediately after the `$C9` path,
+  before grouped dispatch, and after grouped dispatch immediately before the general `switch`. Three
+  alternating full-corpus UMC/controller-cycle rounds matched baseline output for all 186 runs per
+  candidate. The `$C9`-adjacent placement was slower by 0.35%, 0.35%, and 0.42% per round (0.38%
+  average paired per-game regression) and added 16 text bytes. The pre-switch placement was slower by
+  0.13%, 0.27%, and 0.20% (0.21% average paired per-game regression) and added 116 text bytes. It
+  was the less costly placement but still slower in aggregate and on 51 of 62 games. Neither
+  candidate was retained; `$D0` remains in the general switch. These are local host results and do
+  not establish behavior on another compiler or target.
 - Final validation passed all four standard CTest targets and the 1,000-frame, 62-cartridge sweep
   under both UMC and Bit BIOSes (124/124). Counter builds and benchmark harnesses were temporary;
   no ROM or BIOS bytes or generated reports were retained in the repository. No external emulator
