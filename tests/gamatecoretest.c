@@ -39,7 +39,7 @@ static const char* dualScreenOption = "1P";
 static bool optionUpdate, modernOptions, legacyOptions, supportModernOptions = true;
 static unsigned coreOptionsVersion = 2;
 static unsigned dualModeReads, controllerPortCount;
-static bool sideBySideInputDescriptors;
+static bool sideBySideInputDescriptors, headToHeadInputDescriptors;
 static struct retro_core_options_update_display_callback optionsDisplayCallback;
 static unsigned customOptionsShown, customOptionsHidden;
 static bool sawPaletteLight, frameIsGreyscale;
@@ -431,6 +431,10 @@ static bool environment(unsigned command, void* data) {
 		const struct retro_input_descriptor* descriptors = data;
 		bool p1Start = false, p2Start = false, p1Stick = false, p2Stick = false;
 		bool p2FaceUp = false, p1Shoulders = false, p2Shoulders = false;
+		bool p1Select = false, p2Select = false;
+		bool p1UpLeft = false, p1RightUp = false, p1DownRight = false, p1LeftDown = false;
+		bool p1StickA = false, p1StickB = false;
+		bool p2FaceA = false, p2FaceB = false, p2RotatedX = false, p2RotatedY = false;
 		for (const struct retro_input_descriptor* input = descriptors;
 				input && input->description; input++) {
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_L3 &&
@@ -447,9 +451,42 @@ static bool environment(unsigned command, void* data) {
 				!strcmp(input->description, "B") && input->index == 0) p1Shoulders = true;
 			if (input->port == 1 && input->id == RETRO_DEVICE_ID_JOYPAD_R2 &&
 				!strcmp(input->description, "A") && input->index == 0) p2Shoulders = true;
+			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_SELECT &&
+				!strcmp(input->description, "Select")) p1Select = true;
+			if (input->port == 1 && input->id == RETRO_DEVICE_ID_JOYPAD_START &&
+				!strcmp(input->description, "Select")) p2Select = true;
+			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_UP &&
+				!strcmp(input->description, "Left")) p1UpLeft = true;
+			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_RIGHT &&
+				!strcmp(input->description, "Up")) p1RightUp = true;
+			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_DOWN &&
+				!strcmp(input->description, "Right")) p1DownRight = true;
+			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_LEFT &&
+				!strcmp(input->description, "Down")) p1LeftDown = true;
+			if (input->port == 0 && input->device == RETRO_DEVICE_ANALOG &&
+				input->index == RETRO_DEVICE_INDEX_ANALOG_LEFT &&
+				!strcmp(input->description, "A (stick up/down)")) p1StickA = true;
+			if (input->port == 0 && input->device == RETRO_DEVICE_ANALOG &&
+				input->index == RETRO_DEVICE_INDEX_ANALOG_LEFT &&
+				!strcmp(input->description, "B (stick left/right)")) p1StickB = true;
+			if (input->port == 1 && input->device == RETRO_DEVICE_ANALOG &&
+				input->index == RETRO_DEVICE_INDEX_ANALOG_RIGHT &&
+				input->id == RETRO_DEVICE_ID_ANALOG_X &&
+				strstr(input->description, "Rotated D-pad")) p2RotatedX = true;
+			if (input->port == 1 && input->device == RETRO_DEVICE_ANALOG &&
+				input->index == RETRO_DEVICE_INDEX_ANALOG_RIGHT &&
+				input->id == RETRO_DEVICE_ID_ANALOG_Y &&
+				strstr(input->description, "Rotated D-pad")) p2RotatedY = true;
+			if (input->port == 1 && input->id == RETRO_DEVICE_ID_JOYPAD_X &&
+				!strcmp(input->description, "A") && input->index == 0) p2FaceA = true;
+			if (input->port == 1 && input->id == RETRO_DEVICE_ID_JOYPAD_A &&
+				!strcmp(input->description, "B") && input->index == 0) p2FaceB = true;
 		}
 		sideBySideInputDescriptors = p1Start && p2Start && p1Stick && p2Stick &&
-			p2FaceUp && p1Shoulders && p2Shoulders;
+			p2FaceUp && p1Shoulders && p2Shoulders && p1Select && p2Select;
+		headToHeadInputDescriptors = p1UpLeft && p1RightUp && p1DownRight && p1LeftDown &&
+			p1StickA && p1StickB &&
+			p2FaceA && p2FaceB && p2RotatedX && p2RotatedY && p2Select;
 		return true;
 	}
 	case RETRO_ENVIRONMENT_SET_MESSAGE:
@@ -1555,7 +1592,7 @@ int main(int argc, char** argv) {
 	static const unsigned p2ButtonIds[] = {
 		RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_A,
 		RETRO_DEVICE_ID_JOYPAD_R, RETRO_DEVICE_ID_JOYPAD_R2,
-		RETRO_DEVICE_ID_JOYPAD_R3, RETRO_DEVICE_ID_JOYPAD_SELECT
+		RETRO_DEVICE_ID_JOYPAD_R3, RETRO_DEVICE_ID_JOYPAD_START
 	};
 	for (unsigned i = 0; i < sizeof(p2ButtonIds) / sizeof(*p2ButtonIds); i++) {
 		p_retro_reset();
@@ -1569,6 +1606,14 @@ int main(int argc, char** argv) {
 		assert(memcmp(stateBeforePad2 + soloStateSize, stateRoundTrip + soloStateSize,
 			soloStateSize));
 	}
+	p_retro_reset();
+	primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	primaryRam[2] = 0;
+	primaryRam[4] = 0;
+	secondActiveButton = RETRO_DEVICE_ID_JOYPAD_SELECT;
+	p_retro_run();
+	assert(p_retro_serialize(stateRoundTrip, dualStateSize));
+	assert(!memcmp(stateBeforePad2, stateRoundTrip, dualStateSize));
 	p_retro_reset();
 	primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 	primaryRam[2] = 0;
@@ -1590,6 +1635,97 @@ int main(int argc, char** argv) {
 	assert(!memcmp(stateAfterPad2, stateRoundTrip, dualStateSize));
 	assert(!p_retro_unserialize(stateRoundTrip, dualStateSize - 1));
 	assert(p_retro_unserialize(stateBeforePad2, dualStateSize));
+	dualScreenOption = "head_to_head";
+	optionUpdate = true;
+	p_retro_reset();
+	p_retro_run();
+	assert(lastVideoWidth == 300 && lastVideoHeight == 160 && geometryUpdates == 8);
+	assert(headToHeadInputDescriptors);
+	primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	activeButton = secondActiveButton = ~0u;
+	extraActiveButton[0] = extraActiveButton[1] = ~0u;
+	activeAnalogX = activeAnalogY = activeRightAnalogX = activeRightAnalogY = 0;
+	static const unsigned p1PhysicalDirections[] = {
+		RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_RIGHT,
+		RETRO_DEVICE_ID_JOYPAD_DOWN, RETRO_DEVICE_ID_JOYPAD_LEFT
+	};
+	static const uint8_t p1LogicalButtons[] = { 0xFB, 0xFE, 0xF7, 0xFD };
+	for (unsigned i = 0; i < sizeof(p1PhysicalDirections) / sizeof(*p1PhysicalDirections); i++) {
+		activeButton = p1PhysicalDirections[i];
+		p_retro_run();
+		assert(primaryRam[0] == p1LogicalButtons[i]);
+	}
+	activeButton = ~0u;
+	static const int16_t p1StickAxes[][2] = {
+		{ 0, -32767 }, { 0, 32767 }, { -32767, 0 }, { 32767, 0 }
+	};
+	static const uint8_t p1StickButtons[] = { 0xEF, 0xEF, 0xDF, 0xDF };
+	for (unsigned i = 0; i < sizeof(p1StickAxes) / sizeof(*p1StickAxes); i++) {
+		activeAnalogX = p1StickAxes[i][0];
+		activeAnalogY = p1StickAxes[i][1];
+		p_retro_run();
+		assert(primaryRam[0] == p1StickButtons[i]);
+	}
+	activeAnalogX = activeAnalogY = 0;
+	static const unsigned p1HeadButtons[] = {
+		RETRO_DEVICE_ID_JOYPAD_L3, RETRO_DEVICE_ID_JOYPAD_SELECT
+	};
+	static const uint8_t p1HeadValues[] = { 0xBF, 0x7F };
+	for (unsigned i = 0; i < sizeof(p1HeadButtons) / sizeof(*p1HeadButtons); i++) {
+		activeButton = p1HeadButtons[i];
+		p_retro_run();
+		assert(primaryRam[0] == p1HeadValues[i]);
+	}
+	assert(!strcmp(contrastOption, "8")); /* L3 remains Start rather than a contrast shortcut. */
+	activeButton = ~0u;
+	p_retro_reset();
+	primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	primaryRam[2] = 0;
+	primaryRam[4] = 0;
+	p_retro_run();
+	assert(p_retro_serialize(stateBeforePad2, dualStateSize));
+	static const unsigned p2HeadButtons[] = {
+		RETRO_DEVICE_ID_JOYPAD_X, RETRO_DEVICE_ID_JOYPAD_A,
+		RETRO_DEVICE_ID_JOYPAD_R3, RETRO_DEVICE_ID_JOYPAD_START
+	};
+	for (unsigned i = 0; i < sizeof(p2HeadButtons) / sizeof(*p2HeadButtons); i++) {
+		p_retro_reset();
+		primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+		primaryRam[2] = 0;
+		primaryRam[4] = 0;
+		secondActiveButton = p2HeadButtons[i];
+		p_retro_run();
+		assert(p_retro_serialize(stateRoundTrip, dualStateSize));
+		assert(!memcmp(stateBeforePad2, stateRoundTrip, soloStateSize));
+		assert(memcmp(stateBeforePad2 + soloStateSize, stateRoundTrip + soloStateSize,
+			soloStateSize));
+	}
+	p_retro_reset();
+	primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	primaryRam[2] = 0;
+	primaryRam[4] = 0;
+	secondActiveButton = RETRO_DEVICE_ID_JOYPAD_SELECT;
+	p_retro_run();
+	assert(p_retro_serialize(stateRoundTrip, dualStateSize));
+	assert(!memcmp(stateBeforePad2, stateRoundTrip, dualStateSize));
+	static const int16_t p2StickAxes[][2] = {
+		{ -32767, 0 }, { 32767, 0 }, { 0, -32767 }, { 0, 32767 }
+	};
+	secondActiveButton = ~0u;
+	for (unsigned i = 0; i < sizeof(p2StickAxes) / sizeof(*p2StickAxes); i++) {
+		p_retro_reset();
+		primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+		primaryRam[2] = 0;
+		primaryRam[4] = 0;
+		activeRightAnalogX = p2StickAxes[i][0];
+		activeRightAnalogY = p2StickAxes[i][1];
+		p_retro_run();
+		assert(p_retro_serialize(stateRoundTrip, dualStateSize));
+		assert(!memcmp(stateBeforePad2, stateRoundTrip, soloStateSize));
+		assert(memcmp(stateBeforePad2 + soloStateSize, stateRoundTrip + soloStateSize,
+			soloStateSize));
+	}
+	activeRightAnalogX = activeRightAnalogY = 0;
 	dualModeOption = "off";
 	optionUpdate = true;
 	p_retro_run();
