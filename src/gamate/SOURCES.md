@@ -1035,11 +1035,22 @@ copied into the repository, build output, tests, or releases.
   audio, RAM, VRAM, PC, cycle, master-clock, and AY summaries matched in all 186 UMC pairs; a separate
   baseline-versus-bitmap parity run matched all 62 cartridges under each of UMC, Bit, and SWK (186
   pairs total). The bitmap build's text section was 350 bytes smaller in the same local build. All
-  four CTest targets passed. This local experiment supports keeping the prototype on the tested
-  compiler and host; performance on other compilers and targets, including ARM, is unmeasured. The
-  experiment used the local user-supplied BIOS and cartridge corpus read-only, retained only summary
-  outputs under temporary storage, consulted no external emulator source, and copied no external
-  implementation.
+  four CTest targets passed. This was the first measured alternative to the original classifier;
+  performance on other compilers and targets, including ARM, is unmeasured. The experiment used the
+  local user-supplied BIOS and cartridge corpus read-only, retained only summary outputs under
+  temporary storage, consulted no external emulator source, and copied no external implementation.
+- A 256-byte direct boolean table was then compared with that bitmap using three alternating
+  full-corpus UMC rounds, with 1,000 controller-cycle frames per cartridge. Aggregate runtime was
+  64.497 versus 63.993 seconds, 64.678 versus 64.078 seconds, and 64.418 versus 64.039 seconds
+  (bitmap versus direct table), a 0.77% average gain. Paired output summaries matched for every
+  cartridge in all 186 comparisons. A separate comparison across all 62 cartridges under each of
+  UMC, Bit, and SWK also matched in all 186 pairs. The direct table's text section was 240 bytes
+  larger than the bitmap's, but 110 bytes smaller than the original mask-plus-switch implementation.
+  All four CTest targets passed with the direct table in the core. These local measurements support
+  the direct table on the tested compiler and host; performance on other compilers and targets,
+  including ARM, is unmeasured. The runs used the local user-supplied BIOS and cartridge corpus
+  read-only, retained summary outputs only under temporary storage, and consulted or copied no
+  external emulator source or implementation.
 
 ### Frontend presentation
 
