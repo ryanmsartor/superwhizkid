@@ -73,9 +73,9 @@ jobs:
             bash -c '
               set -euo pipefail
               cmake -S . -B build-arm64 -DCMAKE_BUILD_TYPE=Release
-              cmake --build build-arm64 --parallel "$(nproc)" --target superwhizkid_libretro superwhizkid_dual_libretro
+              cmake --build build-arm64 --parallel "$(nproc)" --target superwhizkid_libretro
             '
-          cp build-arm64/superwhizkid_libretro.so build-arm64/superwhizkid_dual_libretro.so output/cores64/
+          cp build-arm64/superwhizkid_libretro.so output/cores64/
 
       - name: Build ARMHF core
         run: |
@@ -89,9 +89,9 @@ jobs:
               set -euo pipefail
               cmake -S . -B build-armhf -DCMAKE_BUILD_TYPE=Release \
                 -DCMAKE_C_FLAGS="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard"
-              cmake --build build-armhf --parallel "$(nproc)" --target superwhizkid_libretro superwhizkid_dual_libretro
+              cmake --build build-armhf --parallel "$(nproc)" --target superwhizkid_libretro
             '
-          cp build-armhf/superwhizkid_libretro.so build-armhf/superwhizkid_dual_libretro.so output/cores/
+          cp build-armhf/superwhizkid_libretro.so output/cores/
 
       - name: Build experimental replacement BIOS
         run: |
@@ -132,7 +132,7 @@ jobs:
             fi
           }
 
-          for core in superwhizkid_libretro superwhizkid_dual_libretro; do
+          for core in superwhizkid_libretro; do
             file "output/cores64/$core.so" | grep -Eqi 'aarch64|ARM aarch64' || {
               echo "::error::$core arm64 build is not aarch64"
               exit 1
@@ -149,7 +149,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p output/info
-          cp libretro/superwhizkid_libretro.info libretro/superwhizkid_dual_libretro.info output/info/
+          cp libretro/superwhizkid_libretro.info output/info/
           cp LICENSE output/
 
           test -f output/bios/gamate_bios_swk.bin || {
@@ -158,14 +158,12 @@ jobs:
           }
           for directory in output/cores64 output/cores; do
             test -f "$directory/superwhizkid_libretro.so"
-            test -f "$directory/superwhizkid_dual_libretro.so"
           done
           contents=""
           test -f output/cores64/superwhizkid_libretro.so && contents="$contents cores64/"
           test -f output/cores/superwhizkid_libretro.so && contents="$contents cores/"
           test -f output/bios/gamate_bios_swk.bin && contents="$contents bios/"
           test -f output/info/superwhizkid_libretro.info && contents="$contents info/"
-          test -f output/info/superwhizkid_dual_libretro.info
           if test -f output/cores64/superwhizkid_libretro.so || \
              test -f output/cores/superwhizkid_libretro.so; then
             cd output

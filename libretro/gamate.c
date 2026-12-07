@@ -17,21 +17,14 @@ static retro_video_refresh_t videoCb;
 static retro_audio_sample_batch_t audioCb;
 static retro_input_poll_t inputPollCb;
 static retro_input_state_t inputStateCb;
-#ifdef SWK_DUAL
-/* Netplay's paired build: two Gamates and the link cable between them in one
- * core, run in lockstep instruction by instruction, so the cable is exact and
- * the whole pair is one deterministic, serializable machine. Pad 1 plays
- * console 1, pad 2 console 2; superwhizkid_dual_screen picks which console
- * this frontend shows and hears. Everything that emulates touches both; only
- * presentation reads `gamate`, the viewed one. */
-static struct Gamate machines[2];
+static struct Gamate gamate;
+static struct Gamate secondMachine;
+/* Read once during retro_init. The solo emulation path stays a direct call on
+ * `gamate`; dual scheduling is selected once per frontend frame. */
+static bool dualMode;
 static unsigned viewed;
 static bool dualLink = true;
 static int16_t otherAudio[4096 * 2];
-#define gamate machines[viewed]
-#else
-static struct Gamate gamate;
-#endif
 static bool loaded;
 enum { DEBUG_FRAMEBUFFER_WIDTH = 256, DEBUG_FRAMEBUFFER_HEIGHT = 256 };
 static uint16_t video[DEBUG_FRAMEBUFFER_WIDTH * DEBUG_FRAMEBUFFER_HEIGHT];
@@ -200,7 +193,6 @@ static void flushLink(void) {
 	linkBitCount = 0;
 }
 
-#ifndef SWK_DUAL
 static void queueLinkBit(void* context, bool bit) {
 	(void) context;
 	if (!linkActive || !linkPeerConnected || !linkCanSend) return;
@@ -208,7 +200,6 @@ static void queueLinkBit(void* context, bool bit) {
 	linkBitClocks[linkBitCount] = gamate.masterClocks;
 	if (++linkBitCount == sizeof(linkBits)) flushLink();
 }
-#endif
 
 static void linkStart(uint16_t clientId, retro_netpacket_send_t send,
 		retro_netpacket_poll_receive_t pollReceive) {
@@ -291,22 +282,21 @@ static void linkDisconnected(uint16_t clientId) {
 	}
 }
 
-#ifdef SWK_DUAL
 /* A bit leaving one Gamate's UART reaches the other's at once: the two run
  * within one instruction of each other, the one behind always next. */
 static void dualLinkBit(void* context, bool bit) {
 	unsigned from = (unsigned) (uintptr_t) context;
-	if (dualLink && loaded) gamateUartReceiveBit(&machines[from ^ 1], bit);
+	if (dualLink && loaded) gamateUartReceiveBit(from ? &gamate : &secondMachine, bit);
 }
 
 static void runDualFrame(void) {
 	if (!dualLink) {
-		gamateRunFrame(&machines[0]);
-		gamateRunFrame(&machines[1]);
+		gamateRunFrame(&gamate);
+		gamateRunFrame(&secondMachine);
 		return;
 	}
-	struct Gamate* a = &machines[0];
-	struct Gamate* b = &machines[1];
+	struct Gamate* a = &gamate;
+	struct Gamate* b = &secondMachine;
 	a->frameDone = b->frameDone = false;
 	a->audioCount = b->audioCount = 0;
 	while (!a->frameDone || !b->frameDone) {
@@ -316,9 +306,7 @@ static void runDualFrame(void) {
 		gamateRunClocks(m, clocks ? clocks : 2);
 	}
 }
-#endif
 
-#ifndef SWK_DUAL
 static void runLinkedFrame(void) {
 	gamate.frameDone = false;
 	gamate.audioCount = 0;
@@ -342,7 +330,6 @@ static void runLinkedFrame(void) {
 		gamateRunClocks(&gamate, clocks);
 	}
 }
-#endif
 
 static void message(const char* text) {
 	struct retro_message msg = { text, 300 };
@@ -409,20 +396,20 @@ void retro_set_environment(retro_environment_t cb) {
 				{ "swk", "SWK (built-in)" }, { NULL, NULL } }, "umc" },
 		{ "superwhizkid_skip_intro", "Skip BIOS intro", "Runs the BIOS logo sequence instantly at power-on and reset, starting at the cartridge.",
 			{ { "off", NULL }, { "on", NULL }, { NULL, NULL } }, "off" },
-#ifdef SWK_DUAL
+		{ "superwhizkid_dual_mode", "Local Two-Player Mode", "Runs two synchronized Gamates locally, with pad 1 controlling Gamate 1 and pad 2 controlling Gamate 2. Requires a core restart to apply.",
+			{ { "off", "Off" }, { "on", "On" }, { NULL, NULL } }, "off" },
 		{
 			"superwhizkid_dual_screen", "Screen",
-			"Which Gamate this device shows and hears; pad 1 plays Gamate 1, pad 2 Gamate 2.",
+			"Which Gamate this device shows and hears when Local Two-Player Mode is enabled.",
 			{ { "1P", "Gamate 1" }, { "2P", "Gamate 2" }, { NULL, NULL } },
 			"1P"
 		},
 		{
 			"superwhizkid_dual_link", "Link Cable",
-			"Connects the two Gamates' link ports.",
+			"Connects the two Gamates' link ports when Local Two-Player Mode is enabled.",
 			{ { "on", "Connected" }, { "off", "Disconnected" }, { NULL, NULL } },
 			"on"
 		},
-#endif
 		{ NULL, NULL, NULL, { { NULL, NULL } }, NULL }
 	};
 	static const struct retro_variable baseVariables[] = {
@@ -435,16 +422,15 @@ void retro_set_environment(retro_environment_t cb) {
 		{ "superwhizkid_debug_full_framebuffer", "Debug: Display Full Framebuffer; off|on" },
 		{ "superwhizkid_bios", "BIOS Priority (SWK built-in); umc|bit|swk" },
 		{ "superwhizkid_skip_intro", "Skip BIOS intro; off|on" },
-#ifdef SWK_DUAL
+		{ "superwhizkid_dual_mode", "Local Two-Player Mode (requires core restart); off|on" },
 		{ "superwhizkid_dual_screen", "Screen; 1P|2P" },
 		{ "superwhizkid_dual_link", "Link Cable; on|off" },
-#endif
 		{ NULL, NULL }
 	};
-	/* 9 base options (11 paired), 15 custom-palette channels, terminator. */
-	static struct retro_core_option_definition optionsV1[27];
-	static struct retro_core_option_v2_definition optionsV2[27];
-	static struct retro_variable variables[27];
+	/* 12 base options, 15 custom-palette channels, terminator. */
+	static struct retro_core_option_definition optionsV1[30];
+	static struct retro_core_option_v2_definition optionsV2[30];
+	static struct retro_variable variables[30];
 	static struct retro_core_option_v2_category categories[] = {
 		{ "custom_palette", "Custom Palette", "RGB565 channels for the four LCD shades and maximum-contrast ink." },
 		{ NULL, NULL, NULL }
@@ -670,11 +656,12 @@ static void readOptions(void) {
 	var.key = "superwhizkid_skip_intro";
 	var.value = NULL;
 	skipIntro = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value && !strcmp(var.value, "on");
-#ifdef SWK_DUAL
 	/* Both consoles boot alike on every device; the intro skip and the tap
 	 * latch act on one console and would set them apart. */
-	skipIntro = false;
-	tapLatch = false;
+	if (dualMode) {
+		skipIntro = false;
+		tapLatch = false;
+	}
 	var.key = "superwhizkid_dual_screen";
 	var.value = NULL;
 	unsigned newViewed = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
@@ -684,7 +671,6 @@ static void readOptions(void) {
 	var.key = "superwhizkid_dual_link";
 	var.value = NULL;
 	dualLink = !(environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value && !strcmp(var.value, "off"));
-#endif
 
 	var.key = "superwhizkid_lcd_ghosting";
 	var.value = NULL;
@@ -721,8 +707,10 @@ static void readOptions(void) {
 	}
 	if (loaded && wasRawPresentation &&
 			(flickerReduction || lcdDarken != 256 || lcdFade != 256)) {
+		const uint16_t* frameBuffer = dualMode && viewed ?
+			secondMachine.frameBuffer : gamate.frameBuffer;
 		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
-			uint8_t raw = gamate.frameBuffer[i] & 3;
+			uint8_t raw = frameBuffer[i] & 3;
 			flickerPixel[i] = raw;
 			flickerPendingFrames[i] = 0;
 			lcdLevel[i] = raw * 256;
@@ -750,10 +738,10 @@ static uint8_t reduceFlickerPixel(size_t i, uint8_t raw) {
 	return flickerPixel[i];
 }
 
-static void renderLcd(void) {
+static void renderLcd(const uint16_t* frameBuffer) {
 	if (!flickerReduction && lcdDarken == 256 && lcdFade == 256) {
 		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
-			uint8_t raw = gamate.frameBuffer[i] & 3;
+			uint8_t raw = frameBuffer[i] & 3;
 			video[i] = activePalette[raw];
 		}
 		lcdSnap = flickerSnap = false;
@@ -761,7 +749,7 @@ static void renderLcd(void) {
 	}
 	if (flickerReduction && lcdDarken == 256 && lcdFade == 256) {
 		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
-			uint8_t pixel = reduceFlickerPixel(i, gamate.frameBuffer[i] & 3);
+			uint8_t pixel = reduceFlickerPixel(i, frameBuffer[i] & 3);
 			lcdLevel[i] = pixel * 256;
 			video[i] = activePalette[pixel];
 		}
@@ -770,7 +758,7 @@ static void renderLcd(void) {
 	}
 	if (!flickerReduction) {
 		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
-			int target = (gamate.frameBuffer[i] & 3) * 256, level = lcdLevel[i];
+			int target = (frameBuffer[i] & 3) * 256, level = lcdLevel[i];
 			int rate = target > level ? lcdDarken : lcdFade;
 			int step = (target - level) * rate / 256;
 			level = lcdSnap || !step ? target : level + step;
@@ -781,7 +769,7 @@ static void renderLcd(void) {
 		return;
 	}
 	for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
-		int target = reduceFlickerPixel(i, gamate.frameBuffer[i] & 3) * 256;
+		int target = reduceFlickerPixel(i, frameBuffer[i] & 3) * 256;
 		int level = lcdLevel[i];
 		int rate = target > level ? lcdDarken : lcdFade;
 		int step = (target - level) * rate / 256;
@@ -811,14 +799,14 @@ static void drawDebugBox(unsigned x, unsigned y, unsigned width, unsigned height
 	}
 }
 
-static void renderFullFramebuffer(void) {
+static void renderFullFramebuffer(const struct Gamate* display) {
 	for (unsigned y = 0; y < DEBUG_FRAMEBUFFER_HEIGHT; y++) {
 		for (unsigned x = 0; x < DEBUG_FRAMEBUFFER_WIDTH; x++) {
 			unsigned offset = (y * 32 + (x >> 3)) << 1;
 			unsigned shift = 7 - (x & 7);
-			unsigned plane0 = gamate.vram[offset] >> shift & 1;
-			unsigned plane1 = gamate.vram[offset + 1] >> shift & 1;
-			unsigned shade = gamate.swapPlanes ? plane1 | plane0 << 1 : plane0 | plane1 << 1;
+			unsigned plane0 = display->vram[offset] >> shift & 1;
+			unsigned plane1 = display->vram[offset + 1] >> shift & 1;
+			unsigned shade = display->swapPlanes ? plane1 | plane0 << 1 : plane0 | plane1 << 1;
 			video[y * DEBUG_FRAMEBUFFER_WIDTH + x] = activePalette[shade];
 		}
 	}
@@ -826,25 +814,25 @@ static void renderFullFramebuffer(void) {
 	const uint16_t mainOutline = 0xF800;
 	const uint16_t windowOutline = 0xFFE0;
 	unsigned firstLine = 0;
-	if (gamate.window) {
+	if (display->window) {
 		drawDebugBox(0, 0xD0, GAMATE_WIDTH, 0x10, 256, windowOutline);
 		firstLine = 0x10;
 	}
-	if (gamate.scrollY < 0xC8) {
-		drawDebugBox(gamate.scrollX, (gamate.scrollY + firstLine) % 0xC8,
+	if (display->scrollY < 0xC8) {
+		drawDebugBox(display->scrollX, (display->scrollY + firstLine) % 0xC8,
 			GAMATE_WIDTH, GAMATE_HEIGHT - firstLine, 0xC8, mainOutline);
-	} else if (gamate.scrollY & 8) {
-		drawDebugBox(gamate.scrollX, firstLine, GAMATE_WIDTH,
+	} else if (display->scrollY & 8) {
+		drawDebugBox(display->scrollX, firstLine, GAMATE_WIDTH,
 			GAMATE_HEIGHT - firstLine, 256, mainOutline);
 	} else {
-		unsigned first = gamate.scrollY & 7;
+		unsigned first = display->scrollY & 7;
 		unsigned fixedLines = 8 - first;
 		if (!firstLine) {
 			drawDebugBox(0, 0xF8 + first, GAMATE_WIDTH, fixedLines, 256, windowOutline);
-			drawDebugBox(gamate.scrollX, 0, GAMATE_WIDTH,
+			drawDebugBox(display->scrollX, 0, GAMATE_WIDTH,
 				GAMATE_HEIGHT - fixedLines, 256, mainOutline);
 		} else {
-			drawDebugBox(gamate.scrollX, firstLine - fixedLines, GAMATE_WIDTH,
+			drawDebugBox(display->scrollX, firstLine - fixedLines, GAMATE_WIDTH,
 				GAMATE_HEIGHT - firstLine, 256, mainOutline);
 		}
 	}
@@ -856,15 +844,18 @@ void retro_set_input_poll(retro_input_poll_t cb) { inputPollCb = cb; }
 void retro_set_input_state(retro_input_state_t cb) { inputStateCb = cb; }
 
 void retro_init(void) {
-#ifdef SWK_DUAL
-	for (unsigned m = 0; m < 2; m++) {
-		gamateInit(&machines[m]);
-		gamateSetLink(&machines[m], dualLinkBit, (void*) (uintptr_t) m);
-	}
-#else
+	struct retro_variable mode = { "superwhizkid_dual_mode", NULL };
+	dualMode = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &mode) && mode.value &&
+		!strcmp(mode.value, "on");
+	viewed = 0;
 	gamateInit(&gamate);
-	gamateSetLink(&gamate, queueLinkBit, NULL);
-#endif
+	if (dualMode) {
+		gamateInit(&secondMachine);
+		gamateSetLink(&gamate, dualLinkBit, (void*) (uintptr_t) 0);
+		gamateSetLink(&secondMachine, dualLinkBit, (void*) (uintptr_t) 1);
+	} else {
+		gamateSetLink(&gamate, queueLinkBit, NULL);
+	}
 	selectedPalette = originalPalette;
 	contrastLevel = 8;
 	buildContrastPalette();
@@ -872,8 +863,12 @@ void retro_init(void) {
 	enum retro_pixel_format format = RETRO_PIXEL_FORMAT_RGB565;
 	environCb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format);
 	static const struct retro_controller_description ports[] = { { "Gamate", RETRO_DEVICE_JOYPAD } };
-	static const struct retro_controller_info controllers[] = { { ports, 1 }, { NULL, 0 } };
-	environCb(RETRO_ENVIRONMENT_SET_CONTROLLER_INFO, (void*) controllers);
+	static const struct retro_controller_info soloControllers[] = { { ports, 1 }, { NULL, 0 } };
+	static const struct retro_controller_info dualControllers[] = {
+		{ ports, 1 }, { ports, 1 }, { NULL, 0 }
+	};
+	environCb(RETRO_ENVIRONMENT_SET_CONTROLLER_INFO,
+		(void*) (dualMode ? dualControllers : soloControllers));
 	static const struct retro_input_descriptor inputs[] = {
 		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP, "Up" },
 		{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN, "Down" },
@@ -892,42 +887,36 @@ void retro_init(void) {
 			RETRO_DEVICE_ID_ANALOG_Y, "Left Stick Y" },
 		{ 0 }
 	};
-	environCb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, (void*) inputs);
+	static struct retro_input_descriptor dualInputs[27];
+	if (dualMode) {
+		size_t inputCount = sizeof(inputs) / sizeof(*inputs) - 1;
+		memcpy(dualInputs, inputs, inputCount * sizeof(*inputs));
+		for (size_t i = 0; i < inputCount; i++) {
+			dualInputs[inputCount + i] = inputs[i];
+			dualInputs[inputCount + i].port = 1;
+		}
+	}
+	environCb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS,
+		(void*) (dualMode ? dualInputs : inputs));
 	static const struct retro_netpacket_callback netpacket = {
 		linkStart, linkReceive, linkStop, linkPoll, linkConnected, linkDisconnected,
 		"superwhizkid-gamate-link-1"
 	};
-#ifndef SWK_DUAL
-	environCb(RETRO_ENVIRONMENT_SET_NETPACKET_INTERFACE, (void*) &netpacket);
-#else
-	(void) netpacket;
-	static const struct retro_controller_description pads[] = { { "Gamate", RETRO_DEVICE_JOYPAD } };
-	static const struct retro_controller_info both[] = { { pads, 1 }, { pads, 1 }, { NULL, 0 } };
-	environCb(RETRO_ENVIRONMENT_SET_CONTROLLER_INFO, (void*) both);
-#endif
+	if (!dualMode) environCb(RETRO_ENVIRONMENT_SET_NETPACKET_INTERFACE, (void*) &netpacket);
 }
 
 void retro_deinit(void) {
 	setFastForwardOverride(false);
 	linkStop();
-#ifdef SWK_DUAL
-	gamateFree(&machines[0]);
-	gamateFree(&machines[1]);
-#else
 	gamateFree(&gamate);
-#endif
+	if (dualMode) gamateFree(&secondMachine);
 }
 unsigned retro_api_version(void) { return RETRO_API_VERSION; }
 
 void retro_get_system_info(struct retro_system_info* info) {
 	memset(info, 0, sizeof(*info));
-#ifdef SWK_DUAL
-	info->library_name = "superwhizkid Dual";
-	info->library_version = "0.6.1-dual1";
-#else
 	info->library_name = "superwhizkid";
 	info->library_version = "0.6.1";
-#endif
 	info->valid_extensions = "bin|gam";
 	info->need_fullpath = false;
 	info->block_extract = false;
@@ -973,12 +962,8 @@ void retro_reset(void) {
 	pendingPresses = 0;
 	contrastShortcutButtons = 0;
 	clearReceivedLink();
-#ifdef SWK_DUAL
-	gamateReset(&machines[0]);
-	gamateReset(&machines[1]);
-#else
 	gamateReset(&gamate);
-#endif
+	if (dualMode) gamateReset(&secondMachine);
 	resetAudioPresentation();
 	if (skipIntro) skipIntroOrReset();
 	lcdSnap = flickerSnap = true;
@@ -1003,44 +988,54 @@ static void readInput(void) {
 		environCb(RETRO_ENVIRONMENT_SET_VARIABLE, &contrast);
 	}
 	contrastShortcutButtons = shortcuts;
-#ifdef SWK_DUAL
-	for (unsigned port = 0; port < 2; port++) {
-#else
-	{
-	unsigned port = 0;
-#endif
 	uint8_t buttons = 0xFF;
-#define BUTTON(id, bit) do { if (inputStateCb(port, RETRO_DEVICE_JOYPAD, 0, id)) buttons &= ~(1 << bit); } while (0)
-	BUTTON(RETRO_DEVICE_ID_JOYPAD_UP, 0);
-	BUTTON(RETRO_DEVICE_ID_JOYPAD_DOWN, 1);
-	BUTTON(RETRO_DEVICE_ID_JOYPAD_LEFT, 2);
-	BUTTON(RETRO_DEVICE_ID_JOYPAD_RIGHT, 3);
-	BUTTON(RETRO_DEVICE_ID_JOYPAD_A, 4);
-	BUTTON(RETRO_DEVICE_ID_JOYPAD_B, 5);
-	BUTTON(RETRO_DEVICE_ID_JOYPAD_START, 6);
-	BUTTON(RETRO_DEVICE_ID_JOYPAD_SELECT, 7);
+#define BUTTON(port, id, bit) do { if (inputStateCb(port, RETRO_DEVICE_JOYPAD, 0, id)) buttons &= ~(1 << bit); } while (0)
+	BUTTON(0, RETRO_DEVICE_ID_JOYPAD_UP, 0);
+	BUTTON(0, RETRO_DEVICE_ID_JOYPAD_DOWN, 1);
+	BUTTON(0, RETRO_DEVICE_ID_JOYPAD_LEFT, 2);
+	BUTTON(0, RETRO_DEVICE_ID_JOYPAD_RIGHT, 3);
+	BUTTON(0, RETRO_DEVICE_ID_JOYPAD_A, 4);
+	BUTTON(0, RETRO_DEVICE_ID_JOYPAD_B, 5);
+	BUTTON(0, RETRO_DEVICE_ID_JOYPAD_START, 6);
+	BUTTON(0, RETRO_DEVICE_ID_JOYPAD_SELECT, 7);
 #undef BUTTON
-	int16_t analogX = inputStateCb(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT,
+	int16_t analogX = inputStateCb(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT,
 		RETRO_DEVICE_ID_ANALOG_X);
-	int16_t analogY = inputStateCb(port, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT,
+	int16_t analogY = inputStateCb(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT,
 		RETRO_DEVICE_ID_ANALOG_Y);
 	if (analogY < -0x4000) buttons &= ~(1 << 0);
 	if (analogY > 0x4000) buttons &= ~(1 << 1);
 	if (analogX < -0x4000) buttons &= ~(1 << 2);
 	if (analogX > 0x4000) buttons &= ~(1 << 3);
-#ifdef SWK_DUAL
-	machines[port].buttons = buttons;
-	}
-#else
-	if (tapLatch) {
+	if (dualMode) {
+		gamate.buttons = buttons;
+		buttons = 0xFF;
+#define BUTTON(id, bit) do { if (inputStateCb(1, RETRO_DEVICE_JOYPAD, 0, id)) buttons &= ~(1 << bit); } while (0)
+		BUTTON(RETRO_DEVICE_ID_JOYPAD_UP, 0);
+		BUTTON(RETRO_DEVICE_ID_JOYPAD_DOWN, 1);
+		BUTTON(RETRO_DEVICE_ID_JOYPAD_LEFT, 2);
+		BUTTON(RETRO_DEVICE_ID_JOYPAD_RIGHT, 3);
+		BUTTON(RETRO_DEVICE_ID_JOYPAD_A, 4);
+		BUTTON(RETRO_DEVICE_ID_JOYPAD_B, 5);
+		BUTTON(RETRO_DEVICE_ID_JOYPAD_START, 6);
+		BUTTON(RETRO_DEVICE_ID_JOYPAD_SELECT, 7);
+#undef BUTTON
+		analogX = inputStateCb(1, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT,
+			RETRO_DEVICE_ID_ANALOG_X);
+		analogY = inputStateCb(1, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT,
+			RETRO_DEVICE_ID_ANALOG_Y);
+		if (analogY < -0x4000) buttons &= ~(1 << 0);
+		if (analogY > 0x4000) buttons &= ~(1 << 1);
+		if (analogX < -0x4000) buttons &= ~(1 << 2);
+		if (analogX > 0x4000) buttons &= ~(1 << 3);
+		secondMachine.buttons = buttons;
+	} else if (tapLatch) {
 		pendingPresses |= (uint8_t) ~buttons;
 		gamate.buttons = buttons & (uint8_t) ~pendingPresses;
 	} else {
 		gamate.buttons = buttons;
 		pendingPresses = 0;
 	}
-	}
-#endif
 }
 
 void retro_run(void) {
@@ -1049,25 +1044,29 @@ void retro_run(void) {
 	if (environCb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated) readOptions();
 	readInput();
 	uint64_t controllerReads = gamate.diagnostics.controllerReads;
-#ifdef SWK_DUAL
-	gamateSetAudio(&machines[viewed], audio, sizeof(audio) / sizeof(audio[0]) / 2, 48000);
-	gamateSetAudio(&machines[viewed ^ 1], otherAudio, sizeof(otherAudio) / sizeof(otherAudio[0]) / 2, 48000);
-	runDualFrame();
-#else
-	gamateSetAudio(&gamate, audio, sizeof(audio) / sizeof(audio[0]) / 2, 48000);
-	linkCanSend = true;
-	if (linkReceiveCount) runLinkedFrame();
-	else gamateRunFrame(&gamate);
-	flushLink();
-	linkCanSend = false;
-#endif
-	if (gamate.diagnostics.controllerReads != controllerReads) pendingPresses = 0;
-	renderLcd();
-	if (fullFramebuffer) renderFullFramebuffer();
+	struct Gamate* display = &gamate;
+	if (dualMode) {
+		display = viewed ? &secondMachine : &gamate;
+		gamateSetAudio(display, audio, sizeof(audio) / sizeof(audio[0]) / 2, 48000);
+		gamateSetAudio(viewed ? &gamate : &secondMachine, otherAudio,
+			sizeof(otherAudio) / sizeof(otherAudio[0]) / 2, 48000);
+		runDualFrame();
+	} else {
+		gamateSetAudio(&gamate, audio, sizeof(audio) / sizeof(audio[0]) / 2, 48000);
+		linkCanSend = true;
+		if (linkReceiveCount) runLinkedFrame();
+		else gamateRunFrame(&gamate);
+		flushLink();
+		linkCanSend = false;
+		if (gamate.diagnostics.controllerReads != controllerReads) pendingPresses = 0;
+	}
+	renderLcd(display->frameBuffer);
+	if (fullFramebuffer) renderFullFramebuffer(display);
 	unsigned videoWidth = fullFramebuffer ? DEBUG_FRAMEBUFFER_WIDTH : GAMATE_WIDTH;
 	unsigned videoHeight = fullFramebuffer ? DEBUG_FRAMEBUFFER_HEIGHT : GAMATE_HEIGHT;
 	videoCb(video, videoWidth, videoHeight, videoWidth * sizeof(*video));
-	size_t frames = gamate.audioCount < gamate.audioCapacity ? gamate.audioCount : gamate.audioCapacity;
+	size_t frames = display->audioCount < display->audioCapacity ?
+		display->audioCount : display->audioCapacity;
 	if (audioOutput != AUDIO_STEREO) {
 		for (size_t i = 0; i < frames; i++) {
 			int32_t mixed = ((int32_t) audio[i * 2] + audio[i * 2 + 1]) / 2;
@@ -1128,12 +1127,13 @@ bool retro_load_game(const struct retro_game_info* game) {
 	if (!game || !game->data || !game->size) return false;
 	uint8_t bios[GAMATE_BIOS_SIZE];
 	readBios(bios);
-#ifdef SWK_DUAL
-	if (!gamateLoad(&machines[0], game->data, game->size, bios, sizeof(bios)) ||
-			!gamateLoad(&machines[1], game->data, game->size, bios, sizeof(bios))) {
-#else
 	if (!gamateLoad(&gamate, game->data, game->size, bios, sizeof(bios))) {
-#endif
+		message("superwhizkid: unsupported cartridge size");
+		return false;
+	}
+	if (dualMode && !gamateLoad(&secondMachine, game->data, game->size, bios, sizeof(bios))) {
+		gamateFree(&gamate);
+		gamateFree(&secondMachine);
 		message("superwhizkid: unsupported cartridge size");
 		return false;
 	}
@@ -1161,39 +1161,41 @@ void retro_unload_game(void) {
 	linkBitCount = 0;
 	clearReceivedLink();
 	resetAudioPresentation();
-#ifdef SWK_DUAL
-	gamateFree(&machines[0]);
-	gamateFree(&machines[1]);
-#else
 	gamateFree(&gamate);
-#endif
+	if (dualMode) gamateFree(&secondMachine);
 	loaded = false;
 	loadedAutoProfile = NULL;
 }
 
 unsigned retro_get_region(void) { return RETRO_REGION_NTSC; }
-#ifdef SWK_DUAL
-/* Both Gamates, one after the other. */
 size_t retro_serialize_size(void) {
-	return gamateStateSize(&machines[0]) + gamateStateSize(&machines[1]);
+	size_t one = gamateStateSize(&gamate);
+	return dualMode ? one * 2 : one;
 }
 bool retro_serialize(void* data, size_t size) {
-	size_t first = gamateStateSize(&machines[0]);
-	return loaded && size >= retro_serialize_size() &&
-		gamateSaveState(&machines[0], data, first) &&
-		gamateSaveState(&machines[1], (uint8_t*) data + first, size - first);
+	if (!loaded) return false;
+	size_t one = gamateStateSize(&gamate);
+	if (!dualMode) return gamateSaveState(&gamate, data, size);
+	return size == one * 2 && gamateSaveState(&gamate, data, one) &&
+		gamateSaveState(&secondMachine, (uint8_t*) data + one, one);
 }
 bool retro_unserialize(const void* data, size_t size) {
-	size_t first = gamateStateSize(&machines[0]);
-	if (!loaded || size < retro_serialize_size() ||
-			!gamateLoadState(&machines[0], data, first) ||
-			!gamateLoadState(&machines[1], (const uint8_t*) data + first, size - first)) return false;
-#else
-size_t retro_serialize_size(void) { return gamateStateSize(&gamate); }
-bool retro_serialize(void* data, size_t size) { return loaded && gamateSaveState(&gamate, data, size); }
-bool retro_unserialize(const void* data, size_t size) {
-	if (!loaded || !gamateLoadState(&gamate, data, size)) return false;
-#endif
+	if (!loaded) return false;
+	if (!dualMode) {
+		if (!gamateLoadState(&gamate, data, size)) return false;
+	} else {
+		size_t one = gamateStateSize(&gamate);
+		if (!data || size != one * 2) return false;
+		struct Gamate* validation = malloc(sizeof(*validation) * 2);
+		if (!validation) return false;
+		memcpy(&validation[0], &gamate, sizeof(*validation));
+		memcpy(&validation[1], &secondMachine, sizeof(*validation));
+		bool valid = gamateLoadState(&validation[0], data, one) &&
+			gamateLoadState(&validation[1], (const uint8_t*) data + one, one);
+		free(validation);
+		if (!valid || !gamateLoadState(&gamate, data, one) ||
+				!gamateLoadState(&secondMachine, (const uint8_t*) data + one, one)) return false;
+	}
 	clearReceivedLink();
 	contrastShortcutButtons = 0;
 	lcdSnap = flickerSnap = true;
@@ -1203,17 +1205,9 @@ bool retro_unserialize(const void* data, size_t size) {
 void retro_cheat_reset(void) { }
 void retro_cheat_set(unsigned index, bool enabled, const char* code) { (void) index; (void) enabled; (void) code; }
 
-#ifdef SWK_DUAL
-/* Gamate 1's, whichever this device shows: a frontend comparing game memory
- * between devices (Netplay's rollback checks) must see the same console on
- * each. */
-#define memoryGamate machines[0]
-#else
-#define memoryGamate gamate
-#endif
 void* retro_get_memory_data(unsigned id) {
-	return loaded && id == RETRO_MEMORY_SYSTEM_RAM ? memoryGamate.ram : NULL;
+	return loaded && id == RETRO_MEMORY_SYSTEM_RAM ? gamate.ram : NULL;
 }
 size_t retro_get_memory_size(unsigned id) {
-	return loaded && id == RETRO_MEMORY_SYSTEM_RAM ? sizeof(memoryGamate.ram) : 0;
+	return loaded && id == RETRO_MEMORY_SYSTEM_RAM ? sizeof(gamate.ram) : 0;
 }

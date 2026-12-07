@@ -732,6 +732,27 @@ copied into the repository, build output, tests, or releases.
   input mappings, video/audio callbacks, fixed state size, serialization restoration, reset, unload,
   and a second content load. This scaffolding was authored for superwhizkid; no emulator source or
   commercial firmware, BIOS, or game-ROM bytes were used to create it.
+- The former separate dual-player libretro build is now one optional mode in the main core. The
+  mode is read once in `retro_init` and applies after a core restart; solo execution keeps its
+  original direct `gamateRunFrame` path, with the mode branch only at the frontend frame boundary.
+  This avoids adding a mode check to CPU or master-clock hot paths. Dual mode registers two
+  controller ports, keeps two machine states in lockstep, and serializes both machines as a pair;
+  invalid paired states are validated before either live machine is changed. The default remains
+  solo mode, which retains Netpacket registration. `gamatecoretest` checks default and invalid
+  option handling, restart-only activation, both controller ports, dual state sizing, malformed
+  pair rejection without mutation, and switching back to solo on restart. A direct comparison with
+  the preserved dual build matched video and audio hashes for five cartridges under UMC, Bit, and
+  embedded SWK BIOS selection (1,000 frames each, 15 combinations). No external hardware or
+  firmware source informed this frontend-only change.
+- A direct solo-core timing comparison ran 2,000 frames after 100 warm-up frames for five local
+  cartridges, under UMC, Bit, and embedded SWK BIOS selection, with two paired runs per combination
+  against the preserved pre-merge core (30 pairs total). The aggregate elapsed time was 0.02%
+  slower for the combined core; the median paired difference was effectively zero (+0.007%), and
+  the average absolute paired difference was 0.28%. Isolated approximately 1.6% slow and fast
+  pairs did not reproduce on adjacent repeats, so these measurements show no resolved solo-path
+  regression and no demonstrated speed gain. The comparison used a local headless libretro harness;
+  host scheduling noise and the five-title sample limit its precision. Full CTest passed after the
+  change.
 
 ### Corpus sweep and title-specific validation
 

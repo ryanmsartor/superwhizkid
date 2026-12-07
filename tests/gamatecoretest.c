@@ -32,8 +32,12 @@ static const char* flickerOption = "off";
 static const char* fullFramebufferOption = "off";
 static const char* biosOption = "umc";
 static const char* skipIntroOption = "off";
+static const char* dualModeOption = "off";
+static const char* dualScreenOption = "1P";
+static const char* dualLinkOption = "on";
 static bool optionUpdate, modernOptions, legacyOptions, supportModernOptions = true;
 static unsigned coreOptionsVersion = 2;
+static unsigned dualModeReads, controllerPortCount;
 static struct retro_core_options_update_display_callback optionsDisplayCallback;
 static unsigned customOptionsShown, customOptionsHidden;
 static bool sawPaletteLight, frameIsGreyscale;
@@ -56,6 +60,7 @@ static uint8_t sentPacket[512];
 static size_t sentPacketSize;
 static int sentPacketFlags;
 static uint16_t sentPacketClient;
+static unsigned secondActiveButton = ~0u;
 
 static void netpacketSend(int flags, const void* data, size_t size, uint16_t clientId) {
 	assert(data && size <= sizeof(sentPacket));
@@ -71,12 +76,23 @@ static unsigned optionMask(const char* key) {
 		"superwhizkid_tap_latch",
 		"superwhizkid_lcd_ghosting",
 		"superwhizkid_flicker_reduction", "superwhizkid_debug_full_framebuffer",
-		"superwhizkid_bios", "superwhizkid_skip_intro"
+		"superwhizkid_bios", "superwhizkid_skip_intro", "superwhizkid_dual_mode",
+		"superwhizkid_dual_screen", "superwhizkid_dual_link"
 	};
 	for (unsigned i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
 		if (!strcmp(key, keys[i])) return 1u << i;
 	}
 	return 0;
+}
+
+static const char* expectedOptionDefault(const char* key) {
+	if (!strcmp(key, "superwhizkid_palette")) return "original";
+	if (!strcmp(key, "superwhizkid_contrast")) return "8";
+	if (!strcmp(key, "superwhizkid_audio_output")) return "stereo";
+	if (!strcmp(key, "superwhizkid_bios")) return "umc";
+	if (!strcmp(key, "superwhizkid_dual_screen")) return "1P";
+	if (!strcmp(key, "superwhizkid_dual_link")) return "on";
+	return "off";
 }
 
 static bool customColorIndex(const char* key, unsigned* color, unsigned* channel) {
@@ -130,6 +146,7 @@ static bool environment(unsigned command, void* data) {
 			!strcmp(set->definitions[16].key, "superwhizkid_contrast");
 		unsigned baseMask = 0, customCount = 0;
 		bool defaults = true, paletteCustom = false, channelRanges = true;
+		bool dualModeValues = false, dualScreenValues = false, dualLinkValues = false;
 		for (const struct retro_core_option_v2_definition* option = set ? set->definitions : NULL;
 				option && option->key; option++) {
 			unsigned color, channel;
@@ -151,14 +168,24 @@ static bool environment(unsigned command, void* data) {
 			if (!strcmp(option->key, "superwhizkid_palette"))
 				paletteCustom = option->values[5].value &&
 					!strcmp(option->values[5].value, "custom");
-			const char* expected = !strcmp(option->key, "superwhizkid_palette") ? "original" :
-				!strcmp(option->key, "superwhizkid_contrast") ? "8" :
-				!strcmp(option->key, "superwhizkid_audio_output") ? "stereo" :
-				!strcmp(option->key, "superwhizkid_bios") ? "umc" : "off";
+			if (!strcmp(option->key, "superwhizkid_dual_mode"))
+				dualModeValues = option->values[0].value && !strcmp(option->values[0].value, "off") &&
+					option->values[1].value && !strcmp(option->values[1].value, "on") &&
+					!option->values[2].value;
+			if (!strcmp(option->key, "superwhizkid_dual_screen"))
+				dualScreenValues = option->values[0].value && !strcmp(option->values[0].value, "1P") &&
+					option->values[1].value && !strcmp(option->values[1].value, "2P") &&
+					!option->values[2].value;
+			if (!strcmp(option->key, "superwhizkid_dual_link"))
+				dualLinkValues = option->values[0].value && !strcmp(option->values[0].value, "on") &&
+					option->values[1].value && !strcmp(option->values[1].value, "off") &&
+					!option->values[2].value;
+			const char* expected = expectedOptionDefault(option->key);
 			defaults &= option->default_value && !strcmp(option->default_value, expected);
 		}
-		modernOptions = category && customAfterPalette && baseMask == 0x1FF &&
-			customCount == 15 && defaults && paletteCustom && channelRanges;
+		modernOptions = category && customAfterPalette && baseMask == 0xFFF &&
+			customCount == 15 && defaults && paletteCustom && channelRanges && dualModeValues &&
+			dualScreenValues && dualLinkValues;
 		return true;
 	}
 	case RETRO_ENVIRONMENT_SET_CORE_OPTIONS: {
@@ -171,6 +198,7 @@ static bool environment(unsigned command, void* data) {
 		bool defaults = true, audioValues = false, paletteLabels = false;
 		bool yellowPaletteValues = false;
 		bool contrastValues = false, flickerValues = false, debugValues = false, biosValues = false;
+		bool dualModeValues = false, dualScreenValues = false, dualLinkValues = false;
 		for (; options && options->key; options++) {
 			unsigned color, channel;
 			if (customColorIndex(options->key, &color, &channel)) {
@@ -229,19 +257,30 @@ static bool environment(unsigned command, void* data) {
 					options->values[2].label &&
 					!strcmp(options->values[2].label, "SWK (built-in)") && !options->values[3].value;
 			}
-			const char* expected = !strcmp(options->key, "superwhizkid_palette") ? "original" :
-				!strcmp(options->key, "superwhizkid_contrast") ? "8" :
-				!strcmp(options->key, "superwhizkid_audio_output") ? "stereo" :
-				!strcmp(options->key, "superwhizkid_bios") ? "umc" : "off";
+			if (!strcmp(options->key, "superwhizkid_dual_mode"))
+				dualModeValues = options->values[0].value && !strcmp(options->values[0].value, "off") &&
+					options->values[1].value && !strcmp(options->values[1].value, "on") &&
+					!options->values[2].value;
+			if (!strcmp(options->key, "superwhizkid_dual_screen"))
+				dualScreenValues = options->values[0].value && !strcmp(options->values[0].value, "1P") &&
+					options->values[1].value && !strcmp(options->values[1].value, "2P") &&
+					!options->values[2].value;
+			if (!strcmp(options->key, "superwhizkid_dual_link"))
+				dualLinkValues = options->values[0].value && !strcmp(options->values[0].value, "on") &&
+					options->values[1].value && !strcmp(options->values[1].value, "off") &&
+					!options->values[2].value;
+			const char* expected = expectedOptionDefault(options->key);
 			defaults &= options->default_value && !strcmp(options->default_value, expected);
 		}
-		modernOptions = customAfterPalette && mask == 0x1FF && customCount == 15 &&
+		modernOptions = customAfterPalette && mask == 0xFFF && customCount == 15 &&
 			defaults && audioValues && paletteLabels && yellowPaletteValues && contrastValues &&
-			flickerValues && debugValues && biosValues;
+			flickerValues && debugValues && biosValues && dualModeValues && dualScreenValues &&
+			dualLinkValues;
 		return true;
 	}
 	case RETRO_ENVIRONMENT_SET_VARIABLES: {
 		const struct retro_variable* variables = data;
+		const struct retro_variable* allVariables = variables;
 		bool customAfterPalette = variables && variables[0].key &&
 			!strcmp(variables[0].key, "superwhizkid_palette") && variables[1].key &&
 			customColorIndex(variables[1].key, NULL, NULL) && variables[16].key &&
@@ -273,8 +312,19 @@ static bool environment(unsigned command, void* data) {
 					"Debug: Display Full Framebuffer; off|on");
 			}
 		}
-		legacyOptions = customAfterPalette && mask == 0x1FF && customCount == 15 && yellowPaletteValues &&
+		bool dualModeValues = false, dualScreenValues = false, dualLinkValues = false;
+		legacyOptions = customAfterPalette && mask == 0xFFF && customCount == 15 && yellowPaletteValues &&
 			flickerValues && debugValues && biosValues;
+		for (const struct retro_variable* option = allVariables; option && option->key; option++) {
+			if (!strcmp(option->key, "superwhizkid_dual_mode"))
+				dualModeValues = option->value && strstr(option->value,
+					"Local Two-Player Mode (requires core restart); off|on");
+			if (!strcmp(option->key, "superwhizkid_dual_screen"))
+				dualScreenValues = option->value && strstr(option->value, "Screen; 1P|2P");
+			if (!strcmp(option->key, "superwhizkid_dual_link"))
+				dualLinkValues = option->value && strstr(option->value, "Link Cable; on|off");
+		}
+		legacyOptions &= dualModeValues && dualScreenValues && dualLinkValues;
 		return true;
 	}
 	case RETRO_ENVIRONMENT_SET_NETPACKET_INTERFACE:
@@ -298,6 +348,19 @@ static bool environment(unsigned command, void* data) {
 	}
 	case RETRO_ENVIRONMENT_GET_VARIABLE: {
 		struct retro_variable* variable = data;
+		if (!strcmp(variable->key, "superwhizkid_dual_mode")) {
+			dualModeReads++;
+			variable->value = dualModeOption;
+			return true;
+		}
+		if (!strcmp(variable->key, "superwhizkid_dual_screen")) {
+			variable->value = dualScreenOption;
+			return true;
+		}
+		if (!strcmp(variable->key, "superwhizkid_dual_link")) {
+			variable->value = dualLinkOption;
+			return true;
+		}
 		if (!strcmp(variable->key, "superwhizkid_palette")) {
 			variable->value = paletteOption;
 			return true;
@@ -362,7 +425,13 @@ static bool environment(unsigned command, void* data) {
 		lastGeometry = *(const struct retro_game_geometry*) data;
 		geometryUpdates++;
 		return true;
-	case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
+	case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO: {
+		const struct retro_controller_info* controllers = data;
+		controllerPortCount = 0;
+		while (controllers && controllers[controllerPortCount].types)
+			controllerPortCount++;
+		return true;
+	}
 	case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
 		return true;
 	case RETRO_ENVIRONMENT_SET_MESSAGE:
@@ -437,8 +506,9 @@ static size_t audioBatch(const int16_t* data, size_t frames) {
 static void inputPoll(void) { polls++; }
 
 static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id) {
-	if (port) return 0;
-	if (device == RETRO_DEVICE_JOYPAD) return index == 0 && id == activeButton;
+	if (port > 1) return 0;
+	unsigned button = port ? secondActiveButton : activeButton;
+	if (device == RETRO_DEVICE_JOYPAD) return index == 0 && id == button;
 	if (device == RETRO_DEVICE_ANALOG && index == RETRO_DEVICE_INDEX_ANALOG_LEFT) {
 		if (id == RETRO_DEVICE_ID_ANALOG_X) return activeAnalogX;
 		if (id == RETRO_DEVICE_ID_ANALOG_Y) return activeAnalogY;
@@ -599,7 +669,7 @@ int main(int argc, char** argv) {
 	p_retro_set_input_poll(inputPoll);
 	p_retro_set_input_state(inputState);
 	p_retro_init();
-	assert(netpacketRegistered);
+	assert(netpacketRegistered && dualModeReads == 1 && controllerPortCount == 1);
 	size_t stateSizeBeforeLoad = p_retro_serialize_size();
 	assert(stateSizeBeforeLoad > 0);
 
@@ -1333,6 +1403,77 @@ int main(int argc, char** argv) {
 	ram = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 	assert(ram && ram[3] == 0xFF); // ordinary boot remains at reset until the frontend runs it
 	p_retro_unload_game();
+	p_retro_deinit();
+
+	/* The combined core reads dual mode only at initialization; live changes and reset
+	 * take effect after the next core restart. */
+	dualModeOption = "invalid";
+	netpacketRegistered = false;
+	p_retro_init();
+	assert(dualModeReads == 2 && controllerPortCount == 1 && netpacketRegistered);
+	size_t soloStateSize = p_retro_serialize_size();
+	assert(soloStateSize == stateSizeBeforeLoad);
+	dualModeOption = "on";
+	optionUpdate = true;
+	assert(p_retro_load_game(&game));
+	p_retro_run();
+	assert(dualModeReads == 2 && p_retro_serialize_size() == soloStateSize);
+	p_retro_reset();
+	assert(p_retro_serialize_size() == soloStateSize);
+	p_retro_unload_game();
+	p_retro_deinit();
+
+	dualModeOption = "on";
+	dualLinkOption = "off";
+	netpacketRegistered = false;
+	p_retro_init();
+	assert(dualModeReads == 3 && controllerPortCount == 2 && !netpacketRegistered);
+	assert(p_retro_load_game(&game));
+	size_t dualStateSize = p_retro_serialize_size();
+	assert(dualStateSize == soloStateSize * 2);
+	uint8_t* primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	assert(primaryRam);
+	primaryRam[2] = 0; /* pause primary synthetic firmware's controller read */
+	primaryRam[4] = 0;
+	activeButton = secondActiveButton = ~0u;
+	uint8_t* stateBeforePad2 = malloc(dualStateSize);
+	uint8_t* stateAfterPad2 = malloc(dualStateSize);
+	uint8_t* stateRoundTrip = malloc(dualStateSize);
+	assert(stateBeforePad2 && stateAfterPad2 && stateRoundTrip);
+	p_retro_run();
+	assert(p_retro_serialize(stateBeforePad2, dualStateSize));
+	p_retro_reset();
+	primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	primaryRam[2] = 0;
+	primaryRam[4] = 0;
+	secondActiveButton = RETRO_DEVICE_ID_JOYPAD_A;
+	p_retro_run();
+	assert(p_retro_serialize(stateAfterPad2, dualStateSize));
+	assert(!memcmp(stateBeforePad2, stateAfterPad2, soloStateSize));
+	assert(memcmp(stateBeforePad2 + soloStateSize, stateAfterPad2 + soloStateSize,
+		soloStateSize));
+	/* A malformed second half must reject the pair without changing either machine. */
+	memcpy(stateRoundTrip, stateAfterPad2, dualStateSize);
+	stateAfterPad2[soloStateSize] ^= 0xFF;
+	assert(!p_retro_unserialize(stateAfterPad2, dualStateSize));
+	assert(p_retro_serialize(stateAfterPad2, dualStateSize));
+	assert(!memcmp(stateAfterPad2, stateRoundTrip, dualStateSize));
+	assert(!p_retro_unserialize(stateRoundTrip, dualStateSize - 1));
+	assert(p_retro_unserialize(stateBeforePad2, dualStateSize));
+	dualModeOption = "off";
+	optionUpdate = true;
+	p_retro_run();
+	assert(dualModeReads == 3 && p_retro_serialize_size() == dualStateSize);
+	free(stateBeforePad2);
+	free(stateAfterPad2);
+	free(stateRoundTrip);
+	p_retro_unload_game();
+	p_retro_deinit();
+
+	dualModeOption = "off";
+	netpacketRegistered = false;
+	p_retro_init();
+	assert(dualModeReads == 4 && controllerPortCount == 1 && netpacketRegistered);
 	p_retro_deinit();
 	dlclose(core);
 
