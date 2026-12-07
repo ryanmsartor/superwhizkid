@@ -791,10 +791,9 @@ void gamateRunClocks(struct Gamate* g, unsigned clocks) {
 	// Most CPU instructions end before the next observable device edge. Advance those counters in
 	// one step; the event loop below retains the original ordering whenever any boundary is crossed.
 	uint64_t sampleAfter = g->samplePhase + (uint64_t) clocks * g->sampleRate;
-	bool tonesQuiet = true;
-	for (int channel = 0; channel < 3; channel++) {
-		tonesQuiet &= g->ay.toneCounter[channel] + clocks < g->ayTonePeriod[channel];
-	}
+	bool tonesQuiet = g->ay.toneCounter[2] + clocks < g->ayTonePeriod[2] &&
+		g->ay.toneCounter[1] + clocks < g->ayTonePeriod[1] &&
+		g->ay.toneCounter[0] + clocks < g->ayTonePeriod[0];
 	if (tonesQuiet && g->ay.noiseCounter + clocks < g->ayNoisePeriod &&
 			g->ay.envelopeCounter + clocks < g->ayEnvelopePeriod && sampleAfter < 4433000 &&
 			(g->irqClocks >= GAMATE_IRQ_PERIOD ||

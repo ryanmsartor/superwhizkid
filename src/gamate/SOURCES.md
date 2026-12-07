@@ -884,6 +884,41 @@ copied into the repository, build output, tests, or releases.
   Cup Soccer, improvements of 0.74% and 1.08%. These small gains are host-specific and do not
   establish ARM performance. This work used local experiments and no external emulator source.
 
+- The clock loop was re-profiled with the current core after the later bus-path experiments. A
+  temporary counter build ran all 62 cartridges with the UMC BIOS for 2,000 post-entry frames per
+  cartridge and the repeated `controller_cycle` input schedule. All 62 video, audio, RAM, VRAM, PC,
+  cycle, clock, and AY summaries matched the uninstrumented runner. The event-free branch handled
+  1,320,206,387 of 1,948,970,103 clock advances (67.74%); the other 628,763,716 calls (32.26%) used
+  the event loop, which averaged 1.984 substeps per fallback call. Of 1,247,278,958 event-loop
+  substeps, 78.69% advanced at most four clocks and 98.91% at most eight. The loop processed 599.5
+  million AY tone edges, 136.3 million noise edges, 2.18 million envelope edges, and 118.1 million
+  audio samples; it also processed 67.35 million LCD row edges, 332,493 IRQ edges, and 149,668 frame
+  edges. These are instrumented software-workload counts, not timer measurements; counters and
+  reports remained temporary. A separate temporary `gprof` build of 2,000-frame UMC runs in Brick
+  Blaster and World Cup Soccer attributed 55.5% and 59.3% of sampled runtime to `gamateRunClocks`,
+  respectively, followed by `gamateCpuStep` at 17.1% and 13.6%, and `gamateRead` at 9.6% and 11.4%.
+  Sampling is coarse and host/compiler-specific. Together, the results point to the event loop's
+  short AY-driven steps as the main remaining place to investigate; they do not yet identify a safe
+  transformation with a predicted net gain. Temporary profiling code was checked against the
+  uninstrumented summaries; no profiling code or generated data was retained, and no external
+  emulator source or implementation was consulted or copied.
+- To characterize why the event-free branch misses, a second temporary counter build classified
+  each fallback by the first failing condition in the predicate. Of 628,763,716 fallbacks, 67.90%
+  first failed an AY tone comparison, 11.04% the noise comparison, 13.69% the audio-sample deadline,
+  and 7.31% the LCD-row deadline; envelope, IRQ, and frame checks together accounted for the
+  remaining 0.07%. The original tone-check loop evaluated all three channels even after finding a
+  failed comparison. A temporary short-circuit check ordered channels 2, 1, then 0, matching the
+  measured descending tone-edge counts (232.4M, 188.0M, and 179.1M). Three alternating full-corpus
+  UMC rounds at 2,000 repeated-input frames matched baseline summaries for all 62 cartridges in
+  every round (186/186 pairs) and measured 107.438/106.962 seconds, 107.460/106.884 seconds, and
+  107.368/106.947 seconds (baseline/candidate), for gains of 0.444%, 0.536%, and 0.392% (0.457%
+  mean). The short-circuit order was applied in the core. All four CTest targets passed, and the
+  candidate matched output/state summaries across all 62 cartridges with each of UMC, Bit, and SWK
+  at 2,000 frames (186/186 pairs). This is a small local host/compiler/workload gain; other targets
+  remain unmeasured. The temporary profiling code and harnesses were not retained; the local BIOS
+  and cartridge corpus was read-only, and no external emulator source or implementation was
+  consulted or copied.
+
 ### LCD row expansion
 
 - A further local performance experiment grouped pixels by source byte within each existing LCD
