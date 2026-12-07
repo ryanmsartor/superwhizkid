@@ -1065,6 +1065,17 @@ copied into the repository, build output, tests, or releases.
   on other compilers or targets. The runs used local user-supplied content read-only; harnesses and
   reports stayed in temporary storage, and no external emulator source or implementation was
   consulted or copied.
+- Group-2 accumulator mode accounted for 44.2% of instrumented group-2 calls under UMC and 52.2%
+  under SWK, while its four opcodes were about 1.00% of all fetched opcodes under UMC/Bit and 1.06%
+  under SWK. `$0A` ASL was the largest at 0.70% of opcodes, followed by `$4A` LSR at 0.25%; `$6A`
+  ROR was 0.04% and `$2A` ROL was below 0.01%. Since `group2()` already handles accumulator mode
+  before its other address modes, a temporary `$0A` specialization was tested inside that branch to
+  bypass the generic shift-operation selection. The candidate matched output summaries across all
+  62 cartridges in three UMC/controller-cycle rounds, but measured +0.01%, +0.13%, and -0.25%
+  (candidate faster is positive), averaging about 0.04% slower. It was not retained. These local
+  measurements do not establish performance on other compilers or targets. The experiment used
+  local user-supplied content read-only; its harness and reports remained in temporary storage, and
+  no external emulator source or implementation was consulted or copied.
 
 ### Frontend presentation
 

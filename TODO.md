@@ -17,5 +17,7 @@ native  160x150
 3:2     225x150     240x160
 16:9    256x144     
 ```
+- follow up on group1 absolute addressing mode optimization if I ever want to chase 0.2% speedup
+
 
 
