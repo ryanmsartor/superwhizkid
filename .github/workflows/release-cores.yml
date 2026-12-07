@@ -62,6 +62,19 @@ jobs:
           gunzip -c "${{ runner.temp }}/cores-arm64.tar.gz" | docker load
           gunzip -c "${{ runner.temp }}/cores-armhf.tar.gz" | docker load
 
+      - name: Build experimental replacement BIOS
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y cc65
+          cmake -S . -B build-bios -DCMAKE_BUILD_TYPE=Release \
+            -DSUPERWHIZKID_EXPERIMENTAL_BIOS=ON
+          cmake --build build-bios --parallel "$(nproc)" \
+            --target gamatebiosprototypetest gamate-experimental-bios
+          test "$(stat -c %s build-bios/gamate_bios_swk.bin)" -eq 4096
+          mkdir -p output/bios
+          cp build-bios/gamate_bios_swk.bin output/bios/
+
       - name: Build ARM64 core
         run: |
           set -euo pipefail
@@ -72,7 +85,8 @@ jobs:
             cores-arm64 \
             bash -c '
               set -euo pipefail
-              cmake -S . -B build-arm64 -DCMAKE_BUILD_TYPE=Release
+              cmake -S . -B build-arm64 -DCMAKE_BUILD_TYPE=Release \
+                -DSUPERWHIZKID_SWK_BIOS_BIN=/src/build-bios/gamate_bios_swk.bin
               cmake --build build-arm64 --parallel "$(nproc)" --target superwhizkid_libretro
             '
           cp build-arm64/superwhizkid_libretro.so output/cores64/
@@ -88,23 +102,11 @@ jobs:
             bash -c '
               set -euo pipefail
               cmake -S . -B build-armhf -DCMAKE_BUILD_TYPE=Release \
+                -DSUPERWHIZKID_SWK_BIOS_BIN=/src/build-bios/gamate_bios_swk.bin \
                 -DCMAKE_C_FLAGS="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard"
               cmake --build build-armhf --parallel "$(nproc)" --target superwhizkid_libretro
             '
           cp build-armhf/superwhizkid_libretro.so output/cores/
-
-      - name: Build experimental replacement BIOS
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y cc65
-          cmake -S . -B build-bios -DCMAKE_BUILD_TYPE=Release \
-            -DSUPERWHIZKID_EXPERIMENTAL_BIOS=ON
-          cmake --build build-bios --parallel "$(nproc)" \
-            --target gamatebiosprototypetest gamate-experimental-bios
-          test "$(stat -c %s build-bios/gamate_bios_swk.bin)" -eq 4096
-          mkdir -p output/bios
-          cp build-bios/gamate_bios_swk.bin output/bios/
 
       - name: Verify architectures and glibc floors
         run: |
