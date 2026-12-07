@@ -736,9 +736,12 @@ copied into the repository, build output, tests, or releases.
   mode is read once in `retro_init` and applies after a core restart; solo execution keeps its
   original direct `gamateRunFrame` path, with the mode branch only at the frontend frame boundary.
   This avoids adding a mode check to CPU or master-clock hot paths. Dual mode registers two
-  controller ports, keeps two machine states in lockstep, and serializes both machines as a pair;
-  invalid paired states are validated before either live machine is changed. The default remains
-  solo mode, which retains Netpacket registration. `gamatecoretest` checks default and invalid
+  controller ports, keeps two machine states in lockstep with their UARTs always connected, and
+  serializes both machines as a pair; invalid paired states are validated before either live
+  machine is changed. The cable-disconnect option was removed because this mode represents two
+  locally connected players, and a disconnected dual-console configuration has no intended use.
+  The default remains solo mode, which retains Netpacket registration. `gamatecoretest` checks
+  default and invalid
   option handling, restart-only activation, both controller ports, dual state sizing, malformed
   pair rejection without mutation, and switching back to solo on restart. A direct comparison with
   the preserved dual build matched video and audio hashes for five cartridges under UMC, Bit, and

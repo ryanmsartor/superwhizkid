@@ -34,7 +34,6 @@ static const char* biosOption = "umc";
 static const char* skipIntroOption = "off";
 static const char* dualModeOption = "off";
 static const char* dualScreenOption = "1P";
-static const char* dualLinkOption = "on";
 static bool optionUpdate, modernOptions, legacyOptions, supportModernOptions = true;
 static unsigned coreOptionsVersion = 2;
 static unsigned dualModeReads, controllerPortCount;
@@ -77,7 +76,7 @@ static unsigned optionMask(const char* key) {
 		"superwhizkid_lcd_ghosting",
 		"superwhizkid_flicker_reduction", "superwhizkid_debug_full_framebuffer",
 		"superwhizkid_bios", "superwhizkid_skip_intro", "superwhizkid_dual_mode",
-		"superwhizkid_dual_screen", "superwhizkid_dual_link"
+		"superwhizkid_dual_screen"
 	};
 	for (unsigned i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
 		if (!strcmp(key, keys[i])) return 1u << i;
@@ -91,7 +90,6 @@ static const char* expectedOptionDefault(const char* key) {
 	if (!strcmp(key, "superwhizkid_audio_output")) return "stereo";
 	if (!strcmp(key, "superwhizkid_bios")) return "umc";
 	if (!strcmp(key, "superwhizkid_dual_screen")) return "1P";
-	if (!strcmp(key, "superwhizkid_dual_link")) return "on";
 	return "off";
 }
 
@@ -146,7 +144,7 @@ static bool environment(unsigned command, void* data) {
 			!strcmp(set->definitions[16].key, "superwhizkid_contrast");
 		unsigned baseMask = 0, customCount = 0;
 		bool defaults = true, paletteCustom = false, channelRanges = true;
-		bool dualModeValues = false, dualScreenValues = false, dualLinkValues = false;
+		bool dualModeValues = false, dualScreenValues = false, removedDualLinkOption = false;
 		for (const struct retro_core_option_v2_definition* option = set ? set->definitions : NULL;
 				option && option->key; option++) {
 			unsigned color, channel;
@@ -165,6 +163,7 @@ static bool environment(unsigned command, void* data) {
 				continue;
 			}
 			baseMask |= optionMask(option->key);
+			removedDualLinkOption |= !strcmp(option->key, "superwhizkid_dual_link");
 			if (!strcmp(option->key, "superwhizkid_palette"))
 				paletteCustom = option->values[5].value &&
 					!strcmp(option->values[5].value, "custom");
@@ -177,16 +176,12 @@ static bool environment(unsigned command, void* data) {
 					option->values[1].value && !strcmp(option->values[1].value, "2P") &&
 					option->values[2].value && !strcmp(option->values[2].value, "side_by_side") &&
 					!option->values[3].value;
-			if (!strcmp(option->key, "superwhizkid_dual_link"))
-				dualLinkValues = option->values[0].value && !strcmp(option->values[0].value, "on") &&
-					option->values[1].value && !strcmp(option->values[1].value, "off") &&
-					!option->values[2].value;
 			const char* expected = expectedOptionDefault(option->key);
 			defaults &= option->default_value && !strcmp(option->default_value, expected);
 		}
-		modernOptions = category && customAfterPalette && baseMask == 0xFFF &&
+		modernOptions = category && customAfterPalette && baseMask == 0x7FF &&
 			customCount == 15 && defaults && paletteCustom && channelRanges && dualModeValues &&
-			dualScreenValues && dualLinkValues;
+			dualScreenValues && !removedDualLinkOption;
 		return true;
 	}
 	case RETRO_ENVIRONMENT_SET_CORE_OPTIONS: {
@@ -199,7 +194,7 @@ static bool environment(unsigned command, void* data) {
 		bool defaults = true, audioValues = false, paletteLabels = false;
 		bool yellowPaletteValues = false;
 		bool contrastValues = false, flickerValues = false, debugValues = false, biosValues = false;
-		bool dualModeValues = false, dualScreenValues = false, dualLinkValues = false;
+		bool dualModeValues = false, dualScreenValues = false, removedDualLinkOption = false;
 		for (; options && options->key; options++) {
 			unsigned color, channel;
 			if (customColorIndex(options->key, &color, &channel)) {
@@ -209,6 +204,7 @@ static bool environment(unsigned command, void* data) {
 				continue;
 			}
 			mask |= optionMask(options->key);
+			removedDualLinkOption |= !strcmp(options->key, "superwhizkid_dual_link");
 			if (!strcmp(options->key, "superwhizkid_audio_output")) {
 				audioValues = options->values[0].value &&
 					!strcmp(options->values[0].value, "stereo") &&
@@ -267,17 +263,13 @@ static bool environment(unsigned command, void* data) {
 					options->values[1].value && !strcmp(options->values[1].value, "2P") &&
 					options->values[2].value && !strcmp(options->values[2].value, "side_by_side") &&
 					!options->values[3].value;
-			if (!strcmp(options->key, "superwhizkid_dual_link"))
-				dualLinkValues = options->values[0].value && !strcmp(options->values[0].value, "on") &&
-					options->values[1].value && !strcmp(options->values[1].value, "off") &&
-					!options->values[2].value;
 			const char* expected = expectedOptionDefault(options->key);
 			defaults &= options->default_value && !strcmp(options->default_value, expected);
 		}
-		modernOptions = customAfterPalette && mask == 0xFFF && customCount == 15 &&
+		modernOptions = customAfterPalette && mask == 0x7FF && customCount == 15 &&
 			defaults && audioValues && paletteLabels && yellowPaletteValues && contrastValues &&
 			flickerValues && debugValues && biosValues && dualModeValues && dualScreenValues &&
-			dualLinkValues;
+			!removedDualLinkOption;
 		return true;
 	}
 	case RETRO_ENVIRONMENT_SET_VARIABLES: {
@@ -314,8 +306,8 @@ static bool environment(unsigned command, void* data) {
 					"Debug: Display Full Framebuffer; off|on");
 			}
 		}
-		bool dualModeValues = false, dualScreenValues = false, dualLinkValues = false;
-		legacyOptions = customAfterPalette && mask == 0xFFF && customCount == 15 && yellowPaletteValues &&
+		bool dualModeValues = false, dualScreenValues = false, removedDualLinkOption = false;
+		legacyOptions = customAfterPalette && mask == 0x7FF && customCount == 15 && yellowPaletteValues &&
 			flickerValues && debugValues && biosValues;
 		for (const struct retro_variable* option = allVariables; option && option->key; option++) {
 			if (!strcmp(option->key, "superwhizkid_dual_mode"))
@@ -324,10 +316,9 @@ static bool environment(unsigned command, void* data) {
 			if (!strcmp(option->key, "superwhizkid_dual_screen"))
 				dualScreenValues = option->value && strstr(option->value,
 					"Screen; 1P|2P|side_by_side");
-			if (!strcmp(option->key, "superwhizkid_dual_link"))
-				dualLinkValues = option->value && strstr(option->value, "Link Cable; on|off");
+			removedDualLinkOption |= !strcmp(option->key, "superwhizkid_dual_link");
 		}
-		legacyOptions &= dualModeValues && dualScreenValues && dualLinkValues;
+		legacyOptions &= dualModeValues && dualScreenValues && !removedDualLinkOption;
 		return true;
 	}
 	case RETRO_ENVIRONMENT_SET_NETPACKET_INTERFACE:
@@ -358,10 +349,6 @@ static bool environment(unsigned command, void* data) {
 		}
 		if (!strcmp(variable->key, "superwhizkid_dual_screen")) {
 			variable->value = dualScreenOption;
-			return true;
-		}
-		if (!strcmp(variable->key, "superwhizkid_dual_link")) {
-			variable->value = dualLinkOption;
 			return true;
 		}
 		if (!strcmp(variable->key, "superwhizkid_palette")) {
@@ -1427,7 +1414,6 @@ int main(int argc, char** argv) {
 	p_retro_deinit();
 
 	dualModeOption = "on";
-	dualLinkOption = "off";
 	netpacketRegistered = false;
 	p_retro_init();
 	assert(dualModeReads == 3 && controllerPortCount == 2 && !netpacketRegistered);

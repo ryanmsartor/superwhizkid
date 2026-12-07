@@ -23,7 +23,6 @@ static struct Gamate secondMachine;
  * `gamate`; dual scheduling is selected once per frontend frame. */
 static bool dualMode;
 static unsigned viewed;
-static bool dualLink = true;
 static int16_t otherAudio[4096 * 2];
 static bool loaded;
 enum {
@@ -291,15 +290,10 @@ static void linkDisconnected(uint16_t clientId) {
  * within one instruction of each other, the one behind always next. */
 static void dualLinkBit(void* context, bool bit) {
 	unsigned from = (unsigned) (uintptr_t) context;
-	if (dualLink && loaded) gamateUartReceiveBit(from ? &gamate : &secondMachine, bit);
+	if (loaded) gamateUartReceiveBit(from ? &gamate : &secondMachine, bit);
 }
 
 static void runDualFrame(void) {
-	if (!dualLink) {
-		gamateRunFrame(&gamate);
-		gamateRunFrame(&secondMachine);
-		return;
-	}
 	struct Gamate* a = &gamate;
 	struct Gamate* b = &secondMachine;
 	a->frameDone = b->frameDone = false;
@@ -401,7 +395,7 @@ void retro_set_environment(retro_environment_t cb) {
 				{ "swk", "SWK (built-in)" }, { NULL, NULL } }, "umc" },
 		{ "superwhizkid_skip_intro", "Skip BIOS intro", "Runs the BIOS logo sequence instantly at power-on and reset, starting at the cartridge.",
 			{ { "off", NULL }, { "on", NULL }, { NULL, NULL } }, "off" },
-		{ "superwhizkid_dual_mode", "Local Two-Player Mode", "Runs two synchronized Gamates locally, with pad 1 controlling Gamate 1 and pad 2 controlling Gamate 2. Requires a core restart to apply.",
+		{ "superwhizkid_dual_mode", "Local Two-Player Mode", "Runs two synchronized, cable-connected Gamates locally, with pad 1 controlling Gamate 1 and pad 2 controlling Gamate 2. Requires a core restart to apply.",
 			{ { "off", "Off" }, { "on", "On" }, { NULL, NULL } }, "off" },
 		{
 			"superwhizkid_dual_screen", "Screen",
@@ -409,12 +403,6 @@ void retro_set_environment(retro_environment_t cb) {
 			{ { "1P", "Gamate 1" }, { "2P", "Gamate 2" },
 				{ "side_by_side", "Side by Side" }, { NULL, NULL } },
 			"1P"
-		},
-		{
-			"superwhizkid_dual_link", "Link Cable",
-			"Connects the two Gamates' link ports when Local Two-Player Mode is enabled.",
-			{ { "on", "Connected" }, { "off", "Disconnected" }, { NULL, NULL } },
-			"on"
 		},
 		{ NULL, NULL, NULL, { { NULL, NULL } }, NULL }
 	};
@@ -430,10 +418,9 @@ void retro_set_environment(retro_environment_t cb) {
 		{ "superwhizkid_skip_intro", "Skip BIOS intro; off|on" },
 		{ "superwhizkid_dual_mode", "Local Two-Player Mode (requires core restart); off|on" },
 		{ "superwhizkid_dual_screen", "Screen; 1P|2P|side_by_side" },
-		{ "superwhizkid_dual_link", "Link Cable; on|off" },
 		{ NULL, NULL }
 	};
-	/* 12 base options, 15 custom-palette channels, terminator. */
+	/* 11 base options, 15 custom-palette channels, terminator. */
 	static struct retro_core_option_definition optionsV1[30];
 	static struct retro_core_option_v2_definition optionsV2[30];
 	static struct retro_variable variables[30];
@@ -684,10 +671,6 @@ static void readOptions(void) {
 		resetAudioPresentation();
 		setVideoGeometry();
 	}
-	var.key = "superwhizkid_dual_link";
-	var.value = NULL;
-	dualLink = !(environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value && !strcmp(var.value, "off"));
-
 	var.key = "superwhizkid_lcd_ghosting";
 	var.value = NULL;
 	const char* value = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value ? var.value : "off";
