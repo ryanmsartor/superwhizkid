@@ -747,10 +747,12 @@ copied into the repository, build output, tests, or releases.
   the preserved dual build matched video and audio hashes for five cartridges under UMC, Bit, and
   embedded SWK BIOS selection (1,000 frames each, 15 combinations). No external hardware or
   firmware source informed this frontend-only change. The Screen option also supports a 320×150
-  side-by-side composition of both 160×150 LCD views, with separate ghosting and redraw-filter
-  history for each machine. Audio follows Gamate 1 in this layout, and the debug full-framebuffer
-  view remains a single selected machine. The synthetic integration test checks live geometry and
-  confirms each side matches the corresponding 1P or 2P selection.
+  side-by-side composition of both 160×150 LCD views and a 300×160 head-to-head composition that
+  rotates player 1 clockwise and player 2 counterclockwise, placing their bottom edges on opposite
+  outer sides. Both composite layouts keep separate ghosting and redraw-filter history per machine;
+  audio follows Gamate 1, and the debug full-framebuffer view remains a single selected machine.
+  The synthetic integration test checks live geometry and exact pixel mappings against the
+  corresponding unrotated 1P and 2P views.
 - A direct solo-core timing comparison ran 2,000 frames after 100 warm-up frames for five local
   cartridges, under UMC, Bit, and embedded SWK BIOS selection, with two paired runs per combination
   against the preserved pre-merge core (30 pairs total). The aggregate elapsed time was 0.02%

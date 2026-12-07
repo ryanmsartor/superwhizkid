@@ -28,7 +28,9 @@ static bool loaded;
 enum {
 	DEBUG_FRAMEBUFFER_WIDTH = 256,
 	DEBUG_FRAMEBUFFER_HEIGHT = 256,
-	SIDE_BY_SIDE_WIDTH = GAMATE_WIDTH * 2
+	SIDE_BY_SIDE_WIDTH = GAMATE_WIDTH * 2,
+	HEAD_TO_HEAD_WIDTH = GAMATE_HEIGHT * 2,
+	HEAD_TO_HEAD_HEIGHT = GAMATE_WIDTH
 };
 static uint16_t video[SIDE_BY_SIDE_WIDTH * DEBUG_FRAMEBUFFER_HEIGHT];
 static uint16_t lcdVideo[2][GAMATE_WIDTH * GAMATE_HEIGHT];
@@ -399,9 +401,10 @@ void retro_set_environment(retro_environment_t cb) {
 			{ { "off", "Off" }, { "on", "On" }, { NULL, NULL } }, "off" },
 		{
 			"superwhizkid_dual_screen", "Screen",
-			"Choose Gamate 1, Gamate 2, or both LCDs side by side. Side-by-side audio follows Gamate 1; the debug full-framebuffer view remains a single screen.",
+			"Choose Gamate 1, Gamate 2, both LCDs side by side, or a rotated head-to-head view. Composite-view audio follows Gamate 1; the debug full-framebuffer view remains a single screen.",
 			{ { "1P", "Gamate 1" }, { "2P", "Gamate 2" },
-				{ "side_by_side", "Side by Side" }, { NULL, NULL } },
+				{ "side_by_side", "Side by Side" }, { "head_to_head", "Head to Head" },
+				{ NULL, NULL } },
 			"1P"
 		},
 		{ NULL, NULL, NULL, { { NULL, NULL } }, NULL }
@@ -417,7 +420,7 @@ void retro_set_environment(retro_environment_t cb) {
 		{ "superwhizkid_bios", "BIOS Priority (SWK built-in); umc|bit|swk" },
 		{ "superwhizkid_skip_intro", "Skip BIOS intro; off|on" },
 		{ "superwhizkid_dual_mode", "Local Two-Player Mode (requires core restart); off|on" },
-		{ "superwhizkid_dual_screen", "Screen; 1P|2P|side_by_side" },
+		{ "superwhizkid_dual_screen", "Screen; 1P|2P|side_by_side|head_to_head" },
 		{ NULL, NULL }
 	};
 	/* 11 base options, 15 custom-palette channels, terminator. */
@@ -581,16 +584,32 @@ static void buildShades(void) {
 	}
 }
 
+static unsigned currentVideoWidth(void) {
+	if (fullFramebuffer) return DEBUG_FRAMEBUFFER_WIDTH;
+	if (dualMode && viewed == 2) return SIDE_BY_SIDE_WIDTH;
+	if (dualMode && viewed == 3) return HEAD_TO_HEAD_WIDTH;
+	return GAMATE_WIDTH;
+}
+
+static unsigned currentVideoHeight(void) {
+	if (fullFramebuffer) return DEBUG_FRAMEBUFFER_HEIGHT;
+	return dualMode && viewed == 3 ? HEAD_TO_HEAD_HEIGHT : GAMATE_HEIGHT;
+}
+
+static float currentAspectRatio(void) {
+	if (fullFramebuffer) return 1.0f;
+	if (dualMode && viewed == 2) return (float) SIDE_BY_SIDE_WIDTH / GAMATE_HEIGHT;
+	if (dualMode && viewed == 3) return (float) HEAD_TO_HEAD_WIDTH / HEAD_TO_HEAD_HEIGHT;
+	return 160.0f / 150.0f;
+}
+
 static void setVideoGeometry(void) {
-	bool sideBySide = dualMode && viewed == 2 && !fullFramebuffer;
 	struct retro_game_geometry geometry = {
-		.base_width = fullFramebuffer ? DEBUG_FRAMEBUFFER_WIDTH :
-			sideBySide ? SIDE_BY_SIDE_WIDTH : GAMATE_WIDTH,
-		.base_height = fullFramebuffer ? DEBUG_FRAMEBUFFER_HEIGHT : GAMATE_HEIGHT,
+		.base_width = currentVideoWidth(),
+		.base_height = currentVideoHeight(),
 		.max_width = SIDE_BY_SIDE_WIDTH,
 		.max_height = DEBUG_FRAMEBUFFER_HEIGHT,
-		.aspect_ratio = fullFramebuffer ? 1.0f :
-			sideBySide ? (float) SIDE_BY_SIDE_WIDTH / GAMATE_HEIGHT : 160.0f / 150.0f
+		.aspect_ratio = currentAspectRatio()
 	};
 	environCb(RETRO_ENVIRONMENT_SET_GEOMETRY, &geometry);
 }
@@ -662,8 +681,8 @@ static void readOptions(void) {
 	var.value = NULL;
 	const char* screen = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value ?
 		var.value : "1P";
-	unsigned newViewed = !strcmp(screen, "side_by_side") ? 2 :
-		!strcmp(screen, "2P") ? 1 : 0;
+	unsigned newViewed = !strcmp(screen, "head_to_head") ? 3 :
+		!strcmp(screen, "side_by_side") ? 2 : !strcmp(screen, "2P") ? 1 : 0;
 	if (newViewed != viewed) {
 		viewed = newViewed;
 		lcdSnap[0] = lcdSnap[1] = true;
@@ -707,8 +726,8 @@ static void readOptions(void) {
 	}
 	if (loaded && wasRawPresentation &&
 			(flickerReduction || lcdDarken != 256 || lcdFade != 256)) {
-		unsigned firstMachine = dualMode && viewed == 2 ? 0 : dualMode ? viewed : 0;
-		unsigned endMachine = dualMode && viewed == 2 ? 2 : firstMachine + 1;
+		unsigned firstMachine = dualMode && viewed >= 2 ? 0 : dualMode ? viewed : 0;
+		unsigned endMachine = dualMode && viewed >= 2 ? 2 : firstMachine + 1;
 		for (unsigned machine = firstMachine; machine < endMachine; machine++) {
 			const uint16_t* frameBuffer = machine ? secondMachine.frameBuffer : gamate.frameBuffer;
 			for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
@@ -782,6 +801,26 @@ static void renderLcd(const uint16_t* frameBuffer, unsigned machine, uint16_t* o
 	}
 	lcdSnap[machine] = false;
 	flickerSnap[machine] = false;
+}
+
+static void renderHeadToHead(void) {
+	renderLcd(gamate.frameBuffer, 0, lcdVideo[0]);
+	renderLcd(secondMachine.frameBuffer, 1, lcdVideo[1]);
+	for (unsigned y = 0; y < GAMATE_HEIGHT; y++) {
+		for (unsigned x = 0; x < GAMATE_WIDTH; x++) {
+			/* Player 1 rotates clockwise: the source bottom becomes the outer left edge. */
+			unsigned leftX = GAMATE_HEIGHT - 1 - y;
+			unsigned leftY = x;
+			video[leftY * HEAD_TO_HEAD_WIDTH + leftX] =
+				lcdVideo[0][y * GAMATE_WIDTH + x];
+
+			/* Player 2 rotates counterclockwise: its bottom faces the outer right edge. */
+			unsigned rightX = GAMATE_HEIGHT - 1 - leftX;
+			unsigned rightY = GAMATE_WIDTH - 1 - x;
+			video[rightY * HEAD_TO_HEAD_WIDTH + GAMATE_HEIGHT + rightX] =
+				lcdVideo[1][y * GAMATE_WIDTH + x];
+		}
+	}
 }
 
 static void drawDebugBox(unsigned x, unsigned y, unsigned width, unsigned height,
@@ -927,13 +966,11 @@ void retro_get_system_info(struct retro_system_info* info) {
 
 void retro_get_system_av_info(struct retro_system_av_info* info) {
 	memset(info, 0, sizeof(*info));
-	info->geometry.base_width = fullFramebuffer ? DEBUG_FRAMEBUFFER_WIDTH :
-		dualMode && viewed == 2 ? SIDE_BY_SIDE_WIDTH : GAMATE_WIDTH;
-	info->geometry.base_height = fullFramebuffer ? DEBUG_FRAMEBUFFER_HEIGHT : GAMATE_HEIGHT;
+	info->geometry.base_width = currentVideoWidth();
+	info->geometry.base_height = currentVideoHeight();
 	info->geometry.max_width = SIDE_BY_SIDE_WIDTH;
 	info->geometry.max_height = DEBUG_FRAMEBUFFER_HEIGHT;
-	info->geometry.aspect_ratio = fullFramebuffer ? 1.0f :
-		dualMode && viewed == 2 ? (float) SIDE_BY_SIDE_WIDTH / GAMATE_HEIGHT : 160.0f / 150.0f;
+	info->geometry.aspect_ratio = currentAspectRatio();
 	info->timing.fps = 4433000.0 / 72900.0;
 	info->timing.sample_rate = 48000.0;
 }
@@ -1078,12 +1115,13 @@ void retro_run(void) {
 			memcpy(row + GAMATE_WIDTH, lcdVideo[1] + y * GAMATE_WIDTH,
 				GAMATE_WIDTH * sizeof(*row));
 		}
+	} else if (dualMode && viewed == 3) {
+		renderHeadToHead();
 	} else {
 		renderLcd(display->frameBuffer, displayMachine, video);
 	}
-	unsigned videoWidth = fullFramebuffer ? DEBUG_FRAMEBUFFER_WIDTH :
-		dualMode && viewed == 2 ? SIDE_BY_SIDE_WIDTH : GAMATE_WIDTH;
-	unsigned videoHeight = fullFramebuffer ? DEBUG_FRAMEBUFFER_HEIGHT : GAMATE_HEIGHT;
+	unsigned videoWidth = currentVideoWidth();
+	unsigned videoHeight = currentVideoHeight();
 	videoCb(video, videoWidth, videoHeight, videoWidth * sizeof(*video));
 	size_t frames = display->audioCount < display->audioCapacity ?
 		display->audioCount : display->audioCapacity;

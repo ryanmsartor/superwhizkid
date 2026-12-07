@@ -175,7 +175,8 @@ static bool environment(unsigned command, void* data) {
 				dualScreenValues = option->values[0].value && !strcmp(option->values[0].value, "1P") &&
 					option->values[1].value && !strcmp(option->values[1].value, "2P") &&
 					option->values[2].value && !strcmp(option->values[2].value, "side_by_side") &&
-					!option->values[3].value;
+					option->values[3].value && !strcmp(option->values[3].value, "head_to_head") &&
+					!option->values[4].value;
 			const char* expected = expectedOptionDefault(option->key);
 			defaults &= option->default_value && !strcmp(option->default_value, expected);
 		}
@@ -262,7 +263,8 @@ static bool environment(unsigned command, void* data) {
 				dualScreenValues = options->values[0].value && !strcmp(options->values[0].value, "1P") &&
 					options->values[1].value && !strcmp(options->values[1].value, "2P") &&
 					options->values[2].value && !strcmp(options->values[2].value, "side_by_side") &&
-					!options->values[3].value;
+					options->values[3].value && !strcmp(options->values[3].value, "head_to_head") &&
+					!options->values[4].value;
 			const char* expected = expectedOptionDefault(options->key);
 			defaults &= options->default_value && !strcmp(options->default_value, expected);
 		}
@@ -315,7 +317,7 @@ static bool environment(unsigned command, void* data) {
 					"Local Two-Player Mode (requires core restart); off|on");
 			if (!strcmp(option->key, "superwhizkid_dual_screen"))
 				dualScreenValues = option->value && strstr(option->value,
-					"Screen; 1P|2P|side_by_side");
+					"Screen; 1P|2P|side_by_side|head_to_head");
 			removedDualLinkOption |= !strcmp(option->key, "superwhizkid_dual_link");
 		}
 		legacyOptions &= dualModeValues && dualScreenValues && !removedDualLinkOption;
@@ -440,9 +442,10 @@ static bool environment(unsigned command, void* data) {
 }
 
 static void video(const void* data, unsigned width, unsigned height, size_t pitch) {
-	assert(data && (width == 160 || width == 256 || width == 320) &&
+	assert(data && (width == 160 || width == 256 || width == 300 || width == 320) &&
 		pitch >= width * sizeof(uint16_t));
-	assert((width == 160 || width == 320) ? height == 150 : height == 256);
+	assert((width == 160 || width == 320) ? height == 150 :
+		width == 300 ? height == 160 : height == 256);
 	lastVideoWidth = width;
 	lastVideoHeight = height;
 	const uint16_t* first = data;
@@ -1447,6 +1450,21 @@ int main(int argc, char** argv) {
 	p_retro_run();
 	assert(lastVideoWidth == 160 && lastVideoHeight == 150 && geometryUpdates == 5);
 	assert(!memcmp(capturedVideo, expectedScreens[0], sizeof(expectedScreens[0])));
+	dualScreenOption = "head_to_head";
+	optionUpdate = true;
+	p_retro_reset();
+	p_retro_run();
+	assert(lastVideoWidth == 300 && lastVideoHeight == 160 && geometryUpdates == 6);
+	assert(lastGeometry.base_width == 300 && lastGeometry.base_height == 160 &&
+		lastGeometry.max_width == 320 && lastGeometry.max_height == 256 &&
+		lastGeometry.aspect_ratio == (float) 300 / 160);
+	for (unsigned y = 0; y < 150; y++) {
+		for (unsigned x = 0; x < 160; x++) {
+			assert(capturedVideo[x * 300 + 149 - y] == expectedScreens[0][y * 160 + x]);
+			assert(capturedVideo[(159 - x) * 300 + 150 + y] ==
+				expectedScreens[1][y * 160 + x]);
+		}
+	}
 	uint8_t* primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 	assert(primaryRam);
 	primaryRam[2] = 0; /* pause primary synthetic firmware's controller read */
