@@ -335,7 +335,10 @@ unsigned gamateCpuStep(struct Gamate* g) {
 	bool delayedIrqMask = opcode == 0x28 || opcode == 0x58 || opcode == 0x78; // PLP, CLI, SEI
 	enum GamateTraceKind traceKind = GAMATE_TRACE_NORMAL;
 	unsigned cycles = 2;
-	if ((opcode & 3) == 1 && opcode != 0x89) cycles = group1(g, opcode);
+	// These two group-1 forms dominate corpus traces; handle them directly before the general decoder.
+	if (opcode == 0xA5) { c->a = read8(g, fetch(g)); zn(c, c->a); cycles = 3; }
+	else if (opcode == 0xC9) compare(c, c->a, fetch(g));
+	else if ((opcode & 3) == 1 && opcode != 0x89) cycles = group1(g, opcode);
 	else if ((opcode & 3) == 2 && opcode != 0x8A && opcode != 0x9A && opcode != 0xAA &&
 			opcode != 0xBA && opcode != 0xCA && opcode != 0xEA) cycles = group2(g, opcode);
 	else switch (opcode) {
