@@ -335,8 +335,9 @@ unsigned gamateCpuStep(struct Gamate* g) {
 	bool delayedIrqMask = opcode == 0x28 || opcode == 0x58 || opcode == 0x78; // PLP, CLI, SEI
 	enum GamateTraceKind traceKind = GAMATE_TRACE_NORMAL;
 	unsigned cycles = 2;
-	// These two group-1 forms dominate corpus traces; handle them directly before the general decoder.
-	if (opcode == 0xA5) { c->a = read8(g, fetch(g)); zn(c, c->a); cycles = 3; }
+	// Corpus-hot opcodes bypass the grouped and general decoders.
+	if (opcode == 0x90) cycles = branch(g, !(c->p & C));
+	else if (opcode == 0xA5) { c->a = read8(g, fetch(g)); zn(c, c->a); cycles = 3; }
 	else if (opcode == 0xC9) compare(c, c->a, fetch(g));
 	else if ((opcode & 3) == 1 && opcode != 0x89) cycles = group1(g, opcode);
 	else if ((opcode & 3) == 2 && opcode != 0x8A && opcode != 0x9A && opcode != 0xAA &&
@@ -379,7 +380,6 @@ unsigned gamateCpuStep(struct Gamate* g) {
 	case 0x88: c->y--; zn(c, c->y); break;
 	case 0x8A: c->a = c->x; zn(c, c->a); break;
 	case 0x8C: write8(g, fetch16(g), c->y); cycles = 4; break;
-	case 0x90: cycles = branch(g, !(c->p & C)); break;
 	case 0x94: { uint8_t zp = fetch(g); readDummy(g, zp); write8(g, (uint8_t) (zp + c->x), c->y); cycles = 4; break; }
 	case 0x98: c->a = c->y; zn(c, c->a); break;
 	case 0x9A: c->s = c->x; break;

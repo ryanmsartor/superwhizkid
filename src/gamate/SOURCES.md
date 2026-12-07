@@ -930,6 +930,40 @@ copied into the repository, build output, tests, or releases.
   source was consulted or copied. These results do not establish ARM performance, exhaustive
   compatibility, or new physical hardware accuracy.
 
+### Opcode-frequency dispatch
+
+- A temporary opcode counter in an out-of-tree diagnostic build counted fetched opcodes across all
+  62 cartridges in the local user-supplied collection. Each run used the UMC BIOS and the existing
+  1,000-post-entry-frame `controller_cycle` input schedule. The aggregate included BIOS boot and
+  post-entry execution, totaling 1,152,532,814 fetched opcodes. The most common were `$A5` LDA zero
+  page (25.303%), `$90` BCC (24.474%), `$C9` CMP immediate (24.434%), `$D0` BNE (5.748%), and `$88`
+  DEY (3.138%). The count is a software workload profile, not evidence about typical physical
+  controller use or a hardware measurement.
+- Since `$A5` and `$C9` accounted for nearly half of fetched opcodes and previously went through the
+  generic group-1 decoder, direct fast paths were compared with that decoder. The `$A5` path retains
+  its zero-page fetch/read, Z/N updates, and three-cycle result; `$C9` retains its immediate fetch,
+  compare flags, and two-cycle result. An additional `$90` path invokes the existing branch helper
+  before grouped and general opcode dispatch. No bus, branch, or cycle behavior was intentionally
+  changed. Temporary production harnesses ran the same 1,000-frame controller-cycle workload; video,
+  audio, RAM, VRAM, PC, cycle, master-clock, and AY summaries matched for every compared game.
+- Across one paired run per cartridge, the `$A5`/`$C9` fast paths reduced aggregate runtime from
+  67.322 to 65.376 seconds for the 62-game corpus, with the candidate faster on 61 games. Three
+  alternating full-corpus rounds then compared that version against the combined `$90`/`$A5`/`$C9`
+  paths. The `$90`-first candidate reduced aggregate runtime by 0.80%, 0.97%, and 1.10% in the three
+  rounds (0.95% average per-game improvement) and added 48 text bytes. Outputs matched in all 186
+  pairs. These are local host timings; they do not establish speed on ARM or other targets.
+- To decide fast-path ordering, the `$90`-first form was compared against `$A5`-first while keeping
+  `$C9` third. Three more alternating full-corpus rounds matched outputs in all 186 pairs. `$90`-first
+  was faster in all three aggregate rounds and on 51 of 62 games on average, by about 0.30%; this
+  small result is host- and compiler-specific. The measured ordering is therefore `$90`, `$A5`, `$C9`,
+  despite `$A5`'s slightly higher raw frequency. Source-order frequency alone did not predict the
+  fastest generated path, and simply moving a `switch` case had previously produced identical
+  machine code.
+- Final validation passed all four standard CTest targets and the 1,000-frame, 62-cartridge sweep
+  under both UMC and Bit BIOSes (124/124). Counter builds and benchmark harnesses were temporary;
+  no ROM or BIOS bytes or generated reports were retained in the repository. No external emulator
+  implementation or source code informed or was copied for this experiment.
+
 ### Frontend presentation
 
 - A frontend presentation pass used the purpose-written libretro integration workload, which cycles
