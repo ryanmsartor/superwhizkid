@@ -439,21 +439,21 @@ static bool environment(unsigned command, void* data) {
 				input && input->description; input++) {
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_L3 &&
 				!strcmp(input->description, "Start")) p1Start = true;
-			if (input->port == 1 && input->id == RETRO_DEVICE_ID_JOYPAD_R3 &&
+			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_R3 &&
 				!strcmp(input->description, "Start")) p2Start = true;
 			if (input->port == 0 && input->device == RETRO_DEVICE_ANALOG &&
 				input->index == RETRO_DEVICE_INDEX_ANALOG_LEFT) p1Stick = true;
-			if (input->port == 1 && input->device == RETRO_DEVICE_ANALOG &&
+			if (input->port == 0 && input->device == RETRO_DEVICE_ANALOG &&
 				input->index == RETRO_DEVICE_INDEX_ANALOG_RIGHT) p2Stick = true;
-			if (input->port == 1 && input->id == RETRO_DEVICE_ID_JOYPAD_X &&
+			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_X &&
 				!strcmp(input->description, "Up")) p2FaceUp = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_L &&
 				!strcmp(input->description, "B") && input->index == 0) p1Shoulders = true;
-			if (input->port == 1 && input->id == RETRO_DEVICE_ID_JOYPAD_R2 &&
+			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_R2 &&
 				!strcmp(input->description, "A") && input->index == 0) p2Shoulders = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_SELECT &&
 				!strcmp(input->description, "Select")) p1Select = true;
-			if (input->port == 1 && input->id == RETRO_DEVICE_ID_JOYPAD_START &&
+			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_START &&
 				!strcmp(input->description, "Select")) p2Select = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_UP &&
 				!strcmp(input->description, "Left")) p1UpLeft = true;
@@ -469,17 +469,17 @@ static bool environment(unsigned command, void* data) {
 			if (input->port == 0 && input->device == RETRO_DEVICE_ANALOG &&
 				input->index == RETRO_DEVICE_INDEX_ANALOG_LEFT &&
 				!strcmp(input->description, "B (stick left/right)")) p1StickB = true;
-			if (input->port == 1 && input->device == RETRO_DEVICE_ANALOG &&
+			if (input->port == 0 && input->device == RETRO_DEVICE_ANALOG &&
 				input->index == RETRO_DEVICE_INDEX_ANALOG_RIGHT &&
 				input->id == RETRO_DEVICE_ID_ANALOG_X &&
 				strstr(input->description, "Rotated D-pad")) p2RotatedX = true;
-			if (input->port == 1 && input->device == RETRO_DEVICE_ANALOG &&
+			if (input->port == 0 && input->device == RETRO_DEVICE_ANALOG &&
 				input->index == RETRO_DEVICE_INDEX_ANALOG_RIGHT &&
 				input->id == RETRO_DEVICE_ID_ANALOG_Y &&
 				strstr(input->description, "Rotated D-pad")) p2RotatedY = true;
-			if (input->port == 1 && input->id == RETRO_DEVICE_ID_JOYPAD_X &&
+			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_X &&
 				!strcmp(input->description, "A") && input->index == 0) p2FaceA = true;
-			if (input->port == 1 && input->id == RETRO_DEVICE_ID_JOYPAD_A &&
+			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_A &&
 				!strcmp(input->description, "B") && input->index == 0) p2FaceB = true;
 		}
 		sideBySideInputDescriptors = p1Start && p2Start && p1Stick && p2Stick &&
@@ -571,7 +571,7 @@ static int16_t inputState(unsigned port, unsigned device, unsigned index, unsign
 			if (id == RETRO_DEVICE_ID_ANALOG_X) return activeAnalogX;
 			if (id == RETRO_DEVICE_ID_ANALOG_Y) return activeAnalogY;
 		}
-		if (port == 1 && index == RETRO_DEVICE_INDEX_ANALOG_RIGHT) {
+		if (index == RETRO_DEVICE_INDEX_ANALOG_RIGHT) {
 			if (id == RETRO_DEVICE_ID_ANALOG_X) return activeRightAnalogX;
 			if (id == RETRO_DEVICE_ID_ANALOG_Y) return activeRightAnalogY;
 		}
@@ -1583,7 +1583,7 @@ int main(int argc, char** argv) {
 	primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 	primaryRam[2] = 0;
 	primaryRam[4] = 0;
-	secondActiveButton = RETRO_DEVICE_ID_JOYPAD_X;
+	activeButton = RETRO_DEVICE_ID_JOYPAD_X;
 	p_retro_run();
 	assert(p_retro_serialize(stateAfterPad2, dualStateSize));
 	assert(!memcmp(stateBeforePad2, stateAfterPad2, soloStateSize));
@@ -1599,26 +1599,30 @@ int main(int argc, char** argv) {
 		primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 		primaryRam[2] = 0;
 		primaryRam[4] = 0;
-		secondActiveButton = p2ButtonIds[i];
+		activeButton = p2ButtonIds[i];
 		p_retro_run();
 		assert(p_retro_serialize(stateRoundTrip, dualStateSize));
 		assert(!memcmp(stateBeforePad2, stateRoundTrip, soloStateSize));
 		assert(memcmp(stateBeforePad2 + soloStateSize, stateRoundTrip + soloStateSize,
 			soloStateSize));
+		if (p2ButtonIds[i] == RETRO_DEVICE_ID_JOYPAD_R2)
+			assert(!fastForwardEnabled); /* R2 is P2 A in this view. */
 	}
 	p_retro_reset();
 	primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 	primaryRam[2] = 0;
 	primaryRam[4] = 0;
-	secondActiveButton = RETRO_DEVICE_ID_JOYPAD_SELECT;
+	activeButton = RETRO_DEVICE_ID_JOYPAD_START;
 	p_retro_run();
 	assert(p_retro_serialize(stateRoundTrip, dualStateSize));
-	assert(!memcmp(stateBeforePad2, stateRoundTrip, dualStateSize));
+	assert(!memcmp(stateBeforePad2, stateRoundTrip, soloStateSize));
+	assert(memcmp(stateBeforePad2 + soloStateSize, stateRoundTrip + soloStateSize,
+		soloStateSize));
 	p_retro_reset();
 	primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 	primaryRam[2] = 0;
 	primaryRam[4] = 0;
-	secondActiveButton = ~0u;
+	activeButton = ~0u;
 	activeRightAnalogY = -32767;
 	p_retro_run();
 	assert(p_retro_serialize(stateRoundTrip, dualStateSize));
@@ -1693,7 +1697,7 @@ int main(int argc, char** argv) {
 		primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 		primaryRam[2] = 0;
 		primaryRam[4] = 0;
-		secondActiveButton = p2HeadButtons[i];
+		activeButton = p2HeadButtons[i];
 		p_retro_run();
 		assert(p_retro_serialize(stateRoundTrip, dualStateSize));
 		assert(!memcmp(stateBeforePad2, stateRoundTrip, soloStateSize));
@@ -1704,14 +1708,16 @@ int main(int argc, char** argv) {
 	primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 	primaryRam[2] = 0;
 	primaryRam[4] = 0;
-	secondActiveButton = RETRO_DEVICE_ID_JOYPAD_SELECT;
+	activeButton = RETRO_DEVICE_ID_JOYPAD_START;
 	p_retro_run();
 	assert(p_retro_serialize(stateRoundTrip, dualStateSize));
-	assert(!memcmp(stateBeforePad2, stateRoundTrip, dualStateSize));
+	assert(!memcmp(stateBeforePad2, stateRoundTrip, soloStateSize));
+	assert(memcmp(stateBeforePad2 + soloStateSize, stateRoundTrip + soloStateSize,
+		soloStateSize));
 	static const int16_t p2StickAxes[][2] = {
 		{ -32767, 0 }, { 32767, 0 }, { 0, -32767 }, { 0, 32767 }
 	};
-	secondActiveButton = ~0u;
+	activeButton = ~0u;
 	for (unsigned i = 0; i < sizeof(p2StickAxes) / sizeof(*p2StickAxes); i++) {
 		p_retro_reset();
 		primaryRam = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);

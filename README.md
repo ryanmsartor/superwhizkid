@@ -56,8 +56,10 @@ through RetroArch Netplay. Both consoles in a link session run the same game and
 #### Local two-player mode
 
 Set **Local Two-Player Mode** to **On** to run two cable-connected Gamates in one core instance.
-Player 1 uses controller port 1 and Player 2 uses port 2. This option takes effect after restarting
-the core. The **Screen** option chooses what is shown:
+This option takes effect after restarting the core. In the **1P** and **2P** views, each Gamate
+uses its own controller port (P1 on port 1, P2 on port 2). The composite views put both players’
+controls on controller port 1, so one gamepad can operate both screens. The **Screen** option
+chooses what is shown:
 
 | Screen | Display | Audio |
 |---|---|---|
@@ -80,7 +82,7 @@ controller's face buttons in their usual SNES arrangement.
 | P1 | L2 | A |
 | P1 | L3 | Start |
 | P1 | Select | Select |
-| P2 (port 2) | X / B / Y / A | Up / Down / Left / Right |
+| P2 (port 1) | X / B / Y / A | Up / Down / Left / Right |
 | P2 | Right stick | D-pad directions |
 | P2 | R1 | B |
 | P2 | R2 | A |
@@ -100,14 +102,15 @@ logical screen.
 | P1 | Left stick left or right | B |
 | P1 | L3 | Start |
 | P1 | Select | Select |
-| P2 (port 2) | Right stick Left / Up / Right / Down | Up / Right / Down / Left |
+| P2 (port 1) | Right stick Left / Up / Right / Down | Up / Right / Down / Left |
 | P2 | X | A |
 | P2 | A | B |
 | P2 | R3 | Start |
 | P2 | Start | Select |
 
-For composite views, L3/R3 are assigned to Start, so the contrast shortcuts are disabled. Holding
-R2 on port 1 still activates fast-forward when available.
+For composite views, L3/R3 are assigned to Start, so the contrast shortcuts are disabled. In Side
+by Side, R2 is P2’s A button and fast-forward is unavailable. In Head to Head, holding R2 on port 1
+activates fast-forward when available.
 
 #### Remote Netplay
 
