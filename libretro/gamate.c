@@ -22,6 +22,7 @@ static struct Gamate secondMachine;
 /* Read once during retro_init. The solo emulation path stays a direct call on
  * `gamate`; dual scheduling is selected once per frontend frame. */
 static bool dualMode;
+static bool specializedCompositeControls = true;
 static unsigned viewed;
 static int16_t otherAudio[4096 * 2];
 static bool loaded;
@@ -180,9 +181,9 @@ static struct retro_input_descriptor dualInputs[27];
 static void setInputDescriptors(void) {
 	if (!dualMode) {
 		environCb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, (void*) soloInputs);
-	} else if (viewed == 2) {
+	} else if (specializedCompositeControls && viewed == 2) {
 		environCb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, (void*) sideBySideInputs);
-	} else if (viewed == 3) {
+	} else if (specializedCompositeControls && viewed == 3) {
 		environCb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, (void*) headToHeadInputs);
 	} else {
 		size_t count = sizeof(soloInputs) / sizeof(*soloInputs) - 1;
@@ -488,12 +489,14 @@ void retro_set_environment(retro_environment_t cb) {
 			{ { "off", "Off" }, { "on", "On" }, { NULL, NULL } }, "off" },
 		{
 			"superwhizkid_dual_screen", "Screen",
-			"Choose Gamate 1, Gamate 2, both LCDs side by side, or a rotated head-to-head view. Composite views use dedicated controller mappings. Audio follows Gamate 1; the debug full-framebuffer view remains a single screen.",
+			"Choose Gamate 1, Gamate 2, both LCDs side by side, or a rotated head-to-head view. Composite controller mappings are selected with Composite View Controls. Audio follows Gamate 1; the debug full-framebuffer view remains a single screen.",
 			{ { "1P", "Gamate 1" }, { "2P", "Gamate 2" },
 				{ "side_by_side", "Side by Side" }, { "head_to_head", "Head to Head" },
 				{ NULL, NULL } },
 			"1P"
 		},
+		{ "superwhizkid_composite_controls", "Composite View Controls", "Choose the one-pad specialized mappings or standard controls on separate pads for Side by Side and Head to Head views.",
+			{ { "specialized", "One Pad (specialized)" }, { "standard", "Two Pads (standard)" }, { NULL, NULL } }, "specialized" },
 		{ NULL, NULL, NULL, { { NULL, NULL } }, NULL }
 	};
 	static const struct retro_variable baseVariables[] = {
@@ -508,9 +511,10 @@ void retro_set_environment(retro_environment_t cb) {
 		{ "superwhizkid_skip_intro", "Skip BIOS intro; off|on" },
 		{ "superwhizkid_dual_mode", "Local Two-Player Mode (requires core restart); off|on" },
 		{ "superwhizkid_dual_screen", "Screen; 1P|2P|side_by_side|head_to_head" },
+		{ "superwhizkid_composite_controls", "Composite View Controls; specialized|standard" },
 		{ NULL, NULL }
 	};
-	/* 11 base options, 15 custom-palette channels, terminator. */
+	/* 12 base options, 15 custom-palette channels, terminator. */
 	static struct retro_core_option_definition optionsV1[30];
 	static struct retro_core_option_v2_definition optionsV2[30];
 	static struct retro_variable variables[30];
@@ -770,6 +774,13 @@ static void readOptions(void) {
 		var.value : "1P";
 	unsigned newViewed = !strcmp(screen, "head_to_head") ? 3 :
 		!strcmp(screen, "side_by_side") ? 2 : !strcmp(screen, "2P") ? 1 : 0;
+	var.key = "superwhizkid_composite_controls";
+	var.value = NULL;
+	const char* compositeControls = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value ?
+		var.value : "specialized";
+	bool newSpecializedCompositeControls = strcmp(compositeControls, "standard") != 0;
+	bool compositeControlsChanged = newSpecializedCompositeControls != specializedCompositeControls;
+	specializedCompositeControls = newSpecializedCompositeControls;
 	if (newViewed != viewed) {
 		viewed = newViewed;
 		lcdSnap[0] = lcdSnap[1] = true;
@@ -778,6 +789,7 @@ static void readOptions(void) {
 		setVideoGeometry();
 		setInputDescriptors();
 	}
+	else if (compositeControlsChanged) setInputDescriptors();
 	var.key = "superwhizkid_lcd_ghosting";
 	var.value = NULL;
 	const char* value = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value ? var.value : "off";
@@ -1074,10 +1086,10 @@ void retro_reset(void) {
 
 static void readInput(void) {
 	inputPollCb();
-	bool sideBySideControls = dualMode && viewed == 2;
-	bool headToHeadControls = dualMode && viewed == 3;
+	bool sideBySideControls = dualMode && specializedCompositeControls && viewed == 2;
+	bool headToHeadControls = dualMode && specializedCompositeControls && viewed == 3;
 	bool remappedControls = sideBySideControls || headToHeadControls;
-	setFastForwardOverride(!linkActive && !sideBySideControls &&
+	setFastForwardOverride(!linkActive && !(sideBySideControls) &&
 		inputStateCb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2));
 	uint8_t shortcuts = 0;
 	if (!remappedControls) {

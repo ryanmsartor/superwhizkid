@@ -46,7 +46,8 @@ quality of life features or change presentation.
 | BIOS Priority | **UMC**, Bit, SWK | UMC/Bit fall back to each other, then the built-in SWK BIOS. Selecting SWK always uses the built-in copy. Reload content to apply. |
 | Skip BIOS intro | **Off**, On | Runs the BIOS logo sequence instantly at power-on and reset. |
 | Local Two-Player Mode | **Off**, On | Runs two synchronized, cable-connected Gamates in one core instance, with controller port 1 for Gamate 1 and port 2 for Gamate 2. Requires a core restart to apply. |
-| Screen | **Gamate 1**, Gamate 2, Side by Side, Head to Head | Chooses which local two-player screen or screens to display. Composite views use dedicated control mappings; audio follows Gamate 1. |
+| Screen | **Gamate 1**, Gamate 2, Side by Side, Head to Head | Chooses which local two-player screen or screens to display; audio follows Gamate 1 in composite views. |
+| Composite View Controls | **One Pad (specialized)**, Two Pads (standard) | Chooses the dedicated one-controller mappings or standard Gamate controls on separate controller ports for composite views. Applies live. |
 
 ### Link Cable support
 
@@ -57,8 +58,8 @@ through RetroArch Netplay. Both consoles in a link session run the same game and
 
 Set **Local Two-Player Mode** to **On** to run two cable-connected Gamates in one core instance.
 This option takes effect after restarting the core. In the **1P** and **2P** views, each Gamate
-uses its own controller port (P1 on port 1, P2 on port 2). The composite views put both players’
-controls on controller port 1, so one gamepad can operate both screens. The **Screen** option
+uses its own controller port (P1 on port 1, P2 on port 2). Composite views use the controller
+assignment selected by **Composite View Controls**. The **Screen** option
 chooses what is shown:
 
 | Screen | Display | Audio |
@@ -69,9 +70,11 @@ chooses what is shown:
 | **Head to Head** | Both screens rotated toward one another | Gamate 1 |
 
 In the **1P** and **2P** views, each controller uses the default controls listed above for its
-respective console. The composite views use these mappings instead. Directions below describe the
-physical controller input and the resulting Gamate input. RetroArch's X/Y labels refer to the
-controller's face buttons in their usual SNES arrangement.
+respective console. **Composite View Controls** defaults to **One Pad (specialized)**, using the
+mappings below on controller port 1. Set it to **Two Pads (standard)** to use the normal Gamate
+controls on port 1 for P1 and port 2 for P2. Directions below describe the physical controller
+input and the resulting Gamate input. RetroArch's X/Y labels refer to the controller's face buttons
+in their usual SNES arrangement.
 
 ##### Side by Side controls
 
@@ -82,12 +85,12 @@ controller's face buttons in their usual SNES arrangement.
 | P1 | L2 | A |
 | P1 | L3 | Start |
 | P1 | Select | Select |
-| P2 (port 1) | X / B / Y / A | Up / Down / Left / Right |
-| P2 | Right stick | D-pad directions |
-| P2 | R1 | B |
-| P2 | R2 | A |
-| P2 | R3 | Start |
-| P2 | Start | Select |
+| P2 (One Pad: port 1; Two Pads: port 2) | X / B / Y / A | Up / Down / Left / Right |
+| P2 (One Pad: port 1; Two Pads: port 2) | Right stick | D-pad directions |
+| P2 (One Pad: port 1; Two Pads: port 2) | R1 | B |
+| P2 (One Pad: port 1; Two Pads: port 2) | R2 | A |
+| P2 (One Pad: port 1; Two Pads: port 2) | R3 | Start |
+| P2 (One Pad: port 1; Two Pads: port 2) | Start | Select |
 
 ##### Head to Head controls
 
@@ -102,15 +105,16 @@ logical screen.
 | P1 | Left stick left or right | B |
 | P1 | L3 | Start |
 | P1 | Select | Select |
-| P2 (port 1) | Right stick Left / Up / Right / Down | Up / Right / Down / Left |
-| P2 | X | A |
-| P2 | A | B |
-| P2 | R3 | Start |
-| P2 | Start | Select |
+| P2 (One Pad: port 1; Two Pads: port 2) | Right stick Left / Up / Right / Down | Up / Right / Down / Left |
+| P2 (One Pad: port 1; Two Pads: port 2) | X | A |
+| P2 (One Pad: port 1; Two Pads: port 2) | A | B |
+| P2 (One Pad: port 1; Two Pads: port 2) | R3 | Start |
+| P2 (One Pad: port 1; Two Pads: port 2) | Start | Select |
 
-For composite views, L3/R3 are assigned to Start, so the contrast shortcuts are disabled. In Side
-by Side, R2 is P2’s A button and fast-forward is unavailable. In Head to Head, holding R2 on port 1
-activates fast-forward when available.
+With **One Pad (specialized)**, L3/R3 are assigned to Start, so the contrast shortcuts are disabled.
+In Side by Side, R2 is P2’s A button and fast-forward is unavailable. In Head to Head, holding R2
+on port 1 activates fast-forward when available. **Two Pads (standard)** uses the usual Gamate
+controls and keeps the contrast shortcuts and fast-forward available on port 1.
 
 #### Remote Netplay
 
