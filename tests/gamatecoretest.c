@@ -40,9 +40,11 @@ static const char* compositeControlsOption = "specialized";
 static bool optionUpdate, modernOptions, legacyOptions, supportModernOptions = true;
 static unsigned coreOptionsVersion = 2;
 static unsigned dualModeReads, controllerPortCount;
+static bool countDualModeReads = true;
 static bool sideBySideInputDescriptors, headToHeadInputDescriptors;
 static struct retro_core_options_update_display_callback optionsDisplayCallback;
 static unsigned customOptionsShown, customOptionsHidden;
+static unsigned dualOptionsShown, dualOptionsHidden;
 static bool sawPaletteLight, frameIsGreyscale;
 static bool fastForwardEnabled, supportFastForwardOverride = true;
 static unsigned fastForwardOverrideCalls;
@@ -355,13 +357,17 @@ static bool environment(unsigned command, void* data) {
 		if (display && customColorIndex(display->key, &color, &channel)) {
 			if (display->visible) customOptionsShown++;
 			else customOptionsHidden++;
+		} else if (display && (!strcmp(display->key, "superwhizkid_dual_screen") ||
+				!strcmp(display->key, "superwhizkid_composite_controls"))) {
+			if (display->visible) dualOptionsShown++;
+			else dualOptionsHidden++;
 		}
 		return true;
 	}
 	case RETRO_ENVIRONMENT_GET_VARIABLE: {
 		struct retro_variable* variable = data;
 		if (!strcmp(variable->key, "superwhizkid_dual_mode")) {
-			dualModeReads++;
+			if (countDualModeReads) dualModeReads++;
 			variable->value = dualModeOption;
 			return true;
 		}
@@ -1006,6 +1012,16 @@ int main(int argc, char** argv) {
 	p_retro_run();
 	assert(!lastAudioChannelsEqual);
 	assert(optionsDisplayCallback.callback && customOptionsHidden == 15 && customOptionsShown == 0);
+	countDualModeReads = false;
+	optionsDisplayCallback.callback();
+	assert(dualOptionsHidden == 2 && dualOptionsShown == 0);
+	dualModeOption = "on";
+	assert(optionsDisplayCallback.callback());
+	assert(dualOptionsShown == 2);
+	dualModeOption = "off";
+	assert(optionsDisplayCallback.callback());
+	assert(dualOptionsHidden == 4);
+	countDualModeReads = true;
 	paletteOption = "custom";
 	optionUpdate = true;
 	p_retro_run();

@@ -215,6 +215,7 @@ static const char* customColorNames[5] = {
 	"Shade 0 (Background)", "Shade 1", "Shade 2", "Shade 3", "Maximum Contrast Ink"
 };
 static bool customOptionsVisibilityKnown, customOptionsVisible;
+static bool dualOptionsVisibilityKnown, dualOptionsVisible;
 
 static void setFastForwardOverride(bool enabled) {
 	if (fastForwardRequested == enabled) return;
@@ -445,6 +446,33 @@ static bool updateCustomPaletteVisibility(void) {
 	return changed;
 }
 
+static bool updateDualOptionVisibility(void) {
+	struct retro_variable dualMode = { "superwhizkid_dual_mode", NULL };
+	bool dualVisible = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &dualMode) &&
+		dualMode.value && !strcmp(dualMode.value, "on");
+	bool dualChanged = !dualOptionsVisibilityKnown || dualVisible != dualOptionsVisible;
+	if (dualChanged) {
+		static const char* dualOptionKeys[] = {
+			"superwhizkid_dual_screen", "superwhizkid_composite_controls"
+		};
+		for (unsigned i = 0; i < sizeof(dualOptionKeys) / sizeof(*dualOptionKeys); i++) {
+			struct retro_core_option_display display = {
+				.key = dualOptionKeys[i], .visible = dualVisible
+			};
+			environCb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &display);
+		}
+	}
+	dualOptionsVisibilityKnown = true;
+	dualOptionsVisible = dualVisible;
+	return dualChanged;
+}
+
+static bool updateCoreOptionVisibility(void) {
+	bool paletteChanged = updateCustomPaletteVisibility();
+	bool dualChanged = updateDualOptionVisibility();
+	return paletteChanged || dualChanged;
+}
+
 void retro_set_environment(retro_environment_t cb) {
 	environCb = cb;
 	static const struct retro_core_option_definition options[] = {
@@ -594,7 +622,7 @@ void retro_set_environment(retro_environment_t cb) {
 		environCb(RETRO_ENVIRONMENT_SET_VARIABLES, variables);
 	}
 	static const struct retro_core_options_update_display_callback displayCallback = {
-		updateCustomPaletteVisibility
+		updateCoreOptionVisibility
 	};
 	environCb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK,
 		(void*) &displayCallback);
