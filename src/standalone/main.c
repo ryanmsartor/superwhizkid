@@ -417,6 +417,14 @@ static SDL_Rect customPaletteEditorRect(int windowWidth, int windowHeight) {
 		MENUBAR_HEIGHT + (windowHeight - MENUBAR_HEIGHT - height) / 2, width, height };
 }
 
+static SDL_Rect customPaletteBarRect(SDL_Rect panel, unsigned color, unsigned channel) {
+	int labelWidth = 88;
+	int channelWidth = (panel.w - labelWidth - 20) / 3;
+	int x = panel.x + labelWidth + (int) channel * channelWidth + 5;
+	int y = panel.y + 46 + (int) color * 27;
+	return (SDL_Rect) { x, y + 4, channelWidth - 30, 12 };
+}
+
 static void drawCustomPaletteEditor(SDL_Renderer* renderer, int windowWidth, int windowHeight,
 	const struct Config* config) {
 	static const char* const names[5] = { "SHADE 0", "SHADE 1", "SHADE 2", "SHADE 3", "INK" };
@@ -442,8 +450,8 @@ static void drawCustomPaletteEditor(SDL_Renderer* renderer, int windowWidth, int
 		for (unsigned channel = 0; channel < 3; ++channel) {
 			int x = panel.x + labelWidth + channel * channelWidth + 5;
 			int value = (int) config->custom[color][channel];
-			int barWidth = channelWidth - 30;
-			SDL_Rect track = { x, y + 4, barWidth, 12 };
+			SDL_Rect track = customPaletteBarRect(panel, color, channel);
+			int barWidth = track.w;
 			setColor(renderer, 55, 62, 75);
 			SDL_RenderFillRect(renderer, &track);
 			SDL_Rect fill = track;
@@ -457,28 +465,38 @@ static void drawCustomPaletteEditor(SDL_Renderer* renderer, int windowWidth, int
 				220, 225, 233);
 		}
 	}
-	standaloneFontDrawText(renderer, "CLICK TO SET  ESC TO CLOSE",
+	standaloneFontDrawText(renderer, "DRAG TO SET  ESC TO CLOSE",
 		panel.x + 10, panel.y + panel.h - 16, 174, 185, 201);
 }
 
-static bool setCustomPaletteFromClick(struct Config* config, int windowWidth, int windowHeight,
-	int mouseX, int mouseY) {
+static bool customPaletteBarAt(int windowWidth, int windowHeight, int mouseX, int mouseY,
+	int* color, int* channel) {
 	SDL_Rect panel = customPaletteEditorRect(windowWidth, windowHeight);
-	int labelWidth = 88;
-	int channelWidth = (panel.w - labelWidth - 20) / 3;
-	int relativeY = mouseY - (panel.y + 46);
-	if (relativeY < 0) return false;
-	unsigned color = (unsigned) (relativeY / 27);
-	if (color >= 5) return false;
-	int relativeX = mouseX - (panel.x + labelWidth + 5);
-	if (relativeX < 0 || channelWidth < 1) return false;
-	unsigned channel = (unsigned) (relativeX / channelWidth);
-	if (channel >= 3) return false;
-	int position = relativeX % channelWidth;
-	int barWidth = channelWidth - 30;
-	if (position > barWidth) return false;
+	for (int i = 0; i < 5; ++i) for (int j = 0; j < 3; ++j) {
+		SDL_Rect bar = customPaletteBarRect(panel, (unsigned) i, (unsigned) j);
+		if (mouseX >= bar.x && mouseX < bar.x + bar.w &&
+			mouseY >= bar.y && mouseY < bar.y + bar.h) {
+			*color = i;
+			*channel = j;
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool setCustomPaletteFromDrag(struct Config* config, int windowWidth, int windowHeight,
+	int color, int channel, int mouseX) {
+	if (color < 0 || color >= 5 || channel < 0 || channel >= 3) return false;
 	static const unsigned maximum[3] = { 31, 63, 31 };
-	config->custom[color][channel] = (unsigned) (position * (int) maximum[channel] / barWidth);
+	SDL_Rect bar = customPaletteBarRect(customPaletteEditorRect(windowWidth, windowHeight),
+		(unsigned) color, (unsigned) channel);
+	if (bar.w <= 1) return false;
+	int position = mouseX - bar.x;
+	if (position < 0) position = 0;
+	if (position >= bar.w) position = bar.w - 1;
+	unsigned value = (unsigned) (position * (int) maximum[channel] / (bar.w - 1));
+	if (value == config->custom[color][channel]) return false;
+	config->custom[color][channel] = value;
 	return true;
 }
 
@@ -632,6 +650,7 @@ int main(int argc, char** argv) {
 	menubarInit(&menubar);
 	bool pausedBeforeMenu = false;
 	bool customPaletteOpen = false, customPaletteWasPaused = false;
+	int customPaletteDragColor = -1, customPaletteDragChannel = -1;
 	struct Browser browser;
 	browserInit(&browser);
 	bool browserOpen = !loaded, browserWasPaused = false;
@@ -715,13 +734,28 @@ int main(int argc, char** argv) {
 				if (event.type == SDL_KEYDOWN && !event.key.repeat &&
 					event.key.keysym.sym == SDLK_ESCAPE) {
 					customPaletteOpen = false;
+					customPaletteDragColor = customPaletteDragChannel = -1;
+					SDL_CaptureMouse(SDL_FALSE);
 					paused = customPaletteWasPaused;
 					if (audio) SDL_ClearQueuedAudio(audio);
 				}
 				if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
-					setCustomPaletteFromClick(&config, windowWidth, windowHeight,
-						event.button.x, event.button.y))
+					customPaletteBarAt(windowWidth, windowHeight, event.button.x, event.button.y,
+						&customPaletteDragColor, &customPaletteDragChannel)) {
+					SDL_CaptureMouse(SDL_TRUE);
+					if (setCustomPaletteFromDrag(&config, windowWidth, windowHeight,
+						customPaletteDragColor, customPaletteDragChannel, event.button.x))
+						refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+				}
+				if (event.type == SDL_MOUSEMOTION && customPaletteDragColor >= 0 &&
+					setCustomPaletteFromDrag(&config, windowWidth, windowHeight,
+						customPaletteDragColor, customPaletteDragChannel, event.motion.x))
 					refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+				if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT &&
+					customPaletteDragColor >= 0) {
+					customPaletteDragColor = customPaletteDragChannel = -1;
+					SDL_CaptureMouse(SDL_FALSE);
+				}
 				continue;
 			}
 			if (event.type == SDL_MOUSEMOTION)
