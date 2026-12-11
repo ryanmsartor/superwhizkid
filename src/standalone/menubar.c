@@ -9,6 +9,8 @@ enum { SUBMENU_NONE = -1, SUBMENU_SCALE, SUBMENU_PALETTE, SUBMENU_CONTRAST,
 	SUBMENU_GHOSTING, SUBMENU_FLICKER, SUBMENU_VOLUME, SUBMENU_AUDIO_OUTPUT, SUBMENU_BIOS };
 enum { MENU_TILE_HEIGHT = 20, MENU_DROPDOWN_WIDTH = 120, MENU_TILE_GAP = 2,
 	MENU_LEFT_PADDING = 8 };
+enum { CONTRAST_COLUMNS = 4, CONTRAST_ROWS = 4, CONTRAST_CELL_WIDTH = 22,
+	CONTRAST_COLUMN_GAP = 24, CONTRAST_LEFT_PADDING = 8 };
 
 static const char* const menuTitles[MENU_COUNT] = { "GAME", "VIDEO", "AUDIO", "CONTROLS", "DEBUG" };
 static const char* const gameEntries[] = { "PAUSE", "RESET", "LOAD GAME", "BIOS" };
@@ -150,6 +152,16 @@ static SDL_Rect menuDropdownRect(int menu, int windowWidth) {
 static SDL_Rect submenuRect(const struct Menubar* menu, int windowWidth) {
 	SDL_Rect parent = menuDropdownRect(menu->active, windowWidth);
 	struct SubmenuEntries entries = submenuEntries(menu->submenu);
+	if (menu->submenu == SUBMENU_CONTRAST) {
+		int width = CONTRAST_LEFT_PADDING * 2 + CONTRAST_COLUMNS * CONTRAST_CELL_WIDTH +
+			(CONTRAST_COLUMNS - 1) * CONTRAST_COLUMN_GAP;
+		int x = parent.x + parent.w;
+		if (x + width > windowWidth) x = parent.x - width;
+		if (x < 0) x = 0;
+		return (SDL_Rect) { x,
+			parent.y + 2 + menu->hoveredEntry * MENUBAR_ENTRY_HEIGHT,
+			width, CONTRAST_ROWS * MENUBAR_ENTRY_HEIGHT + 4 };
+	}
 	int textWidth = 0;
 	for (unsigned i = 0; i < entries.count; ++i) {
 		int width = standaloneFontTextWidth(entries.labels[i]);
@@ -163,6 +175,17 @@ static SDL_Rect submenuRect(const struct Menubar* menu, int windowWidth) {
 	int headerHeight = menu->submenu == SUBMENU_PALETTE ? MENUBAR_ENTRY_HEIGHT : 0;
 	return (SDL_Rect) { x, parent.y + 2 + menu->hoveredEntry * MENUBAR_ENTRY_HEIGHT,
 		width, (int) entries.count * MENUBAR_ENTRY_HEIGHT + 4 + headerHeight };
+}
+
+static int contrastEntryAt(SDL_Rect rect, int x, int y) {
+	int row = (y - rect.y - 2) / MENUBAR_ENTRY_HEIGHT;
+	int relativeX = x - rect.x - CONTRAST_LEFT_PADDING;
+	int columnStride = CONTRAST_CELL_WIDTH + CONTRAST_COLUMN_GAP;
+	if (row < 0 || row >= CONTRAST_ROWS || relativeX < 0) return -1;
+	int column = relativeX / columnStride;
+	if (column >= CONTRAST_COLUMNS || relativeX % columnStride >= CONTRAST_CELL_WIDTH)
+		return -1;
+	return row * CONTRAST_COLUMNS + column;
 }
 
 static SDL_Rect paletteSubmenuCloseButton(SDL_Rect rect) {
@@ -288,7 +311,8 @@ int menubarHandleClick(struct Menubar* menu, int x, int y, int windowWidth, bool
 		int headerHeight = menu->submenu == SUBMENU_PALETTE ? MENUBAR_ENTRY_HEIGHT : 0;
 		if (x >= submenu.x && x < submenu.x + submenu.w &&
 			y >= submenu.y + 2 + headerHeight && y < submenu.y + submenu.h - 2) {
-			int entry = (y - submenu.y - 2 - headerHeight) / MENUBAR_ENTRY_HEIGHT;
+			int entry = menu->submenu == SUBMENU_CONTRAST ? contrastEntryAt(submenu, x, y) :
+				(y - submenu.y - 2 - headerHeight) / MENUBAR_ENTRY_HEIGHT;
 			if (entry >= 0 && entry < (int) entries.count) {
 				int action = MENUBAR_ACTION_NONE;
 				switch (menu->submenu) {
@@ -337,9 +361,12 @@ void menubarHandleMotion(struct Menubar* menu, int x, int y, int windowWidth, bo
 			menu->hoveredSubentry = -1;
 			return;
 		}
+		int rows = menu->submenu == SUBMENU_CONTRAST ? CONTRAST_ROWS : (int) entries.count;
 		if (x >= submenu.x && x < submenu.x + submenu.w && y >= submenu.y + 2 &&
-			y < submenu.y + 2 + headerHeight + (int) entries.count * MENUBAR_ENTRY_HEIGHT) {
-			menu->hoveredSubentry = (y - submenu.y - 2 - headerHeight) / MENUBAR_ENTRY_HEIGHT;
+			y < submenu.y + 2 + headerHeight + rows * MENUBAR_ENTRY_HEIGHT) {
+			menu->hoveredSubentry = menu->submenu == SUBMENU_CONTRAST ?
+				contrastEntryAt(submenu, x, y) :
+				(y - submenu.y - 2 - headerHeight) / MENUBAR_ENTRY_HEIGHT;
 			return;
 		}
 	}
@@ -362,6 +389,31 @@ static void drawDropdown(SDL_Renderer* renderer, SDL_Rect rect,
 		}
 		bool active = (int) i == selected;
 		standaloneFontDrawText(renderer, labels[i], rect.x + 8,
+			y + (MENUBAR_ENTRY_HEIGHT - 6 * STANDALONE_FONT_SCALE) / 2,
+			active ? 169 : 220, active ? 220 : 225, active ? 174 : 233);
+	}
+}
+
+static void drawContrastGrid(SDL_Renderer* renderer, SDL_Rect rect, int hovered, int selected) {
+	setMenuColor(renderer, 38, 43, 55);
+	SDL_RenderFillRect(renderer, &rect);
+	setMenuColor(renderer, 83, 91, 108);
+	SDL_RenderDrawRect(renderer, &rect);
+	for (int entry = 0; entry < CONTRAST_ROWS * CONTRAST_COLUMNS; ++entry) {
+		int row = entry / CONTRAST_COLUMNS;
+		int column = entry % CONTRAST_COLUMNS;
+		int cellX = rect.x + CONTRAST_LEFT_PADDING +
+			column * (CONTRAST_CELL_WIDTH + CONTRAST_COLUMN_GAP);
+		int y = rect.y + 2 + row * MENUBAR_ENTRY_HEIGHT;
+		if (entry == hovered) {
+			SDL_Rect highlight = { cellX, y, CONTRAST_CELL_WIDTH, MENUBAR_ENTRY_HEIGHT };
+			setMenuColor(renderer, 68, 81, 101);
+			SDL_RenderFillRect(renderer, &highlight);
+		}
+		bool active = entry == selected;
+		int labelWidth = standaloneFontTextWidth(contrastEntries[entry]);
+		standaloneFontDrawText(renderer, contrastEntries[entry],
+			cellX + CONTRAST_CELL_WIDTH - labelWidth,
 			y + (MENUBAR_ENTRY_HEIGHT - 6 * STANDALONE_FONT_SCALE) / 2,
 			active ? 169 : 220, active ? 220 : 225, active ? 174 : 233);
 	}
@@ -399,6 +451,9 @@ void menubarDraw(SDL_Renderer* renderer, const struct Menubar* menu, int windowW
 		if (menu->submenu == SUBMENU_PALETTE)
 			drawPaletteSubmenu(renderer, submenu, menu->hoveredSubentry,
 				menu->selectedPalette);
+		else if (menu->submenu == SUBMENU_CONTRAST)
+			drawContrastGrid(renderer, submenu, menu->hoveredSubentry,
+				menu->selectedContrast);
 		else {
 			int selected = menu->submenu == SUBMENU_CONTRAST ? menu->selectedContrast :
 				menu->submenu == SUBMENU_GHOSTING ? menu->selectedGhosting :

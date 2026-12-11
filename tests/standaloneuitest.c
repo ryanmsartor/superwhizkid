@@ -138,6 +138,18 @@ static int clickSubentry(struct Menubar* menu, unsigned tile, unsigned parentRow
 	return menubarHandleClick(menu, tileX(tile) + parentWidth + 1, y, 800, false);
 }
 
+static int clickContrastEntry(struct Menubar* menu, unsigned entry) {
+	menubarHandleClick(menu, tileX(1), 5, 800, false);
+	assert(menubarHandleClick(menu, tileX(1), menuRowY(2), 800, false) ==
+		MENUBAR_ACTION_NONE);
+	int parentWidth = standaloneFontTextWidth("FLICKER REDUCTION") + 20;
+	int column = (int) (entry % 4);
+	int row = (int) (entry / 4);
+	int x = tileX(1) + parentWidth + 1 + 8 + column * 46 + 11;
+	int y = MENUBAR_HEIGHT + 2 + 2 * MENUBAR_ENTRY_HEIGHT + 2 + row * MENUBAR_ENTRY_HEIGHT + 1;
+	return menubarHandleClick(menu, x, y, 800, false);
+}
+
 static void testMenubar(void) {
 	struct Menubar menu;
 	menubarInit(&menu);
@@ -177,8 +189,9 @@ static void testMenubar(void) {
 		MENUBAR_ACTION_FULLSCREEN);
 	assert(clickSubentry(&menu, 1, 1, 5, "FLICKER REDUCTION", true) ==
 		MENUBAR_ACTION_PALETTE_BASE + 5);
-	assert(clickSubentry(&menu, 1, 2, 8, "FLICKER REDUCTION", false) ==
-		MENUBAR_ACTION_CONTRAST_BASE + 9);
+	for (unsigned contrast = 0; contrast < 16; contrast++)
+		assert(clickContrastEntry(&menu, contrast) ==
+			MENUBAR_ACTION_CONTRAST_BASE + (int) contrast + 1);
 	assert(clickSubentry(&menu, 1, 3, 5, "FLICKER REDUCTION", false) ==
 		MENUBAR_ACTION_GHOSTING_BASE + 5);
 	assert(clickSubentry(&menu, 1, 4, 4, "FLICKER REDUCTION", false) ==
