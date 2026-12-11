@@ -15,7 +15,7 @@ known uncertainties are recorded in [`docs/SOURCES.md`](docs/SOURCES.md).
 Build with SDL2 enabled, then launch the frontend:
 
 ```sh
-./build/superwhizkid-standalone [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE]
+./build/superwhizkid-standalone [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] [--mem-map [dense]]
 ```
 
 All arguments are optional. Relative paths use the current working directory.
@@ -26,12 +26,13 @@ All arguments are optional. Relative paths use the current working directory.
 | `--opt FILE` | Shared options file using libretro-compatible keys |
 | `--bios BIOS` | BIOS file; the embedded SWK BIOS is used if omitted or invalid |
 | `--game ROM` | Cartridge to load at startup; without it, the game browser opens |
+| `--mem-map [dense]` | Open the CPU memory map at startup; `dense` starts in condensed mode. This overrides saved map settings for this run |
 
 By default, configuration files are stored under `$HOME/.superwhizkid/`:
 
 | File | Contents |
 | --- | --- |
-| `superwhizkid.conf` | BIOS selection, last ROM directory, volume, mute state, window scale, and keyboard bindings |
+| `superwhizkid.conf` | BIOS selection, last ROM directory, volume, mute state, window scale, keyboard bindings, and memory-map visibility/density |
 | `superwhizkid.opt` | Shared `superwhizkid_*` options and custom palette channels |
 
 The directory and files are created when missing. Preference changes are saved automatically.
@@ -41,7 +42,8 @@ settings, window scaling, fullscreen, and a custom palette editor. The game brow
 and `.gam` cartridges, and can load the first `.bin` or `.gam` cartridge inside a `.zip` archive.
 The BIOS browser shows directories and files with the expected BIOS size.
 Both pause the current game while open. A selected BIOS takes effect on the next reset. Debug provides
-the full-framebuffer view.
+the full-framebuffer view and a scrollable CPU memory map, with an optional condensed view. Manual
+memory-map changes are saved to the preferences file; command-line overrides are not.
 
 | Default key | Action |
 | --- | --- |

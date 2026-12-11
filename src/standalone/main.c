@@ -37,7 +37,7 @@ struct FrontendPreferences {
 	char lastRomDirectory[PATH_MAX];
 	char biosPath[PATH_MAX];
 	unsigned volume, windowScale;
-	bool muted;
+	bool muted, memoryMap, memoryMapCondensed;
 	struct StandaloneControls controls;
 };
 
@@ -333,6 +333,8 @@ static bool createPreferencesFile(const char* path) {
 		"volume = 100\n"
 		"muted = off\n"
 		"window_scale = 4\n"
+		"memory_map = off\n"
+		"memory_map_condensed = off\n"
 		"keyboard_up = Up\n"
 		"keyboard_down = Down\n"
 		"keyboard_left = Left\n"
@@ -351,6 +353,10 @@ static char* trim(char* text) {
 	char* end = text + strlen(text);
 	while (end > text && isspace((unsigned char) end[-1])) *--end = '\0';
 	return text;
+}
+
+static bool preferenceEnabled(const char* value) {
+	return !strcmp(value, "on") || !strcmp(value, "true") || !strcmp(value, "1");
 }
 
 static bool loadConfig(const char* path, struct Config* config) {
@@ -453,9 +459,13 @@ static bool loadPreferences(const char* path, struct FrontendPreferences* prefer
 		} else if (!strcmp(key, "volume")) {
 			preferences->volume = numberOption(value, 0, 100, 100);
 		} else if (!strcmp(key, "muted")) {
-			preferences->muted = !strcmp(value, "on") || !strcmp(value, "true") || !strcmp(value, "1");
+			preferences->muted = preferenceEnabled(value);
 		} else if (!strcmp(key, "window_scale")) {
 			preferences->windowScale = numberOption(value, 1, 6, 4);
+		} else if (!strcmp(key, "memory_map")) {
+			preferences->memoryMap = preferenceEnabled(value);
+		} else if (!strcmp(key, "memory_map_condensed")) {
+			preferences->memoryMapCondensed = preferenceEnabled(value);
 		} else {
 			int action = standaloneControlsActionFromConfigKey(key);
 			if (action >= 0) {
@@ -488,9 +498,18 @@ static bool savePreferences(const char* path, const struct FrontendPreferences* 
 		perror(path);
 		return false;
 	}
-	bool ok = fprintf(file, "last_rom_directory = %s\nbios_path = %s\nvolume = %u\nmuted = %s\nwindow_scale = %u\n",
+	bool ok = fprintf(file,
+		"last_rom_directory = %s\n"
+		"bios_path = %s\n"
+		"volume = %u\n"
+		"muted = %s\n"
+		"window_scale = %u\n"
+		"memory_map = %s\n"
+		"memory_map_condensed = %s\n",
 		preferences->lastRomDirectory, preferences->biosPath, preferences->volume,
-		preferences->muted ? "on" : "off", preferences->windowScale) >= 0;
+		preferences->muted ? "on" : "off", preferences->windowScale,
+		preferences->memoryMap ? "on" : "off",
+		preferences->memoryMapCondensed ? "on" : "off") >= 0;
 	for (int action = 0; ok && action < SWK_CONTROL_COUNT; ++action) {
 		char keyName[64];
 		standaloneControlsKeyName(standaloneControlsGetKey(&preferences->controls, action),
@@ -889,6 +908,7 @@ int main(int argc, char** argv) {
 	const char* optPath = NULL;
 	const char* biosPath = NULL;
 	const char* cartridgePath = NULL;
+	bool hasMemoryMapArg = false, memoryMapDenseArg = false;
 	bool invalidArgs = false;
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "--conf") && i + 1 < argc && !confPath)
@@ -899,13 +919,21 @@ int main(int argc, char** argv) {
 			biosPath = argv[++i];
 		else if (!strcmp(argv[i], "--game") && i + 1 < argc && !cartridgePath)
 			cartridgePath = argv[++i];
-		else {
+		else if (!strcmp(argv[i], "--mem-map") && !hasMemoryMapArg) {
+			hasMemoryMapArg = true;
+			if (i + 1 < argc && !strcmp(argv[i + 1], "dense")) {
+				memoryMapDenseArg = true;
+				i++;
+			}
+		} else {
 			invalidArgs = true;
 			break;
 		}
 	}
 	if (invalidArgs) {
-		fprintf(stderr, "Usage: %s [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE]\n",
+		fprintf(stderr,
+			"Usage: %s [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] "
+			"[--mem-map [dense]]\n",
 			argv[0]);
 		return 2;
 	}
@@ -965,20 +993,27 @@ int main(int argc, char** argv) {
 	free(rom);
 	struct StandaloneMemoryMap memoryMap;
 	standaloneMemoryMapInit(&memoryMap);
+	standaloneMemoryMapSetEnabled(&memoryMap,
+		hasMemoryMapArg ? true : preferences.memoryMap);
+	standaloneMemoryMapSetCondensed(&memoryMap,
+		hasMemoryMapArg ? memoryMapDenseArg : preferences.memoryMapCondensed);
 	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
 		fprintf(stderr, "SDL initialization failed: %s\n", SDL_GetError());
 		free(biosFile);
 		gamateFree(&g);
 		return 1;
 	}
-	int initialWidth = (int) displayWidth(&config) * (int) preferences.windowScale;
+	int initialWidth = (int) displayWidth(&config) * (int) preferences.windowScale +
+		memoryMapPanelWidth(&memoryMap);
 	int initialHeight = (int) displayHeight(&config) * (int) preferences.windowScale + MENUBAR_HEIGHT;
-	if (initialWidth < menubarMinimumWidth()) initialWidth = menubarMinimumWidth();
+	int minimumWidth = menubarMinimumWidth();
+	if (minimumWidth < (int) displayWidth(&config) + memoryMapPanelWidth(&memoryMap))
+		minimumWidth = (int) displayWidth(&config) + memoryMapPanelWidth(&memoryMap);
+	if (initialWidth < minimumWidth) initialWidth = minimumWidth;
 	SDL_Window* window = SDL_CreateWindow("superwhizkid v" SUPERWHIZKID_VERSION,
 		SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
 		initialWidth, initialHeight, SDL_WINDOW_RESIZABLE);
-	if (window) SDL_SetWindowMinimumSize(window, menubarMinimumWidth(),
-		(int) displayHeight(&config) + MENUBAR_HEIGHT);
+	if (window) updateWindowMinimumSize(window, &config, &memoryMap);
 	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
 	SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, -1, 0) : NULL;
 	SDL_Texture* texture = renderer ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565,
@@ -1346,11 +1381,14 @@ int main(int argc, char** argv) {
 						windowedHeight = windowHeight;
 					}
 					standaloneMemoryMapSetEnabled(&memoryMap, !wasEnabled);
+					preferences.memoryMap = !wasEnabled;
+					savePreferences(confPath, &preferences);
 					updateWindowMinimumSize(window, &config, &memoryMap);
 					if (!fullscreen) SDL_SetWindowSize(window, windowedWidth, windowedHeight);
 				} else if (action == MENUBAR_ACTION_DEBUG_CONDENSED_MAP) {
-					standaloneMemoryMapSetCondensed(&memoryMap,
-						!standaloneMemoryMapIsCondensed(&memoryMap));
+					preferences.memoryMapCondensed = !standaloneMemoryMapIsCondensed(&memoryMap);
+					standaloneMemoryMapSetCondensed(&memoryMap, preferences.memoryMapCondensed);
+					savePreferences(confPath, &preferences);
 				} else if (action == MENUBAR_ACTION_BIOS_BUILTIN) {
 					if (rememberBiosSelection(&preferences, "builtin", confPath)) {
 						biosSelectionPending = true;
