@@ -76,6 +76,12 @@ add_test(NAME gamate-standalone-browser COMMAND gamatebrowsertest)
 option(SUPERWHIZKID_STANDALONE "Build the SDL2 standalone frontend" OFF)
 if(SUPERWHIZKID_STANDALONE)
 	find_package(SDL2 REQUIRED)
+	if(NOT TARGET SDL2::SDL2)
+		add_library(SDL2::SDL2 INTERFACE IMPORTED)
+		set_target_properties(SDL2::SDL2 PROPERTIES
+			INTERFACE_INCLUDE_DIRECTORIES "${SDL2_INCLUDE_DIRS}"
+			INTERFACE_LINK_LIBRARIES "${SDL2_LIBRARIES}")
+	endif()
 	set(TERMINUS_BDF_EMBEDDED "${CMAKE_CURRENT_BINARY_DIR}/terminus-bdf-data.c")
 	add_custom_command(OUTPUT "${TERMINUS_BDF_EMBEDDED}"
 		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed-terminus-bdf.py"
