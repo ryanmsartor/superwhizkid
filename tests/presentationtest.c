@@ -62,7 +62,6 @@ static void testAudioPresentation(void) {
 	swkAudioPresentationRender(&presentation, samples, 2, SWK_AUDIO_OUTPUT_MONO);
 	assert(samples[0] == 200 && samples[1] == 200);
 	assert(samples[2] == -1500 && samples[3] == -1500);
-
 	int16_t speakerSamples[] = { 30000, 30000, -30000, -30000 };
 	swkAudioPresentationReset(&presentation);
 	swkAudioPresentationRender(&presentation, speakerSamples, 2, SWK_AUDIO_OUTPUT_SPEAKER);
@@ -216,6 +215,85 @@ static void testDebugFramebuffer(void) {
 	assert(output[0] == palette[1]);
 }
 
+static void referenceDebugBox(uint16_t* output, unsigned x, unsigned y, unsigned width,
+	unsigned height, unsigned verticalWrap, uint16_t color) {
+	unsigned left = (x - 1) & 0xFF;
+	unsigned right = (x + width) & 0xFF;
+	unsigned top = (y + verticalWrap - 1) % verticalWrap;
+	unsigned bottom = (y + height) % verticalWrap;
+	for (unsigned i = 0; i < width + 2; ++i) {
+		unsigned px = (x + i - 1) & 0xFF;
+		output[top * SWK_DEBUG_FRAMEBUFFER_WIDTH + px] = color;
+		output[bottom * SWK_DEBUG_FRAMEBUFFER_WIDTH + px] = color;
+	}
+	for (unsigned i = 0; i < height; ++i) {
+		unsigned py = (y + i) % verticalWrap;
+		output[py * SWK_DEBUG_FRAMEBUFFER_WIDTH + left] = color;
+		output[py * SWK_DEBUG_FRAMEBUFFER_WIDTH + right] = color;
+	}
+}
+
+static void referenceDebugRender(const struct Gamate* display, const uint16_t palette[4],
+	uint16_t output[SWK_DEBUG_FRAMEBUFFER_WIDTH * SWK_DEBUG_FRAMEBUFFER_HEIGHT]) {
+	for (unsigned y = 0; y < SWK_DEBUG_FRAMEBUFFER_HEIGHT; ++y) {
+		for (unsigned x = 0; x < SWK_DEBUG_FRAMEBUFFER_WIDTH; ++x) {
+			unsigned offset = (y * 32 + (x >> 3)) << 1;
+			unsigned shift = 7 - (x & 7);
+			unsigned plane0 = display->vram[offset] >> shift & 1;
+			unsigned plane1 = display->vram[offset + 1] >> shift & 1;
+			unsigned shade = display->swapPlanes ? plane1 | plane0 << 1 : plane0 | plane1 << 1;
+			output[y * SWK_DEBUG_FRAMEBUFFER_WIDTH + x] = palette[shade];
+		}
+	}
+	unsigned firstLine = 0;
+	if (display->window) {
+		referenceDebugBox(output, 0, 0xD0, GAMATE_WIDTH, 0x10, 256, 0xFFE0);
+		firstLine = 0x10;
+	}
+	if (display->scrollY < 0xC8) {
+		referenceDebugBox(output, display->scrollX, (display->scrollY + firstLine) % 0xC8,
+			GAMATE_WIDTH, GAMATE_HEIGHT - firstLine, 0xC8, 0xF800);
+	} else if (display->scrollY & 8) {
+		referenceDebugBox(output, display->scrollX, firstLine,
+			GAMATE_WIDTH, GAMATE_HEIGHT - firstLine, 256, 0xF800);
+	} else {
+		unsigned first = display->scrollY & 7;
+		unsigned fixedLines = 8 - first;
+		if (!firstLine) {
+			referenceDebugBox(output, 0, 0xF8 + first, GAMATE_WIDTH, fixedLines, 256, 0xFFE0);
+			referenceDebugBox(output, display->scrollX, 0, GAMATE_WIDTH,
+				GAMATE_HEIGHT - fixedLines, 256, 0xF800);
+		} else {
+			referenceDebugBox(output, display->scrollX, firstLine - fixedLines,
+				GAMATE_WIDTH, GAMATE_HEIGHT - firstLine, 256, 0xF800);
+		}
+	}
+}
+
+static void testDebugFramebufferAgainstScalarReference(void) {
+	static struct Gamate display;
+	static uint16_t actual[SWK_DEBUG_FRAMEBUFFER_WIDTH * SWK_DEBUG_FRAMEBUFFER_HEIGHT];
+	static uint16_t expected[SWK_DEBUG_FRAMEBUFFER_WIDTH * SWK_DEBUG_FRAMEBUFFER_HEIGHT];
+	static const uint16_t palette[4] = { 0x0000, 0x4A69, 0xA534, 0xFFFF };
+	static const uint8_t scrollY[] = { 0x00, 0x07, 0x08, 0xC8, 0xC9, 0xCF, 0xD0, 0xFF };
+	uint32_t random = 0xD06B6A7A;
+	for (unsigned configuration = 0; configuration < sizeof(scrollY); ++configuration) {
+		for (size_t i = 0; i < sizeof(display.vram); ++i) {
+			random ^= random << 13;
+			random ^= random >> 17;
+			random ^= random << 5;
+			display.vram[i] = random;
+		}
+		display.swapPlanes = configuration & 1;
+		display.window = configuration & 2;
+		display.scrollX = (uint8_t) (configuration * 37);
+		display.scrollY = scrollY[configuration];
+		swkDebugRenderFullFramebuffer(&display, palette, actual);
+		referenceDebugRender(&display, palette, expected);
+		assert(!memcmp(actual, expected, sizeof(actual)));
+	}
+}
+
 int main(void) {
 	testTapLatch();
 	testPalettes();
@@ -223,5 +301,6 @@ int main(void) {
 	testLcdPresentation();
 	testLcdNeonAgainstScalarReference();
 	testDebugFramebuffer();
+	testDebugFramebufferAgainstScalarReference();
 	return 0;
 }

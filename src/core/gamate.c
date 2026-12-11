@@ -6,6 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+#include <arm_neon.h>
+#endif
+
 // The LCD receives 72,900 clocks per frame from the 4.433 MHz master oscillator.
 enum { STATE_MAGIC = 0x54414D47, STATE_VERSION = 4 };
 
@@ -756,6 +760,10 @@ static void lcdRefreshRow(struct Gamate* g) {
 	displayPosition(g, line, &sx, &sy, NULL);
 	int plane = pass != 0;
 	if (g->swapPlanes) plane ^= 1;
+	#if (defined(__ARM_NEON) || defined(__ARM_NEON__)) && !defined(GAMATE_ACCESS_DIAGNOSTICS)
+	const int8x8_t bitShifts = { -7, -6, -5, -4, -3, -2, -1, 0 };
+	const uint8x8_t bitMask = vdup_n_u8(1);
+	#endif
 	// Each row pass is latched at one clock edge, so pixels within one source byte share its value.
 	for (int x = 0; x < GAMATE_WIDTH;) {
 		int px = (x + sx) & 0xFF;
@@ -763,6 +771,22 @@ static void lcdRefreshRow(struct Gamate* g) {
 		int count = 8 - (px & 7);
 		if (count > GAMATE_WIDTH - x) count = GAMATE_WIDTH - x;
 		uint8_t bits = g->displayBlank ? 0 : g->vram[offset];
+		#if (defined(__ARM_NEON) || defined(__ARM_NEON__)) && !defined(GAMATE_ACCESS_DIAGNOSTICS)
+		if (count == 8) {
+			uint8x8_t pixels = vand_u8(vshl_u8(vdup_n_u8(bits), bitShifts), bitMask);
+			size_t pixel = (size_t) line * GAMATE_WIDTH + x;
+			if (pass == 0) {
+				vst1_u8(g->lcdAccum + pixel, pixels);
+			} else {
+				uint8x8_t accumulated = vadd_u8(vld1_u8(g->lcdAccum + pixel), pixels);
+				vst1_u8(g->lcdAccum + pixel, accumulated);
+				if (pass == 2)
+					vst1q_u16(g->frameBuffer + pixel, vmovl_u8(accumulated));
+			}
+			x += 8;
+			continue;
+		}
+		#endif
 		int shift = 7 - (px & 7);
 		while (count--) {
 #ifdef GAMATE_ACCESS_DIAGNOSTICS
@@ -781,6 +805,44 @@ void gamateRenderSnapshot(struct Gamate* g) {
 	if (g->displayStopped) {
 		return;
 	}
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+	const int8x8_t bitShifts = { -7, -6, -5, -4, -3, -2, -1, 0 };
+	const uint8x8_t bitMask = vdup_n_u8(1);
+	for (int y = 0; y < GAMATE_HEIGHT; y++) {
+		int sx, sy;
+		displayPosition(g, y, &sx, &sy, NULL);
+		for (int x = 0; x < GAMATE_WIDTH;) {
+			int px = (x + sx) & 0xFF;
+			int count = 8 - (px & 7);
+			if (count > GAMATE_WIDTH - x) count = GAMATE_WIDTH - x;
+			if (count == 8) {
+				int offset = (((sy & 0xFF) * 0x20) + (px >> 3)) << 1;
+				uint8x8_t shade = vdup_n_u8(0);
+				if (!g->displayBlank) {
+					uint8x8_t plane0 = vand_u8(
+						vshl_u8(vdup_n_u8(g->vram[offset]), bitShifts), bitMask);
+					uint8x8_t plane1 = vand_u8(
+						vshl_u8(vdup_n_u8(g->vram[offset + 1]), bitShifts), bitMask);
+					shade = g->swapPlanes ?
+						vorr_u8(plane1, vshl_n_u8(plane0, 1)) :
+						vorr_u8(plane0, vshl_n_u8(plane1, 1));
+				}
+				vst1q_u16(g->frameBuffer + y * GAMATE_WIDTH + x, vmovl_u8(shade));
+				x += 8;
+				continue;
+			}
+			for (int i = 0; i < count; ++i, ++x) {
+				int sourceX = (x + sx) & 0xFF;
+				int offset = (((sy & 0xFF) * 0x20) + (sourceX >> 3)) << 1;
+				int shift = 7 - (sourceX & 7);
+				int a = (g->vram[offset] >> shift) & 1;
+				int b = (g->vram[offset + 1] >> shift) & 1;
+				int pixel = g->swapPlanes ? b | (a << 1) : a | (b << 1);
+				g->frameBuffer[y * GAMATE_WIDTH + x] = g->displayBlank ? 0 : (uint16_t) pixel;
+			}
+		}
+	}
+#else
 	for (int y = 0; y < GAMATE_HEIGHT; y++) {
 		int sx, sy;
 		displayPosition(g, y, &sx, &sy, NULL);
@@ -794,6 +856,7 @@ void gamateRenderSnapshot(struct Gamate* g) {
 			g->frameBuffer[y * GAMATE_WIDTH + x] = g->displayBlank ? 0 : (uint16_t) pixel;
 		}
 	}
+#endif
 }
 
 static unsigned earlierEvent(unsigned current, uint32_t counter, uint32_t period) {

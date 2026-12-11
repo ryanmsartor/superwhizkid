@@ -435,6 +435,46 @@ static void testVideoWindows(void) {
 	gamateFree(&g);
 }
 
+static void testSnapshotAgainstScalarReference(void) {
+	static struct Gamate g;
+	static uint16_t expected[GAMATE_WIDTH * GAMATE_HEIGHT];
+	static const uint8_t scrollY[] = { 0x00, 0x07, 0x08, 0xC8, 0xC9, 0xCF, 0xD0, 0xF0, 0xF7, 0xF8, 0xFF };
+	uint8_t bios[GAMATE_BIOS_SIZE] = { 0 }, rom[0x4000] = { 0 };
+	uint32_t random = 0x826A05E7;
+	gamateInit(&g);
+	assert(gamateLoad(&g, rom, sizeof(rom), bios, sizeof(bios)));
+	for (unsigned configuration = 0; configuration < 32; ++configuration) {
+		for (size_t i = 0; i < sizeof(g.vram); ++i) {
+			random ^= random << 13;
+			random ^= random >> 17;
+			random ^= random << 5;
+			g.vram[i] = (uint8_t) random;
+		}
+		g.scrollX = (uint8_t) (random >> 8);
+		g.scrollY = scrollY[configuration % (sizeof(scrollY) / sizeof(*scrollY))];
+		g.window = configuration & 1;
+		g.swapPlanes = configuration & 2;
+		g.displayBlank = configuration & 4;
+		g.displayStopped = false;
+		for (unsigned line = 0; line < GAMATE_HEIGHT; ++line) {
+			uint8_t sourceX, sourceY;
+			assert(gamateDisplaySourcePosition(&g, line, &sourceX, &sourceY, NULL));
+			for (unsigned x = 0; x < GAMATE_WIDTH; ++x) {
+				unsigned sourcePixelX = (sourceX + x) & 0xFF;
+				unsigned address = ((unsigned) sourceY * 0x20 + (sourcePixelX >> 3)) << 1;
+				unsigned shift = 7 - (sourcePixelX & 7);
+				unsigned plane0 = g.vram[address] >> shift & 1;
+				unsigned plane1 = g.vram[address + 1] >> shift & 1;
+				unsigned shade = g.swapPlanes ? plane1 | plane0 << 1 : plane0 | plane1 << 1;
+				expected[line * GAMATE_WIDTH + x] = g.displayBlank ? 0 : (uint16_t) shade;
+			}
+		}
+		gamateRenderSnapshot(&g);
+		assert(!memcmp(g.frameBuffer, expected, sizeof(expected)));
+	}
+	gamateFree(&g);
+}
+
 static void testProgressiveRows(void) {
 	static const struct {
 		unsigned line, scrollY;
@@ -1421,6 +1461,7 @@ int main(void) {
 	testUart();
 	testVideo();
 	testVideoWindows();
+	testSnapshotAgainstScalarReference();
 	testProgressiveRows();
 	testTimingAndState();
 	testIrq();
