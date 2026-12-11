@@ -111,17 +111,7 @@ static int audioSubmenuForEntry(int entry) {
 
 int menubarMinimumWidth(void) {
 	SDL_Rect last = menuTileRect(MENU_COUNT - 1);
-	int width = last.x + last.w + MENU_LEFT_PADDING;
-	SDL_Rect video = menuTileRect(MENU_VIDEO);
-	int submenuWidth = standaloneFontTextWidth("FLICKER REDUCTION") + 20;
-	if (submenuWidth < MENU_DROPDOWN_WIDTH) submenuWidth = MENU_DROPDOWN_WIDTH;
-	int minimum = video.x + submenuWidth + standaloneFontTextWidth("VERY STRONG") + 28;
-	SDL_Rect audio = menuTileRect(MENU_AUDIO);
-	int audioMenuWidth = standaloneFontTextWidth("UNMUTE") + 20;
-	int audioSubmenuWidth = standaloneFontTextWidth("BUILT-IN SPEAKER") + 20;
-	int audioMinimum = audio.x + audioMenuWidth + audioSubmenuWidth + 4;
-	if (audioMinimum > minimum) minimum = audioMinimum;
-	return minimum > width ? minimum : width;
+	return last.x + last.w + MENU_LEFT_PADDING;
 }
 
 static int menuAt(int x, int y) {

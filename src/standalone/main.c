@@ -7,6 +7,7 @@
 #include "font.h"
 #include "palette.h"
 #include "lcd-presentation.h"
+#include "audio-presentation.h"
 
 #include <SDL.h>
 #include <ctype.h>
@@ -18,7 +19,6 @@
 
 extern const uint8_t embeddedSwkBios[GAMATE_BIOS_SIZE];
 
-enum { AUDIO_STEREO, AUDIO_MONO, AUDIO_SPEAKER };
 struct Config {
 	unsigned palette, contrast, audio, ghosting, flicker, volume;
 	bool muted;
@@ -270,8 +270,8 @@ static bool loadConfig(const char* path, struct Config* config) {
 			value++;
 		}
 		if (!strcmp(key, "superwhizkid_audio_output")) {
-			config->audio = !strcmp(value, "mono") ? AUDIO_MONO :
-				!strcmp(value, "speaker") ? AUDIO_SPEAKER : AUDIO_STEREO;
+			config->audio = !strcmp(value, "mono") ? SWK_AUDIO_OUTPUT_MONO :
+				!strcmp(value, "speaker") ? SWK_AUDIO_OUTPUT_SPEAKER : SWK_AUDIO_OUTPUT_STEREO;
 		} else if (!strcmp(key, "superwhizkid_volume")) {
 			config->volume = numberOption(value, 0, 100, 100);
 		} else if (!strcmp(key, "superwhizkid_contrast")) {
@@ -682,10 +682,11 @@ int main(int argc, char** argv) {
 	gamateSetAudio(&g, samples, 2048, 48000);
 	uint16_t pixels[GAMATE_WIDTH * GAMATE_HEIGHT];
 	uint16_t palette[4];
+	struct SwkAudioPresentation audioPresentation;
+	swkAudioPresentationInit(&audioPresentation);
 	struct SwkLcdPresentation lcdPresentation;
 	swkLcdPresentationInit(&lcdPresentation);
 	refreshVideoOptions(&config, crc, &lcdPresentation, palette);
-	int32_t speakerBass = 0, speakerTreble[2] = { 0, 0 };
 	bool running = true, paused = false;
 	struct Menubar menubar;
 	menubarInit(&menubar);
@@ -742,7 +743,7 @@ int main(int argc, char** argv) {
 								paused = false;
 								refreshVideoOptions(&config, crc, &lcdPresentation, palette);
 								swkLcdPresentationSnap(&lcdPresentation, 0);
-								speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
+								swkAudioPresentationReset(&audioPresentation);
 								if (audio) SDL_ClearQueuedAudio(audio);
 							}
 						}
@@ -775,7 +776,7 @@ int main(int argc, char** argv) {
 						paused = false;
 						refreshVideoOptions(&config, crc, &lcdPresentation, palette);
 						swkLcdPresentationSnap(&lcdPresentation, 0);
-						speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
+						swkAudioPresentationReset(&audioPresentation);
 						if (audio) SDL_ClearQueuedAudio(audio);
 					}
 				}
@@ -836,7 +837,7 @@ int main(int argc, char** argv) {
 					gamateReset(&g);
 					swkLcdPresentationSnap(&lcdPresentation, 0);
 					paused = false;
-					speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
+					swkAudioPresentationReset(&audioPresentation);
 					if (audio) SDL_ClearQueuedAudio(audio);
 				} else if (action == MENUBAR_ACTION_FULLSCREEN) {
 					setFullscreen(window, &fullscreen, !fullscreen, &windowedWidth, &windowedHeight);
@@ -879,7 +880,7 @@ int main(int argc, char** argv) {
 				} else if (action >= MENUBAR_ACTION_AUDIO_OUTPUT_BASE &&
 					action < MENUBAR_ACTION_AUDIO_OUTPUT_BASE + 3) {
 					config.audio = (unsigned) (action - MENUBAR_ACTION_AUDIO_OUTPUT_BASE);
-					speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
+					swkAudioPresentationReset(&audioPresentation);
 					if (audio) SDL_ClearQueuedAudio(audio);
 				} else if (action == MENUBAR_ACTION_MUTE_TOGGLE) {
 					config.muted = !config.muted;
@@ -928,7 +929,7 @@ int main(int argc, char** argv) {
 					swkLcdPresentationSnap(&lcdPresentation, 0);
 					if (menubarIsOpen(&menubar)) pausedBeforeMenu = false;
 					else paused = false;
-					speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
+					swkAudioPresentationReset(&audioPresentation);
 					if (audio) SDL_ClearQueuedAudio(audio);
 				}
 				if (event.key.keysym.sym == SDLK_q && config.contrast > 1) {
@@ -946,29 +947,11 @@ int main(int argc, char** argv) {
 		if (!paused) {
 			gamateRunFrame(&g);
 			size_t frames = g.audioCount < g.audioCapacity ? g.audioCount : g.audioCapacity;
+			swkAudioPresentationRender(&audioPresentation, samples, frames,
+				(enum SwkAudioOutput) config.audio);
 			for (size_t i = 0; i < frames; i++) {
 				int32_t left = samples[i * 2];
 				int32_t right = samples[i * 2 + 1];
-				if (config.audio != AUDIO_STEREO) {
-					int32_t mixed = (left + right) / 2;
-					if (config.audio == AUDIO_SPEAKER) {
-						speakerBass += (mixed - speakerBass) * 1262 / 32768;
-						mixed -= speakerBass;
-						for (unsigned stage = 0; stage < 2; stage++) {
-							speakerTreble[stage] += (mixed - speakerTreble[stage]) * 17828 / 32768;
-							mixed = speakerTreble[stage];
-						}
-						int32_t driven = mixed * 13 / 8;
-						int32_t sign = driven < 0 ? -1 : 1;
-						int32_t magnitude = driven < 0 ? -driven : driven;
-						if (magnitude > 15360) {
-							int32_t excess = magnitude - 15360;
-							magnitude = 15360 + excess * 15360 / (excess + 15360);
-						}
-						mixed = magnitude * sign;
-					}
-					left = right = mixed;
-				}
 				if (config.muted) left = right = 0;
 				else {
 					left = left * (int32_t) config.volume / 100;

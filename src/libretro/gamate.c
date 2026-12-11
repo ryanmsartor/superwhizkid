@@ -7,6 +7,7 @@
 #include "core/gamate.h"
 #include "palette.h"
 #include "lcd-presentation.h"
+#include "audio-presentation.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,8 +42,8 @@ static int16_t audio[2048 * 2];
 static bool tapLatch, skipIntro;
 static bool fullFramebuffer;
 static bool fastForwardRequested;
-static unsigned audioOutput;
-static int32_t speakerBass, speakerTreble[2];
+static enum SwkAudioOutput audioOutput;
+static struct SwkAudioPresentation audioPresentation;
 static unsigned contrastLevel = 8;
 static uint8_t contrastShortcutButtons;
 static uint8_t pendingPresses;
@@ -153,7 +154,6 @@ static void setInputDescriptors(void) {
 }
 
 enum { INTRO_SKIP_CLOCK_LIMIT = 4433000 * 12, LINK_PACKET_HEADER = 13 };
-enum { AUDIO_STEREO, AUDIO_MONO, AUDIO_SPEAKER };
 
 static const char* customColorKeys[5][3] = {
 	{ "superwhizkid_custom_shade0_red", "superwhizkid_custom_shade0_green",
@@ -186,20 +186,7 @@ static void setFastForwardOverride(bool enabled) {
 }
 
 static void resetAudioPresentation(void) {
-	speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
-}
-
-static int32_t distortSpeaker(int32_t sample) {
-	// A moderate drive into a continuous soft knee approximates the audible overload in hardware
-	// recordings without the discontinuity and excessive high harmonics of hard clipping.
-	int32_t driven = sample * 13 / 8;
-	int32_t sign = driven < 0 ? -1 : 1;
-	int32_t magnitude = driven < 0 ? -driven : driven;
-	if (magnitude > 15360) {
-		int32_t excess = magnitude - 15360;
-		magnitude = 15360 + excess * 15360 / (excess + 15360);
-	}
-	return magnitude * sign;
+	swkAudioPresentationReset(&audioPresentation);
 }
 
 static void write64le(uint8_t* out, uint64_t value) {
@@ -667,8 +654,8 @@ static void readOptions(void) {
 	var.value = NULL;
 	const char* audioValue = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value ?
 		var.value : "stereo";
-	unsigned newAudioOutput = !strcmp(audioValue, "mono") ? AUDIO_MONO :
-		!strcmp(audioValue, "speaker") ? AUDIO_SPEAKER : AUDIO_STEREO;
+	enum SwkAudioOutput newAudioOutput = !strcmp(audioValue, "mono") ? SWK_AUDIO_OUTPUT_MONO :
+		!strcmp(audioValue, "speaker") ? SWK_AUDIO_OUTPUT_SPEAKER : SWK_AUDIO_OUTPUT_STEREO;
 	if (newAudioOutput != audioOutput) resetAudioPresentation();
 	audioOutput = newAudioOutput;
 
@@ -834,6 +821,7 @@ void retro_set_input_poll(retro_input_poll_t cb) { inputPollCb = cb; }
 void retro_set_input_state(retro_input_state_t cb) { inputStateCb = cb; }
 
 void retro_init(void) {
+	swkAudioPresentationInit(&audioPresentation);
 	struct retro_variable mode = { "superwhizkid_dual_mode", NULL };
 	dualMode = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &mode) && mode.value &&
 		!strcmp(mode.value, "on");
@@ -1131,25 +1119,7 @@ void retro_run(void) {
 	videoCb(video, videoWidth, videoHeight, videoWidth * sizeof(*video));
 	size_t frames = display->audioCount < display->audioCapacity ?
 		display->audioCount : display->audioCapacity;
-	if (audioOutput != AUDIO_STEREO) {
-		for (size_t i = 0; i < frames; i++) {
-			int32_t mixed = ((int32_t) audio[i * 2] + audio[i * 2 + 1]) / 2;
-			if (audioOutput == AUDIO_SPEAKER) {
-				// Estimated small-speaker response at 48 kHz: approximately 300 Hz high-pass,
-				// followed by two approximately 6 kHz low-pass stages.
-				speakerBass += (mixed - speakerBass) * 1262 / 32768;
-				mixed -= speakerBass;
-				for (unsigned stage = 0; stage < 2; stage++) {
-					speakerTreble[stage] += (mixed - speakerTreble[stage]) * 17828 / 32768;
-					mixed = speakerTreble[stage];
-				}
-				mixed = distortSpeaker(mixed);
-			}
-			if (mixed > 32767) mixed = 32767;
-			if (mixed < -32768) mixed = -32768;
-			audio[i * 2] = audio[i * 2 + 1] = mixed;
-		}
-	}
+	swkAudioPresentationRender(&audioPresentation, audio, frames, audioOutput);
 	audioCb(audio, frames);
 }
 
