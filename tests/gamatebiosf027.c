@@ -2,7 +2,7 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Diagnostic-only $F027 behavioral model with synthetic tests and authentic-call replay. */
-#include "gamate/gamate.h"
+#include "core/gamate.h"
 #include "gamatebiosinput.h"
 
 #include <stdbool.h>

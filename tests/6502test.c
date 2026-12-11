@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 Ry
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
-#include "gamate/gamate.h"
+#include "core/gamate.h"
 
 #include <stdio.h>
 #include <stdlib.h>

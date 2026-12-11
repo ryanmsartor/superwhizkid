@@ -3,7 +3,7 @@
 
 /* Diagnostic-only per-frame comparison of two authentic BIOSes and the independent SWK firmware.
  * It reports derived hashes and state summaries without retaining ROM, BIOS, RAM, VRAM or pixels. */
-#include "gamate/gamate.h"
+#include "core/gamate.h"
 
 #include <errno.h>
 #include <limits.h>

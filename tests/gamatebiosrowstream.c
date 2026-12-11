@@ -15,7 +15,7 @@
  * the private in-memory ROM copy, which is restored after the case.
  *
  * Only derived counts are printed for authentic calls; no ROM, BIOS, or VRAM payload is printed. */
-#include "gamate/gamate.h"
+#include "core/gamate.h"
 #include "gamatebiosinput.h"
 
 #include <stdbool.h>

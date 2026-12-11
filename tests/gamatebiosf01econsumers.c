@@ -2,7 +2,7 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Diagnostic-only post-return consumer audit for the $F01E tile stream service. */
-#include "gamate/gamate.h"
+#include "core/gamate.h"
 #include "gamatebiosinput.h"
 
 #include <errno.h>

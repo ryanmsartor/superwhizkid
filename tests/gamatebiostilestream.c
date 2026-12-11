@@ -2,7 +2,7 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Diagnostic-only synthetic and corpus replay of the $F018 and $F01E tile streams. */
-#include "gamate/gamate.h"
+#include "core/gamate.h"
 #include "gamatebiosinput.h"
 
 #include <errno.h>

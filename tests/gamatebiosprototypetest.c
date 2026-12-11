@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 
 /* Tests use a purpose-written synthetic cartridge, not commercial content. */
-#include "gamate/gamate.h"
+#include "core/gamate.h"
 
 #include <assert.h>
 #include <stdio.h>

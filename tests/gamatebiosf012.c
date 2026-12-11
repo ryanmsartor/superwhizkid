@@ -4,7 +4,7 @@
 /* Diagnostic-only corpus check for the observed BIOS $F012 tile-run contract. It runs a cartridge
  * for the standard post-entry window, compares every uninterrupted $F012 call with an independent
  * behavioral model, and reports only derived counts. No ROM or BIOS bytes are printed. */
-#include "gamate/gamate.h"
+#include "core/gamate.h"
 #include "gamatebiosinput.h"
 
 #include <stdbool.h>

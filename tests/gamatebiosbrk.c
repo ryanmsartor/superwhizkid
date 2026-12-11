@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 
 /* Purpose-written BRK and callback programs use private in-memory cartridge copies. */
-#include "gamate/gamate.h"
+#include "core/gamate.h"
 
 #include <stdint.h>
 #include <stdio.h>

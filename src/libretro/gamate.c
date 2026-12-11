@@ -4,7 +4,7 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "libretro.h"
-#include "gamate/gamate.h"
+#include "core/gamate.h"
 #include "palette.h"
 #include "lcd-presentation.h"
 

@@ -4,7 +4,7 @@
 #ifndef SUPERWHIZKID_LCD_PRESENTATION_H
 #define SUPERWHIZKID_LCD_PRESENTATION_H
 
-#include "gamate/gamate.h"
+#include "core/gamate.h"
 
 #include <stdbool.h>
 #include <stddef.h>

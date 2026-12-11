@@ -307,7 +307,7 @@ mirroring; the behavior of `$A000-$DFFF` on the original cartridge remains unres
 ## References
 
 - Kevtris, “Gamate Inside,” physical reverse-engineering notes, archived URL above.
-- [`src/gamate/gamate.c`](../src/gamate/gamate.c): implemented CPU read/write map and cartridge
+- [`src/core/gamate.c`](../src/core/gamate.c): implemented CPU read/write map and cartridge
   offset selection.
 - [`MAPPER_DETECTION.md`](MAPPER_DETECTION.md): known mapper arrangements and decode uncertainty.
 - [`VIDEO_HARDWARE.md`](VIDEO_HARDWARE.md): LCD and VRAM organization.
