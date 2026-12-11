@@ -26,7 +26,6 @@ add_library(superwhizkid_presentation STATIC
 	src/shared/auto-profiles.c
 	src/shared/audio-presentation.c
 	src/shared/bios-boot.c
-	src/shared/bios-selection.c
 	src/shared/debug-presentation.c
 	src/shared/input-presentation.c
 	src/shared/lcd-presentation.c
@@ -190,7 +189,10 @@ if(SUPERWHIZKID_STANDALONE)
 	target_sources(superwhizkid-standalone PRIVATE "${EMBEDDED_SWK_BIOS}")
 endif()
 
-add_library(superwhizkid_libretro SHARED src/libretro/gamate.c "${EMBEDDED_SWK_BIOS}")
+add_library(superwhizkid_libretro SHARED
+	src/libretro/gamate.c
+	src/libretro/bios-selection.c
+	"${EMBEDDED_SWK_BIOS}")
 target_include_directories(superwhizkid_libretro PRIVATE src/libretro)
 target_compile_definitions(superwhizkid_libretro PRIVATE
 	SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")

@@ -13,7 +13,7 @@
 
 struct BrowserEntry {
 	char* name;
-	bool directory;
+	bool directory, biosCandidate;
 };
 
 struct Browser {
@@ -21,15 +21,17 @@ struct Browser {
 	struct BrowserEntry* entries;
 	size_t count, selected, top;
 	char message[96];
+	bool biosOnly;
 };
 
 void browserInit(struct Browser* browser);
 void browserClearEntries(struct Browser* browser);
 void browserRefresh(struct Browser* browser);
+void browserSetBiosOnly(struct Browser* browser, bool enabled);
 bool browserSetDirectory(struct Browser* browser, const char* path);
 void browserGoParent(struct Browser* browser);
 void browserEnterDirectory(struct Browser* browser, const char* name);
-bool browserSelectedRomPath(struct Browser* browser, char* path, size_t capacity);
+bool browserSelectedFilePath(struct Browser* browser, char* path, size_t capacity);
 void browserSetMessage(struct Browser* browser, const char* message);
 
 #endif

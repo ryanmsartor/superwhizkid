@@ -29,6 +29,7 @@ struct Config {
 
 struct FrontendPreferences {
 	char lastRomDirectory[PATH_MAX];
+	char biosPath[PATH_MAX];
 	unsigned volume, windowScale;
 	bool muted;
 	struct StandaloneControls controls;
@@ -255,6 +256,7 @@ static bool createOptionFile(const char* path) {
 static bool createPreferencesFile(const char* path) {
 	static const char defaults[] =
 		"last_rom_directory =\n"
+		"bios_path = builtin\n"
 		"volume = 100\n"
 		"muted = off\n"
 		"window_scale = 4\n"
@@ -368,6 +370,10 @@ static bool loadPreferences(const char* path, struct FrontendPreferences* prefer
 			if (strlen(value) < sizeof(preferences->lastRomDirectory))
 				snprintf(preferences->lastRomDirectory, sizeof(preferences->lastRomDirectory), "%s", value);
 			else fprintf(stderr, "Last ROM directory on preference line %u is too long\n", number);
+		} else if (!strcmp(key, "bios_path")) {
+			if (strlen(value) < sizeof(preferences->biosPath))
+				snprintf(preferences->biosPath, sizeof(preferences->biosPath), "%s", value);
+			else fprintf(stderr, "BIOS path on preference line %u is too long\n", number);
 		} else if (!strcmp(key, "volume")) {
 			preferences->volume = numberOption(value, 0, 100, 100);
 		} else if (!strcmp(key, "muted")) {
@@ -406,8 +412,8 @@ static bool savePreferences(const char* path, const struct FrontendPreferences* 
 		perror(path);
 		return false;
 	}
-	bool ok = fprintf(file, "last_rom_directory = %s\nvolume = %u\nmuted = %s\nwindow_scale = %u\n",
-		preferences->lastRomDirectory, preferences->volume,
+	bool ok = fprintf(file, "last_rom_directory = %s\nbios_path = %s\nvolume = %u\nmuted = %s\nwindow_scale = %u\n",
+		preferences->lastRomDirectory, preferences->biosPath, preferences->volume,
 		preferences->muted ? "on" : "off", preferences->windowScale) >= 0;
 	for (int action = 0; ok && action < SWK_CONTROL_COUNT; ++action) {
 		char keyName[64];
@@ -466,6 +472,66 @@ static uint8_t* readFile(const char* path, size_t* size) {
 	fclose(file);
 	*size = (size_t) length;
 	return data;
+}
+
+static bool setBiosSelection(struct Gamate* gamate, const char* path,
+	uint8_t** biosFile, const uint8_t** bios, size_t* biosSize) {
+	uint8_t* candidate = NULL;
+	const uint8_t* candidateData = embeddedSwkBios;
+	size_t candidateSize = GAMATE_BIOS_SIZE;
+	if (strcmp(path, "builtin")) {
+		candidate = readFile(path, &candidateSize);
+		if (!candidate || candidateSize != GAMATE_BIOS_SIZE) {
+			free(candidate);
+			return false;
+		}
+		candidateData = candidate;
+	}
+	if (gamate->rom) {
+		uint8_t* romCopy = malloc(gamate->romSize);
+		if (!romCopy) {
+			free(candidate);
+			return false;
+		}
+		memcpy(romCopy, gamate->rom, gamate->romSize);
+		bool loaded = gamateLoad(gamate, romCopy, gamate->romSize,
+			candidateData, candidateSize);
+		free(romCopy);
+		if (!loaded) {
+			free(candidate);
+			return false;
+		}
+	}
+	free(*biosFile);
+	*biosFile = candidate;
+	*bios = candidateData;
+	*biosSize = candidateSize;
+	return true;
+}
+
+static bool browserSelectedBiosPath(struct Browser* browser, char* path, size_t capacity) {
+	if (browser->selected >= browser->count) return false;
+	struct BrowserEntry* entry = &browser->entries[browser->selected];
+	if (entry->directory) {
+		browserEnterDirectory(browser, entry->name);
+		return false;
+	}
+	if (!entry->biosCandidate) {
+		browserSetMessage(browser, "NOT A BIOS FILE");
+		return false;
+	}
+	return browserSelectedFilePath(browser, path, capacity);
+}
+
+static bool browserSetDirectoryForFile(struct Browser* browser, const char* path) {
+	char directory[PATH_MAX];
+	if (strlen(path) >= sizeof(directory)) return false;
+	snprintf(directory, sizeof(directory), "%s", path);
+	char* slash = strrchr(directory, '/');
+	if (!slash) snprintf(directory, sizeof(directory), ".");
+	else if (slash == directory) directory[1] = '\0';
+	else *slash = '\0';
+	return browserSetDirectory(browser, directory);
 }
 
 static void browserEnsureVisible(struct Browser* browser, unsigned visibleRows) {
@@ -534,7 +600,8 @@ static void drawBrowser(SDL_Renderer* renderer, struct Browser* browser,
 	SDL_RenderFillRect(renderer, &panel);
 	setColor(renderer, 83, 91, 108);
 	SDL_RenderDrawRect(renderer, &panel);
-	standaloneFontDrawText(renderer, "LOAD GAME", panel.x + 10, panel.y + 8, 240, 243, 248);
+	standaloneFontDrawText(renderer, browser->biosOnly ? "LOAD BIOS" : "LOAD GAME",
+		panel.x + 10, panel.y + 8, 240, 243, 248);
 	drawPanelCloseButton(renderer, panelCloseButton(panel));
 	drawBrowserText(renderer, browser->directory, panel.x + 10, panel.y + 30,
 		panel.w - 20, 174, 185, 201, true);
@@ -550,9 +617,12 @@ static void drawBrowser(SDL_Renderer* renderer, struct Browser* browser,
 			SDL_RenderFillRect(renderer, &highlight);
 		}
 		bool isDirectory = browser->entries[index].directory;
-		const char* prefix = isDirectory ? "DIR " : "ROM ";
+		bool isBiosCandidate = browser->entries[index].biosCandidate;
+		const char* prefix = isDirectory ? "DIR " : isBiosCandidate ? "BIOS " : "ROM ";
 		standaloneFontDrawText(renderer, prefix, panel.x + 10, y + 3,
-			isDirectory ? 238 : 169, isDirectory ? 222 : 220, isDirectory ? 142 : 174);
+			isDirectory ? 238 : isBiosCandidate ? 170 : 169,
+			isDirectory ? 222 : isBiosCandidate ? 207 : 220,
+			isDirectory ? 142 : isBiosCandidate ? 232 : 174);
 		drawBrowserText(renderer, browser->entries[index].name,
 			panel.x + 10 + standaloneFontTextWidth(prefix) + 8, y + 3,
 			panel.w - 20 - standaloneFontTextWidth(prefix) - 8, 220, 225, 233, false);
@@ -591,7 +661,7 @@ static bool activateBrowserSelection(struct Browser* browser, struct Gamate* gam
 	const uint8_t* bios, size_t biosSize, struct Config* config, uint32_t* crc,
 	uint16_t palette[4]) {
 	char path[PATH_MAX];
-	if (!browserSelectedRomPath(browser, path, sizeof(path))) return false;
+	if (!browserSelectedFilePath(browser, path, sizeof(path))) return false;
 	size_t romSize = 0;
 	uint8_t* rom = readFile(path, &romSize);
 	if (!rom) {
@@ -736,6 +806,7 @@ int main(int argc, char** argv) {
 	struct Config config = { .contrast = 8, .custom = {
 		{31, 63, 31}, {21, 42, 21}, {10, 21, 10}, {0, 0, 0}, {0, 0, 0} } };
 	struct FrontendPreferences preferences = { .volume = 100, .windowScale = 4 };
+	snprintf(preferences.biosPath, sizeof(preferences.biosPath), "builtin");
 	standaloneControlsInit(&preferences.controls);
 	bool configOk = createOptionFile(optPath) && loadConfig(optPath, &config) &&
 		createPreferencesFile(confPath) && loadPreferences(confPath, &preferences);
@@ -743,17 +814,19 @@ int main(int argc, char** argv) {
 	size_t biosSize = GAMATE_BIOS_SIZE, romSize = 0;
 	uint8_t* biosFile = NULL;
 	const uint8_t* bios = embeddedSwkBios;
-	if (!biosPath) {
+	/* A command-line BIOS overrides the saved choice for this run only. */
+	const char* initialBiosPath = biosPath ? biosPath : preferences.biosPath;
+	if (!strcmp(initialBiosPath, "builtin")) {
 		fprintf(stderr, "Using embedded SWK BIOS.\n");
 	} else {
 		size_t candidateSize = 0;
-		biosFile = readFile(biosPath, &candidateSize);
+		biosFile = readFile(initialBiosPath, &candidateSize);
 		if (biosFile && candidateSize == GAMATE_BIOS_SIZE) {
 			bios = biosFile;
 			biosSize = candidateSize;
 		} else {
 			fprintf(stderr, "Could not load a valid BIOS from %s; using embedded SWK BIOS.\n",
-				biosPath);
+				initialBiosPath);
 			free(biosFile);
 			biosFile = NULL;
 		}
@@ -893,6 +966,7 @@ int main(int argc, char** argv) {
 					browserLayout(windowWidth, windowHeight, &panel, &listTop, &visibleRows);
 					if (pointInRect(event.button.x, event.button.y, panelCloseButton(panel))) {
 						browserOpen = false;
+						browserSetBiosOnly(&browser, false);
 						paused = browserWasPaused;
 						quitPromptActive = false;
 						if (audio) SDL_ClearQueuedAudio(audio);
@@ -901,10 +975,28 @@ int main(int argc, char** argv) {
 							event.button.x, event.button.y);
 						if (index >= 0) {
 							browser.selected = (size_t) index;
-							if (event.button.clicks >= 2 && activateBrowserSelection(&browser,
+							if (event.button.clicks >= 2 && browser.biosOnly) {
+								char selectedBiosPath[PATH_MAX];
+								if (browserSelectedBiosPath(&browser, selectedBiosPath,
+									sizeof(selectedBiosPath))) {
+									if (setBiosSelection(&g, selectedBiosPath, &biosFile, &bios, &biosSize)) {
+										snprintf(preferences.biosPath, sizeof(preferences.biosPath),
+										"%s", selectedBiosPath);
+										savePreferences(confPath, &preferences);
+										browserOpen = false;
+										browserSetBiosOnly(&browser, false);
+										paused = browserWasPaused;
+										refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+										swkLcdPresentationSnap(&lcdPresentation, 0);
+										swkAudioPresentationReset(&audioPresentation);
+										if (audio) SDL_ClearQueuedAudio(audio);
+									} else browserSetMessage(&browser, "INVALID BIOS FILE");
+								}
+							} else if (event.button.clicks >= 2 && activateBrowserSelection(&browser,
 								&g, bios, biosSize, &config, &crc, palette)) {
 								loaded = true;
 								browserOpen = false;
+								browserSetBiosOnly(&browser, false);
 								paused = false;
 								snprintf(preferences.lastRomDirectory,
 									sizeof(preferences.lastRomDirectory), "%s", browser.directory);
@@ -924,6 +1016,7 @@ int main(int argc, char** argv) {
 					if (key == SDL_SCANCODE_ESCAPE) {
 						if (loaded) {
 							browserOpen = false;
+							browserSetBiosOnly(&browser, false);
 							paused = browserWasPaused;
 						} else {
 							requestQuit(&running, &quitPromptActive, &quitPromptDeadline,
@@ -948,11 +1041,30 @@ int main(int argc, char** argv) {
 						SWK_CONTROL_RIGHT, key) && browser.count &&
 						browser.entries[browser.selected].directory) {
 						browserEnterDirectory(&browser, browser.entries[browser.selected].name);
+					} else if (standaloneControlsAcceptKey(&preferences.controls, key) &&
+						browser.count && browser.biosOnly) {
+						char selectedBiosPath[PATH_MAX];
+						if (browserSelectedBiosPath(&browser, selectedBiosPath,
+							sizeof(selectedBiosPath))) {
+							if (setBiosSelection(&g, selectedBiosPath, &biosFile, &bios, &biosSize)) {
+								snprintf(preferences.biosPath, sizeof(preferences.biosPath),
+									"%s", selectedBiosPath);
+								savePreferences(confPath, &preferences);
+								browserOpen = false;
+								browserSetBiosOnly(&browser, false);
+								paused = browserWasPaused;
+								refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+								swkLcdPresentationSnap(&lcdPresentation, 0);
+								swkAudioPresentationReset(&audioPresentation);
+								if (audio) SDL_ClearQueuedAudio(audio);
+							} else browserSetMessage(&browser, "INVALID BIOS FILE");
+						}
 					} else if (standaloneControlsAcceptKey(&preferences.controls, key) && browser.count) {
 						if (activateBrowserSelection(&browser, &g, bios, biosSize,
 							&config, &crc, palette)) {
 							loaded = true;
 							browserOpen = false;
+							browserSetBiosOnly(&browser, false);
 							paused = false;
 							snprintf(preferences.lastRomDirectory,
 								sizeof(preferences.lastRomDirectory), "%s", browser.directory);
@@ -1072,6 +1184,24 @@ int main(int argc, char** argv) {
 					preferences.muted = !preferences.muted;
 					savePreferences(confPath, &preferences);
 					if (audio) SDL_ClearQueuedAudio(audio);
+				} else if (action == MENUBAR_ACTION_BIOS_BUILTIN) {
+					if (setBiosSelection(&g, "builtin", &biosFile, &bios, &biosSize)) {
+						snprintf(preferences.biosPath, sizeof(preferences.biosPath), "builtin");
+						savePreferences(confPath, &preferences);
+						refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+						swkLcdPresentationSnap(&lcdPresentation, 0);
+						swkAudioPresentationReset(&audioPresentation);
+						if (audio) SDL_ClearQueuedAudio(audio);
+					}
+				} else if (action == MENUBAR_ACTION_BIOS_BROWSE) {
+					browserWasPaused = pausedBeforeMenu;
+					paused = true;
+					if (audio) SDL_ClearQueuedAudio(audio);
+					browserSetBiosOnly(&browser, true);
+					if (strcmp(preferences.biosPath, "builtin"))
+						browserSetDirectoryForFile(&browser, preferences.biosPath);
+					browserOpen = true;
+					quitPromptActive = false;
 				} else if (action == MENUBAR_ACTION_CONTROLS) {
 					controlsWasPaused = pausedBeforeMenu;
 					paused = true;
@@ -1089,7 +1219,9 @@ int main(int argc, char** argv) {
 					browserWasPaused = pausedBeforeMenu;
 					paused = true;
 					if (audio) SDL_ClearQueuedAudio(audio);
-					browserRefresh(&browser);
+					browserSetBiosOnly(&browser, false);
+					browserSetDirectory(&browser, preferences.lastRomDirectory[0] ?
+						preferences.lastRomDirectory : ".");
 					browserOpen = true;
 					quitPromptActive = false;
 				}

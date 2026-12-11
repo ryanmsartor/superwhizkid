@@ -2,6 +2,7 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "browser.h"
+#include "core/gamate.h"
 
 #include <dirent.h>
 #include <stdio.h>
@@ -11,7 +12,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static bool browserAddEntry(struct Browser* browser, const char* name, bool directory) {
+static bool browserAddEntry(struct Browser* browser, const char* name, bool directory,
+	bool biosCandidate) {
 	struct BrowserEntry* entries = realloc(browser->entries,
 		(browser->count + 1) * sizeof(*browser->entries));
 	if (!entries) return false;
@@ -20,7 +22,7 @@ static bool browserAddEntry(struct Browser* browser, const char* name, bool dire
 	char* copy = malloc(length);
 	if (!copy) return false;
 	memcpy(copy, name, length);
-	browser->entries[browser->count++] = (struct BrowserEntry) { copy, directory };
+	browser->entries[browser->count++] = (struct BrowserEntry) { copy, directory, biosCandidate };
 	return true;
 }
 
@@ -58,7 +60,7 @@ void browserRefresh(struct Browser* browser) {
 		browserSetMessage(browser, "CANNOT OPEN FOLDER");
 		return;
 	}
-	if (strcmp(browser->directory, "/") && !browserAddEntry(browser, "..", true)) {
+	if (strcmp(browser->directory, "/") && !browserAddEntry(browser, "..", true, false)) {
 		browserSetMessage(browser, "OUT OF MEMORY");
 		closedir(directory);
 		return;
@@ -74,8 +76,12 @@ void browserRefresh(struct Browser* browser) {
 		struct stat info;
 		if (stat(path, &info)) continue;
 		bool isDirectory = S_ISDIR(info.st_mode);
-		if (!isDirectory && (!S_ISREG(info.st_mode) || !isCartridgeFile(entry->d_name))) continue;
-		if (!browserAddEntry(browser, entry->d_name, isDirectory)) {
+		bool biosCandidate = !isDirectory && S_ISREG(info.st_mode) &&
+			info.st_size == GAMATE_BIOS_SIZE;
+		if (!isDirectory && (!S_ISREG(info.st_mode) ||
+			(browser->biosOnly ? !biosCandidate :
+				(!isCartridgeFile(entry->d_name) && !biosCandidate)))) continue;
+		if (!browserAddEntry(browser, entry->d_name, isDirectory, biosCandidate)) {
 			browserSetMessage(browser, "OUT OF MEMORY");
 			break;
 		}
@@ -84,7 +90,13 @@ void browserRefresh(struct Browser* browser) {
 	if (browser->count > 1)
 		qsort(browser->entries, browser->count, sizeof(*browser->entries), compareBrowserEntries);
 	if (!browser->count && !browser->message[0])
-		browserSetMessage(browser, "NO GAMES OR FOLDERS");
+		browserSetMessage(browser, browser->biosOnly ? "NO BIOS FILES OR FOLDERS" :
+			"NO GAMES OR FOLDERS");
+}
+
+void browserSetBiosOnly(struct Browser* browser, bool enabled) {
+	browser->biosOnly = enabled;
+	browserRefresh(browser);
 }
 
 bool browserSetDirectory(struct Browser* browser, const char* path) {
@@ -133,7 +145,7 @@ void browserEnterDirectory(struct Browser* browser, const char* name) {
 	browserRefresh(browser);
 }
 
-bool browserSelectedRomPath(struct Browser* browser, char* path, size_t capacity) {
+bool browserSelectedFilePath(struct Browser* browser, char* path, size_t capacity) {
 	if (browser->selected >= browser->count) return false;
 	struct BrowserEntry* entry = &browser->entries[browser->selected];
 	if (entry->directory) {
@@ -143,7 +155,7 @@ bool browserSelectedRomPath(struct Browser* browser, char* path, size_t capacity
 	int length = snprintf(path, capacity, "%s%s%s", browser->directory,
 		strcmp(browser->directory, "/") ? "/" : "", entry->name);
 	if (length < 0 || (size_t) length >= capacity) {
-		browserSetMessage(browser, "GAME PATH TOO LONG");
+		browserSetMessage(browser, "FILE PATH TOO LONG");
 		return false;
 	}
 	return true;

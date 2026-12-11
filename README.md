@@ -31,14 +31,16 @@ By default, configuration files are stored under `$HOME/.superwhizkid/`:
 
 | File | Contents |
 | --- | --- |
-| `superwhizkid.conf` | Last ROM directory, volume, mute state, and selected window scale |
+| `superwhizkid.conf` | BIOS selection, last ROM directory, volume, mute state, window scale, and keyboard bindings |
 | `superwhizkid.opt` | Shared `superwhizkid_*` options and custom palette channels |
 
 The directory and files are created when missing. Preference changes are saved automatically.
 
-The in-window menus provide game loading, keyboard controls, video and audio settings, window
-scaling, fullscreen, and a custom palette editor. The browser loads `.bin` and `.gam` cartridges
-and pauses the current game while open. Debug and About menus are placeholders.
+The in-window menus provide game loading and BIOS selection, keyboard controls, video and audio
+settings, window scaling, fullscreen, and a custom palette editor. The game browser loads `.bin`
+and `.gam` cartridges; the BIOS browser shows directories and files with the expected BIOS size.
+Both pause the current game while open. Selecting a BIOS restarts the loaded game. Debug and About
+menus are placeholders.
 
 | Default key | Action |
 | --- | --- |
