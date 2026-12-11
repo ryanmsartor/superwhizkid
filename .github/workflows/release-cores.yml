@@ -244,7 +244,7 @@ jobs:
              test -f output/cores/superwhizkid_libretro.so; then
             cd output
             # shellcheck disable=SC2086 # Intentional expansion into archive members.
-            zip -9 -r ../superwhizkid_libretro.zip $contents LICENSE OFL.TXT TERMINUS-FONT-NOTICE.md
+            zip -9 -r ../superwhizkid.zip $contents LICENSE OFL.TXT TERMINUS-FONT-NOTICE.md
           else
             echo "::error::No builds succeeded for superwhizkid"
             exit 1
@@ -269,11 +269,11 @@ jobs:
             --draft \
             --title "$title" \
             --notes "Spruce-compatible ARMHF and ARM64 libretro cores, ARMHF and ARM64 standalone frontends, and the independently authored SWK replacement BIOS built from commit $GITHUB_SHA. Source and GPL license are available at this tag."
-          gh release upload "$RELEASE_TAG" superwhizkid_libretro.zip --clobber
+          gh release upload "$RELEASE_TAG" superwhizkid.zip --clobber
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: superwhizkid-libretro
-          path: superwhizkid_libretro.zip
+          name: superwhizkid
+          path: superwhizkid.zip
           if-no-files-found: error
