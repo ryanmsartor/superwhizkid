@@ -1,8 +1,8 @@
 /* Copyright (c) 2026 Ry
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
-#ifndef SUPERWHIZKID_PRESENTATION_H
-#define SUPERWHIZKID_PRESENTATION_H
+#ifndef SUPERWHIZKID_PALETTE_H
+#define SUPERWHIZKID_PALETTE_H
 
 #include "auto-profiles.h"
 

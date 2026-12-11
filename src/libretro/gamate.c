@@ -5,7 +5,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "libretro.h"
 #include "gamate/gamate.h"
-#include "presentation.h"
+#include "palette.h"
+#include "lcd-presentation.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,7 +43,6 @@ static bool fullFramebuffer;
 static bool fastForwardRequested;
 static unsigned audioOutput;
 static int32_t speakerBass, speakerTreble[2];
-static unsigned flickerReduction;
 static unsigned contrastLevel = 8;
 static uint8_t contrastShortcutButtons;
 static uint8_t pendingPresses;
@@ -52,13 +52,7 @@ static const uint16_t* activePalette = contrastPalette;
 static uint16_t customPalette[5] = { 0xFFFF, 0xAD55, 0x52AA, 0x0000, 0x0000 };
 static const struct AutoProfile* loadedAutoProfile;
 static unsigned selectedPaletteIndex;
-static uint16_t shades[3 * 256 + 1];
-static uint16_t lcdLevel[2][GAMATE_WIDTH * GAMATE_HEIGHT];
-static unsigned lcdDarken = 256, lcdFade = 256;
-static uint8_t flickerPixel[2][GAMATE_WIDTH * GAMATE_HEIGHT];
-static uint8_t flickerPending[2][GAMATE_WIDTH * GAMATE_HEIGHT];
-static uint8_t flickerPendingFrames[2][GAMATE_WIDTH * GAMATE_HEIGHT];
-static bool lcdSnap[2] = { true, true }, flickerSnap[2] = { true, true };
+static struct SwkLcdPresentation lcdPresentation;
 static retro_netpacket_send_t linkSend;
 static uint16_t linkLocalId, linkPeerId;
 static bool linkActive, linkPeerConnected, linkCanSend;
@@ -590,15 +584,8 @@ void retro_set_environment(retro_environment_t cb) {
 		(void*) &displayCallback);
 }
 
-static uint16_t blend565(uint16_t a, uint16_t b, unsigned t) {
-	unsigned r = ((a >> 11) * (256 - t) + (b >> 11) * t) >> 8;
-	unsigned g = (((a >> 5) & 63) * (256 - t) + ((b >> 5) & 63) * t) >> 8;
-	unsigned bl = ((a & 31) * (256 - t) + (b & 31) * t) >> 8;
-	return (uint16_t) (r << 11 | g << 5 | bl);
-}
-
-static void buildContrastPalette(void) {
-	swkBuildContrastPalette(selectedPalette, contrastLevel, contrastPalette);
+static void buildShades(void) {
+	swkLcdPresentationBuildShades(&lcdPresentation, activePalette);
 }
 
 static unsigned readCustomChannel(const char* key, unsigned maximum, unsigned fallback) {
@@ -607,13 +594,6 @@ static unsigned readCustomChannel(const char* key, unsigned maximum, unsigned fa
 	char* end;
 	unsigned value = (unsigned) strtoul(var.value, &end, 10);
 	return *var.value && !*end && value <= maximum ? value : fallback;
-}
-
-static void buildShades(void) {
-	for (unsigned i = 0; i < sizeof(shades) / sizeof(*shades); i++) {
-		shades[i] = i == 3 * 256 ? activePalette[3] :
-			blend565(activePalette[i >> 8], activePalette[(i >> 8) + 1], i & 255);
-	}
 }
 
 static unsigned currentVideoWidth(void) {
@@ -647,7 +627,7 @@ static void setVideoGeometry(void) {
 }
 
 static void readOptions(void) {
-	bool wasRawPresentation = !flickerReduction && lcdDarken == 256 && lcdFade == 256;
+	bool wasRawPresentation = swkLcdPresentationIsRaw(&lcdPresentation);
 	struct retro_variable var = { "superwhizkid_palette", NULL };
 	const char* palette = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value ?
 		var.value : "original";
@@ -680,7 +660,7 @@ static void readOptions(void) {
 	unsigned newContrast = (unsigned) strtoul(contrastValue, &contrastEnd, 10);
 	contrastLevel = *contrastValue && !*contrastEnd && newContrast >= 1 && newContrast <= 16 ?
 		newContrast : 8;
-	buildContrastPalette();
+	swkBuildContrastPalette(selectedPalette, contrastLevel, contrastPalette);
 	buildShades();
 
 	var.key = "superwhizkid_audio_output";
@@ -720,8 +700,8 @@ static void readOptions(void) {
 	specializedCompositeControls = newSpecializedCompositeControls;
 	if (newViewed != viewed) {
 		viewed = newViewed;
-		lcdSnap[0] = lcdSnap[1] = true;
-		flickerSnap[0] = flickerSnap[1] = true;
+		swkLcdPresentationSnap(&lcdPresentation, 0);
+		swkLcdPresentationSnap(&lcdPresentation, 1);
 		resetAudioPresentation();
 		setVideoGeometry();
 		setInputDescriptors();
@@ -735,8 +715,6 @@ static void readOptions(void) {
 	static const unsigned darken[] = { 256, 256, 248, 240, 224, 208 };
 	static const unsigned fade[] = { 256, 220, 184, 148, 112, 76 };
 	int level = value[0] >= '1' && value[0] <= '5' && !value[1] ? value[0] - '0' : 0;
-	lcdDarken = darken[level];
-	lcdFade = fade[level];
 
 	var.key = "superwhizkid_flicker_reduction";
 	var.value = NULL;
@@ -749,9 +727,7 @@ static void readOptions(void) {
 		reduceFlicker = !strcmp(flickerValue, "on") ? 1 :
 			flickerValue[0] >= '1' && flickerValue[0] <= '3' && !flickerValue[1] ?
 			(unsigned) (flickerValue[0] - '0') : 0;
-	if (reduceFlicker != flickerReduction)
-		flickerSnap[0] = flickerSnap[1] = true;
-	flickerReduction = reduceFlicker;
+	swkLcdPresentationSetFilters(&lcdPresentation, reduceFlicker, darken[level], fade[level]);
 
 	var.key = "superwhizkid_debug_full_framebuffer";
 	var.value = NULL;
@@ -761,83 +737,18 @@ static void readOptions(void) {
 		fullFramebuffer = showFullFramebuffer;
 		setVideoGeometry();
 	}
-	if (loaded && wasRawPresentation &&
-			(flickerReduction || lcdDarken != 256 || lcdFade != 256)) {
+	if (loaded && wasRawPresentation && !swkLcdPresentationIsRaw(&lcdPresentation)) {
 		unsigned firstMachine = dualMode && viewed >= 2 ? 0 : dualMode ? viewed : 0;
 		unsigned endMachine = dualMode && viewed >= 2 ? 2 : firstMachine + 1;
 		for (unsigned machine = firstMachine; machine < endMachine; machine++) {
 			const uint16_t* frameBuffer = machine ? secondMachine.frameBuffer : gamate.frameBuffer;
-			for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
-				uint8_t raw = frameBuffer[i] & 3;
-				flickerPixel[machine][i] = raw;
-				flickerPendingFrames[machine][i] = 0;
-				lcdLevel[machine][i] = raw * 256;
-			}
-			lcdSnap[machine] = flickerSnap[machine] = false;
+			swkLcdPresentationSeedRaw(&lcdPresentation, machine, frameBuffer);
 		}
 	}
-}
-
-// Estimated physical-panel response; raw LCD-controller output remains available with rates at 256.
-static uint8_t reduceFlickerPixel(unsigned machine, size_t i, uint8_t raw) {
-	if (flickerSnap[machine]) {
-		flickerPixel[machine][i] = raw;
-		flickerPendingFrames[machine][i] = 0;
-	} else if (raw >= flickerPixel[machine][i]) {
-		flickerPixel[machine][i] = raw;
-		flickerPendingFrames[machine][i] = 0;
-	} else if (flickerPendingFrames[machine][i] && flickerPending[machine][i] == raw &&
-			++flickerPendingFrames[machine][i] > flickerReduction) {
-		flickerPixel[machine][i] = raw;
-		flickerPendingFrames[machine][i] = 0;
-	} else if (!flickerPendingFrames[machine][i] || flickerPending[machine][i] != raw) {
-		flickerPending[machine][i] = raw;
-		flickerPendingFrames[machine][i] = 1;
-	}
-	return flickerPixel[machine][i];
 }
 
 static void renderLcd(const uint16_t* frameBuffer, unsigned machine, uint16_t* output) {
-	if (!flickerReduction && lcdDarken == 256 && lcdFade == 256) {
-		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
-			uint8_t raw = frameBuffer[i] & 3;
-			output[i] = activePalette[raw];
-		}
-		lcdSnap[machine] = flickerSnap[machine] = false;
-		return;
-	}
-	if (flickerReduction && lcdDarken == 256 && lcdFade == 256) {
-		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
-			uint8_t pixel = reduceFlickerPixel(machine, i, frameBuffer[i] & 3);
-			lcdLevel[machine][i] = pixel * 256;
-			output[i] = activePalette[pixel];
-		}
-		lcdSnap[machine] = flickerSnap[machine] = false;
-		return;
-	}
-	if (!flickerReduction) {
-		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
-			int target = (frameBuffer[i] & 3) * 256, level = lcdLevel[machine][i];
-			int rate = target > level ? lcdDarken : lcdFade;
-			int step = (target - level) * rate / 256;
-			level = lcdSnap[machine] || !step ? target : level + step;
-			lcdLevel[machine][i] = (uint16_t) level;
-			output[i] = shades[level];
-		}
-		lcdSnap[machine] = flickerSnap[machine] = false;
-		return;
-	}
-	for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; i++) {
-		int target = reduceFlickerPixel(machine, i, frameBuffer[i] & 3) * 256;
-		int level = lcdLevel[machine][i];
-		int rate = target > level ? lcdDarken : lcdFade;
-		int step = (target - level) * rate / 256;
-		level = lcdSnap[machine] || !step ? target : level + step;
-		lcdLevel[machine][i] = (uint16_t) level;
-		output[i] = shades[level];
-	}
-	lcdSnap[machine] = false;
-	flickerSnap[machine] = false;
+	swkLcdPresentationRender(&lcdPresentation, frameBuffer, machine, output, activePalette);
 }
 
 static void renderHeadToHead(void) {
@@ -935,9 +846,10 @@ void retro_init(void) {
 	} else {
 		gamateSetLink(&gamate, queueLinkBit, NULL);
 	}
+	swkLcdPresentationInit(&lcdPresentation);
 	selectedPalette = swkSelectPalette(SWK_PALETTE_ORIGINAL, NULL, 0, NULL);
 	contrastLevel = 8;
-	buildContrastPalette();
+	swkBuildContrastPalette(selectedPalette, contrastLevel, contrastPalette);
 	buildShades();
 	enum retro_pixel_format format = RETRO_PIXEL_FORMAT_RGB565;
 	environCb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format);
@@ -1017,8 +929,8 @@ void retro_reset(void) {
 	if (dualMode) gamateReset(&secondMachine);
 	resetAudioPresentation();
 	if (skipIntro) skipIntroOrReset();
-	lcdSnap[0] = lcdSnap[1] = true;
-	flickerSnap[0] = flickerSnap[1] = true;
+	swkLcdPresentationSnap(&lcdPresentation, 0);
+	swkLcdPresentationSnap(&lcdPresentation, 1);
 }
 
 static void readInput(void) {
@@ -1040,7 +952,7 @@ static void readInput(void) {
 		static const char* values[] = { NULL, "1", "2", "3", "4", "5", "6", "7",
 			"8", "9", "10", "11", "12", "13", "14", "15", "16" };
 		struct retro_variable contrast = { "superwhizkid_contrast", values[contrastLevel] };
-		buildContrastPalette();
+		swkBuildContrastPalette(selectedPalette, contrastLevel, contrastPalette);
 		buildShades();
 		environCb(RETRO_ENVIRONMENT_SET_VARIABLE, &contrast);
 	}
@@ -1295,8 +1207,8 @@ bool retro_load_game(const struct retro_game_info* game) {
 	contrastShortcutButtons = 0;
 	clearReceivedLink();
 	if (skipIntro) skipIntroOrReset();
-	lcdSnap[0] = lcdSnap[1] = true;
-	flickerSnap[0] = flickerSnap[1] = true;
+	swkLcdPresentationSnap(&lcdPresentation, 0);
+	swkLcdPresentationSnap(&lcdPresentation, 1);
 	resetAudioPresentation();
 	loaded = true;
 	return true;
@@ -1351,8 +1263,8 @@ bool retro_unserialize(const void* data, size_t size) {
 	}
 	clearReceivedLink();
 	contrastShortcutButtons = 0;
-	lcdSnap[0] = lcdSnap[1] = true;
-	flickerSnap[0] = flickerSnap[1] = true;
+	swkLcdPresentationSnap(&lcdPresentation, 0);
+	swkLcdPresentationSnap(&lcdPresentation, 1);
 	resetAudioPresentation();
 	return true;
 }

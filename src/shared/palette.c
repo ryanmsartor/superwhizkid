@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 Ry
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
-#include "presentation.h"
+#include "palette.h"
 
 static const uint16_t originalPalette[5] = { 0xCE93, 0x8CEB, 0x5327, 0x1102, 0x0040 };
 static const uint16_t accuratePalette[5] = { 0x8C6A, 0x6348, 0x3208, 0x1906, 0x0848 };

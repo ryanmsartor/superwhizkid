@@ -24,8 +24,9 @@ target_compile_options(superwhizkid PRIVATE -O3)
 
 add_library(superwhizkid_presentation STATIC
 	src/shared/auto-profiles.c
-	src/shared/presentation.c)
-target_include_directories(superwhizkid_presentation PUBLIC src/shared)
+	src/shared/lcd-presentation.c
+	src/shared/palette.c)
+target_include_directories(superwhizkid_presentation PUBLIC src src/shared)
 
 option(SUPERWHIZKID_STANDALONE "Build the SDL2 standalone frontend" OFF)
 if(SUPERWHIZKID_STANDALONE)
