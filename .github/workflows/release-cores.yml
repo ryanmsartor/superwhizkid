@@ -109,7 +109,8 @@ jobs:
               apt-get update
               apt-get install -y --no-install-recommends libsdl2-dev:arm64
               cmake -S . -B build-standalone-arm64 -DCMAKE_BUILD_TYPE=Release \
-                -DSUPERWHIZKID_STANDALONE=ON
+                -DSUPERWHIZKID_STANDALONE=ON \
+                -DSUPERWHIZKID_SWK_BIOS_C=/src/build-bios/gamate_bios_swk_embedded.c
               cmake --build build-standalone-arm64 --parallel "$(nproc)" --target superwhizkid-standalone
             '
           mkdir -p output/standalones
@@ -151,6 +152,7 @@ jobs:
               apt-get install -y --no-install-recommends libsdl2-dev:armhf
               cmake -S . -B build-standalone-armhf -DCMAKE_BUILD_TYPE=Release \
                 -DSUPERWHIZKID_STANDALONE=ON \
+                -DSUPERWHIZKID_SWK_BIOS_C=/src/build-bios/gamate_bios_swk_embedded.c \
                 -DSDL2_DIR=/usr/lib/arm-linux-gnueabihf/cmake/SDL2 \
                 -DCMAKE_C_FLAGS="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard"
               cmake --build build-standalone-armhf --parallel "$(nproc)" --target superwhizkid-standalone

@@ -16,6 +16,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+extern const uint8_t embeddedSwkBios[GAMATE_BIOS_SIZE];
+
 enum { PALETTE_ORIGINAL, PALETTE_ACCURATE, PALETTE_GREYSCALE, PALETTE_RGB,
 	PALETTE_CUSTOM, PALETTE_AUTO };
 enum { AUDIO_STEREO, AUDIO_MONO, AUDIO_SPEAKER };
@@ -773,16 +775,34 @@ static uint8_t readButtons(void) {
 
 int main(int argc, char** argv) {
 	const char* configPath = NULL;
-	const char* files[2];
-	unsigned fileCount = 0;
+	const char* biosPath = NULL;
+	const char* cartridgePath = NULL;
+	const char* positional[2];
+	unsigned positionalCount = 0;
+	bool invalidArgs = false;
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "--config") && i + 1 < argc && !configPath)
 			configPath = argv[++i];
-		else if (argv[i][0] != '-' && fileCount < 2) files[fileCount++] = argv[i];
-		else { fileCount = 0; break; }
+		else if (!strcmp(argv[i], "--bios") && i + 1 < argc && !biosPath)
+			biosPath = argv[++i];
+		else if (!strcmp(argv[i], "--game") && i + 1 < argc && !cartridgePath)
+			cartridgePath = argv[++i];
+		else if (argv[i][0] != '-' && positionalCount < 2)
+			positional[positionalCount++] = argv[i];
+		else {
+			invalidArgs = true;
+			break;
+		}
 	}
-	if (fileCount < 1 || fileCount > 2) {
-		fprintf(stderr, "Usage: %s [--config FILE] BIOS [CARTRIDGE]\n", argv[0]);
+	if (positionalCount && (biosPath || cartridgePath)) invalidArgs = true;
+	if (positionalCount == 1) biosPath = positional[0];
+	if (positionalCount == 2) {
+		biosPath = positional[0];
+		cartridgePath = positional[1];
+	}
+	if (invalidArgs) {
+		fprintf(stderr, "Usage: %s [--config FILE] [--bios BIOS] [--game CARTRIDGE] "
+			"[BIOS [CARTRIDGE]]\n", argv[0]);
 		return 2;
 	}
 	struct Config config = { .contrast = 8, .custom = {
@@ -805,17 +825,37 @@ int main(int argc, char** argv) {
 	bool configOk = createConfig(configPath) && loadConfig(configPath, &config);
 	free(implicitPath);
 	if (!configOk) return 1;
-	size_t biosSize = 0, romSize = 0;
-	uint8_t* bios = readFile(files[0], &biosSize);
+	size_t biosSize = GAMATE_BIOS_SIZE, romSize = 0;
+	uint8_t* biosFile = NULL;
+	const uint8_t* bios = embeddedSwkBios;
+	if (!biosPath) {
+		fprintf(stderr, "Using embedded SWK BIOS.\n");
+	} else {
+		size_t candidateSize = 0;
+		biosFile = readFile(biosPath, &candidateSize);
+		if (biosFile && candidateSize == GAMATE_BIOS_SIZE) {
+			bios = biosFile;
+			biosSize = candidateSize;
+		} else {
+			fprintf(stderr, "Could not load a valid BIOS from %s; using embedded SWK BIOS.\n",
+				biosPath);
+			free(biosFile);
+			biosFile = NULL;
+		}
+	}
+	uint8_t* rom = cartridgePath ? readFile(cartridgePath, &romSize) : NULL;
+	if (cartridgePath && !rom) {
+		fprintf(stderr, "Could not read cartridge: %s\n", cartridgePath);
+		free(biosFile);
+		return 1;
+	}
 	struct Gamate g;
 	gamateInit(&g);
-	bool biosValid = bios && biosSize == GAMATE_BIOS_SIZE;
-	uint8_t* rom = fileCount == 2 ? readFile(files[1], &romSize) : NULL;
-	bool loaded = biosValid && fileCount == 2 && rom && gamateLoad(&g, rom, romSize, bios, biosSize);
+	bool loaded = rom && gamateLoad(&g, rom, romSize, bios, biosSize);
 	uint32_t crc = loaded ? cartridgeCrc32(rom, romSize) : 0;
-	if (!biosValid || (fileCount == 2 && !loaded)) {
-		fprintf(stderr, "Could not load BIOS or cartridge (BIOS must be 4096 bytes).\n");
-		free(bios);
+	if (rom && !loaded) {
+		fprintf(stderr, "Could not load cartridge.\n");
+		free(biosFile);
 		free(rom);
 		gamateFree(&g);
 		return 1;
@@ -824,7 +864,7 @@ int main(int argc, char** argv) {
 	free(rom);
 	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
 		fprintf(stderr, "SDL initialization failed: %s\n", SDL_GetError());
-		free(bios);
+		free(biosFile);
 		gamateFree(&g);
 		return 1;
 	}
@@ -841,7 +881,7 @@ int main(int argc, char** argv) {
 		if (renderer) SDL_DestroyRenderer(renderer);
 		if (window) SDL_DestroyWindow(window);
 		SDL_Quit();
-		free(bios);
+		free(biosFile);
 		gamateFree(&g);
 		return 1;
 	}
@@ -1053,7 +1093,7 @@ int main(int argc, char** argv) {
 	SDL_DestroyWindow(window);
 	SDL_Quit();
 	browserClearEntries(&browser);
-	free(bios);
+	free(biosFile);
 	gamateFree(&g);
 	return 0;
 }

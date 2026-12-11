@@ -17,17 +17,17 @@ input, and stereo audio. Debugger panels are planned and are not yet available. 
 development package and [build the standalone frontend](#build), then run it with:
 
 ```sh
-./build/superwhizkid-standalone [--config FILE] BIOS [CARTRIDGE]
+./build/superwhizkid-standalone [--config FILE] [--bios BIOS] [--game CARTRIDGE]
 ```
 
-`BIOS` is the path to a 4,096-byte Gamate BIOS image. `CARTRIDGE` is optional; when omitted, the
-standalone opens its file browser. The browser can also load another `.bin` or `.gam` cartridge
-while the emulator is running. The standalone does not search a BIOS directory or use the libretro
-core's embedded BIOS. Relative paths are resolved from the current working directory. Quote paths
-containing spaces, for example:
+All command line arguments are optional. The standalone embeds the independently authored SWK BIOS and uses it
+when `--bios` is omitted or its path does not contain a readable 4,096-byte BIOS. Without `--game`, the file browser opens at startup. The browser can load `.bin` or `.gam`
+cartridges while the emulator is running. The legacy positional form `BIOS [CARTRIDGE]` remains
+supported. Relative paths are resolved from the current working directory. Quote paths containing
+spaces, for example:
 
 ```sh
-./build/superwhizkid-standalone "path/to/bios.bin" "path/to/my game.bin"
+./build/superwhizkid-standalone --bios "path/to/bios.bin" --game "path/to/my game.bin"
 ```
 
 `--config FILE` selects a RetroArch core options file. Without it, the frontend uses

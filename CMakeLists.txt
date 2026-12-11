@@ -133,7 +133,7 @@ if(SUPERWHIZKID_REPLACEMENT_BIOS)
 		COMMAND gamatebiosprototypetest "${REPLACEMENT_BIOS}")
 endif()
 
-# The libretro cores always carry the independently authored SWK BIOS as their last-resort BIOS.
+# The standalone and libretro builds carry the independently authored SWK BIOS as a fallback.
 # Cross-build workflows may generate this C source on the host and pass it into toolchain
 # containers that do not include cc65 or Python.
 set(SUPERWHIZKID_SWK_BIOS_C "" CACHE FILEPATH
@@ -167,6 +167,10 @@ else()
 		DEPENDS src/gamate/gamate_bios.s src/gamate/gamate_bios.cfg tools/embed-binary.py
 		BYPRODUCTS "${EMBEDDED_SWK_BIN}" "${EMBEDDED_SWK_OBJECT}"
 		VERBATIM)
+endif()
+
+if(SUPERWHIZKID_STANDALONE)
+	target_sources(superwhizkid-standalone PRIVATE "${EMBEDDED_SWK_BIOS}")
 endif()
 
 add_library(superwhizkid_libretro SHARED libretro/gamate.c "${EMBEDDED_SWK_BIOS}")
