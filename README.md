@@ -10,6 +10,21 @@ through the libretro Netpacket interface. Its NMOS 6502-compatible CPU has been 
 focused tests and the Klaus Dormann functional test. Hardware research, comparison sources, and 
 known uncertainties are recorded in [`src/gamate/SOURCES.md`](src/gamate/SOURCES.md).
 
+## Standalone frontend (in progress)
+
+The SDL2 frontend currently supports running a cartridge with a supplied 4 KiB BIOS, keyboard
+input, and stereo audio. Debugger panels are planned and are not yet available. Install the SDL2
+development package, then build and run it with:
+
+```sh
+cmake -S . -B build -DSUPERWHIZKID_STANDALONE=ON
+cmake --build build --target superwhizkid-standalone
+./build/superwhizkid-standalone path/to/bios.bin path/to/cartridge.bin
+```
+
+Use the arrow keys for directions, X and Z for A and B, Enter for Start, and right Shift for
+Select. F5 pauses or resumes, F2 resets, and Escape exits.
+
 ## Libretro Core
 
 Gamate emulation can use `gamate_bios_umc.bin` or `gamate_bios_bit.bin` from the frontend's system

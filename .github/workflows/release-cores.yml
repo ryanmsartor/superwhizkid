@@ -66,7 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y cc65
+          sudo apt-get install -y cc65 libsdl2-dev
           cmake -S . -B build-bios -DCMAKE_BUILD_TYPE=Release \
             -DSUPERWHIZKID_EXPERIMENTAL_BIOS=ON
           cmake --build build-bios --parallel "$(nproc)" \

@@ -16,6 +16,13 @@ add_library(superwhizkid STATIC src/gamate/gamate.c src/gamate/cpu.c)
 target_include_directories(superwhizkid PUBLIC src)
 target_compile_options(superwhizkid PRIVATE -O3)
 
+option(SUPERWHIZKID_STANDALONE "Build the SDL2 standalone frontend" OFF)
+if(SUPERWHIZKID_STANDALONE)
+	find_package(SDL2 REQUIRED)
+	add_executable(superwhizkid-standalone src/standalone.c)
+	target_link_libraries(superwhizkid-standalone PRIVATE superwhizkid SDL2::SDL2)
+endif()
+
 # Heavy VRAM access instrumentation is compiled only into diagnostic executables. Keeping its checks
 # out of the normal library preserves the LCD hot path used by the libretro core.
 add_library(superwhizkid_diagnostics STATIC src/gamate/gamate.c src/gamate/cpu.c)
