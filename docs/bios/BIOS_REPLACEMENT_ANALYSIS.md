@@ -146,7 +146,7 @@ are not read by the core.
 The build and test interface are:
 
 ```sh
-cmake -S . -B build-bios -DSUPERWHIZKID_EXPERIMENTAL_BIOS=ON
+cmake -S . -B build-bios -DSUPERWHIZKID_REPLACEMENT_BIOS=ON
 cmake --build build-bios --parallel --target superwhizkid_libretro gamateboot gamatebiosprototypetest
 ctest --test-dir build-bios --output-on-failure -R '^gamate-bios-prototype$'
 GAMATEBOOT_EXPERIMENTAL_BIOS=1 build-bios/gamateboot \
@@ -450,8 +450,8 @@ tool, then run the corpus driver. The directory must contain `gamate_bios_umc.bi
 cartridges; the driver prints Markdown to standard output and progress to standard error.
 
 ```sh
-cmake -S . -B build-bios -DSUPERWHIZKID_EXPERIMENTAL_BIOS=ON
-cmake --build build-bios --parallel --target gamate-experimental-bios gamatebioscompare
+cmake -S . -B build-bios -DSUPERWHIZKID_REPLACEMENT_BIOS=ON
+cmake --build build-bios --parallel --target gamate-replacement-bios gamatebioscompare
 tools/gamate-bios-pair-sweep.sh path/to/cartridges build-bios/gamate_bios_swk.bin \
   1000 build-bios/gamatebioscompare > path/to/temporary/bios-pair-table.md
 ```

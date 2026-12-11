@@ -62,15 +62,15 @@ jobs:
           gunzip -c "${{ runner.temp }}/cores-arm64.tar.gz" | docker load
           gunzip -c "${{ runner.temp }}/cores-armhf.tar.gz" | docker load
 
-      - name: Build experimental replacement BIOS
+      - name: Build replacement BIOS
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y cc65 libsdl2-dev
           cmake -S . -B build-bios -DCMAKE_BUILD_TYPE=Release \
-            -DSUPERWHIZKID_EXPERIMENTAL_BIOS=ON
+            -DSUPERWHIZKID_REPLACEMENT_BIOS=ON
           cmake --build build-bios --parallel "$(nproc)" \
-            --target gamatebiosprototypetest gamate-experimental-bios
+            --target gamatebiosprototypetest gamate-replacement-bios
           test "$(stat -c %s build-bios/gamate_bios_swk.bin)" -eq 4096
           python3 tools/embed-binary.py build-bios/gamate_bios_swk.bin \
             build-bios/gamate_bios_swk_embedded.c
@@ -157,7 +157,7 @@ jobs:
           cp LICENSE output/
 
           test -f output/bios/gamate_bios_swk.bin || {
-            echo "::error::Experimental replacement BIOS build did not produce gamate_bios_swk.bin"
+            echo "::error::Replacement BIOS build did not produce gamate_bios_swk.bin"
             exit 1
           }
           for directory in output/cores64 output/cores; do
@@ -196,7 +196,7 @@ jobs:
             --verify-tag \
             --draft \
             --title "$title" \
-            --notes "Spruce-compatible ARMHF and ARM64 single and dual libretro cores and the independently authored experimental SWK BIOS built from commit $GITHUB_SHA. Source and GPL license are available at this tag."
+            --notes "Spruce-compatible ARMHF and ARM64 single and dual libretro cores and the independently authored SWK replacement BIOS built from commit $GITHUB_SHA. Source and GPL license are available at this tag."
           gh release upload "$RELEASE_TAG" superwhizkid_libretro.zip --clobber
 
       - name: Upload workflow artifact

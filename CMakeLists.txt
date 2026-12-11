@@ -98,31 +98,31 @@ target_link_libraries(gamatebiosf030 superwhizkid_diagnostics)
 add_executable(gamatebiosf033 tests/gamatebiosf033.c)
 target_link_libraries(gamatebiosf033 superwhizkid_diagnostics)
 
-option(SUPERWHIZKID_EXPERIMENTAL_BIOS "Build the independent experimental firmware" OFF)
+option(SUPERWHIZKID_REPLACEMENT_BIOS "Build the independent replacement firmware" OFF)
 find_program(SUPERWHIZKID_CA65 ca65)
 find_program(SUPERWHIZKID_LD65 ld65)
-if(SUPERWHIZKID_EXPERIMENTAL_BIOS AND (NOT SUPERWHIZKID_CA65 OR NOT SUPERWHIZKID_LD65))
-	message(FATAL_ERROR "Experimental firmware requires ca65 and ld65 from cc65")
+if(SUPERWHIZKID_REPLACEMENT_BIOS AND (NOT SUPERWHIZKID_CA65 OR NOT SUPERWHIZKID_LD65))
+	message(FATAL_ERROR "Replacement firmware requires ca65 and ld65 from cc65")
 endif()
-if(SUPERWHIZKID_EXPERIMENTAL_BIOS)
-	set(EXPERIMENTAL_BIOS "${CMAKE_CURRENT_BINARY_DIR}/gamate_bios_swk.bin")
-	set(EXPERIMENTAL_BIOS_OBJECT "${CMAKE_CURRENT_BINARY_DIR}/experimental-gamate-bios.o")
-	add_custom_command(OUTPUT "${EXPERIMENTAL_BIOS}"
-		COMMAND "${SUPERWHIZKID_CA65}" -o "${EXPERIMENTAL_BIOS_OBJECT}"
+if(SUPERWHIZKID_REPLACEMENT_BIOS)
+	set(REPLACEMENT_BIOS "${CMAKE_CURRENT_BINARY_DIR}/gamate_bios_swk.bin")
+	set(REPLACEMENT_BIOS_OBJECT "${CMAKE_CURRENT_BINARY_DIR}/replacement-gamate-bios.o")
+	add_custom_command(OUTPUT "${REPLACEMENT_BIOS}"
+		COMMAND "${SUPERWHIZKID_CA65}" -o "${REPLACEMENT_BIOS_OBJECT}"
 			"${CMAKE_CURRENT_SOURCE_DIR}/src/gamate/gamate_bios.s"
 		COMMAND "${SUPERWHIZKID_LD65}" -C
 			"${CMAKE_CURRENT_SOURCE_DIR}/src/gamate/gamate_bios.cfg"
-			-o "${EXPERIMENTAL_BIOS}" "${EXPERIMENTAL_BIOS_OBJECT}"
+			-o "${REPLACEMENT_BIOS}" "${REPLACEMENT_BIOS_OBJECT}"
 		DEPENDS src/gamate/gamate_bios.s src/gamate/gamate_bios.cfg
-		BYPRODUCTS "${EXPERIMENTAL_BIOS_OBJECT}"
+		BYPRODUCTS "${REPLACEMENT_BIOS_OBJECT}"
 		VERBATIM)
-	add_custom_target(gamate-experimental-bios DEPENDS "${EXPERIMENTAL_BIOS}")
+	add_custom_target(gamate-replacement-bios DEPENDS "${REPLACEMENT_BIOS}")
 	add_executable(gamatebiosprototypetest tests/gamatebiosprototypetest.c)
 	target_link_libraries(gamatebiosprototypetest superwhizkid_diagnostics)
 	target_compile_options(gamatebiosprototypetest PRIVATE -UNDEBUG)
-	add_dependencies(gamatebiosprototypetest gamate-experimental-bios)
+	add_dependencies(gamatebiosprototypetest gamate-replacement-bios)
 	add_test(NAME gamate-bios-prototype
-		COMMAND gamatebiosprototypetest "${EXPERIMENTAL_BIOS}")
+		COMMAND gamatebiosprototypetest "${REPLACEMENT_BIOS}")
 endif()
 
 # The libretro cores always carry the independently authored SWK BIOS as their last-resort BIOS.
