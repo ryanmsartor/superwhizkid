@@ -4,13 +4,13 @@
 #include "menubar.h"
 #include "font.h"
 
-enum { MENU_GAME, MENU_VIDEO, MENU_AUDIO, MENU_CONTROLS, MENU_DEBUG, MENU_ABOUT, MENU_COUNT };
+enum { MENU_GAME, MENU_VIDEO, MENU_AUDIO, MENU_CONTROLS, MENU_DEBUG, MENU_COUNT };
 enum { SUBMENU_NONE = -1, SUBMENU_SCALE, SUBMENU_PALETTE, SUBMENU_CONTRAST,
 	SUBMENU_GHOSTING, SUBMENU_FLICKER, SUBMENU_VOLUME, SUBMENU_AUDIO_OUTPUT, SUBMENU_BIOS };
 enum { MENU_TILE_HEIGHT = 20, MENU_DROPDOWN_WIDTH = 120, MENU_TILE_GAP = 2,
 	MENU_LEFT_PADDING = 8 };
 
-static const char* const menuTitles[MENU_COUNT] = { "GAME", "VIDEO", "AUDIO", "CONTROLS", "DEBUG", "ABOUT" };
+static const char* const menuTitles[MENU_COUNT] = { "GAME", "VIDEO", "AUDIO", "CONTROLS", "DEBUG" };
 static const char* const gameEntries[] = { "PAUSE", "RESET", "LOAD GAME", "BIOS" };
 static const char* const videoEntries[] = {
 	"WINDOW SCALE", "PALETTE", "CONTRAST", "LCD GHOSTING", "FLICKER REDUCTION",
@@ -18,18 +18,16 @@ static const char* const videoEntries[] = {
 };
 static const char* const audioEntries[] = { "VOLUME", "UNMUTE", "OUTPUT" };
 static const char* const controlsEntries[] = { "KEYBOARD" };
-static const char* const debugEntries[] = { "ITEM A", "ITEM B", "ITEM C" };
-static const char* const aboutEntries[] = { "VERSION", "CREDITS" };
+static const char* const debugEntries[] = { "FULL FRAMEBUFFER" };
 static const char* const* const menuEntries[MENU_COUNT] = {
-	gameEntries, videoEntries, audioEntries, controlsEntries, debugEntries, aboutEntries
+	gameEntries, videoEntries, audioEntries, controlsEntries, debugEntries
 };
 static const unsigned menuEntryCounts[MENU_COUNT] = {
 	(unsigned) (sizeof(gameEntries) / sizeof(*gameEntries)),
 	(unsigned) (sizeof(videoEntries) / sizeof(*videoEntries)),
 	(unsigned) (sizeof(audioEntries) / sizeof(*audioEntries)),
 	(unsigned) (sizeof(controlsEntries) / sizeof(*controlsEntries)),
-	(unsigned) (sizeof(debugEntries) / sizeof(*debugEntries)),
-	(unsigned) (sizeof(aboutEntries) / sizeof(*aboutEntries))
+	(unsigned) (sizeof(debugEntries) / sizeof(*debugEntries))
 };
 static const char* const scaleEntries[] = {
 	"1X", "2X", "3X", "4X", "5X", "6X", "FULL SCREEN"
@@ -275,6 +273,10 @@ int menubarHandleClick(struct Menubar* menu, int x, int y, int windowWidth, bool
 			closeMenu(menu);
 			return MENUBAR_ACTION_CONTROLS;
 		}
+		if (menu->active == MENU_DEBUG) {
+			closeMenu(menu);
+			return entry == 0 ? MENUBAR_ACTION_DEBUG_FULL_FRAMEBUFFER : MENUBAR_ACTION_NONE;
+		}
 		closeMenu(menu);
 		return MENUBAR_ACTION_NONE;
 	}
@@ -386,7 +388,8 @@ void menubarDraw(SDL_Renderer* renderer, const struct Menubar* menu, int windowW
 			drawDropdown(renderer, dropdown, audioDisplayEntries,
 				menuEntryCounts[menu->active], menu->hoveredEntry, menu->muted ? 1 : -1);
 		} else drawDropdown(renderer, dropdown, menuEntries[menu->active],
-			menuEntryCounts[menu->active], menu->hoveredEntry, -1);
+			menuEntryCounts[menu->active], menu->hoveredEntry,
+			menu->active == MENU_DEBUG && menu->fullFramebuffer ? 0 : -1);
 	}
 	if ((menu->active == MENU_VIDEO || menu->active == MENU_AUDIO ||
 		(menu->active == MENU_GAME && menu->submenu == SUBMENU_BIOS)) &&
@@ -416,6 +419,7 @@ void menubarInit(struct Menubar* menubar) {
 	menubar->selectedGhosting = menubar->selectedFlicker = -1;
 	menubar->selectedVolume = menubar->selectedAudioOutput = -1;
 	menubar->muted = false;
+	menubar->fullFramebuffer = false;
 }
 
 bool menubarIsOpen(const struct Menubar* menubar) {
@@ -444,4 +448,8 @@ void menubarSetAudioSelection(struct Menubar* menubar, int volume, int output, b
 	menubar->selectedVolume = volume;
 	menubar->selectedAudioOutput = output;
 	menubar->muted = muted;
+}
+
+void menubarSetDebugSelection(struct Menubar* menubar, bool fullFramebuffer) {
+	menubar->fullFramebuffer = fullFramebuffer;
 }

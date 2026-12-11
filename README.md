@@ -39,8 +39,8 @@ The directory and files are created when missing. Preference changes are saved a
 The in-window menus provide game loading and BIOS selection, keyboard controls, video and audio
 settings, window scaling, fullscreen, and a custom palette editor. The game browser loads `.bin`
 and `.gam` cartridges; the BIOS browser shows directories and files with the expected BIOS size.
-Both pause the current game while open. Selecting a BIOS restarts the loaded game. Debug and About
-menus are placeholders.
+Both pause the current game while open. Selecting a BIOS restarts the loaded game. Debug provides
+the full-framebuffer view.
 
 | Default key | Action |
 | --- | --- |

@@ -27,14 +27,15 @@ enum {
 	MENUBAR_ACTION_AUDIO_OUTPUT_BASE = 430,
 	MENUBAR_ACTION_CONTROLS = 700,
 	MENUBAR_ACTION_BIOS_BUILTIN = 800,
-	MENUBAR_ACTION_BIOS_BROWSE = 801
+	MENUBAR_ACTION_BIOS_BROWSE = 801,
+	MENUBAR_ACTION_DEBUG_FULL_FRAMEBUFFER = 900
 };
 
 struct Menubar {
 	int active, submenu, hoveredEntry, hoveredSubentry;
 	int selectedPalette, selectedContrast, selectedGhosting, selectedFlicker;
 	int selectedVolume, selectedAudioOutput;
-	bool muted;
+	bool muted, fullFramebuffer;
 };
 
 void menubarInit(struct Menubar* menubar);
@@ -44,6 +45,7 @@ void menubarToggleGame(struct Menubar* menubar);
 void menubarSetVideoSelection(struct Menubar* menubar, int palette, int contrast,
 	int ghosting, int flicker);
 void menubarSetAudioSelection(struct Menubar* menubar, int volume, int output, bool muted);
+void menubarSetDebugSelection(struct Menubar* menubar, bool fullFramebuffer);
 int menubarMinimumWidth(void);
 int menubarHandleClick(struct Menubar* menubar, int x, int y,
 	int windowWidth, bool gamePaused);

@@ -9,6 +9,7 @@
 #include "palette.h"
 #include "lcd-presentation.h"
 #include "audio-presentation.h"
+#include "debug-presentation.h"
 
 #include <SDL.h>
 #include <ctype.h>
@@ -25,6 +26,7 @@ extern const uint8_t embeddedSwkBios[GAMATE_BIOS_SIZE];
 struct Config {
 	unsigned palette, contrast, audio, ghosting, flicker;
 	unsigned custom[5][3];
+	bool fullFramebuffer;
 };
 
 struct FrontendPreferences {
@@ -81,15 +83,34 @@ static void updateMenuPause(bool wasOpen, const struct Menubar* menubar, bool* p
 	}
 }
 
-static SDL_Rect gameDestinationRect(int windowWidth, int windowHeight, bool reserveMenuBar) {
+static unsigned displayWidth(const struct Config* config) {
+	return config->fullFramebuffer ? SWK_DEBUG_FRAMEBUFFER_WIDTH : GAMATE_WIDTH;
+}
+
+static unsigned displayHeight(const struct Config* config) {
+	return config->fullFramebuffer ? SWK_DEBUG_FRAMEBUFFER_HEIGHT : GAMATE_HEIGHT;
+}
+
+static void resizeWindowForScale(SDL_Window* window, bool fullscreen, unsigned scale,
+	unsigned contentWidth, unsigned contentHeight, int* windowedWidth, int* windowedHeight) {
+	int width = (int) contentWidth * (int) scale;
+	int height = (int) contentHeight * (int) scale + MENUBAR_HEIGHT;
+	if (width < menubarMinimumWidth()) width = menubarMinimumWidth();
+	*windowedWidth = width;
+	*windowedHeight = height;
+	if (!fullscreen) SDL_SetWindowSize(window, width, height);
+}
+
+static SDL_Rect gameDestinationRect(int windowWidth, int windowHeight, bool reserveMenuBar,
+	unsigned contentWidth, unsigned contentHeight) {
 	int menuOffset = reserveMenuBar ? MENUBAR_HEIGHT : 0;
 	int availableHeight = windowHeight - menuOffset;
 	if (availableHeight < 1) availableHeight = 1;
-	float scaleX = (float) windowWidth / GAMATE_WIDTH;
-	float scaleY = (float) availableHeight / GAMATE_HEIGHT;
+	float scaleX = (float) windowWidth / contentWidth;
+	float scaleY = (float) availableHeight / contentHeight;
 	float scale = scaleX < scaleY ? scaleX : scaleY;
-	int width = (int) (GAMATE_WIDTH * scale);
-	int height = (int) (GAMATE_HEIGHT * scale);
+	int width = (int) (contentWidth * scale);
+	int height = (int) (contentHeight * scale);
 	return (SDL_Rect) { (windowWidth - width) / 2,
 		menuOffset + (availableHeight - height) / 2, width, height };
 }
@@ -203,6 +224,7 @@ static void updateMenubarSelection(struct Menubar* menubar, const struct Config*
 	menubarSetAudioSelection(menubar,
 		preferences->volume % 10 ? -1 : (int) preferences->volume,
 		(int) config->audio, preferences->muted);
+	menubarSetDebugSelection(menubar, config->fullFramebuffer);
 }
 
 static bool createDefaultConfigFile(const char* path, const char* defaults) {
@@ -322,10 +344,11 @@ static bool loadConfig(const char* path, struct Config* config) {
 			unsigned frames = numberOption(value, 1, 3, 0);
 			config->flicker = !strcmp(value, "auto") ? 1 : !strcmp(value, "off") ? 0 :
 				frames ? frames + 1 : 0;
+		} else if (!strcmp(key, "superwhizkid_debug_full_framebuffer")) {
+			config->fullFramebuffer = !strcmp(value, "on");
 		} else if (customOption(config, key, value)) {
 			/* Custom channels are retained even when another palette is selected. */
 		} else if (!strcmp(key, "superwhizkid_tap_latch") ||
-			!strcmp(key, "superwhizkid_debug_full_framebuffer") ||
 			!strcmp(key, "superwhizkid_bios") ||
 			!strcmp(key, "superwhizkid_skip_intro") ||
 			!strcmp(key, "superwhizkid_dual_mode") ||
@@ -856,17 +879,19 @@ int main(int argc, char** argv) {
 		gamateFree(&g);
 		return 1;
 	}
-	int initialWidth = GAMATE_WIDTH * (int) preferences.windowScale;
-	int initialHeight = GAMATE_HEIGHT * (int) preferences.windowScale + MENUBAR_HEIGHT;
+	int initialWidth = (int) displayWidth(&config) * (int) preferences.windowScale;
+	int initialHeight = (int) displayHeight(&config) * (int) preferences.windowScale + MENUBAR_HEIGHT;
 	if (initialWidth < menubarMinimumWidth()) initialWidth = menubarMinimumWidth();
 	SDL_Window* window = SDL_CreateWindow("superwhizkid v" SUPERWHIZKID_VERSION,
 		SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
 		initialWidth, initialHeight, SDL_WINDOW_RESIZABLE);
-	if (window) SDL_SetWindowMinimumSize(window, menubarMinimumWidth(), GAMATE_HEIGHT + MENUBAR_HEIGHT);
+	if (window) SDL_SetWindowMinimumSize(window, menubarMinimumWidth(),
+		(int) displayHeight(&config) + MENUBAR_HEIGHT);
 	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
 	SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, -1, 0) : NULL;
 	SDL_Texture* texture = renderer ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565,
-		SDL_TEXTUREACCESS_STREAMING, GAMATE_WIDTH, GAMATE_HEIGHT) : NULL;
+		SDL_TEXTUREACCESS_STREAMING, SWK_DEBUG_FRAMEBUFFER_WIDTH,
+		SWK_DEBUG_FRAMEBUFFER_HEIGHT) : NULL;
 	if (!texture) {
 		fprintf(stderr, "Could not create display: %s\n", SDL_GetError());
 		if (renderer) SDL_DestroyRenderer(renderer);
@@ -892,7 +917,7 @@ int main(int argc, char** argv) {
 	else SDL_PauseAudioDevice(audio, 0);
 	int16_t samples[2048 * 2];
 	gamateSetAudio(&g, samples, 2048, 48000);
-	uint16_t pixels[GAMATE_WIDTH * GAMATE_HEIGHT];
+	uint16_t pixels[SWK_DEBUG_FRAMEBUFFER_WIDTH * SWK_DEBUG_FRAMEBUFFER_HEIGHT];
 	uint16_t palette[4];
 	struct SwkAudioPresentation audioPresentation;
 	swkAudioPresentationInit(&audioPresentation);
@@ -1138,14 +1163,11 @@ int main(int argc, char** argv) {
 					setFullscreen(window, &fullscreen, !fullscreen, &windowedWidth, &windowedHeight);
 				} else if (action > MENUBAR_ACTION_SCALE_BASE && action < MENUBAR_ACTION_FULLSCREEN) {
 					int scale = action - MENUBAR_ACTION_SCALE_BASE;
-					int width = GAMATE_WIDTH * scale;
-					int height = GAMATE_HEIGHT * scale + MENUBAR_HEIGHT;
-					if (width < menubarMinimumWidth()) width = menubarMinimumWidth();
 					if (!fullscreen || setFullscreen(window, &fullscreen, false,
 							&windowedWidth, &windowedHeight)) {
-						windowedWidth = width;
-						windowedHeight = height;
-						SDL_SetWindowSize(window, windowedWidth, windowedHeight);
+						resizeWindowForScale(window, fullscreen, (unsigned) scale,
+							displayWidth(&config), displayHeight(&config),
+							&windowedWidth, &windowedHeight);
 						preferences.windowScale = (unsigned) scale;
 						savePreferences(confPath, &preferences);
 					}
@@ -1184,6 +1206,14 @@ int main(int argc, char** argv) {
 					preferences.muted = !preferences.muted;
 					savePreferences(confPath, &preferences);
 					if (audio) SDL_ClearQueuedAudio(audio);
+				} else if (action == MENUBAR_ACTION_DEBUG_FULL_FRAMEBUFFER) {
+					config.fullFramebuffer = !config.fullFramebuffer;
+					SDL_SetWindowMinimumSize(window, menubarMinimumWidth(),
+						(int) displayHeight(&config) + MENUBAR_HEIGHT);
+					resizeWindowForScale(window, fullscreen, preferences.windowScale,
+						displayWidth(&config), displayHeight(&config),
+						&windowedWidth, &windowedHeight);
+					swkLcdPresentationSnap(&lcdPresentation, 0);
 				} else if (action == MENUBAR_ACTION_BIOS_BUILTIN) {
 					if (setBiosSelection(&g, "builtin", &biosFile, &bios, &biosSize)) {
 						snprintf(preferences.biosPath, sizeof(preferences.biosPath), "builtin");
@@ -1306,8 +1336,14 @@ int main(int argc, char** argv) {
 			if (audio && SDL_GetQueuedAudioSize(audio) < 48000 * 4 / 5)
 				SDL_QueueAudio(audio, samples, (Uint32) (frames * 4));
 		}
-		swkLcdPresentationRender(&lcdPresentation, g.frameBuffer, 0, pixels, palette);
-		SDL_UpdateTexture(texture, NULL, pixels, GAMATE_WIDTH * sizeof(*pixels));
+		unsigned contentWidth = displayWidth(&config);
+		unsigned contentHeight = displayHeight(&config);
+		if (config.fullFramebuffer)
+			swkDebugRenderFullFramebuffer(&g, palette, pixels);
+		else
+			swkLcdPresentationRender(&lcdPresentation, g.frameBuffer, 0, pixels, palette);
+		SDL_Rect source = { 0, 0, (int) contentWidth, (int) contentHeight };
+		SDL_UpdateTexture(texture, &source, pixels, (int) contentWidth * sizeof(*pixels));
 		setColor(renderer, 40, 44, 54);
 		SDL_RenderClear(renderer);
 		SDL_GetWindowSize(window, &windowWidth, &windowHeight);
@@ -1321,8 +1357,9 @@ int main(int argc, char** argv) {
 			SDL_GetMouseState(NULL, &mouseY);
 			bool menuBarVisible = !fullscreen || menubarIsOpen(&menubar) || mouseY < MENUBAR_HEIGHT;
 			updateMenubarSelection(&menubar, &config, &preferences);
-			SDL_Rect gameRect = gameDestinationRect(windowWidth, windowHeight, !fullscreen);
-			SDL_RenderCopy(renderer, texture, NULL, &gameRect);
+			SDL_Rect gameRect = gameDestinationRect(windowWidth, windowHeight, !fullscreen,
+				contentWidth, contentHeight);
+			SDL_RenderCopy(renderer, texture, &source, &gameRect);
 			if (paused) drawPausedBadge(renderer, &gameRect);
 			if (menuBarVisible)
 				menubarDraw(renderer, &menubar, windowWidth,
