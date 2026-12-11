@@ -148,7 +148,8 @@ static SDL_Rect paletteSubmenuCloseButton(SDL_Rect rect) {
 	return (SDL_Rect) { rect.x + rect.w - 27, rect.y + 3, 22, 18 };
 }
 
-static void drawPaletteSubmenu(SDL_Renderer* renderer, SDL_Rect rect, int hovered) {
+static void drawPaletteSubmenu(SDL_Renderer* renderer, SDL_Rect rect, int hovered,
+	int selected) {
 	setMenuColor(renderer, 38, 43, 55);
 	SDL_RenderFillRect(renderer, &rect);
 	setMenuColor(renderer, 83, 91, 108);
@@ -174,8 +175,10 @@ static void drawPaletteSubmenu(SDL_Renderer* renderer, SDL_Rect rect, int hovere
 			setMenuColor(renderer, 68, 81, 101);
 			SDL_RenderFillRect(renderer, &highlight);
 		}
+		bool active = (int) i == selected;
 		standaloneFontDrawText(renderer, paletteEntries[i], rect.x + 8,
-			y + (MENUBAR_ENTRY_HEIGHT - 6 * STANDALONE_FONT_SCALE) / 2, 220, 225, 233);
+			y + (MENUBAR_ENTRY_HEIGHT - 6 * STANDALONE_FONT_SCALE) / 2,
+			active ? 169 : 220, active ? 220 : 225, active ? 174 : 233);
 	}
 }
 
@@ -291,7 +294,7 @@ void menubarHandleMotion(struct Menubar* menu, int x, int y, int windowWidth, bo
 }
 
 static void drawDropdown(SDL_Renderer* renderer, SDL_Rect rect,
-	const char* const* labels, unsigned count, int hovered) {
+	const char* const* labels, unsigned count, int hovered, int selected) {
 	setMenuColor(renderer, 38, 43, 55);
 	SDL_RenderFillRect(renderer, &rect);
 	setMenuColor(renderer, 83, 91, 108);
@@ -303,8 +306,10 @@ static void drawDropdown(SDL_Renderer* renderer, SDL_Rect rect,
 			setMenuColor(renderer, 68, 81, 101);
 			SDL_RenderFillRect(renderer, &highlight);
 		}
+		bool active = (int) i == selected;
 		standaloneFontDrawText(renderer, labels[i], rect.x + 8,
-			y + (MENUBAR_ENTRY_HEIGHT - 6 * STANDALONE_FONT_SCALE) / 2, 220, 225, 233);
+			y + (MENUBAR_ENTRY_HEIGHT - 6 * STANDALONE_FONT_SCALE) / 2,
+			active ? 169 : 220, active ? 220 : 225, active ? 174 : 233);
 	}
 }
 
@@ -325,20 +330,29 @@ void menubarDraw(SDL_Renderer* renderer, const struct Menubar* menu, int windowW
 	if (menu->active >= 0) {
 		SDL_Rect dropdown = menuDropdownRect(menu->active, windowWidth);
 		drawDropdown(renderer, dropdown, menuEntries[menu->active],
-			menuEntryCounts[menu->active], menu->hoveredEntry);
+			menuEntryCounts[menu->active], menu->hoveredEntry, -1);
 	}
 	if (menu->active == MENU_VIDEO && menu->submenu != SUBMENU_NONE) {
 		struct SubmenuEntries entries = submenuEntries(menu->submenu);
 		SDL_Rect submenu = submenuRect(menu, windowWidth);
 		if (menu->submenu == SUBMENU_PALETTE)
-			drawPaletteSubmenu(renderer, submenu, menu->hoveredSubentry);
-		else drawDropdown(renderer, submenu, entries.labels, entries.count, menu->hoveredSubentry);
+			drawPaletteSubmenu(renderer, submenu, menu->hoveredSubentry,
+				menu->selectedPalette);
+		else {
+			int selected = menu->submenu == SUBMENU_CONTRAST ? menu->selectedContrast :
+				menu->submenu == SUBMENU_GHOSTING ? menu->selectedGhosting :
+				menu->submenu == SUBMENU_FLICKER ? menu->selectedFlicker : -1;
+			drawDropdown(renderer, submenu, entries.labels, entries.count,
+				menu->hoveredSubentry, selected);
+		}
 	}
 }
 
 void menubarInit(struct Menubar* menubar) {
 	menubar->active = menubar->submenu = -1;
 	menubar->hoveredEntry = menubar->hoveredSubentry = -1;
+	menubar->selectedPalette = menubar->selectedContrast = -1;
+	menubar->selectedGhosting = menubar->selectedFlicker = -1;
 }
 
 bool menubarIsOpen(const struct Menubar* menubar) {
@@ -353,4 +367,12 @@ void menubarToggleGame(struct Menubar* menubar) {
 	menubar->active = menubar->active == MENU_GAME ? -1 : MENU_GAME;
 	menubar->submenu = -1;
 	menubar->hoveredEntry = menubar->hoveredSubentry = -1;
+}
+
+void menubarSetVideoSelection(struct Menubar* menubar, int palette, int contrast,
+	int ghosting, int flicker) {
+	menubar->selectedPalette = palette;
+	menubar->selectedContrast = contrast;
+	menubar->selectedGhosting = ghosting;
+	menubar->selectedFlicker = flicker;
 }

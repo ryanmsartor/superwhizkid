@@ -176,6 +176,18 @@ static void refreshVideoOptions(const struct Config* config, uint32_t crc,
 	updateLcdFilters(config, crc, presentation);
 }
 
+static void updateMenubarSelection(struct Menubar* menubar, const struct Config* config) {
+	static const unsigned paletteOptions[6] = {
+		SWK_PALETTE_ORIGINAL, SWK_PALETTE_AUTO, SWK_PALETTE_ACCURATE,
+		SWK_PALETTE_GREYSCALE, SWK_PALETTE_YELLOW_RGB, SWK_PALETTE_CUSTOM
+	};
+	int palette = -1;
+	for (unsigned i = 0; i < sizeof(paletteOptions) / sizeof(*paletteOptions); ++i)
+		if (paletteOptions[i] == config->palette) palette = (int) i;
+	menubarSetVideoSelection(menubar, palette, (int) config->contrast - 1,
+		(int) config->ghosting, (int) config->flicker);
+}
+
 static bool createConfig(const char* path) {
 	static const char defaults[] =
 		"superwhizkid_palette = \"original\"\n"
@@ -955,6 +967,7 @@ int main(int argc, char** argv) {
 			int mouseY;
 			SDL_GetMouseState(NULL, &mouseY);
 			bool menuBarVisible = !fullscreen || menubarIsOpen(&menubar) || mouseY < MENUBAR_HEIGHT;
+			updateMenubarSelection(&menubar, &config);
 			SDL_Rect gameRect = gameDestinationRect(windowWidth, windowHeight, !fullscreen);
 			SDL_RenderCopy(renderer, texture, NULL, &gameRect);
 			if (paused) drawPausedBadge(renderer, &gameRect);

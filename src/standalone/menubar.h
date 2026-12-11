@@ -26,12 +26,15 @@ enum {
 
 struct Menubar {
 	int active, submenu, hoveredEntry, hoveredSubentry;
+	int selectedPalette, selectedContrast, selectedGhosting, selectedFlicker;
 };
 
 void menubarInit(struct Menubar* menubar);
 bool menubarIsOpen(const struct Menubar* menubar);
 void menubarClose(struct Menubar* menubar);
 void menubarToggleGame(struct Menubar* menubar);
+void menubarSetVideoSelection(struct Menubar* menubar, int palette, int contrast,
+	int ghosting, int flicker);
 int menubarMinimumWidth(void);
 int menubarHandleClick(struct Menubar* menubar, int x, int y,
 	int windowWidth, bool gamePaused);
