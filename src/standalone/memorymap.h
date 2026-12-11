@@ -15,6 +15,8 @@ enum { STANDALONE_MEMORY_MAP_WIDTH = 264 };
 
 struct StandaloneMemoryMap {
 	bool enabled;
+	bool scrollbarDragging;
+	int scrollbarDragOffset;
 	size_t firstRow;
 };
 

@@ -225,7 +225,7 @@ static void testMenubar(void) {
 	struct StandaloneMemoryMap memoryMap;
 	standaloneMemoryMapInit(&memoryMap);
 	assert(!standaloneMemoryMapIsEnabled(&memoryMap));
-	assert(standaloneMemoryMapTotalRows() == 8198);
+	assert(standaloneMemoryMapTotalRows() == 8199);
 	standaloneMemoryMapSetEnabled(&memoryMap, true);
 	SDL_Rect mapRect = { 0, MENUBAR_HEIGHT, STANDALONE_MEMORY_MAP_WIDTH, 600 - MENUBAR_HEIGHT };
 	assert(standaloneMemoryMapVisibleRows(mapRect) == 30);
@@ -243,6 +243,34 @@ static void testMenubar(void) {
 	assert(standaloneMemoryMapHandleEvent(&memoryMap, &key, mapRect, 12, 100));
 	assert(standaloneMemoryMapFirstRow(&memoryMap) ==
 		standaloneMemoryMapMaximumScroll(mapRect));
+	key = keyEvent(SDL_SCANCODE_HOME);
+	key.key.keysym.sym = SDLK_HOME;
+	assert(standaloneMemoryMapHandleEvent(&memoryMap, &key, mapRect, 12, 100));
+	SDL_Event mouse = { 0 };
+	mouse.type = SDL_MOUSEBUTTONDOWN;
+	mouse.button.button = SDL_BUTTON_LEFT;
+	mouse.button.x = STANDALONE_MEMORY_MAP_WIDTH - 6;
+	mouse.button.y = MENUBAR_HEIGHT + 22 + 2 + 6;
+	assert(standaloneMemoryMapHandleEvent(&memoryMap, &mouse, mapRect,
+		mouse.button.x, mouse.button.y));
+	assert(memoryMap.scrollbarDragging);
+	SDL_Rect track = { 0, 0, 0, 0 };
+	track.y = MENUBAR_HEIGHT + 22 + 2;
+	track.h = mapRect.h - 22 - 4;
+	int thumbHeight = 18;
+	int dragOffset = 6;
+	SDL_Event motion = { 0 };
+	motion.type = SDL_MOUSEMOTION;
+	motion.motion.y = track.y + track.h - thumbHeight + dragOffset;
+	assert(standaloneMemoryMapHandleEvent(&memoryMap, &motion, mapRect,
+		mouse.button.x, motion.motion.y));
+	assert(standaloneMemoryMapFirstRow(&memoryMap) ==
+		standaloneMemoryMapMaximumScroll(mapRect));
+	SDL_Event release = { 0 };
+	release.type = SDL_MOUSEBUTTONUP;
+	release.button.button = SDL_BUTTON_LEFT;
+	assert(standaloneMemoryMapHandleEvent(&memoryMap, &release, mapRect, 1000, 1000));
+	assert(!memoryMap.scrollbarDragging);
 	standaloneMemoryMapSetEnabled(&memoryMap, false);
 	assert(!standaloneMemoryMapFirstRow(&memoryMap));
 
