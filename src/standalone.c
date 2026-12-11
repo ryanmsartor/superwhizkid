@@ -20,15 +20,13 @@ struct Config {
 };
 
 enum { MENU_GAME, MENU_SETTINGS, MENU_DEBUG, MENU_ABOUT, MENU_COUNT };
-enum { MENU_BAR_HEIGHT = 24, MENU_CANVAS_WIDTH = 200,
-	MENU_CANVAS_HEIGHT = MENU_BAR_HEIGHT + GAMATE_HEIGHT, MENU_ENTRY_HEIGHT = 18 };
+enum { MENU_BAR_HEIGHT = 26, MENU_TILE_HEIGHT = 20, MENU_ENTRY_HEIGHT = 22,
+	MENU_DROPDOWN_WIDTH = 120, MENU_FONT_SCALE = 2, MENU_TILE_GAP = 2,
+	MENU_LEFT_PADDING = 8 };
 struct Menu {
 	int active;
 };
 
-static const SDL_Rect menuTiles[MENU_COUNT] = {
-	{ 8, 2, 34, 20 }, { 44, 2, 56, 20 }, { 102, 2, 38, 20 }, { 142, 2, 38, 20 }
-};
 static const char* const menuTitles[MENU_COUNT] = { "GAME", "SETTINGS", "DEBUG", "ABOUT" };
 static const char* const menuEntries[MENU_COUNT][5] = {
 	{ "ITEM A", "ITEM B" },
@@ -61,44 +59,60 @@ static void setColor(SDL_Renderer* renderer, Uint8 r, Uint8 g, Uint8 b) {
 static void drawMenuText(SDL_Renderer* renderer, const char* text, int x, int y,
 	Uint8 r, Uint8 g, Uint8 b) {
 	setColor(renderer, r, g, b);
-	for (; *text; ++text, x += 6) {
+	for (; *text; ++text, x += 6 * MENU_FONT_SCALE) {
 		unsigned char c = (unsigned char) toupper((unsigned char) *text);
 		if (c == ' ') continue;
 		if (c < 'A' || c > 'Z') continue;
 		const uint8_t* glyph = menuGlyphs[c - 'A'];
 		for (int row = 0; row < 6; ++row) for (int col = 0; col < 5; ++col) {
-			if (glyph[row] & (1u << (4 - col)))
-				SDL_RenderDrawPoint(renderer, x + col, y + row);
+			if (glyph[row] & (1u << (4 - col))) {
+				SDL_Rect pixel = { x + col * MENU_FONT_SCALE, y + row * MENU_FONT_SCALE,
+					MENU_FONT_SCALE, MENU_FONT_SCALE };
+				SDL_RenderFillRect(renderer, &pixel);
+			}
 		}
 	}
 }
 
+static int menuTileWidth(int menu) {
+	return (int) strlen(menuTitles[menu]) * 6 * MENU_FONT_SCALE - MENU_FONT_SCALE + 12;
+}
+
+static SDL_Rect menuTileRect(int menu) {
+	int x = MENU_LEFT_PADDING;
+	for (int i = 0; i < menu; ++i) x += menuTileWidth(i) + MENU_TILE_GAP;
+	return (SDL_Rect) { x, 3, menuTileWidth(menu), MENU_TILE_HEIGHT };
+}
+
 static int menuAt(int x, int y) {
 	for (int i = 0; i < MENU_COUNT; ++i) {
-		if (x >= menuTiles[i].x && x < menuTiles[i].x + menuTiles[i].w &&
-			y >= menuTiles[i].y && y < menuTiles[i].y + menuTiles[i].h) return i;
+		SDL_Rect tile = menuTileRect(i);
+		if (x >= tile.x && x < tile.x + tile.w &&
+			y >= tile.y && y < tile.y + tile.h) return i;
 	}
 	return -1;
 }
 
-static int menuDropdownX(int menu) {
-	const int width = 80;
-	return menuTiles[menu].x + width > MENU_CANVAS_WIDTH ?
-		MENU_CANVAS_WIDTH - width : menuTiles[menu].x;
+static SDL_Rect menuDropdownRect(int menu, int windowWidth) {
+	SDL_Rect tile = menuTileRect(menu);
+	int width = windowWidth < MENU_DROPDOWN_WIDTH ? windowWidth : MENU_DROPDOWN_WIDTH;
+	int x = tile.x;
+	if (x + width > windowWidth) x = windowWidth - width;
+	if (x < 0) x = 0;
+	return (SDL_Rect) { x, MENU_BAR_HEIGHT, width,
+		(int) menuEntryCounts[menu] * MENU_ENTRY_HEIGHT + 4 };
 }
 
-static void handleMenuClick(struct Menu* menu, int x, int y) {
+static void handleMenuClick(struct Menu* menu, int x, int y, int windowWidth) {
 	int clicked = menuAt(x, y);
 	if (clicked >= 0) {
 		menu->active = menu->active == clicked ? -1 : clicked;
 		return;
 	}
 	if (menu->active >= 0) {
-		int width = 80;
-		int height = (int) menuEntryCounts[menu->active] * MENU_ENTRY_HEIGHT + 4;
-		if (x >= menuDropdownX(menu->active) && x < menuDropdownX(menu->active) + width &&
-			y >= MENU_BAR_HEIGHT &&
-			y < MENU_BAR_HEIGHT + height) {
+		SDL_Rect dropdown = menuDropdownRect(menu->active, windowWidth);
+		if (x >= dropdown.x && x < dropdown.x + dropdown.w &&
+			y >= dropdown.y && y < dropdown.y + dropdown.h) {
 			menu->active = -1;
 			return;
 		}
@@ -106,31 +120,43 @@ static void handleMenuClick(struct Menu* menu, int x, int y) {
 	menu->active = -1;
 }
 
-static void drawMenu(SDL_Renderer* renderer, const struct Menu* menu) {
-	SDL_Rect bar = { 0, 0, MENU_CANVAS_WIDTH, MENU_BAR_HEIGHT };
+static void drawMenu(SDL_Renderer* renderer, const struct Menu* menu, int windowWidth) {
+	SDL_Rect bar = { 0, 0, windowWidth, MENU_BAR_HEIGHT };
 	setColor(renderer, 30, 34, 44);
 	SDL_RenderFillRect(renderer, &bar);
 	for (int i = 0; i < MENU_COUNT; ++i) {
-		SDL_Rect tile = menuTiles[i];
+		SDL_Rect tile = menuTileRect(i);
 		setColor(renderer, i == menu->active ? 68 : 48,
 			i == menu->active ? 105 : 54, i == menu->active ? 145 : 66);
 		SDL_RenderFillRect(renderer, &tile);
-		drawMenuText(renderer, menuTitles[i], tile.x + 4, tile.y + 7, 240, 243, 248);
+		drawMenuText(renderer, menuTitles[i], tile.x + 6,
+			tile.y + (tile.h - 6 * MENU_FONT_SCALE) / 2, 240, 243, 248);
 	}
 	if (menu->active >= 0) {
-		int dropdownX = menuDropdownX(menu->active);
-		SDL_Rect dropdown = { dropdownX, MENU_BAR_HEIGHT, 80,
-			(int) menuEntryCounts[menu->active] * MENU_ENTRY_HEIGHT + 4 };
+		SDL_Rect dropdown = menuDropdownRect(menu->active, windowWidth);
 		setColor(renderer, 38, 43, 55);
 		SDL_RenderFillRect(renderer, &dropdown);
 		setColor(renderer, 83, 91, 108);
 		SDL_RenderDrawRect(renderer, &dropdown);
 		for (unsigned i = 0; i < menuEntryCounts[menu->active]; ++i) {
 			int y = MENU_BAR_HEIGHT + 2 + (int) i * MENU_ENTRY_HEIGHT;
-			drawMenuText(renderer, menuEntries[menu->active][i], dropdownX + 7, y + 6,
+			drawMenuText(renderer, menuEntries[menu->active][i], dropdown.x + 8,
+				y + (MENU_ENTRY_HEIGHT - 6 * MENU_FONT_SCALE) / 2,
 				220, 225, 233);
 		}
 	}
+}
+
+static SDL_Rect gameDestinationRect(int windowWidth, int windowHeight) {
+	int availableHeight = windowHeight - MENU_BAR_HEIGHT;
+	if (availableHeight < 1) availableHeight = 1;
+	float scaleX = (float) windowWidth / GAMATE_WIDTH;
+	float scaleY = (float) availableHeight / GAMATE_HEIGHT;
+	float scale = scaleX < scaleY ? scaleX : scaleY;
+	int width = (int) (GAMATE_WIDTH * scale);
+	int height = (int) (GAMATE_HEIGHT * scale);
+	return (SDL_Rect) { (windowWidth - width) / 2,
+		MENU_BAR_HEIGHT + (availableHeight - height) / 2, width, height };
 }
 
 static unsigned numberOption(const char* value, unsigned min, unsigned max, unsigned fallback) {
@@ -385,7 +411,8 @@ int main(int argc, char** argv) {
 	}
 	SDL_Window* window = SDL_CreateWindow("superwhizkid v" SUPERWHIZKID_VERSION,
 		SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-		MENU_CANVAS_WIDTH * 4, MENU_CANVAS_HEIGHT * 4, SDL_WINDOW_RESIZABLE);
+		GAMATE_WIDTH * 4, GAMATE_HEIGHT * 4 + MENU_BAR_HEIGHT, SDL_WINDOW_RESIZABLE);
+	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
 	SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, -1, 0) : NULL;
 	SDL_Texture* texture = renderer ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565,
 		SDL_TEXTUREACCESS_STREAMING, GAMATE_WIDTH, GAMATE_HEIGHT) : NULL;
@@ -397,7 +424,10 @@ int main(int argc, char** argv) {
 		gamateFree(&g);
 		return 1;
 	}
-	SDL_RenderSetLogicalSize(renderer, MENU_CANVAS_WIDTH, MENU_CANVAS_HEIGHT);
+	int windowWidth, windowHeight;
+	SDL_GetWindowSize(window, &windowWidth, &windowHeight);
+	SDL_RenderSetLogicalSize(renderer, windowWidth, windowHeight);
+	int logicalWidth = windowWidth, logicalHeight = windowHeight;
 	SDL_AudioSpec desired = { 0 };
 	desired.freq = 48000;
 	desired.format = AUDIO_S16SYS;
@@ -414,16 +444,25 @@ int main(int argc, char** argv) {
 	int32_t speakerBass = 0, speakerTreble[2] = { 0, 0 };
 	bool running = true, paused = false;
 	struct Menu menu = { .active = -1 };
-	SDL_Rect gameRect = { (MENU_CANVAS_WIDTH - GAMATE_WIDTH) / 2, MENU_BAR_HEIGHT,
-		GAMATE_WIDTH, GAMATE_HEIGHT };
 	uint64_t nextFrame = SDL_GetPerformanceCounter();
 	const uint64_t frequency = SDL_GetPerformanceFrequency();
 	while (running) {
 		SDL_Event event;
 		while (SDL_PollEvent(&event)) {
 			if (event.type == SDL_QUIT) running = false;
+			if (event.type == SDL_WINDOWEVENT &&
+				(event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
+				 event.window.event == SDL_WINDOWEVENT_RESIZED)) {
+				SDL_GetWindowSize(window, &windowWidth, &windowHeight);
+				if (windowWidth > 0 && windowHeight > 0 &&
+					(windowWidth != logicalWidth || windowHeight != logicalHeight)) {
+					SDL_RenderSetLogicalSize(renderer, windowWidth, windowHeight);
+					logicalWidth = windowWidth;
+					logicalHeight = windowHeight;
+				}
+			}
 			if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
-				handleMenuClick(&menu, event.button.x, event.button.y);
+				handleMenuClick(&menu, event.button.x, event.button.y, windowWidth);
 			}
 			if (event.type == SDL_KEYDOWN && !event.key.repeat) {
 				if (event.key.keysym.sym == SDLK_ESCAPE) {
@@ -485,9 +524,19 @@ int main(int argc, char** argv) {
 		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; ++i)
 			pixels[i] = palette[g.frameBuffer[i] & 3];
 		SDL_UpdateTexture(texture, NULL, pixels, GAMATE_WIDTH * sizeof(*pixels));
+		setColor(renderer, 40, 44, 54);
 		SDL_RenderClear(renderer);
-		SDL_RenderCopy(renderer, texture, NULL, &gameRect);
-		drawMenu(renderer, &menu);
+		SDL_GetWindowSize(window, &windowWidth, &windowHeight);
+		if (windowWidth > 0 && windowHeight > 0) {
+			if (windowWidth != logicalWidth || windowHeight != logicalHeight) {
+				SDL_RenderSetLogicalSize(renderer, windowWidth, windowHeight);
+				logicalWidth = windowWidth;
+				logicalHeight = windowHeight;
+			}
+			SDL_Rect gameRect = gameDestinationRect(windowWidth, windowHeight);
+			SDL_RenderCopy(renderer, texture, NULL, &gameRect);
+			drawMenu(renderer, &menu, windowWidth);
+		}
 		SDL_RenderPresent(renderer);
 		nextFrame += frequency * GAMATE_CLOCKS_PER_FRAME / 4433000;
 		uint64_t now = SDL_GetPerformanceCounter();
