@@ -1260,6 +1260,20 @@ copied into the repository, build output, tests, or releases.
   covered all 487 delivered frames and matched exactly at `6C6C28E5` before and after. No external
   emulator implementation or source code informed these changes.
 
+### Frontend archive loading
+
+- PKWARE, “ZIP File Format Specification,” APPNOTE version 6.3.3. URL: <https://www.pkware.com/documents/APPNOTE/APPNOTE-6.3.3.TXT>.
+  Status: archive-format specification. Used for the end-of-central-directory, central directory,
+  and local file header fields needed to locate a cartridge member and its compressed data. The
+  loader accepts single-disk, non-ZIP64 entries using stored or DEFLATE compression; encrypted
+  entries and archives without a `.bin` or `.gam` member are rejected. It extracts the first
+  supported cartridge member and verifies its CRC. ZIP64, multi-disk, and other compression methods
+  remain unsupported.
+- zlib, “inflateInit2_()” manual. URL: <https://zlib.net/manual.html>.
+  Status: API documentation. Used to inflate raw DEFLATE streams with `inflateInit2` and a negative
+  window size; no zlib implementation code was copied. Decompression is bounded by the Gamate
+  maximum cartridge size.
+
 ## Still needed
 
 - CPU validation traces or tests specifically for the NCR 65CX02, especially decimal mode and the

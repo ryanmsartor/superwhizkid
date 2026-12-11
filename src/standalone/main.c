@@ -11,6 +11,7 @@
 #include "audio-presentation.h"
 #include "debug-presentation.h"
 #include "input-presentation.h"
+#include "zip-rom.h"
 
 #include <SDL.h>
 #include <ctype.h>
@@ -19,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -510,6 +512,24 @@ static uint8_t* readFile(const char* path, size_t* size) {
 	return data;
 }
 
+static bool hasZipExtension(const char* path) {
+	const char* extension = strrchr(path, '.');
+	return extension && !strcasecmp(extension, ".zip");
+}
+
+static uint8_t* readRomFile(const char* path, size_t* size) {
+	uint8_t* fileData = readFile(path, size);
+	if (!fileData) return NULL;
+	if (!hasZipExtension(path) && !swkZipLooksLikeArchive(fileData, *size)) return fileData;
+	uint8_t* rom = NULL;
+	size_t romSize = 0;
+	bool extracted = swkZipExtractRom(fileData, *size, &rom, &romSize);
+	free(fileData);
+	if (!extracted) return NULL;
+	*size = romSize;
+	return rom;
+}
+
 static bool setBiosSelection(struct Gamate* gamate, const char* path,
 	uint8_t** biosFile, const uint8_t** bios, size_t* biosSize) {
 	uint8_t* candidate = NULL;
@@ -716,7 +736,7 @@ static bool activateBrowserSelection(struct Browser* browser, struct Gamate* gam
 	char path[PATH_MAX];
 	if (!browserSelectedFilePath(browser, path, sizeof(path))) return false;
 	size_t romSize = 0;
-	uint8_t* rom = readFile(path, &romSize);
+	uint8_t* rom = readRomFile(path, &romSize);
 	if (!rom) {
 		browserSetMessage(browser, "CANNOT READ GAME");
 		return false;
@@ -886,7 +906,7 @@ int main(int argc, char** argv) {
 			biosFile = NULL;
 		}
 	}
-	uint8_t* rom = cartridgePath ? readFile(cartridgePath, &romSize) : NULL;
+	uint8_t* rom = cartridgePath ? readRomFile(cartridgePath, &romSize) : NULL;
 	if (cartridgePath && !rom) {
 		fprintf(stderr, "Could not read cartridge: %s\n", cartridgePath);
 		free(biosFile);

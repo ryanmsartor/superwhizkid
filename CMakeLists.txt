@@ -9,6 +9,7 @@ project(superwhizkid VERSION "${SUPERWHIZKID_VERSION}" LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CTest)
+find_package(ZLIB REQUIRED)
 
 option(SUPERWHIZKID_ENABLE_COVERAGE "Instrument C targets for gcov coverage reports" OFF)
 
@@ -42,6 +43,15 @@ add_library(superwhizkid_presentation STATIC
 	src/shared/palette.c)
 target_include_directories(superwhizkid_presentation PUBLIC src src/shared)
 
+add_library(superwhizkid_zip STATIC src/shared/zip-rom.c)
+target_include_directories(superwhizkid_zip PUBLIC src src/shared)
+target_link_libraries(superwhizkid_zip PUBLIC ZLIB::ZLIB)
+
+add_executable(gamatezipromtest tests/zipromtest.c)
+target_link_libraries(gamatezipromtest superwhizkid_zip)
+target_compile_options(gamatezipromtest PRIVATE -UNDEBUG)
+add_test(NAME gamate-zip-rom COMMAND gamatezipromtest)
+
 add_executable(gamatepresentationtest tests/presentationtest.c)
 target_link_libraries(gamatepresentationtest superwhizkid_presentation)
 target_compile_options(gamatepresentationtest PRIVATE -UNDEBUG)
@@ -74,7 +84,7 @@ if(SUPERWHIZKID_STANDALONE)
 	target_compile_definitions(superwhizkid-standalone PRIVATE
 		SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")
 	target_link_libraries(superwhizkid-standalone PRIVATE
-		superwhizkid superwhizkid_presentation SDL2::SDL2)
+		superwhizkid superwhizkid_presentation superwhizkid_zip SDL2::SDL2)
 	add_executable(gamatesuitest
 		tests/standaloneuitest.c
 		src/standalone/controls.c
@@ -237,7 +247,8 @@ add_library(superwhizkid_libretro SHARED
 target_include_directories(superwhizkid_libretro PRIVATE src/libretro)
 target_compile_definitions(superwhizkid_libretro PRIVATE
 	SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")
-target_link_libraries(superwhizkid_libretro superwhizkid superwhizkid_presentation)
+target_link_libraries(superwhizkid_libretro
+	superwhizkid superwhizkid_presentation superwhizkid_zip)
 set_target_properties(superwhizkid_libretro PROPERTIES PREFIX "")
 target_link_options(superwhizkid_libretro PRIVATE
 	-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/src/libretro/link.T
@@ -245,7 +256,7 @@ target_link_options(superwhizkid_libretro PRIVATE
 
 add_executable(gamatecoretest tests/gamatecoretest.c)
 target_include_directories(gamatecoretest PRIVATE src/libretro)
-target_link_libraries(gamatecoretest dl)
+target_link_libraries(gamatecoretest dl ZLIB::ZLIB)
 target_compile_options(gamatecoretest PRIVATE -UNDEBUG)
 add_test(NAME gamate-libretro
 	COMMAND gamatecoretest $<TARGET_FILE:superwhizkid_libretro>)

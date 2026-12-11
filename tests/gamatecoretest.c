@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <zlib.h>
 
 static char systemDirectory[] = "/tmp/superwhizkid-coretest-XXXXXX";
 static unsigned activeButton = ~0u, polls, videoFrames, audioBatches;
@@ -131,6 +132,51 @@ static uint32_t testCrc32(const uint8_t* data, size_t size) {
 			crc = (crc >> 1) ^ (0xEDB88320u & (uint32_t) -(int32_t) (crc & 1));
 	}
 	return ~crc;
+}
+
+static void zipPut16(uint8_t* data, uint16_t value) {
+	data[0] = (uint8_t) value;
+	data[1] = (uint8_t) (value >> 8);
+}
+
+static void zipPut32(uint8_t* data, uint32_t value) {
+	zipPut16(data, (uint16_t) value);
+	zipPut16(data + 2, (uint16_t) (value >> 16));
+}
+
+static uint8_t* makeStoredRomZip(const char* name, const uint8_t* rom, size_t romSize,
+	size_t* archiveSize) {
+	size_t nameLength = strlen(name);
+	size_t localSize = 30 + nameLength + romSize;
+	size_t directorySize = 46 + nameLength;
+	*archiveSize = localSize + directorySize + 22;
+	uint8_t* archive = calloc(1, *archiveSize);
+	assert(archive);
+	uint32_t crc = (uint32_t) crc32(crc32(0L, Z_NULL, 0), rom, (uInt) romSize);
+	zipPut32(archive, 0x04034B50);
+	zipPut16(archive + 4, 20);
+	zipPut32(archive + 14, crc);
+	zipPut32(archive + 18, (uint32_t) romSize);
+	zipPut32(archive + 22, (uint32_t) romSize);
+	zipPut16(archive + 26, (uint16_t) nameLength);
+	memcpy(archive + 30, name, nameLength);
+	memcpy(archive + 30 + nameLength, rom, romSize);
+	uint8_t* entry = archive + localSize;
+	zipPut32(entry, 0x02014B50);
+	zipPut16(entry + 4, 20);
+	zipPut16(entry + 6, 20);
+	zipPut32(entry + 16, crc);
+	zipPut32(entry + 20, (uint32_t) romSize);
+	zipPut32(entry + 24, (uint32_t) romSize);
+	zipPut16(entry + 28, (uint16_t) nameLength);
+	memcpy(entry + 46, name, nameLength);
+	uint8_t* end = entry + directorySize;
+	zipPut32(end, 0x06054B50);
+	zipPut16(end + 8, 1);
+	zipPut16(end + 10, 1);
+	zipPut32(end + 12, (uint32_t) directorySize);
+	zipPut32(end + 16, (uint32_t) localSize);
+	return archive;
 }
 
 static bool environment(unsigned command, void* data) {
@@ -770,6 +816,15 @@ int main(int argc, char** argv) {
 	struct retro_game_info game = { "test-cartridge.gam", rom, sizeof(rom), NULL };
 	assert(p_retro_load_game(&game));
 	assert(p_retro_serialize_size() == stateSizeBeforeLoad);
+	p_retro_unload_game();
+	size_t archiveSize = 0;
+	uint8_t* archive = makeStoredRomZip("synthetic-cartridge.bin", rom, sizeof(rom),
+		&archiveSize);
+	struct retro_game_info archiveGame = { "test-cartridge.zip", archive, archiveSize, NULL };
+	assert(p_retro_load_game(&archiveGame));
+	p_retro_unload_game();
+	free(archive);
+	assert(p_retro_load_game(&game));
 	// This synthetic 32 KiB image is zero-filled except for a four-byte CRC patch. Its CRC selects
 	// Bomb Blaster (alt)'s documented profile without including commercial cartridge data.
 	static const uint8_t bombBlasterAltCrcPatch[4] = { 0x23, 0xDD, 0x5A, 0x94 };

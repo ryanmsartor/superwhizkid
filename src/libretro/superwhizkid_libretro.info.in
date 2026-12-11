@@ -1,6 +1,6 @@
 display_name = "Gamate (superwhizkid)"
 authors = "Ry"
-supported_extensions = "bin|gam"
+supported_extensions = "bin|gam|zip"
 corename = "superwhizkid"
 manufacturer = "Bit Corporation"
 categories = "Emulator"

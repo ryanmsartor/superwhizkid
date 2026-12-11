@@ -66,7 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y cc65 libsdl2-dev
+          sudo apt-get install -y cc65 libsdl2-dev zlib1g-dev
           cmake -S . -B build-bios -DCMAKE_BUILD_TYPE=Release \
             -DSUPERWHIZKID_REPLACEMENT_BIOS=ON
           cmake --build build-bios --parallel "$(nproc)" \
@@ -87,6 +87,12 @@ jobs:
             cores-arm64 \
             bash -c '
               set -euo pipefail
+              dpkg --add-architecture arm64
+              sed -i "s/^deb http/deb [arch=amd64] http/g" /etc/apt/sources.list
+              echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal main restricted universe multiverse" >> /etc/apt/sources.list
+              echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal-updates main restricted universe multiverse" >> /etc/apt/sources.list
+              apt-get update
+              apt-get install -y --no-install-recommends zlib1g-dev:arm64
               cmake -S . -B build-arm64 -DCMAKE_BUILD_TYPE=Release \
                 -DSUPERWHIZKID_SWK_BIOS_C=/src/build-bios/gamate_bios_swk_embedded.c
               cmake --build build-arm64 --parallel "$(nproc)" --target superwhizkid_libretro
@@ -107,7 +113,7 @@ jobs:
               echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal main restricted universe multiverse" >> /etc/apt/sources.list
               echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal-updates main restricted universe multiverse" >> /etc/apt/sources.list
               apt-get update
-              apt-get install -y --no-install-recommends libsdl2-dev:arm64
+              apt-get install -y --no-install-recommends libsdl2-dev:arm64 zlib1g-dev:arm64
               cmake -S . -B build-standalone-arm64 -DCMAKE_BUILD_TYPE=Release \
                 -DSUPERWHIZKID_STANDALONE=ON \
                 -DSUPERWHIZKID_SWK_BIOS_C=/src/build-bios/gamate_bios_swk_embedded.c
@@ -126,6 +132,14 @@ jobs:
             cores-armhf \
             bash -c '
               set -euo pipefail
+              dpkg --add-architecture armhf
+              printf "%s\\n" \
+                "deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports noble main universe" \
+                "deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports noble-updates main universe" \
+                "deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports noble-security main universe" \
+                > /etc/apt/sources.list.d/armhf.list
+              apt-get update
+              apt-get install -y --no-install-recommends zlib1g-dev:armhf
               cmake -S . -B build-armhf -DCMAKE_BUILD_TYPE=Release \
                 -DSUPERWHIZKID_SWK_BIOS_C=/src/build-bios/gamate_bios_swk_embedded.c \
                 -DCMAKE_C_FLAGS="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard"
@@ -149,7 +163,7 @@ jobs:
                 "deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports noble-security main universe" \
                 > /etc/apt/sources.list.d/armhf.list
               apt-get update
-              apt-get install -y --no-install-recommends libsdl2-dev:armhf
+              apt-get install -y --no-install-recommends libsdl2-dev:armhf zlib1g-dev:armhf
               cmake -S . -B build-standalone-armhf -DCMAKE_BUILD_TYPE=Release \
                 -DSUPERWHIZKID_STANDALONE=ON \
                 -DSUPERWHIZKID_SWK_BIOS_C=/src/build-bios/gamate_bios_swk_embedded.c \

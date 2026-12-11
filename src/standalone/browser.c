@@ -35,9 +35,15 @@ static int compareBrowserEntries(const void* left, const void* right) {
 	return strcasecmp(a->name, b->name);
 }
 
+static bool isZipFile(const char* name) {
+	const char* extension = strrchr(name, '.');
+	return extension && !strcasecmp(extension, ".zip");
+}
+
 static bool isCartridgeFile(const char* name) {
 	const char* extension = strrchr(name, '.');
-	return extension && (!strcasecmp(extension, ".bin") || !strcasecmp(extension, ".gam"));
+	return extension && (!strcasecmp(extension, ".bin") || !strcasecmp(extension, ".gam") ||
+		isZipFile(name));
 }
 
 void browserClearEntries(struct Browser* browser) {
@@ -77,7 +83,7 @@ void browserRefresh(struct Browser* browser) {
 		if (stat(path, &info)) continue;
 		bool isDirectory = S_ISDIR(info.st_mode);
 		bool biosCandidate = !isDirectory && S_ISREG(info.st_mode) &&
-			info.st_size == GAMATE_BIOS_SIZE;
+			info.st_size == GAMATE_BIOS_SIZE && !isZipFile(entry->d_name);
 		if (!isDirectory && (!S_ISREG(info.st_mode) ||
 			(browser->biosOnly ? !biosCandidate :
 				(!isCartridgeFile(entry->d_name) && !biosCandidate)))) continue;

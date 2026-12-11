@@ -12,6 +12,7 @@
 #include "bios-selection.h"
 #include "debug-presentation.h"
 #include "input-mapping.h"
+#include "zip-rom.h"
 #include "link-transport.h"
 
 #include <stdio.h>
@@ -619,7 +620,7 @@ void retro_get_system_info(struct retro_system_info* info) {
 	memset(info, 0, sizeof(*info));
 	info->library_name = "superwhizkid";
 	info->library_version = SUPERWHIZKID_VERSION;
-	info->valid_extensions = "bin|gam";
+	info->valid_extensions = "bin|gam|zip";
 	info->need_fullpath = false;
 	info->block_extract = false;
 }
@@ -766,19 +767,32 @@ static void readBios(uint8_t* out) {
 
 bool retro_load_game(const struct retro_game_info* game) {
 	if (!game || !game->data || !game->size) return false;
+	const uint8_t* rom = game->data;
+	size_t romSize = game->size;
+	uint8_t* extractedRom = NULL;
+	if (swkZipLooksLikeArchive(rom, romSize)) {
+		if (!swkZipExtractRom(rom, romSize, &extractedRom, &romSize)) {
+			message("superwhizkid: ZIP archive has no supported ROM");
+			return false;
+		}
+		rom = extractedRom;
+	}
 	uint8_t bios[GAMATE_BIOS_SIZE];
 	readBios(bios);
-	if (!gamateLoad(&gamate, game->data, game->size, bios, sizeof(bios))) {
+	if (!gamateLoad(&gamate, rom, romSize, bios, sizeof(bios))) {
+		free(extractedRom);
 		message("superwhizkid: unsupported cartridge size");
 		return false;
 	}
-	if (dualMode && !gamateLoad(&secondMachine, game->data, game->size, bios, sizeof(bios))) {
+	if (dualMode && !gamateLoad(&secondMachine, rom, romSize, bios, sizeof(bios))) {
+		free(extractedRom);
 		gamateFree(&gamate);
 		gamateFree(&secondMachine);
 		message("superwhizkid: unsupported cartridge size");
 		return false;
 	}
-	loadedAutoProfile = swkFindAutoProfile(swkCartridgeCrc32(game->data, game->size));
+	loadedAutoProfile = swkFindAutoProfile(swkCartridgeCrc32(rom, romSize));
+	free(extractedRom);
 	readOptions();
 	swkLibretroInputResetTapLatch();
 	contrastShortcutButtons = 0;

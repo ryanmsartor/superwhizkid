@@ -37,6 +37,7 @@ int main(void) {
 	assert(mkdir(games, 0700) == 0);
 	pathJoin(path, sizeof(path), root, "alpha.GAM"); writeFile(path, 16);
 	pathJoin(path, sizeof(path), root, "second.bin"); writeFile(path, 16);
+	pathJoin(path, sizeof(path), root, "archived.zip"); writeFile(path, GAMATE_BIOS_SIZE);
 	pathJoin(path, sizeof(path), root, "notes.txt"); writeFile(path, 8);
 	pathJoin(path, sizeof(path), root, ".hidden.bin"); writeFile(path, 16);
 	/* A zero-filled, length-only browser fixture; it is never loaded as firmware. */
@@ -46,19 +47,21 @@ int main(void) {
 	struct Browser browser;
 	browserInit(&browser);
 	assert(browserSetDirectory(&browser, root));
-	assert(browser.count == 5);
+	assert(browser.count == 6);
 	assert(!strcmp(browser.entries[0].name, ".."));
 	assert(!strcmp(browser.entries[1].name, "Games") && browser.entries[1].directory);
 	struct BrowserEntry* bios = findEntry(&browser, "fixture-bios.bin");
 	assert(bios && bios->biosCandidate && !bios->directory);
 	assert(findEntry(&browser, "alpha.GAM"));
 	assert(findEntry(&browser, "second.bin"));
+	assert(findEntry(&browser, "archived.zip"));
 	assert(!findEntry(&browser, "notes.txt") && !findEntry(&browser, ".hidden.bin"));
 
 	browserSetBiosOnly(&browser, true);
 	assert(browser.biosOnly && browser.count == 3);
 	assert(findEntry(&browser, "Games") && findEntry(&browser, "fixture-bios.bin"));
-	assert(!findEntry(&browser, "alpha.GAM") && !findEntry(&browser, "second.bin"));
+	assert(!findEntry(&browser, "alpha.GAM") && !findEntry(&browser, "second.bin") &&
+		!findEntry(&browser, "archived.zip"));
 	struct BrowserEntry* gamesEntry = findEntry(&browser, "Games");
 	assert(gamesEntry);
 	browser.selected = (size_t) (gamesEntry - browser.entries);
@@ -89,6 +92,7 @@ int main(void) {
 	rmdir(games);
 	pathJoin(path, sizeof(path), root, "alpha.GAM"); unlink(path);
 	pathJoin(path, sizeof(path), root, "second.bin"); unlink(path);
+	pathJoin(path, sizeof(path), root, "archived.zip"); unlink(path);
 	pathJoin(path, sizeof(path), root, "notes.txt"); unlink(path);
 	pathJoin(path, sizeof(path), root, ".hidden.bin"); unlink(path);
 	pathJoin(path, sizeof(path), root, "fixture-bios.bin"); unlink(path);

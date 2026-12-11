@@ -38,8 +38,9 @@ The directory and files are created when missing. Preference changes are saved a
 
 The in-window menus provide game loading and BIOS selection, keyboard controls, video and audio
 settings, window scaling, fullscreen, and a custom palette editor. The game browser loads `.bin`
-and `.gam` cartridges; the BIOS browser shows directories and files with the expected BIOS size.
-Both pause the current game while open. Selecting a BIOS restarts the loaded game. Debug provides
+and `.gam` cartridges, and can load the first `.bin` or `.gam` cartridge inside a `.zip` archive.
+The BIOS browser shows directories and files with the expected BIOS size.
+Both pause the current game while open. A selected BIOS takes effect on the next reset. Debug provides
 the full-framebuffer view.
 
 | Default key | Action |
@@ -61,6 +62,7 @@ Browser navigation follows the remapped directions, A, and B. Remappings are sav
 Gamate emulation can use `gamate_bios_umc.bin` or `gamate_bios_bit.bin` from the frontend's system
 directory. The independently authored SWK BIOS is embedded in the core as a fallback and can be
 selected directly. It remains experimental and has broad compatibility across the library.
+The core accepts `.bin` and `.gam` cartridges directly, or a `.zip` archive containing one of them.
 No commercial BIOS or game images are included with superwhizkid.
 
 ### Default Controls
