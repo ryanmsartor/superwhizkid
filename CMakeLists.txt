@@ -30,7 +30,7 @@ if(SUPERWHIZKID_ENABLE_COVERAGE)
 	endif()
 endif()
 
-add_library(superwhizkid STATIC src/core/gamate.c src/core/cpu.c)
+add_library(superwhizkid STATIC src/core/gamate.c src/core/cpu.c src/core/disassembler.c)
 target_include_directories(superwhizkid PUBLIC src)
 target_compile_options(superwhizkid PRIVATE -O3)
 
@@ -118,7 +118,8 @@ endif()
 
 # Heavy VRAM access instrumentation is compiled only into diagnostic executables. Keeping its checks
 # out of the normal library preserves the LCD hot path used by the libretro core.
-add_library(superwhizkid_diagnostics STATIC src/core/gamate.c src/core/cpu.c)
+add_library(superwhizkid_diagnostics STATIC
+	src/core/gamate.c src/core/cpu.c src/core/disassembler.c)
 target_include_directories(superwhizkid_diagnostics PUBLIC src)
 target_compile_definitions(superwhizkid_diagnostics PUBLIC GAMATE_ACCESS_DIAGNOSTICS)
 target_compile_options(superwhizkid_diagnostics PRIVATE -O3)
