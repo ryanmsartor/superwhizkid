@@ -232,7 +232,7 @@ measurements take precedence where they conflict with an emulator.
 ### Libretro Netpacket interface and RetroArch validation
 
 - Upstream interface: <https://github.com/libretro/libretro-common/blob/master/include/libretro.h>
-- Vendored interface used by the build: `shared/libretro/libretro.h`,
+- Vendored interface used by the build: `src/libretro/libretro.h`,
   `RETRO_ENVIRONMENT_SET_NETPACKET_INTERFACE` and `retro_netpacket_callback`.
 - Used for: the two-player session lifecycle, one-peer admission callback, reliable ordered packet
   sending, protocol-version negotiation, legal send-call contexts, and the frontend-managed

@@ -173,18 +173,18 @@ if(SUPERWHIZKID_STANDALONE)
 	target_sources(superwhizkid-standalone PRIVATE "${EMBEDDED_SWK_BIOS}")
 endif()
 
-add_library(superwhizkid_libretro SHARED libretro/gamate.c "${EMBEDDED_SWK_BIOS}")
-target_include_directories(superwhizkid_libretro PRIVATE shared/libretro)
+add_library(superwhizkid_libretro SHARED src/libretro/gamate.c "${EMBEDDED_SWK_BIOS}")
+target_include_directories(superwhizkid_libretro PRIVATE src/libretro)
 target_compile_definitions(superwhizkid_libretro PRIVATE
 	SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")
 target_link_libraries(superwhizkid_libretro superwhizkid)
 set_target_properties(superwhizkid_libretro PROPERTIES PREFIX "")
 target_link_options(superwhizkid_libretro PRIVATE
-	-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/shared/libretro/link.T
+	-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/src/libretro/link.T
 	-Wl,--no-undefined)
 
 add_executable(gamatecoretest tests/gamatecoretest.c)
-target_include_directories(gamatecoretest PRIVATE shared/libretro)
+target_include_directories(gamatecoretest PRIVATE src/libretro)
 target_link_libraries(gamatecoretest dl)
 target_compile_options(gamatecoretest PRIVATE -UNDEBUG)
 add_test(NAME gamate-libretro
@@ -195,7 +195,7 @@ set(LIBRETRO_CORE_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/libretro" CACHE PATH
 set(LIBRETRO_INFO_INSTALL_DIR "${CMAKE_INSTALL_DATADIR}/libretro/info" CACHE PATH
 	"Installation directory for libretro core info files")
 install(TARGETS superwhizkid_libretro LIBRARY DESTINATION "${LIBRETRO_CORE_INSTALL_DIR}")
-configure_file(libretro/superwhizkid_libretro.info.in
+configure_file(src/libretro/superwhizkid_libretro.info.in
 	"${CMAKE_CURRENT_BINARY_DIR}/superwhizkid_libretro.info" @ONLY)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/superwhizkid_libretro.info"
 	DESTINATION "${LIBRETRO_INFO_INSTALL_DIR}")
