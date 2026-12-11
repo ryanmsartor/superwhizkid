@@ -46,6 +46,19 @@ int main(void) {
 
 	struct Browser browser;
 	browserInit(&browser);
+	char cwd[PATH_MAX], parent[PATH_MAX];
+	assert(getcwd(cwd, sizeof(cwd)));
+	snprintf(parent, sizeof(parent), "%s", cwd);
+	char* slash = strrchr(parent, '/');
+	assert(slash);
+	if (slash == parent) parent[1] = '\0';
+	else *slash = '\0';
+	assert(browserSetDirectory(&browser, "."));
+	browserGoParent(&browser);
+	assert(!strcmp(browser.directory, parent));
+	assert(browserSetDirectory(&browser, "."));
+	browserEnterDirectory(&browser, "..");
+	assert(!strcmp(browser.directory, parent));
 	assert(browserSetDirectory(&browser, root));
 	assert(browser.count == 6);
 	assert(!strcmp(browser.entries[0].name, ".."));

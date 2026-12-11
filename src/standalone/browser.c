@@ -124,6 +124,8 @@ void browserInit(struct Browser* browser) {
 
 void browserGoParent(struct Browser* browser) {
 	if (!strcmp(browser->directory, "/")) return;
+	if (!strcmp(browser->directory, ".") &&
+		!getcwd(browser->directory, sizeof(browser->directory))) return;
 	char* slash = strrchr(browser->directory, '/');
 	if (!slash) {
 		snprintf(browser->directory, sizeof(browser->directory), ".");
