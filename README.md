@@ -33,12 +33,13 @@ from the current working directory. Quote paths containing spaces, for example:
 `superwhizkid.opt` beside the standalone executable. If the selected file does not exist, the
 frontend creates it with the libretro core's default options; its parent directory must already
 exist and be writable. Existing files are left intact.
-Currently the standalone applies `superwhizkid_audio_output` values `stereo` and `mono`;
+The standalone applies palette, custom palette channels, contrast, and audio output settings;
 other superwhizkid settings are reported as unsupported and do not change the frontend.
 The BIOS argument remains required when a config file is supplied.
 
 Use the arrow keys for directions, X and Z for A and B, Enter for Start, and right Shift for
-Select. F5 pauses or resumes, F2 resets, and Escape exits.
+Select. Q and W decrease and increase contrast, P pauses or resumes, F2 resets, and Escape exits.
+Keyboard contrast adjustments last until the frontend exits.
 
 ## Libretro Core
 

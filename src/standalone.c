@@ -2,6 +2,7 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "gamate/gamate.h"
+#include "../shared/auto-profiles.h"
 
 #include <SDL.h>
 #include <ctype.h>
@@ -10,7 +11,85 @@
 #include <stdlib.h>
 #include <string.h>
 
-struct Config { bool mono; };
+enum { PALETTE_ORIGINAL, PALETTE_ACCURATE, PALETTE_GREYSCALE, PALETTE_RGB,
+	PALETTE_CUSTOM, PALETTE_AUTO };
+enum { AUDIO_STEREO, AUDIO_MONO, AUDIO_SPEAKER };
+struct Config {
+	unsigned palette, contrast, audio;
+	unsigned custom[5][3];
+};
+
+static unsigned numberOption(const char* value, unsigned min, unsigned max, unsigned fallback) {
+	char* end;
+	unsigned long n = strtoul(value, &end, 10);
+	return *value && !*end && n >= min && n <= max ? (unsigned) n : fallback;
+}
+
+static bool customOption(struct Config* config, const char* key, const char* value) {
+	static const char* colors[] = { "shade0", "shade1", "shade2", "shade3", "ink" };
+	static const char* channels[] = { "red", "green", "blue" };
+	static const unsigned defaults[5][3] = {
+		{31, 63, 31}, {21, 42, 21}, {10, 21, 10}, {0, 0, 0}, {0, 0, 0}
+	};
+	char name[64];
+	for (unsigned i = 0; i < 5; i++) for (unsigned j = 0; j < 3; j++) {
+		snprintf(name, sizeof(name), "superwhizkid_custom_%s_%s", colors[i], channels[j]);
+		if (!strcmp(key, name)) {
+			config->custom[i][j] = numberOption(value, 0, j == 1 ? 63 : 31, defaults[i][j]);
+			return true;
+		}
+	}
+	return false;
+}
+
+static uint32_t cartridgeCrc32(const uint8_t* data, size_t size) {
+	uint32_t crc = 0xffffffff;
+	for (size_t i = 0; i < size; i++) {
+		crc ^= data[i];
+		for (unsigned bit = 0; bit < 8; bit++)
+			crc = (crc >> 1) ^ (0xedb88320u & (uint32_t) -(int32_t) (crc & 1));
+	}
+	return ~crc;
+}
+
+static void buildPalette(const struct Config* config, uint32_t crc, uint16_t output[4]) {
+	static const uint16_t palettes[4][5] = {
+		{0xce93, 0x8ceb, 0x5327, 0x1102, 0x0040},
+		{0x8c6a, 0x6348, 0x3208, 0x1906, 0x0848},
+		{0xffff, 0xad55, 0x52aa, 0x0000, 0x0000},
+		{0xd654, 0xebf1, 0x2b47, 0x5c19, 0x0000}
+	};
+	uint16_t custom[5];
+	const uint16_t* colors = palettes[0];
+	if (config->palette < 4) colors = palettes[config->palette];
+	else if (config->palette == PALETTE_CUSTOM) {
+		for (unsigned i = 0; i < 5; i++)
+			custom[i] = (uint16_t) (config->custom[i][0] << 11 | config->custom[i][1] << 5 | config->custom[i][2]);
+		colors = custom;
+	} else {
+		for (size_t i = 0; i < sizeof(autoProfiles) / sizeof(*autoProfiles); i++)
+			if (autoProfiles[i].crc32 == crc) { colors = autoProfiles[i].colors; break; }
+	}
+	output[0] = colors[0];
+	for (unsigned i = 1; i < 4; i++) {
+		unsigned result = 0;
+		for (unsigned c = 0; c < 3; c++) {
+			unsigned shift = c == 0 ? 11 : c == 1 ? 5 : 0;
+			unsigned mask = c == 1 ? 63 : 31;
+			int bg = (colors[0] >> shift) & mask;
+			int ink = (colors[i] >> shift) & mask;
+			int end = (colors[4] >> shift) & mask;
+			int v;
+			if (config->contrast <= 8) v = bg + (ink - bg) * (int) config->contrast / 8;
+			else {
+				unsigned weight = 2 * (16 - config->contrast) + (config->contrast == 15);
+				v = (ink * (int) weight + end * (int) (16 - weight)) / 16;
+			}
+			result |= (unsigned) v << shift;
+		}
+		output[i] = (uint16_t) result;
+	}
+}
 
 static bool createConfig(const char* path) {
 	static const char defaults[] =
@@ -88,9 +167,19 @@ static bool loadConfig(const char* path, struct Config* config) {
 			value[length - 1] = '\0';
 			value++;
 		}
-		if (!strcmp(key, "superwhizkid_audio_output") &&
-				(!strcmp(value, "stereo") || !strcmp(value, "mono"))) {
-			config->mono = !strcmp(value, "mono");
+		if (!strcmp(key, "superwhizkid_audio_output")) {
+			config->audio = !strcmp(value, "mono") ? AUDIO_MONO :
+				!strcmp(value, "speaker") ? AUDIO_SPEAKER : AUDIO_STEREO;
+		} else if (!strcmp(key, "superwhizkid_contrast")) {
+			config->contrast = numberOption(value, 1, 16, 8);
+		} else if (!strcmp(key, "superwhizkid_palette")) {
+			config->palette = !strcmp(value, "accurate") ? PALETTE_ACCURATE :
+				!strcmp(value, "greyscale") ? PALETTE_GREYSCALE :
+				!strcmp(value, "yellow_rgb") ? PALETTE_RGB :
+				!strcmp(value, "custom") ? PALETTE_CUSTOM :
+				!strcmp(value, "auto") ? PALETTE_AUTO : PALETTE_ORIGINAL;
+		} else if (customOption(config, key, value)) {
+			/* Custom channels are retained even when another palette is selected. */
 		} else if (!strncmp(key, "superwhizkid_", 13)) {
 			fprintf(stderr, "Config option %s=%s is not supported by standalone\n", key, value);
 		}
@@ -142,7 +231,8 @@ int main(int argc, char** argv) {
 		fprintf(stderr, "Usage: %s [--config FILE] BIOS CARTRIDGE\n", argv[0]);
 		return 2;
 	}
-	struct Config config = { 0 };
+	struct Config config = { .contrast = 8, .custom = {
+		{31, 63, 31}, {21, 42, 21}, {10, 21, 10}, {0, 0, 0}, {0, 0, 0} } };
 	char* basePath = NULL;
 	char* implicitPath = NULL;
 	if (!configPath) {
@@ -164,6 +254,7 @@ int main(int argc, char** argv) {
 	size_t biosSize = 0, romSize = 0;
 	uint8_t* bios = readFile(files[0], &biosSize);
 	uint8_t* rom = readFile(files[1], &romSize);
+	uint32_t crc = rom ? cartridgeCrc32(rom, romSize) : 0;
 	struct Gamate g;
 	gamateInit(&g);
 	bool loaded = bios && rom && gamateLoad(&g, rom, romSize, bios, biosSize);
@@ -203,7 +294,9 @@ int main(int argc, char** argv) {
 	int16_t samples[2048 * 2];
 	gamateSetAudio(&g, samples, 2048, 48000);
 	uint16_t pixels[GAMATE_WIDTH * GAMATE_HEIGHT];
-	const uint16_t palette[4] = { 0xffff, 0xad55, 0x52aa, 0x0000 };
+	uint16_t palette[4];
+	buildPalette(&config, crc, palette);
+	int32_t speakerBass = 0, speakerTreble[2] = { 0, 0 };
 	bool running = true, paused = false;
 	uint64_t nextFrame = SDL_GetPerformanceCounter();
 	const uint64_t frequency = SDL_GetPerformanceFrequency();
@@ -213,13 +306,22 @@ int main(int argc, char** argv) {
 			if (event.type == SDL_QUIT) running = false;
 			if (event.type == SDL_KEYDOWN && !event.key.repeat) {
 				if (event.key.keysym.sym == SDLK_ESCAPE) running = false;
-				if (event.key.keysym.sym == SDLK_F5) {
+				if (event.key.keysym.sym == SDLK_p) {
 					paused = !paused;
 					if (audio) SDL_ClearQueuedAudio(audio);
 				}
 				if (event.key.keysym.sym == SDLK_F2) {
 					gamateReset(&g);
+					speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
 					if (audio) SDL_ClearQueuedAudio(audio);
+				}
+				if (event.key.keysym.sym == SDLK_q && config.contrast > 1) {
+					config.contrast--;
+					buildPalette(&config, crc, palette);
+				}
+				if (event.key.keysym.sym == SDLK_w && config.contrast < 16) {
+					config.contrast++;
+					buildPalette(&config, crc, palette);
 				}
 			}
 		}
@@ -227,10 +329,28 @@ int main(int argc, char** argv) {
 		if (!paused) {
 			gamateRunFrame(&g);
 			size_t frames = g.audioCount < g.audioCapacity ? g.audioCount : g.audioCapacity;
-			if (config.mono) {
+			if (config.audio != AUDIO_STEREO) {
 				for (size_t i = 0; i < frames; i++) {
-					int16_t mono = (int16_t) (((int32_t) samples[i * 2] + samples[i * 2 + 1]) / 2);
-					samples[i * 2] = samples[i * 2 + 1] = mono;
+					int32_t mixed = ((int32_t) samples[i * 2] + samples[i * 2 + 1]) / 2;
+					if (config.audio == AUDIO_SPEAKER) {
+						speakerBass += (mixed - speakerBass) * 1262 / 32768;
+						mixed -= speakerBass;
+						for (unsigned stage = 0; stage < 2; stage++) {
+							speakerTreble[stage] += (mixed - speakerTreble[stage]) * 17828 / 32768;
+							mixed = speakerTreble[stage];
+						}
+						int32_t driven = mixed * 13 / 8;
+						int32_t sign = driven < 0 ? -1 : 1;
+						int32_t magnitude = driven < 0 ? -driven : driven;
+						if (magnitude > 15360) {
+							int32_t excess = magnitude - 15360;
+							magnitude = 15360 + excess * 15360 / (excess + 15360);
+						}
+						mixed = magnitude * sign;
+					}
+					if (mixed > 32767) mixed = 32767;
+					if (mixed < -32768) mixed = -32768;
+					samples[i * 2] = samples[i * 2 + 1] = (int16_t) mixed;
 				}
 			}
 			if (audio && SDL_GetQueuedAudioSize(audio) < 48000 * 4 / 5)
