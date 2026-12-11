@@ -14,13 +14,22 @@ known uncertainties are recorded in [`src/gamate/SOURCES.md`](src/gamate/SOURCES
 
 The SDL2 frontend currently supports running a cartridge with a supplied 4 KiB BIOS, keyboard
 input, and stereo audio. Debugger panels are planned and are not yet available. Install the SDL2
-development package, then build and run it with:
+development package and [build the standalone frontend](#build), then run it with:
 
 ```sh
-cmake -S . -B build -DSUPERWHIZKID_STANDALONE=ON
-cmake --build build --target superwhizkid-standalone
-./build/superwhizkid-standalone path/to/bios.bin path/to/cartridge.bin
+./build/superwhizkid-standalone BIOS CARTRIDGE
 ```
+
+Both arguments are required, in that order. `BIOS` is the path to a 4,096-byte Gamate BIOS image;
+`CARTRIDGE` is the path to the game ROM. Provide the files explicitly: the standalone frontend does
+not search a BIOS directory or use the libretro core's embedded BIOS. Relative paths are resolved
+from the current working directory. Quote paths containing spaces, for example:
+
+```sh
+./build/superwhizkid-standalone "path/to/bios.bin" "path/to/my game.bin"
+```
+
+There are currently no optional command-line arguments.
 
 Use the arrow keys for directions, X and Z for A and B, Enter for Start, and right Shift for
 Select. F5 pauses or resumes, F2 resets, and Escape exits.
@@ -159,6 +168,13 @@ ctest --test-dir build --output-on-failure
 ```
 
 The libretro core is produced as `build/superwhizkid_libretro.so`. 
+
+To build the standalone frontend, install the SDL2 development package and enable its CMake option:
+
+```sh
+cmake -S . -B build -DSUPERWHIZKID_STANDALONE=ON
+cmake --build build --target superwhizkid-standalone
+```
 
 For local compatibility testing with legally obtained images:
 
