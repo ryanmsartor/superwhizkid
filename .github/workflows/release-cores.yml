@@ -93,6 +93,28 @@ jobs:
             '
           cp build-arm64/superwhizkid_libretro.so output/cores64/
 
+      - name: Build ARM64 standalone
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}:/src" \
+            -w /src \
+            cores-arm64 \
+            bash -c '
+              set -euo pipefail
+              dpkg --add-architecture arm64
+              sed -i "s/^deb http/deb [arch=amd64] http/g" /etc/apt/sources.list
+              echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal main restricted universe multiverse" >> /etc/apt/sources.list
+              echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports focal-updates main restricted universe multiverse" >> /etc/apt/sources.list
+              apt-get update
+              apt-get install -y --no-install-recommends libsdl2-dev:arm64
+              cmake -S . -B build-standalone-arm64 -DCMAKE_BUILD_TYPE=Release \
+                -DSUPERWHIZKID_STANDALONE=ON
+              cmake --build build-standalone-arm64 --parallel "$(nproc)" --target superwhizkid-standalone
+            '
+          mkdir -p output/standalones
+          cp build-standalone-arm64/superwhizkid-standalone output/standalones/superwhizkid.arm64
+
       - name: Build ARMHF core
         run: |
           set -euo pipefail
@@ -109,6 +131,32 @@ jobs:
               cmake --build build-armhf --parallel "$(nproc)" --target superwhizkid_libretro
             '
           cp build-armhf/superwhizkid_libretro.so output/cores/
+
+      - name: Build ARMHF standalone
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}:/src" \
+            -w /src \
+            cores-armhf \
+            bash -c '
+              set -euo pipefail
+              dpkg --add-architecture armhf
+              printf "%s\\n" \
+                "deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports noble main universe" \
+                "deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports noble-updates main universe" \
+                "deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports noble-security main universe" \
+                > /etc/apt/sources.list.d/armhf.list
+              apt-get update
+              apt-get install -y --no-install-recommends libsdl2-dev:armhf
+              cmake -S . -B build-standalone-armhf -DCMAKE_BUILD_TYPE=Release \
+                -DSUPERWHIZKID_STANDALONE=ON \
+                -DSDL2_DIR=/usr/lib/arm-linux-gnueabihf/cmake/SDL2 \
+                -DCMAKE_C_FLAGS="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard"
+              cmake --build build-standalone-armhf --parallel "$(nproc)" --target superwhizkid-standalone
+            '
+          mkdir -p output/standalones
+          cp build-standalone-armhf/superwhizkid-standalone output/standalones/superwhizkid.arm32
 
       - name: Verify architectures and glibc floors
         run: |
@@ -149,6 +197,9 @@ jobs:
             require_floor "output/cores/$core.so" 2.23
           done
 
+          file output/standalones/superwhizkid.arm64 | grep -Eqi 'aarch64|ARM aarch64'
+          file output/standalones/superwhizkid.arm32 | grep -q 'ARM, EABI5'
+
       - name: Package spruce layout
         run: |
           set -euo pipefail
@@ -163,11 +214,14 @@ jobs:
           for directory in output/cores64 output/cores; do
             test -f "$directory/superwhizkid_libretro.so"
           done
+          test -x output/standalones/superwhizkid.arm64
+          test -x output/standalones/superwhizkid.arm32
           contents=""
           test -f output/cores64/superwhizkid_libretro.so && contents="$contents cores64/"
           test -f output/cores/superwhizkid_libretro.so && contents="$contents cores/"
           test -f output/bios/gamate_bios_swk.bin && contents="$contents bios/"
           test -f output/info/superwhizkid_libretro.info && contents="$contents info/"
+          test -f output/standalones/superwhizkid.arm64 && contents="$contents standalones/"
           if test -f output/cores64/superwhizkid_libretro.so || \
              test -f output/cores/superwhizkid_libretro.so; then
             cd output
@@ -196,7 +250,7 @@ jobs:
             --verify-tag \
             --draft \
             --title "$title" \
-            --notes "Spruce-compatible ARMHF and ARM64 single and dual libretro cores and the independently authored SWK replacement BIOS built from commit $GITHUB_SHA. Source and GPL license are available at this tag."
+            --notes "Spruce-compatible ARMHF and ARM64 libretro cores, ARMHF and ARM64 standalone frontends, and the independently authored SWK replacement BIOS built from commit $GITHUB_SHA. Source and GPL license are available at this tag."
           gh release upload "$RELEASE_TAG" superwhizkid_libretro.zip --clobber
 
       - name: Upload workflow artifact

@@ -192,7 +192,8 @@ tools/gamate-sweep.sh /path/to/gamate/files 1000 build/gamateboot
 ## Releases
 
 The manual **Build and package cores** GitHub Action builds spruce-compatible ARMHF and ARM64
-libretro cores and the independent SWK replacement BIOS, `gamate_bios_swk.bin`. Supply a release tag when
+libretro cores, ARMHF and ARM64 standalone frontends (`standalones/superwhizkid.arm32` and
+`standalones/superwhizkid.arm64`), and the independent SWK replacement BIOS, `gamate_bios_swk.bin`. Supply a release tag when
 invoking it; after both core builds, BIOS validation, and architecture/ABI checks pass, it creates
 or replaces that tag and uploads a combined package to a draft GitHub release.
 
