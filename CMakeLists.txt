@@ -25,7 +25,9 @@ target_compile_options(superwhizkid PRIVATE -O3)
 option(SUPERWHIZKID_STANDALONE "Build the SDL2 standalone frontend" OFF)
 if(SUPERWHIZKID_STANDALONE)
 	find_package(SDL2 REQUIRED)
-	add_executable(superwhizkid-standalone src/standalone/main.c)
+	add_executable(superwhizkid-standalone
+		src/standalone/main.c
+		src/standalone/browser.c)
 	target_compile_definitions(superwhizkid-standalone PRIVATE
 		SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")
 	target_link_libraries(superwhizkid-standalone PRIVATE superwhizkid SDL2::SDL2)
