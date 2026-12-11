@@ -92,6 +92,7 @@ if(SUPERWHIZKID_STANDALONE)
 		src/standalone/terminus-font.c
 		src/standalone/memorymap.c
 		src/standalone/vrammap.c
+		src/standalone/registers.c
 		src/standalone/controls.c
 		src/standalone/menubar.c
 		"${TERMINUS_BDF_EMBEDDED}")
@@ -108,6 +109,7 @@ if(SUPERWHIZKID_STANDALONE)
 		src/standalone/terminus-font.c
 		src/standalone/memorymap.c
 		src/standalone/vrammap.c
+		src/standalone/registers.c
 		"${TERMINUS_BDF_EMBEDDED}")
 	target_include_directories(gamatesuitest PRIVATE src src/standalone src/shared
 	"${CMAKE_CURRENT_BINARY_DIR}")

@@ -127,7 +127,7 @@ remote peer and requires a frontend implementing libretro's Netpacket interface.
 Build with SDL2 enabled, then launch the frontend:
 
 ```sh
-./build/superwhizkid-standalone [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] [--mem-map [dense]] [--vram-map]
+./build/superwhizkid-standalone [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] [--mem-map [dense]] [--vram-map] [--sys-state] [--lcd-uart-ay]
 ```
 
 All arguments are optional. Relative paths use the current working directory.
@@ -140,12 +140,14 @@ All arguments are optional. Relative paths use the current working directory.
 | `--game ROM` | Cartridge to load at startup; without it, the game browser opens |
 | `--mem-map [dense]` | Open the CPU memory map at startup; `dense` starts in condensed mode. This overrides saved map settings for this run |
 | `--vram-map` | Open the VRAM map at startup, overriding its saved setting for this run |
+| `--sys-state` | Open the system-state panel at startup, overriding its saved setting for this run |
+| `--lcd-uart-ay` | Open the LCD/UART/AY panel at startup, overriding its saved setting for this run |
 
 By default, configuration files are stored under `$HOME/.superwhizkid/`:
 
 | File | Contents |
 | --- | --- |
-| `superwhizkid.conf` | BIOS selection, last ROM directory, volume, mute state, window scale, keyboard bindings, CPU map visibility/density, and VRAM map visibility |
+| `superwhizkid.conf` | BIOS selection, last ROM directory, volume, mute state, window scale, keyboard bindings, CPU map visibility/density, VRAM map visibility, system-state panel visibility, and LCD/UART/AY panel visibility |
 | `superwhizkid.opt` | Shared `superwhizkid_*` options and custom palette channels |
 
 The directory and files are created when missing. Preference changes are saved automatically.
@@ -155,9 +157,11 @@ settings, window scaling, fullscreen, and a custom palette editor. The game brow
 and `.gam` cartridges, and can load the first `.bin` or `.gam` cartridge inside a `.zip` archive.
 The BIOS browser shows directories and files with the expected BIOS size.
 Both pause the current game while open. A selected BIOS takes effect on the next reset. Debug provides
-the full-framebuffer view, a scrollable CPU memory map with an optional condensed view, and a
-scrollable VRAM map. The VRAM map highlights the visible scroll area in red and fixed window rows in
-yellow. Manual map changes are saved to the preferences file; command-line overrides are not.
+the full-framebuffer view, a scrollable CPU memory map with an optional condensed view, a scrollable
+VRAM map, and independent system-state and LCD/UART/AY panels above and below the game. Each panel
+can be toggled and configured independently; both occupy the center between the maps when those are enabled. The
+VRAM map highlights the visible scroll area in red and fixed window rows in yellow. Manual debug-view
+changes are saved to the preferences file; command-line overrides are not.
 
 | Default key | Action |
 | --- | --- |

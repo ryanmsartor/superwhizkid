@@ -21,7 +21,8 @@ static const char* const videoEntries[] = {
 static const char* const audioEntries[] = { "VOLUME", "UNMUTE", "OUTPUT" };
 static const char* const controlsEntries[] = { "KEYBOARD" };
 static const char* const debugEntries[] = {
-	"FULL FRAMEBUFFER", "MEMORY MAP", "CONDENSED MAP", "VRAM MAP"
+	"FULL FRAMEBUFFER", "MEMORY MAP", "CONDENSED MAP", "VRAM MAP",
+	"SYSTEM STATE", "LCD/UART/AY"
 };
 static const char* const* const menuEntries[MENU_COUNT] = {
 	gameEntries, videoEntries, audioEntries, controlsEntries, debugEntries
@@ -303,7 +304,9 @@ int menubarHandleClick(struct Menubar* menu, int x, int y, int windowWidth, bool
 			return entry == 0 ? MENUBAR_ACTION_DEBUG_FULL_FRAMEBUFFER :
 				entry == 1 ? MENUBAR_ACTION_DEBUG_MEMORY_MAP :
 				entry == 2 ? MENUBAR_ACTION_DEBUG_CONDENSED_MAP :
-				entry == 3 ? MENUBAR_ACTION_DEBUG_VRAM_MAP : MENUBAR_ACTION_NONE;
+				entry == 3 ? MENUBAR_ACTION_DEBUG_VRAM_MAP :
+				entry == 4 ? MENUBAR_ACTION_DEBUG_SYSTEM_STATE :
+				entry == 5 ? MENUBAR_ACTION_DEBUG_LCD_UART_AY : MENUBAR_ACTION_NONE;
 		}
 		closeMenu(menu);
 		return MENUBAR_ACTION_NONE;
@@ -381,7 +384,8 @@ void menubarHandleMotion(struct Menubar* menu, int x, int y, int windowWidth, bo
 
 static void drawDropdown(SDL_Renderer* renderer, SDL_Rect rect,
 	const char* const* labels, unsigned count, int hovered, int selected,
-	int selectedSecond, int selectedThird, int selectedFourth) {
+	int selectedSecond, int selectedThird, int selectedFourth, int selectedFifth,
+	int selectedSixth) {
 	setMenuColor(renderer, 38, 43, 55);
 	SDL_RenderFillRect(renderer, &rect);
 	setMenuColor(renderer, 83, 91, 108);
@@ -394,7 +398,8 @@ static void drawDropdown(SDL_Renderer* renderer, SDL_Rect rect,
 			SDL_RenderFillRect(renderer, &highlight);
 		}
 		bool active = (int) i == selected || (int) i == selectedSecond ||
-			(int) i == selectedThird || (int) i == selectedFourth;
+			(int) i == selectedThird || (int) i == selectedFourth ||
+			(int) i == selectedFifth || (int) i == selectedSixth;
 		standaloneFontDrawText(renderer, labels[i], rect.x + 8,
 			y + (MENUBAR_ENTRY_HEIGHT - 6 * STANDALONE_FONT_SCALE) / 2,
 			active ? 169 : 220, active ? 220 : 225, active ? 174 : 233);
@@ -446,13 +451,15 @@ void menubarDraw(SDL_Renderer* renderer, const struct Menubar* menu, int windowW
 			const char* audioDisplayEntries[] = { "VOLUME", menu->muted ? "UNMUTE" : "MUTE", "OUTPUT" };
 			drawDropdown(renderer, dropdown, audioDisplayEntries,
 				menuEntryCounts[menu->active], menu->hoveredEntry,
-				menu->muted ? 1 : -1, -1, -1, -1);
+				menu->muted ? 1 : -1, -1, -1, -1, -1, -1);
 		} else drawDropdown(renderer, dropdown, menuEntries[menu->active],
 			menuEntryCounts[menu->active], menu->hoveredEntry,
 			menu->active == MENU_DEBUG && menu->fullFramebuffer ? 0 : -1,
 			menu->active == MENU_DEBUG && menu->memoryMap ? 1 : -1,
 			menu->active == MENU_DEBUG && menu->condensedMemoryMap ? 2 : -1,
-			menu->active == MENU_DEBUG && menu->vramMap ? 3 : -1);
+			menu->active == MENU_DEBUG && menu->vramMap ? 3 : -1,
+			menu->active == MENU_DEBUG && menu->systemState ? 4 : -1,
+			menu->active == MENU_DEBUG && menu->lcdUartAy ? 5 : -1);
 	}
 	if ((menu->active == MENU_VIDEO || menu->active == MENU_AUDIO ||
 		(menu->active == MENU_GAME && menu->submenu == SUBMENU_BIOS)) &&
@@ -473,7 +480,7 @@ void menubarDraw(SDL_Renderer* renderer, const struct Menubar* menu, int windowW
 					(menu->selectedVolume >= 0 ? menu->selectedVolume / 10 : -1) :
 				menu->submenu == SUBMENU_AUDIO_OUTPUT ? menu->selectedAudioOutput : -1;
 			drawDropdown(renderer, submenu, entries.labels, entries.count,
-				menu->hoveredSubentry, selected, -1, -1, -1);
+				menu->hoveredSubentry, selected, -1, -1, -1, -1, -1);
 		}
 	}
 }
@@ -489,6 +496,8 @@ void menubarInit(struct Menubar* menubar) {
 	menubar->memoryMap = false;
 	menubar->condensedMemoryMap = false;
 	menubar->vramMap = false;
+	menubar->systemState = false;
+	menubar->lcdUartAy = false;
 }
 
 bool menubarIsOpen(const struct Menubar* menubar) {
@@ -520,9 +529,11 @@ void menubarSetAudioSelection(struct Menubar* menubar, int volume, int output, b
 }
 
 void menubarSetDebugSelection(struct Menubar* menubar, bool fullFramebuffer, bool memoryMap,
-	bool condensedMemoryMap, bool vramMap) {
+	bool condensedMemoryMap, bool vramMap, bool systemState, bool lcdUartAy) {
 	menubar->fullFramebuffer = fullFramebuffer;
 	menubar->memoryMap = memoryMap;
 	menubar->condensedMemoryMap = condensedMemoryMap;
 	menubar->vramMap = vramMap;
+	menubar->systemState = systemState;
+	menubar->lcdUartAy = lcdUartAy;
 }

@@ -7,6 +7,7 @@
 #include "memorymap.h"
 #include "terminus-font.h"
 #include "vrammap.h"
+#include "registers.h"
 
 #include "core/gamate.h"
 
@@ -165,7 +166,7 @@ static void testMenubar(void) {
 	assert(!menubarIsOpen(&menu));
 	menubarSetVideoSelection(&menu, 2, 9, 3, 1);
 	menubarSetAudioSelection(&menu, 70, 1, true);
-	menubarSetDebugSelection(&menu, true, true, true, true);
+	menubarSetDebugSelection(&menu, true, true, true, true, true, true);
 	assert(menu.selectedPalette == 2 && menu.selectedContrast == 9 &&
 		menu.selectedGhosting == 3 && menu.selectedFlicker == 1);
 	assert(menu.selectedVolume == 70 && menu.selectedAudioOutput == 1 && menu.muted);
@@ -173,6 +174,8 @@ static void testMenubar(void) {
 	assert(menu.memoryMap);
 	assert(menu.condensedMemoryMap);
 	assert(menu.vramMap);
+	assert(menu.systemState);
+	assert(menu.lcdUartAy);
 
 	menubarHandleClick(&menu, tileX(0), 5, 800, false);
 	assert(menubarIsOpen(&menu));
@@ -230,6 +233,12 @@ static void testMenubar(void) {
 	menubarHandleClick(&menu, tileX(4), 5, 800, false);
 	assert(menubarHandleClick(&menu, tileX(4), menuRowY(3), 800, false) ==
 		MENUBAR_ACTION_DEBUG_VRAM_MAP);
+	menubarHandleClick(&menu, tileX(4), 5, 800, false);
+	assert(menubarHandleClick(&menu, tileX(4), menuRowY(4), 800, false) ==
+		MENUBAR_ACTION_DEBUG_SYSTEM_STATE);
+	menubarHandleClick(&menu, tileX(4), 5, 800, false);
+	assert(menubarHandleClick(&menu, tileX(4), menuRowY(5), 800, false) ==
+		MENUBAR_ACTION_DEBUG_LCD_UART_AY);
 
 	struct StandaloneMemoryMap memoryMap;
 	standaloneMemoryMapInit(&memoryMap);
@@ -331,7 +340,7 @@ static void testMenubar(void) {
 }
 
 static void testDrawing(void) {
-	SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, 800, 600, 32,
+	SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, 900, 600, 32,
 		SDL_PIXELFORMAT_RGBA32);
 	assert(surface);
 	SDL_Renderer* renderer = SDL_CreateSoftwareRenderer(surface);
@@ -366,9 +375,14 @@ static void testDrawing(void) {
 	struct StandaloneVramMap vramMap;
 	standaloneVramMapInit(&vramMap);
 	standaloneVramMapSetEnabled(&vramMap, true);
-	SDL_Rect vramRect = { 800 - STANDALONE_VRAM_MAP_WIDTH, MENUBAR_HEIGHT,
+	SDL_Rect vramRect = { 900 - STANDALONE_VRAM_MAP_WIDTH, MENUBAR_HEIGHT,
 		STANDALONE_VRAM_MAP_WIDTH, 600 - MENUBAR_HEIGHT };
 	standaloneVramMapDraw(renderer, &vramMap, &gamate, vramRect);
+	SDL_Rect registersRect = { STANDALONE_MEMORY_MAP_WIDTH, MENUBAR_HEIGHT,
+		372, STANDALONE_REGISTERS_PANEL_HEIGHT };
+	standaloneRegistersDrawSystem(renderer, &gamate, registersRect);
+	registersRect.y = 600 - STANDALONE_REGISTERS_PANEL_HEIGHT;
+	standaloneRegistersDrawPeripherals(renderer, &gamate, registersRect);
 	gamateFree(&gamate);
 	SDL_DestroyRenderer(renderer);
 	SDL_FreeSurface(surface);

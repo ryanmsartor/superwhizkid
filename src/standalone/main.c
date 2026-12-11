@@ -14,6 +14,7 @@
 #include "zip-rom.h"
 #include "memorymap.h"
 #include "vrammap.h"
+#include "registers.h"
 
 #include <SDL.h>
 #include <ctype.h>
@@ -38,7 +39,7 @@ struct FrontendPreferences {
 	char lastRomDirectory[PATH_MAX];
 	char biosPath[PATH_MAX];
 	unsigned volume, windowScale;
-	bool muted, memoryMap, memoryMapCondensed, vramMap;
+	bool muted, memoryMap, memoryMapCondensed, vramMap, systemState, lcdUartAy;
 	struct StandaloneControls controls;
 };
 
@@ -96,15 +97,24 @@ static unsigned displayHeight(const struct Config* config) {
 	return config->fullFramebuffer ? SWK_DEBUG_FRAMEBUFFER_HEIGHT : GAMATE_HEIGHT;
 }
 
+static int minimumContentWidth(unsigned contentWidth, bool statePanelsEnabled) {
+	int minimum = (int) contentWidth;
+	if (statePanelsEnabled && minimum < STANDALONE_REGISTERS_MIN_WIDTH)
+		minimum = STANDALONE_REGISTERS_MIN_WIDTH;
+	return minimum;
+}
+
 static void resizeWindowForScale(SDL_Window* window, bool fullscreen, unsigned scale,
 	unsigned contentWidth, unsigned contentHeight, int leftPanelWidth, int rightPanelWidth,
-	int* windowedWidth, int* windowedHeight) {
+	int topPanelHeight, int bottomPanelHeight, int* windowedWidth, int* windowedHeight) {
 	int panelWidth = leftPanelWidth + rightPanelWidth;
 	int width = (int) contentWidth * (int) scale + panelWidth;
-	int height = (int) contentHeight * (int) scale + MENUBAR_HEIGHT;
+	int height = (int) contentHeight * (int) scale + MENUBAR_HEIGHT +
+		topPanelHeight + bottomPanelHeight;
 	int minimumWidth = menubarMinimumWidth();
-	if (minimumWidth < (int) contentWidth + panelWidth)
-		minimumWidth = (int) contentWidth + panelWidth;
+	int gameMinimumWidth = minimumContentWidth(contentWidth,
+		topPanelHeight || bottomPanelHeight) + panelWidth;
+	if (minimumWidth < gameMinimumWidth) minimumWidth = gameMinimumWidth;
 	if (width < minimumWidth) width = minimumWidth;
 	*windowedWidth = width;
 	*windowedHeight = height;
@@ -112,9 +122,11 @@ static void resizeWindowForScale(SDL_Window* window, bool fullscreen, unsigned s
 }
 
 static SDL_Rect gameDestinationRect(int windowWidth, int windowHeight, bool reserveMenuBar,
-	int leftPanelWidth, int rightPanelWidth, unsigned contentWidth, unsigned contentHeight) {
+	int leftPanelWidth, int rightPanelWidth, int topPanelHeight, int bottomPanelHeight,
+	unsigned contentWidth, unsigned contentHeight) {
 	int menuOffset = reserveMenuBar ? MENUBAR_HEIGHT : 0;
-	int availableHeight = windowHeight - menuOffset;
+	int topOffset = menuOffset + topPanelHeight;
+	int availableHeight = windowHeight - topOffset - bottomPanelHeight;
 	if (availableHeight < 1) availableHeight = 1;
 	int availableWidth = windowWidth - leftPanelWidth - rightPanelWidth;
 	if (availableWidth < 1) availableWidth = 1;
@@ -124,7 +136,7 @@ static SDL_Rect gameDestinationRect(int windowWidth, int windowHeight, bool rese
 	int width = (int) (contentWidth * scale);
 	int height = (int) (contentHeight * scale);
 	return (SDL_Rect) { leftPanelWidth + (availableWidth - width) / 2,
-		menuOffset + (availableHeight - height) / 2, width, height };
+		topOffset + (availableHeight - height) / 2, width, height };
 }
 
 static int memoryMapPanelWidth(const struct StandaloneMemoryMap* memoryMap) {
@@ -135,32 +147,52 @@ static int vramMapPanelWidth(const struct StandaloneVramMap* vramMap) {
 	return standaloneVramMapIsEnabled(vramMap) ? STANDALONE_VRAM_MAP_WIDTH : 0;
 }
 
-static void updateWindowMinimumSize(SDL_Window* window, const struct Config* config,
-	const struct StandaloneMemoryMap* memoryMap, const struct StandaloneVramMap* vramMap) {
+static int systemStatePanelHeight(bool enabled) {
+	return enabled ? STANDALONE_REGISTERS_PANEL_HEIGHT : 0;
+}
+
+static int lcdUartAyPanelHeight(bool enabled) {
+	return enabled ? STANDALONE_REGISTERS_PANEL_HEIGHT : 0;
+}
+
+static int minimumWindowWidth(const struct Config* config,
+	const struct StandaloneMemoryMap* memoryMap, const struct StandaloneVramMap* vramMap,
+	bool systemStateEnabled, bool lcdUartAyEnabled) {
 	int minimumWidth = menubarMinimumWidth();
-	int gameMinimumWidth = (int) displayWidth(config) + memoryMapPanelWidth(memoryMap) +
+	int gameMinimumWidth = minimumContentWidth(displayWidth(config),
+		systemStateEnabled || lcdUartAyEnabled) +
+		memoryMapPanelWidth(memoryMap) +
 		vramMapPanelWidth(vramMap);
-	if (minimumWidth < gameMinimumWidth) minimumWidth = gameMinimumWidth;
-	SDL_SetWindowMinimumSize(window, minimumWidth,
-		(int) displayHeight(config) + MENUBAR_HEIGHT);
+	return minimumWidth < gameMinimumWidth ? gameMinimumWidth : minimumWidth;
+}
+
+static void updateWindowMinimumSize(SDL_Window* window, const struct Config* config,
+	const struct StandaloneMemoryMap* memoryMap, const struct StandaloneVramMap* vramMap,
+	bool systemStateEnabled, bool lcdUartAyEnabled) {
+	SDL_SetWindowMinimumSize(window,
+		minimumWindowWidth(config, memoryMap, vramMap, systemStateEnabled, lcdUartAyEnabled),
+		(int) displayHeight(config) + MENUBAR_HEIGHT +
+		systemStatePanelHeight(systemStateEnabled) + lcdUartAyPanelHeight(lcdUartAyEnabled));
 }
 
 static int windowWidthForMapPanels(int windowWidth, int windowHeight, bool reserveMenuBar,
 	int oldLeftWidth, int newLeftWidth, int oldRightWidth, int newRightWidth,
-	const struct Config* config) {
+	int topPanelHeight, int bottomPanelHeight, const struct Config* config) {
 	int oldPanelWidth = oldLeftWidth + oldRightWidth;
 	int newPanelWidth = newLeftWidth + newRightWidth;
 	int width;
 	if (newPanelWidth > oldPanelWidth) {
 		SDL_Rect game = gameDestinationRect(windowWidth, windowHeight, reserveMenuBar,
-			oldLeftWidth, oldRightWidth, displayWidth(config), displayHeight(config));
+			oldLeftWidth, oldRightWidth, topPanelHeight, bottomPanelHeight,
+			displayWidth(config), displayHeight(config));
 		width = game.w + newPanelWidth;
 	} else {
 		width = windowWidth - oldPanelWidth + newPanelWidth;
 	}
 	int minimumWidth = menubarMinimumWidth();
-	if (minimumWidth < (int) displayWidth(config) + newPanelWidth)
-		minimumWidth = (int) displayWidth(config) + newPanelWidth;
+	int gameMinimumWidth = minimumContentWidth(displayWidth(config),
+		topPanelHeight || bottomPanelHeight) + newPanelWidth;
+	if (minimumWidth < gameMinimumWidth) minimumWidth = gameMinimumWidth;
 	return width < minimumWidth ? minimumWidth : width;
 }
 
@@ -271,7 +303,8 @@ static void refreshVideoOptions(const struct Config* config, uint32_t crc,
 
 static void updateMenubarSelection(struct Menubar* menubar, const struct Config* config,
 	const struct FrontendPreferences* preferences, const struct StandaloneMemoryMap* memoryMap,
-	const struct StandaloneVramMap* vramMap) {
+	const struct StandaloneVramMap* vramMap, bool systemStateEnabled,
+	bool lcdUartAyEnabled) {
 	static const unsigned paletteOptions[6] = {
 		SWK_PALETTE_ORIGINAL, SWK_PALETTE_AUTO, SWK_PALETTE_ACCURATE,
 		SWK_PALETTE_GREYSCALE, SWK_PALETTE_YELLOW_RGB, SWK_PALETTE_CUSTOM
@@ -287,7 +320,7 @@ static void updateMenubarSelection(struct Menubar* menubar, const struct Config*
 	menubarSetDebugSelection(menubar, config->fullFramebuffer,
 		standaloneMemoryMapIsEnabled(memoryMap),
 		standaloneMemoryMapIsCondensed(memoryMap),
-		standaloneVramMapIsEnabled(vramMap));
+		standaloneVramMapIsEnabled(vramMap), systemStateEnabled, lcdUartAyEnabled);
 }
 
 static bool createDefaultConfigFile(const char* path, const char* defaults) {
@@ -348,6 +381,8 @@ static bool createPreferencesFile(const char* path) {
 		"memory_map = off\n"
 		"memory_map_condensed = off\n"
 		"vram_map = off\n"
+		"system_state = off\n"
+		"lcd_uart_ay = off\n"
 		"keyboard_up = Up\n"
 		"keyboard_down = Down\n"
 		"keyboard_left = Left\n"
@@ -481,6 +516,10 @@ static bool loadPreferences(const char* path, struct FrontendPreferences* prefer
 			preferences->memoryMapCondensed = preferenceEnabled(value);
 		} else if (!strcmp(key, "vram_map")) {
 			preferences->vramMap = preferenceEnabled(value);
+		} else if (!strcmp(key, "system_state")) {
+			preferences->systemState = preferenceEnabled(value);
+		} else if (!strcmp(key, "lcd_uart_ay")) {
+			preferences->lcdUartAy = preferenceEnabled(value);
 		} else {
 			int action = standaloneControlsActionFromConfigKey(key);
 			if (action >= 0) {
@@ -521,12 +560,16 @@ static bool savePreferences(const char* path, const struct FrontendPreferences* 
 		"window_scale = %u\n"
 		"memory_map = %s\n"
 		"memory_map_condensed = %s\n"
-		"vram_map = %s\n",
+		"vram_map = %s\n"
+		"system_state = %s\n"
+		"lcd_uart_ay = %s\n",
 		preferences->lastRomDirectory, preferences->biosPath, preferences->volume,
 		preferences->muted ? "on" : "off", preferences->windowScale,
 		preferences->memoryMap ? "on" : "off",
 		preferences->memoryMapCondensed ? "on" : "off",
-		preferences->vramMap ? "on" : "off") >= 0;
+		preferences->vramMap ? "on" : "off",
+		preferences->systemState ? "on" : "off",
+		preferences->lcdUartAy ? "on" : "off") >= 0;
 	for (int action = 0; ok && action < SWK_CONTROL_COUNT; ++action) {
 		char keyName[64];
 		standaloneControlsKeyName(standaloneControlsGetKey(&preferences->controls, action),
@@ -926,6 +969,7 @@ int main(int argc, char** argv) {
 	const char* biosPath = NULL;
 	const char* cartridgePath = NULL;
 	bool hasMemoryMapArg = false, memoryMapDenseArg = false, hasVramMapArg = false;
+	bool hasSystemStateArg = false, hasLcdUartAyArg = false;
 	bool invalidArgs = false;
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "--conf") && i + 1 < argc && !confPath)
@@ -944,6 +988,10 @@ int main(int argc, char** argv) {
 			}
 		} else if (!strcmp(argv[i], "--vram-map") && !hasVramMapArg) {
 			hasVramMapArg = true;
+		} else if (!strcmp(argv[i], "--sys-state") && !hasSystemStateArg) {
+			hasSystemStateArg = true;
+		} else if (!strcmp(argv[i], "--lcd-uart-ay") && !hasLcdUartAyArg) {
+			hasLcdUartAyArg = true;
 		} else {
 			invalidArgs = true;
 			break;
@@ -952,7 +1000,7 @@ int main(int argc, char** argv) {
 	if (invalidArgs) {
 		fprintf(stderr,
 			"Usage: %s [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] "
-			"[--mem-map [dense]] [--vram-map]\n",
+			"[--mem-map [dense]] [--vram-map] [--sys-state] [--lcd-uart-ay]\n",
 			argv[0]);
 		return 2;
 	}
@@ -969,6 +1017,8 @@ int main(int argc, char** argv) {
 	bool configOk = createOptionFile(optPath) && loadConfig(optPath, &config) &&
 		createPreferencesFile(confPath) && loadPreferences(confPath, &preferences);
 	if (!configOk) return 1;
+	bool systemStateEnabled = hasSystemStateArg ? true : preferences.systemState;
+	bool lcdUartAyEnabled = hasLcdUartAyArg ? true : preferences.lcdUartAy;
 	standaloneControlsSetTapLatch(&preferences.controls, config.tapLatch);
 	struct SwkTapLatch tapLatchState = { 0 };
 	size_t biosSize = GAMATE_BIOS_SIZE, romSize = 0;
@@ -1028,17 +1078,18 @@ int main(int argc, char** argv) {
 	}
 	int initialWidth = (int) displayWidth(&config) * (int) preferences.windowScale +
 		memoryMapPanelWidth(&memoryMap) + vramMapPanelWidth(&vramMap);
-	int initialHeight = (int) displayHeight(&config) * (int) preferences.windowScale + MENUBAR_HEIGHT;
-	int minimumWidth = menubarMinimumWidth();
-	if (minimumWidth < (int) displayWidth(&config) + memoryMapPanelWidth(&memoryMap) +
-		vramMapPanelWidth(&vramMap))
-		minimumWidth = (int) displayWidth(&config) + memoryMapPanelWidth(&memoryMap) +
-			vramMapPanelWidth(&vramMap);
+	int systemPanelHeight = systemStatePanelHeight(systemStateEnabled);
+	int peripheralPanelHeight = lcdUartAyPanelHeight(lcdUartAyEnabled);
+	int initialHeight = (int) displayHeight(&config) * (int) preferences.windowScale +
+		MENUBAR_HEIGHT + systemPanelHeight + peripheralPanelHeight;
+	int minimumWidth = minimumWindowWidth(&config, &memoryMap, &vramMap,
+		systemStateEnabled, lcdUartAyEnabled);
 	if (initialWidth < minimumWidth) initialWidth = minimumWidth;
 	SDL_Window* window = SDL_CreateWindow("superwhizkid v" SUPERWHIZKID_VERSION,
 		SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
 		initialWidth, initialHeight, SDL_WINDOW_RESIZABLE);
-	if (window) updateWindowMinimumSize(window, &config, &memoryMap, &vramMap);
+	if (window) updateWindowMinimumSize(window, &config, &memoryMap, &vramMap,
+		systemStateEnabled, lcdUartAyEnabled);
 	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
 	SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, -1, 0) : NULL;
 	SDL_Texture* texture = renderer ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565,
@@ -1357,6 +1408,8 @@ int main(int argc, char** argv) {
 						resizeWindowForScale(window, fullscreen, (unsigned) scale,
 							displayWidth(&config), displayHeight(&config),
 							memoryMapPanelWidth(&memoryMap), vramMapPanelWidth(&vramMap),
+							systemStatePanelHeight(systemStateEnabled),
+							lcdUartAyPanelHeight(lcdUartAyEnabled),
 							&windowedWidth, &windowedHeight);
 						preferences.windowScale = (unsigned) scale;
 						savePreferences(confPath, &preferences);
@@ -1398,10 +1451,13 @@ int main(int argc, char** argv) {
 					if (audio) SDL_ClearQueuedAudio(audio);
 				} else if (action == MENUBAR_ACTION_DEBUG_FULL_FRAMEBUFFER) {
 					config.fullFramebuffer = !config.fullFramebuffer;
-					updateWindowMinimumSize(window, &config, &memoryMap, &vramMap);
+					updateWindowMinimumSize(window, &config, &memoryMap, &vramMap,
+						systemStateEnabled, lcdUartAyEnabled);
 					resizeWindowForScale(window, fullscreen, preferences.windowScale,
 						displayWidth(&config), displayHeight(&config), memoryMapPanelWidth(&memoryMap),
 						vramMapPanelWidth(&vramMap),
+						systemStatePanelHeight(systemStateEnabled),
+						lcdUartAyPanelHeight(lcdUartAyEnabled),
 						&windowedWidth, &windowedHeight);
 					swkLcdPresentationSnap(&lcdPresentation, 0);
 				} else if (action == MENUBAR_ACTION_DEBUG_MEMORY_MAP) {
@@ -1411,17 +1467,25 @@ int main(int argc, char** argv) {
 					int rightWidth = vramMapPanelWidth(&vramMap);
 					if (fullscreen) {
 						windowedWidth = windowWidthForMapPanels(windowedWidth, windowedHeight,
-							true, oldLeftWidth, newLeftWidth, rightWidth, rightWidth, &config);
+							true, oldLeftWidth, newLeftWidth, rightWidth, rightWidth,
+							systemStatePanelHeight(systemStateEnabled),
+							lcdUartAyPanelHeight(lcdUartAyEnabled), &config);
 					} else {
 						SDL_GetWindowSize(window, &windowWidth, &windowHeight);
 						windowedWidth = windowWidthForMapPanels(windowWidth, windowHeight,
-							true, oldLeftWidth, newLeftWidth, rightWidth, rightWidth, &config);
+							true, oldLeftWidth, newLeftWidth, rightWidth, rightWidth,
+							systemStatePanelHeight(systemStateEnabled),
+							lcdUartAyPanelHeight(lcdUartAyEnabled), &config);
 						windowedHeight = windowHeight;
 					}
 					standaloneMemoryMapSetEnabled(&memoryMap, !wasEnabled);
 					preferences.memoryMap = !wasEnabled;
 					savePreferences(confPath, &preferences);
-					updateWindowMinimumSize(window, &config, &memoryMap, &vramMap);
+					updateWindowMinimumSize(window, &config, &memoryMap, &vramMap,
+						systemStateEnabled, lcdUartAyEnabled);
+					int minimumWidth = minimumWindowWidth(&config, &memoryMap, &vramMap,
+						systemStateEnabled, lcdUartAyEnabled);
+					if (windowedWidth < minimumWidth) windowedWidth = minimumWidth;
 					if (!fullscreen) SDL_SetWindowSize(window, windowedWidth, windowedHeight);
 				} else if (action == MENUBAR_ACTION_DEBUG_CONDENSED_MAP) {
 					preferences.memoryMapCondensed = !standaloneMemoryMapIsCondensed(&memoryMap);
@@ -1434,17 +1498,49 @@ int main(int argc, char** argv) {
 					int newRightWidth = wasEnabled ? 0 : STANDALONE_VRAM_MAP_WIDTH;
 					if (fullscreen) {
 						windowedWidth = windowWidthForMapPanels(windowedWidth, windowedHeight,
-							true, leftWidth, leftWidth, oldRightWidth, newRightWidth, &config);
+							true, leftWidth, leftWidth, oldRightWidth, newRightWidth,
+							systemStatePanelHeight(systemStateEnabled),
+							lcdUartAyPanelHeight(lcdUartAyEnabled), &config);
 					} else {
 						SDL_GetWindowSize(window, &windowWidth, &windowHeight);
 						windowedWidth = windowWidthForMapPanels(windowWidth, windowHeight,
-							true, leftWidth, leftWidth, oldRightWidth, newRightWidth, &config);
+							true, leftWidth, leftWidth, oldRightWidth, newRightWidth,
+							systemStatePanelHeight(systemStateEnabled),
+							lcdUartAyPanelHeight(lcdUartAyEnabled), &config);
 						windowedHeight = windowHeight;
 					}
 					standaloneVramMapSetEnabled(&vramMap, !wasEnabled);
 					preferences.vramMap = !wasEnabled;
 					savePreferences(confPath, &preferences);
-					updateWindowMinimumSize(window, &config, &memoryMap, &vramMap);
+					updateWindowMinimumSize(window, &config, &memoryMap, &vramMap,
+						systemStateEnabled, lcdUartAyEnabled);
+					if (!fullscreen) SDL_SetWindowSize(window, windowedWidth, windowedHeight);
+				} else if (action == MENUBAR_ACTION_DEBUG_SYSTEM_STATE ||
+					action == MENUBAR_ACTION_DEBUG_LCD_UART_AY) {
+					int oldHeight = systemStatePanelHeight(systemStateEnabled) +
+						lcdUartAyPanelHeight(lcdUartAyEnabled);
+					if (action == MENUBAR_ACTION_DEBUG_SYSTEM_STATE) {
+						systemStateEnabled = !systemStateEnabled;
+						preferences.systemState = systemStateEnabled;
+					} else {
+						lcdUartAyEnabled = !lcdUartAyEnabled;
+						preferences.lcdUartAy = lcdUartAyEnabled;
+					}
+					int newHeight = systemStatePanelHeight(systemStateEnabled) +
+						lcdUartAyPanelHeight(lcdUartAyEnabled);
+					if (fullscreen) {
+						windowedHeight += newHeight - oldHeight;
+					} else {
+						SDL_GetWindowSize(window, &windowWidth, &windowHeight);
+						windowedWidth = windowWidth;
+						windowedHeight = windowHeight + newHeight - oldHeight;
+					}
+					savePreferences(confPath, &preferences);
+					updateWindowMinimumSize(window, &config, &memoryMap, &vramMap,
+						systemStateEnabled, lcdUartAyEnabled);
+					int minimumWidth = minimumWindowWidth(&config, &memoryMap, &vramMap,
+						systemStateEnabled, lcdUartAyEnabled);
+					if (windowedWidth < minimumWidth) windowedWidth = minimumWidth;
 					if (!fullscreen) SDL_SetWindowSize(window, windowedWidth, windowedHeight);
 				} else if (action == MENUBAR_ACTION_BIOS_BUILTIN) {
 					if (rememberBiosSelection(&preferences, "builtin", confPath)) {
@@ -1592,21 +1688,34 @@ int main(int argc, char** argv) {
 			int mouseY;
 			SDL_GetMouseState(NULL, &mouseY);
 			bool menuBarVisible = !fullscreen || menubarIsOpen(&menubar) || mouseY < MENUBAR_HEIGHT;
-			updateMenubarSelection(&menubar, &config, &preferences, &memoryMap, &vramMap);
+			updateMenubarSelection(&menubar, &config, &preferences, &memoryMap, &vramMap,
+				systemStateEnabled, lcdUartAyEnabled);
 			int mapWidth = memoryMapPanelWidth(&memoryMap);
 			int vramWidth = vramMapPanelWidth(&vramMap);
+			int topPanelHeight = systemStatePanelHeight(systemStateEnabled);
+			int bottomPanelHeight = lcdUartAyPanelHeight(lcdUartAyEnabled);
 			SDL_Rect gameRect = gameDestinationRect(windowWidth, windowHeight, !fullscreen,
-				mapWidth, vramWidth, contentWidth, contentHeight);
+				mapWidth, vramWidth, topPanelHeight, bottomPanelHeight,
+				contentWidth, contentHeight);
 			SDL_RenderCopy(renderer, texture, &source, &gameRect);
+			if (topPanelHeight || bottomPanelHeight) {
+				int panelY = fullscreen ? 0 : MENUBAR_HEIGHT;
+				int centerWidth = windowWidth - mapWidth - vramWidth;
+				SDL_Rect topPanel = { mapWidth, panelY, centerWidth, topPanelHeight };
+				SDL_Rect bottomPanel = { mapWidth, windowHeight - bottomPanelHeight,
+					centerWidth, bottomPanelHeight };
+				if (topPanelHeight) standaloneRegistersDrawSystem(renderer, &g, topPanel);
+				if (bottomPanelHeight)
+					standaloneRegistersDrawPeripherals(renderer, &g, bottomPanel);
+			}
+			int panelTop = !fullscreen || menuBarVisible ? MENUBAR_HEIGHT : 0;
 			if (mapWidth) {
-				int mapTop = menuBarVisible ? MENUBAR_HEIGHT : 0;
-				SDL_Rect mapRect = { 0, mapTop, mapWidth, windowHeight - mapTop };
+				SDL_Rect mapRect = { 0, panelTop, mapWidth, windowHeight - panelTop };
 				standaloneMemoryMapDraw(renderer, &memoryMap, &g, mapRect);
 			}
 			if (vramWidth) {
-				int mapTop = menuBarVisible ? MENUBAR_HEIGHT : 0;
-				SDL_Rect mapRect = { windowWidth - vramWidth, mapTop, vramWidth,
-					windowHeight - mapTop };
+				SDL_Rect mapRect = { windowWidth - vramWidth, panelTop, vramWidth,
+					windowHeight - panelTop };
 				standaloneVramMapDraw(renderer, &vramMap, &g, mapRect);
 			}
 			if (paused) drawPausedBadge(renderer, &gameRect);

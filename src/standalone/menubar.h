@@ -31,7 +31,9 @@ enum {
 	MENUBAR_ACTION_DEBUG_FULL_FRAMEBUFFER = 900,
 	MENUBAR_ACTION_DEBUG_MEMORY_MAP = 901,
 	MENUBAR_ACTION_DEBUG_CONDENSED_MAP = 902,
-	MENUBAR_ACTION_DEBUG_VRAM_MAP = 903
+	MENUBAR_ACTION_DEBUG_VRAM_MAP = 903,
+	MENUBAR_ACTION_DEBUG_SYSTEM_STATE = 904,
+	MENUBAR_ACTION_DEBUG_LCD_UART_AY = 905
 };
 
 struct Menubar {
@@ -39,6 +41,7 @@ struct Menubar {
 	int selectedPalette, selectedContrast, selectedGhosting, selectedFlicker;
 	int selectedVolume, selectedAudioOutput;
 	bool muted, fullFramebuffer, memoryMap, condensedMemoryMap, vramMap;
+	bool systemState, lcdUartAy;
 };
 
 void menubarInit(struct Menubar* menubar);
@@ -49,7 +52,7 @@ void menubarSetVideoSelection(struct Menubar* menubar, int palette, int contrast
 	int ghosting, int flicker);
 void menubarSetAudioSelection(struct Menubar* menubar, int volume, int output, bool muted);
 void menubarSetDebugSelection(struct Menubar* menubar, bool fullFramebuffer, bool memoryMap,
-	bool condensedMemoryMap, bool vramMap);
+	bool condensedMemoryMap, bool vramMap, bool systemState, bool lcdUartAy);
 int menubarMinimumWidth(void);
 int menubarHandleClick(struct Menubar* menubar, int x, int y,
 	int windowWidth, bool gamePaused);
