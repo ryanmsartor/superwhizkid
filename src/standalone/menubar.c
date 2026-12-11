@@ -139,8 +139,44 @@ static SDL_Rect submenuRect(const struct Menubar* menu, int windowWidth) {
 	int x = parent.x + parent.w;
 	if (x + width > windowWidth) x = parent.x - width;
 	if (x < 0) x = 0;
+	int headerHeight = menu->submenu == SUBMENU_PALETTE ? MENUBAR_ENTRY_HEIGHT : 0;
 	return (SDL_Rect) { x, parent.y + 2 + menu->hoveredEntry * MENUBAR_ENTRY_HEIGHT,
-		width, (int) entries.count * MENUBAR_ENTRY_HEIGHT + 4 };
+		width, (int) entries.count * MENUBAR_ENTRY_HEIGHT + 4 + headerHeight };
+}
+
+static SDL_Rect paletteSubmenuCloseButton(SDL_Rect rect) {
+	return (SDL_Rect) { rect.x + rect.w - 27, rect.y + 3, 22, 18 };
+}
+
+static void drawPaletteSubmenu(SDL_Renderer* renderer, SDL_Rect rect, int hovered) {
+	setMenuColor(renderer, 38, 43, 55);
+	SDL_RenderFillRect(renderer, &rect);
+	setMenuColor(renderer, 83, 91, 108);
+	SDL_RenderDrawRect(renderer, &rect);
+	standaloneFontDrawText(renderer, "PALETTE", rect.x + 8,
+		rect.y + (MENUBAR_ENTRY_HEIGHT - 6 * STANDALONE_FONT_SCALE) / 2,
+		240, 243, 248);
+	int mouseX, mouseY;
+	SDL_GetMouseState(&mouseX, &mouseY);
+	SDL_Rect close = paletteSubmenuCloseButton(rect);
+	bool closeHovered = mouseX >= close.x && mouseX < close.x + close.w &&
+		mouseY >= close.y && mouseY < close.y + close.h;
+	setMenuColor(renderer, closeHovered ? 112 : 58, closeHovered ? 65 : 68,
+		closeHovered ? 75 : 80);
+	SDL_RenderFillRect(renderer, &close);
+	setMenuColor(renderer, 110, 123, 143);
+	SDL_RenderDrawRect(renderer, &close);
+	standaloneFontDrawText(renderer, "X", close.x + 5, close.y + 3, 240, 243, 248);
+	for (unsigned i = 0; i < sizeof(paletteEntries) / sizeof(*paletteEntries); ++i) {
+		int y = rect.y + MENUBAR_ENTRY_HEIGHT + 2 + (int) i * MENUBAR_ENTRY_HEIGHT;
+		if ((int) i == hovered) {
+			SDL_Rect highlight = { rect.x + 1, y, rect.w - 2, MENUBAR_ENTRY_HEIGHT };
+			setMenuColor(renderer, 68, 81, 101);
+			SDL_RenderFillRect(renderer, &highlight);
+		}
+		standaloneFontDrawText(renderer, paletteEntries[i], rect.x + 8,
+			y + (MENUBAR_ENTRY_HEIGHT - 6 * STANDALONE_FONT_SCALE) / 2, 220, 225, 233);
+	}
 }
 
 static void closeMenu(struct Menubar* menu) {
@@ -162,6 +198,14 @@ int menubarHandleClick(struct Menubar* menu, int x, int y, int windowWidth, bool
 		return MENUBAR_ACTION_NONE;
 	}
 	if (menu->active < 0) return MENUBAR_ACTION_NONE;
+	if (menu->active == MENU_VIDEO && menu->submenu == SUBMENU_PALETTE) {
+		SDL_Rect submenu = submenuRect(menu, windowWidth);
+		SDL_Rect close = paletteSubmenuCloseButton(submenu);
+		if (x >= close.x && x < close.x + close.w && y >= close.y && y < close.y + close.h) {
+			closeMenu(menu);
+			return MENUBAR_ACTION_NONE;
+		}
+	}
 	SDL_Rect dropdown = menuDropdownRect(menu->active, windowWidth);
 	if (x >= dropdown.x && x < dropdown.x + dropdown.w &&
 		y >= dropdown.y + 2 && y < dropdown.y + dropdown.h - 2) {
@@ -191,9 +235,10 @@ int menubarHandleClick(struct Menubar* menu, int x, int y, int windowWidth, bool
 	if (menu->active == MENU_VIDEO && menu->submenu != SUBMENU_NONE) {
 		struct SubmenuEntries entries = submenuEntries(menu->submenu);
 		SDL_Rect submenu = submenuRect(menu, windowWidth);
+		int headerHeight = menu->submenu == SUBMENU_PALETTE ? MENUBAR_ENTRY_HEIGHT : 0;
 		if (x >= submenu.x && x < submenu.x + submenu.w &&
-			y >= submenu.y + 2 && y < submenu.y + submenu.h - 2) {
-			int entry = (y - submenu.y - 2) / MENUBAR_ENTRY_HEIGHT;
+			y >= submenu.y + 2 + headerHeight && y < submenu.y + submenu.h - 2) {
+			int entry = (y - submenu.y - 2 - headerHeight) / MENUBAR_ENTRY_HEIGHT;
 			if (entry >= 0 && entry < (int) entries.count) {
 				int action = MENUBAR_ACTION_NONE;
 				switch (menu->submenu) {
@@ -229,9 +274,15 @@ void menubarHandleMotion(struct Menubar* menu, int x, int y, int windowWidth, bo
 	if (menu->active == MENU_VIDEO && menu->submenu != SUBMENU_NONE) {
 		struct SubmenuEntries entries = submenuEntries(menu->submenu);
 		SDL_Rect submenu = submenuRect(menu, windowWidth);
+		int headerHeight = menu->submenu == SUBMENU_PALETTE ? MENUBAR_ENTRY_HEIGHT : 0;
+		if (x >= submenu.x && x < submenu.x + submenu.w &&
+			y >= submenu.y && y < submenu.y + headerHeight + 2) {
+			menu->hoveredSubentry = -1;
+			return;
+		}
 		if (x >= submenu.x && x < submenu.x + submenu.w && y >= submenu.y + 2 &&
-			y < submenu.y + 2 + (int) entries.count * MENUBAR_ENTRY_HEIGHT) {
-			menu->hoveredSubentry = (y - submenu.y - 2) / MENUBAR_ENTRY_HEIGHT;
+			y < submenu.y + 2 + headerHeight + (int) entries.count * MENUBAR_ENTRY_HEIGHT) {
+			menu->hoveredSubentry = (y - submenu.y - 2 - headerHeight) / MENUBAR_ENTRY_HEIGHT;
 			return;
 		}
 	}
@@ -279,7 +330,9 @@ void menubarDraw(SDL_Renderer* renderer, const struct Menubar* menu, int windowW
 	if (menu->active == MENU_VIDEO && menu->submenu != SUBMENU_NONE) {
 		struct SubmenuEntries entries = submenuEntries(menu->submenu);
 		SDL_Rect submenu = submenuRect(menu, windowWidth);
-		drawDropdown(renderer, submenu, entries.labels, entries.count, menu->hoveredSubentry);
+		if (menu->submenu == SUBMENU_PALETTE)
+			drawPaletteSubmenu(renderer, submenu, menu->hoveredSubentry);
+		else drawDropdown(renderer, submenu, entries.labels, entries.count, menu->hoveredSubentry);
 	}
 }
 

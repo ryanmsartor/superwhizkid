@@ -332,6 +332,26 @@ static void browserLayout(int windowWidth, int windowHeight, SDL_Rect* panel,
 	*visibleRows = listHeight > 0 ? (unsigned) (listHeight / MENUBAR_ENTRY_HEIGHT) : 1;
 }
 
+static SDL_Rect panelCloseButton(SDL_Rect panel) {
+	return (SDL_Rect) { panel.x + panel.w - 32, panel.y + 5, 24, 18 };
+}
+
+static bool pointInRect(int x, int y, SDL_Rect rect) {
+	return x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
+}
+
+static void drawPanelCloseButton(SDL_Renderer* renderer, SDL_Rect button) {
+	int mouseX, mouseY;
+	SDL_GetMouseState(&mouseX, &mouseY);
+	bool hovered = mouseX >= button.x && mouseX < button.x + button.w &&
+		mouseY >= button.y && mouseY < button.y + button.h;
+	setColor(renderer, hovered ? 112 : 58, hovered ? 65 : 68, hovered ? 75 : 80);
+	SDL_RenderFillRect(renderer, &button);
+	setColor(renderer, 110, 123, 143);
+	SDL_RenderDrawRect(renderer, &button);
+	standaloneFontDrawText(renderer, "X", button.x + 6, button.y + 3, 240, 243, 248);
+}
+
 static void drawBrowser(SDL_Renderer* renderer, struct Browser* browser,
 	int windowWidth, int windowHeight) {
 	SDL_Rect panel;
@@ -344,6 +364,7 @@ static void drawBrowser(SDL_Renderer* renderer, struct Browser* browser,
 	setColor(renderer, 83, 91, 108);
 	SDL_RenderDrawRect(renderer, &panel);
 	standaloneFontDrawText(renderer, "LOAD GAME", panel.x + 10, panel.y + 8, 240, 243, 248);
+	drawPanelCloseButton(renderer, panelCloseButton(panel));
 	drawBrowserText(renderer, browser->directory, panel.x + 10, panel.y + 30,
 		panel.w - 20, 174, 185, 201, true);
 	setColor(renderer, 60, 67, 80);
@@ -437,6 +458,7 @@ static void drawCustomPaletteEditor(SDL_Renderer* renderer, int windowWidth, int
 	SDL_RenderDrawRect(renderer, &panel);
 	standaloneFontDrawText(renderer, "CUSTOM PALETTE", panel.x + 10, panel.y + 8,
 		240, 243, 248);
+	drawPanelCloseButton(renderer, panelCloseButton(panel));
 	int labelWidth = 88;
 	int channelWidth = (panel.w - labelWidth - 20) / 3;
 	for (unsigned channel = 0; channel < 3; ++channel)
@@ -680,19 +702,30 @@ int main(int argc, char** argv) {
 			}
 			if (browserOpen) {
 				if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
-					int index = browserMouseEntry(&browser, windowWidth, windowHeight,
-						event.button.x, event.button.y);
-					if (index >= 0) {
-						browser.selected = (size_t) index;
-						if (event.button.clicks >= 2 && activateBrowserSelection(&browser,
-							&g, bios, biosSize, &config, &crc, palette)) {
-							loaded = true;
-							browserOpen = false;
-							paused = false;
-							refreshVideoOptions(&config, crc, &lcdPresentation, palette);
-							swkLcdPresentationSnap(&lcdPresentation, 0);
-							speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
-							if (audio) SDL_ClearQueuedAudio(audio);
+					SDL_Rect panel;
+					int listTop;
+					unsigned visibleRows;
+					browserLayout(windowWidth, windowHeight, &panel, &listTop, &visibleRows);
+					if (pointInRect(event.button.x, event.button.y, panelCloseButton(panel))) {
+						browserOpen = false;
+						paused = browserWasPaused;
+						quitPromptActive = false;
+						if (audio) SDL_ClearQueuedAudio(audio);
+					} else {
+						int index = browserMouseEntry(&browser, windowWidth, windowHeight,
+							event.button.x, event.button.y);
+						if (index >= 0) {
+							browser.selected = (size_t) index;
+							if (event.button.clicks >= 2 && activateBrowserSelection(&browser,
+								&g, bios, biosSize, &config, &crc, palette)) {
+								loaded = true;
+								browserOpen = false;
+								paused = false;
+								refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+								swkLcdPresentationSnap(&lcdPresentation, 0);
+								speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
+								if (audio) SDL_ClearQueuedAudio(audio);
+							}
 						}
 					}
 				}
@@ -740,6 +773,16 @@ int main(int argc, char** argv) {
 					if (audio) SDL_ClearQueuedAudio(audio);
 				}
 				if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
+					pointInRect(event.button.x, event.button.y,
+						panelCloseButton(customPaletteEditorRect(windowWidth, windowHeight)))) {
+					customPaletteOpen = false;
+					customPaletteDragColor = customPaletteDragChannel = -1;
+					SDL_CaptureMouse(SDL_FALSE);
+					paused = customPaletteWasPaused;
+					if (audio) SDL_ClearQueuedAudio(audio);
+				}
+				if (customPaletteOpen && event.type == SDL_MOUSEBUTTONDOWN &&
+					event.button.button == SDL_BUTTON_LEFT &&
 					customPaletteBarAt(windowWidth, windowHeight, event.button.x, event.button.y,
 						&customPaletteDragColor, &customPaletteDragChannel)) {
 					SDL_CaptureMouse(SDL_TRUE);
