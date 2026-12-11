@@ -116,7 +116,8 @@ jobs:
               apt-get install -y --no-install-recommends python3 libsdl2-dev:arm64 zlib1g-dev:arm64
               cmake -S . -B build-standalone-arm64 -DCMAKE_BUILD_TYPE=Release \
                 -DSUPERWHIZKID_STANDALONE=ON \
-                -DSUPERWHIZKID_SWK_BIOS_C=/src/build-bios/gamate_bios_swk_embedded.c
+                -DSUPERWHIZKID_SWK_BIOS_C=/src/build-bios/gamate_bios_swk_embedded.c \
+                -DSDL2_DIR=/usr/lib/aarch64-linux-gnu/cmake/SDL2
               cmake --build build-standalone-arm64 --parallel "$(nproc)" --target superwhizkid-standalone
             '
           mkdir -p output/standalones
