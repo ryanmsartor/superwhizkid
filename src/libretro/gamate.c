@@ -14,6 +14,7 @@
 #include "input-mapping.h"
 #include "zip-rom.h"
 #include "link-transport.h"
+#include "video-presentation.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,8 +37,8 @@ static int16_t otherAudio[4096 * 2];
 static bool loaded;
 enum {
 	SIDE_BY_SIDE_WIDTH = GAMATE_WIDTH * 2,
-	HEAD_TO_HEAD_WIDTH = GAMATE_HEIGHT * 2,
-	HEAD_TO_HEAD_HEIGHT = GAMATE_WIDTH
+	HEAD_TO_HEAD_WIDTH = SWK_HEAD_TO_HEAD_WIDTH,
+	HEAD_TO_HEAD_HEIGHT = SWK_HEAD_TO_HEAD_HEIGHT
 };
 static uint16_t video[SIDE_BY_SIDE_WIDTH * SWK_DEBUG_FRAMEBUFFER_HEIGHT];
 static uint16_t lcdVideo[2][GAMATE_WIDTH * GAMATE_HEIGHT];
@@ -546,21 +547,7 @@ static void renderLcd(const uint16_t* frameBuffer, unsigned machine, uint16_t* o
 static void renderHeadToHead(void) {
 	renderLcd(gamate.frameBuffer, 0, lcdVideo[0]);
 	renderLcd(secondMachine.frameBuffer, 1, lcdVideo[1]);
-	for (unsigned y = 0; y < GAMATE_HEIGHT; y++) {
-		for (unsigned x = 0; x < GAMATE_WIDTH; x++) {
-			/* Player 1 rotates clockwise: the source bottom becomes the outer left edge. */
-			unsigned leftX = GAMATE_HEIGHT - 1 - y;
-			unsigned leftY = x;
-			video[leftY * HEAD_TO_HEAD_WIDTH + leftX] =
-				lcdVideo[0][y * GAMATE_WIDTH + x];
-
-			/* Player 2 rotates counterclockwise: its bottom faces the outer right edge. */
-			unsigned rightX = GAMATE_HEIGHT - 1 - leftX;
-			unsigned rightY = GAMATE_WIDTH - 1 - x;
-			video[rightY * HEAD_TO_HEAD_WIDTH + GAMATE_HEIGHT + rightX] =
-				lcdVideo[1][y * GAMATE_WIDTH + x];
-		}
-	}
+	swkLibretroComposeHeadToHead(lcdVideo[0], lcdVideo[1], video);
 }
 
 void retro_set_video_refresh(retro_video_refresh_t cb) { videoCb = cb; }

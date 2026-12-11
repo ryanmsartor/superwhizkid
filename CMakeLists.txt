@@ -265,6 +265,7 @@ add_library(superwhizkid_libretro SHARED
 	src/libretro/bios-selection.c
 	src/libretro/link-transport.c
 	src/libretro/input-mapping.c
+	src/libretro/video-presentation.c
 	"${EMBEDDED_SWK_BIOS}")
 target_include_directories(superwhizkid_libretro PRIVATE src/libretro)
 target_compile_definitions(superwhizkid_libretro PRIVATE
@@ -282,6 +283,12 @@ target_link_libraries(gamatecoretest dl ZLIB::ZLIB)
 target_compile_options(gamatecoretest PRIVATE -UNDEBUG)
 add_test(NAME gamate-libretro
 	COMMAND gamatecoretest $<TARGET_FILE:superwhizkid_libretro>)
+
+add_executable(gamatevideopresentationtest
+	tests/videopresentationtest.c src/libretro/video-presentation.c)
+target_include_directories(gamatevideopresentationtest PRIVATE src src/libretro)
+target_compile_options(gamatevideopresentationtest PRIVATE -UNDEBUG)
+add_test(NAME gamate-libretro-video-presentation COMMAND gamatevideopresentationtest)
 
 set(LIBRETRO_CORE_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/libretro" CACHE PATH
 	"Installation directory for libretro core shared libraries")

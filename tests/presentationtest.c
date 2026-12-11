@@ -124,6 +124,83 @@ static void testLcdPresentation(void) {
 	assert(output[0] == palette[1]);
 }
 
+static uint8_t referenceReduceFlicker(struct SwkLcdPresentation* presentation,
+	unsigned machine, size_t i, uint8_t raw) {
+	if (presentation->flickerSnap[machine]) {
+		presentation->flickerPixel[machine][i] = raw;
+		presentation->flickerPendingFrames[machine][i] = 0;
+	} else if (raw >= presentation->flickerPixel[machine][i]) {
+		presentation->flickerPixel[machine][i] = raw;
+		presentation->flickerPendingFrames[machine][i] = 0;
+	} else if (presentation->flickerPendingFrames[machine][i] &&
+		presentation->flickerPending[machine][i] == raw &&
+		++presentation->flickerPendingFrames[machine][i] > presentation->flickerReduction) {
+		presentation->flickerPixel[machine][i] = raw;
+		presentation->flickerPendingFrames[machine][i] = 0;
+	} else if (!presentation->flickerPendingFrames[machine][i] ||
+		presentation->flickerPending[machine][i] != raw) {
+		presentation->flickerPending[machine][i] = raw;
+		presentation->flickerPendingFrames[machine][i] = 1;
+	}
+	return presentation->flickerPixel[machine][i];
+}
+
+static void referenceLcdRender(struct SwkLcdPresentation* presentation,
+	const uint16_t* frame, uint16_t* output, const uint16_t palette[4]) {
+	for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; ++i) {
+		uint8_t pixel = presentation->flickerReduction ?
+			referenceReduceFlicker(presentation, 0, i, frame[i] & 3) : frame[i] & 3;
+		if (presentation->flickerReduction && presentation->darkenRate == 256 &&
+			presentation->fadeRate == 256) {
+			presentation->level[0][i] = pixel * 256;
+			output[i] = palette[pixel];
+			continue;
+		}
+		int target = pixel * 256;
+		int level = presentation->level[0][i];
+		int rate = target > level ? (int) presentation->darkenRate :
+			(int) presentation->fadeRate;
+		int step = (target - level) * rate / 256;
+		level = presentation->lcdSnap[0] || !step ? target : level + step;
+		presentation->level[0][i] = (uint16_t) level;
+		output[i] = presentation->shades[level];
+	}
+	presentation->lcdSnap[0] = false;
+	presentation->flickerSnap[0] = false;
+}
+
+static void testLcdNeonAgainstScalarReference(void) {
+	static struct SwkLcdPresentation actual, expected;
+	static uint16_t frame[GAMATE_WIDTH * GAMATE_HEIGHT];
+	static uint16_t actualOutput[GAMATE_WIDTH * GAMATE_HEIGHT];
+	static uint16_t expectedOutput[GAMATE_WIDTH * GAMATE_HEIGHT];
+	static const uint16_t palette[4] = { 0x0000, 0xFFFF, 0x7BEF, 0xF800 };
+	static const unsigned filters[][3] = {
+		{ 0, 224, 184 }, { 2, 256, 256 }, { 2, 224, 184 }
+	};
+	uint32_t random = 0xA51CE55D;
+	for (size_t mode = 0; mode < sizeof(filters) / sizeof(*filters); ++mode) {
+		swkLcdPresentationInit(&actual);
+		swkLcdPresentationInit(&expected);
+		swkLcdPresentationBuildShades(&actual, palette);
+		swkLcdPresentationBuildShades(&expected, palette);
+		swkLcdPresentationSetFilters(&actual, filters[mode][0], filters[mode][1], filters[mode][2]);
+		swkLcdPresentationSetFilters(&expected, filters[mode][0], filters[mode][1], filters[mode][2]);
+		for (unsigned frameNumber = 0; frameNumber < 64; ++frameNumber) {
+			for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; ++i) {
+				random ^= random << 13;
+				random ^= random >> 17;
+				random ^= random << 5;
+				frame[i] = random & 3;
+			}
+			swkLcdPresentationRender(&actual, frame, 0, actualOutput, palette);
+			referenceLcdRender(&expected, frame, expectedOutput, palette);
+			assert(!memcmp(actualOutput, expectedOutput, sizeof(actualOutput)));
+			assert(!memcmp(&actual, &expected, sizeof(actual)));
+		}
+	}
+}
+
 static void testDebugFramebuffer(void) {
 	struct Gamate display = { 0 };
 	uint16_t output[SWK_DEBUG_FRAMEBUFFER_WIDTH * SWK_DEBUG_FRAMEBUFFER_HEIGHT];
@@ -144,6 +221,7 @@ int main(void) {
 	testPalettes();
 	testAudioPresentation();
 	testLcdPresentation();
+	testLcdNeonAgainstScalarReference();
 	testDebugFramebuffer();
 	return 0;
 }
