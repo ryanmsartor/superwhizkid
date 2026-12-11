@@ -269,7 +269,8 @@ int main(int argc, char** argv) {
 		gamateFree(&g);
 		return 1;
 	}
-	SDL_Window* window = SDL_CreateWindow("superwhizkid", SDL_WINDOWPOS_CENTERED,
+	SDL_Window* window = SDL_CreateWindow("superwhizkid v" SUPERWHIZKID_VERSION,
+		SDL_WINDOWPOS_CENTERED,
 		SDL_WINDOWPOS_CENTERED, GAMATE_WIDTH * 4, GAMATE_HEIGHT * 4, SDL_WINDOW_RESIZABLE);
 	SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, -1, 0) : NULL;
 	SDL_Texture* texture = renderer ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565,

@@ -204,7 +204,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p output/info
-          cp libretro/superwhizkid_libretro.info output/info/
+          cp build-bios/superwhizkid_libretro.info output/info/
           cp LICENSE output/
 
           test -f output/bios/gamate_bios_swk.bin || {

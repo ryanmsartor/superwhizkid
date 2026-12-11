@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.13)
-project(superwhizkid C)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/version.txt" SUPERWHIZKID_VERSION
+	LIMIT_COUNT 1)
+string(STRIP "${SUPERWHIZKID_VERSION}" SUPERWHIZKID_VERSION)
+if(NOT SUPERWHIZKID_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+	message(FATAL_ERROR "version.txt must contain a semantic version such as 1.2.3")
+endif()
+project(superwhizkid VERSION "${SUPERWHIZKID_VERSION}" LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CTest)
@@ -20,6 +26,8 @@ option(SUPERWHIZKID_STANDALONE "Build the SDL2 standalone frontend" OFF)
 if(SUPERWHIZKID_STANDALONE)
 	find_package(SDL2 REQUIRED)
 	add_executable(superwhizkid-standalone src/standalone.c)
+	target_compile_definitions(superwhizkid-standalone PRIVATE
+		SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")
 	target_link_libraries(superwhizkid-standalone PRIVATE superwhizkid SDL2::SDL2)
 endif()
 
@@ -163,6 +171,8 @@ endif()
 
 add_library(superwhizkid_libretro SHARED libretro/gamate.c "${EMBEDDED_SWK_BIOS}")
 target_include_directories(superwhizkid_libretro PRIVATE shared/libretro)
+target_compile_definitions(superwhizkid_libretro PRIVATE
+	SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")
 target_link_libraries(superwhizkid_libretro superwhizkid)
 set_target_properties(superwhizkid_libretro PROPERTIES PREFIX "")
 target_link_options(superwhizkid_libretro PRIVATE
@@ -181,6 +191,7 @@ set(LIBRETRO_CORE_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/libretro" CACHE PATH
 set(LIBRETRO_INFO_INSTALL_DIR "${CMAKE_INSTALL_DATADIR}/libretro/info" CACHE PATH
 	"Installation directory for libretro core info files")
 install(TARGETS superwhizkid_libretro LIBRARY DESTINATION "${LIBRETRO_CORE_INSTALL_DIR}")
-install(FILES
-	libretro/superwhizkid_libretro.info
+configure_file(libretro/superwhizkid_libretro.info.in
+	"${CMAKE_CURRENT_BINARY_DIR}/superwhizkid_libretro.info" @ONLY)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/superwhizkid_libretro.info"
 	DESTINATION "${LIBRETRO_INFO_INSTALL_DIR}")
