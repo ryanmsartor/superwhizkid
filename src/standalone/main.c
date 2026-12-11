@@ -6,6 +6,7 @@
 #include "menubar.h"
 #include "font.h"
 #include "palette.h"
+#include "lcd-presentation.h"
 
 #include <SDL.h>
 #include <ctype.h>
@@ -19,12 +20,25 @@ extern const uint8_t embeddedSwkBios[GAMATE_BIOS_SIZE];
 
 enum { AUDIO_STEREO, AUDIO_MONO, AUDIO_SPEAKER };
 struct Config {
-	unsigned palette, contrast, audio;
+	unsigned palette, contrast, audio, ghosting, flicker;
 	unsigned custom[5][3];
 };
 
 static void setColor(SDL_Renderer* renderer, Uint8 r, Uint8 g, Uint8 b) {
 	SDL_SetRenderDrawColor(renderer, r, g, b, 255);
+}
+
+static void updateLcdFilters(const struct Config* config, uint32_t crc,
+	struct SwkLcdPresentation* presentation) {
+	static const unsigned darken[] = { 256, 256, 248, 240, 224, 208 };
+	static const unsigned fade[] = { 256, 220, 184, 148, 112, 76 };
+	unsigned flicker = config->flicker;
+	if (flicker == 1) {
+		const struct AutoProfile* profile = swkFindAutoProfile(crc);
+		flicker = profile ? profile->flickerReduction : 1;
+	} else if (flicker > 1) flicker--;
+	swkLcdPresentationSetFilters(presentation, flicker, darken[config->ghosting],
+		fade[config->ghosting]);
 }
 
 static bool setFullscreen(SDL_Window* window, bool* fullscreen, bool enable,
@@ -155,6 +169,13 @@ static void buildPalette(const struct Config* config, uint32_t crc, uint16_t out
 	swkBuildContrastPalette(base, config->contrast, output);
 }
 
+static void refreshVideoOptions(const struct Config* config, uint32_t crc,
+	struct SwkLcdPresentation* presentation, uint16_t palette[4]) {
+	buildPalette(config, crc, palette);
+	swkLcdPresentationBuildShades(presentation, palette);
+	updateLcdFilters(config, crc, presentation);
+}
+
 static bool createConfig(const char* path) {
 	static const char defaults[] =
 		"superwhizkid_palette = \"original\"\n"
@@ -242,6 +263,12 @@ static bool loadConfig(const char* path, struct Config* config) {
 				!strcmp(value, "yellow_rgb") ? SWK_PALETTE_YELLOW_RGB :
 				!strcmp(value, "custom") ? SWK_PALETTE_CUSTOM :
 				!strcmp(value, "auto") ? SWK_PALETTE_AUTO : SWK_PALETTE_ORIGINAL;
+		} else if (!strcmp(key, "superwhizkid_lcd_ghosting")) {
+			config->ghosting = !strcmp(value, "off") ? 0 : numberOption(value, 1, 5, 0);
+		} else if (!strcmp(key, "superwhizkid_flicker_reduction")) {
+			unsigned frames = numberOption(value, 1, 3, 0);
+			config->flicker = !strcmp(value, "auto") ? 1 : !strcmp(value, "off") ? 0 :
+				frames ? frames + 1 : 0;
 		} else if (customOption(config, key, value)) {
 			/* Custom channels are retained even when another palette is selected. */
 		} else if (!strncmp(key, "superwhizkid_", 13)) {
@@ -379,6 +406,80 @@ static bool activateBrowserSelection(struct Browser* browser, struct Gamate* gam
 	}
 	free(rom);
 	return loaded;
+}
+
+static SDL_Rect customPaletteEditorRect(int windowWidth, int windowHeight) {
+	int width = windowWidth < 500 ? windowWidth - 16 : 484;
+	int height = windowHeight < 250 ? windowHeight - MENUBAR_HEIGHT - 16 : 224;
+	if (width < 1) width = 1;
+	if (height < 1) height = 1;
+	return (SDL_Rect) { (windowWidth - width) / 2,
+		MENUBAR_HEIGHT + (windowHeight - MENUBAR_HEIGHT - height) / 2, width, height };
+}
+
+static void drawCustomPaletteEditor(SDL_Renderer* renderer, int windowWidth, int windowHeight,
+	const struct Config* config) {
+	static const char* const names[5] = { "SHADE 0", "SHADE 1", "SHADE 2", "SHADE 3", "INK" };
+	static const char* const channels[3] = { "R", "G", "B" };
+	static const unsigned maximum[3] = { 31, 63, 31 };
+	SDL_Rect panel = customPaletteEditorRect(windowWidth, windowHeight);
+	setColor(renderer, 31, 36, 47);
+	SDL_RenderFillRect(renderer, &panel);
+	setColor(renderer, 110, 123, 143);
+	SDL_RenderDrawRect(renderer, &panel);
+	standaloneFontDrawText(renderer, "CUSTOM PALETTE", panel.x + 10, panel.y + 8,
+		240, 243, 248);
+	int labelWidth = 88;
+	int channelWidth = (panel.w - labelWidth - 20) / 3;
+	for (unsigned channel = 0; channel < 3; ++channel)
+		standaloneFontDrawText(renderer, channels[channel],
+			panel.x + labelWidth + channel * channelWidth + 5, panel.y + 28,
+			174, 185, 201);
+	for (unsigned color = 0; color < 5; ++color) {
+		int y = panel.y + 46 + color * 27;
+		standaloneFontDrawText(renderer, names[color], panel.x + 10, y + 5,
+			220, 225, 233);
+		for (unsigned channel = 0; channel < 3; ++channel) {
+			int x = panel.x + labelWidth + channel * channelWidth + 5;
+			int value = (int) config->custom[color][channel];
+			int barWidth = channelWidth - 30;
+			SDL_Rect track = { x, y + 4, barWidth, 12 };
+			setColor(renderer, 55, 62, 75);
+			SDL_RenderFillRect(renderer, &track);
+			SDL_Rect fill = track;
+			fill.w = barWidth * value / (int) maximum[channel];
+			setColor(renderer, channel == 0 ? 175 : channel == 1 ? 150 : 160,
+				channel == 1 ? 205 : 165, channel == 2 ? 220 : 165);
+			SDL_RenderFillRect(renderer, &fill);
+			char number[4];
+			snprintf(number, sizeof(number), "%u", config->custom[color][channel]);
+			standaloneFontDrawText(renderer, number, x + barWidth + 5, y + 5,
+				220, 225, 233);
+		}
+	}
+	standaloneFontDrawText(renderer, "CLICK TO SET  ESC TO CLOSE",
+		panel.x + 10, panel.y + panel.h - 16, 174, 185, 201);
+}
+
+static bool setCustomPaletteFromClick(struct Config* config, int windowWidth, int windowHeight,
+	int mouseX, int mouseY) {
+	SDL_Rect panel = customPaletteEditorRect(windowWidth, windowHeight);
+	int labelWidth = 88;
+	int channelWidth = (panel.w - labelWidth - 20) / 3;
+	int relativeY = mouseY - (panel.y + 46);
+	if (relativeY < 0) return false;
+	unsigned color = (unsigned) (relativeY / 27);
+	if (color >= 5) return false;
+	int relativeX = mouseX - (panel.x + labelWidth + 5);
+	if (relativeX < 0 || channelWidth < 1) return false;
+	unsigned channel = (unsigned) (relativeX / channelWidth);
+	if (channel >= 3) return false;
+	int position = relativeX % channelWidth;
+	int barWidth = channelWidth - 30;
+	if (position > barWidth) return false;
+	static const unsigned maximum[3] = { 31, 63, 31 };
+	config->custom[color][channel] = (unsigned) (position * (int) maximum[channel] / barWidth);
+	return true;
 }
 
 static uint8_t readButtons(void) {
@@ -522,12 +623,15 @@ int main(int argc, char** argv) {
 	gamateSetAudio(&g, samples, 2048, 48000);
 	uint16_t pixels[GAMATE_WIDTH * GAMATE_HEIGHT];
 	uint16_t palette[4];
-	buildPalette(&config, crc, palette);
+	struct SwkLcdPresentation lcdPresentation;
+	swkLcdPresentationInit(&lcdPresentation);
+	refreshVideoOptions(&config, crc, &lcdPresentation, palette);
 	int32_t speakerBass = 0, speakerTreble[2] = { 0, 0 };
 	bool running = true, paused = false;
 	struct Menubar menubar;
 	menubarInit(&menubar);
 	bool pausedBeforeMenu = false;
+	bool customPaletteOpen = false, customPaletteWasPaused = false;
 	struct Browser browser;
 	browserInit(&browser);
 	bool browserOpen = !loaded, browserWasPaused = false;
@@ -566,6 +670,8 @@ int main(int argc, char** argv) {
 							loaded = true;
 							browserOpen = false;
 							paused = false;
+							refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+							swkLcdPresentationSnap(&lcdPresentation, 0);
 							speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
 							if (audio) SDL_ClearQueuedAudio(audio);
 						}
@@ -596,11 +702,26 @@ int main(int argc, char** argv) {
 						loaded = true;
 						browserOpen = false;
 						paused = false;
+						refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+						swkLcdPresentationSnap(&lcdPresentation, 0);
 						speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
 						if (audio) SDL_ClearQueuedAudio(audio);
 					}
 				}
 				}
+				continue;
+			}
+			if (customPaletteOpen) {
+				if (event.type == SDL_KEYDOWN && !event.key.repeat &&
+					event.key.keysym.sym == SDLK_ESCAPE) {
+					customPaletteOpen = false;
+					paused = customPaletteWasPaused;
+					if (audio) SDL_ClearQueuedAudio(audio);
+				}
+				if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
+					setCustomPaletteFromClick(&config, windowWidth, windowHeight,
+						event.button.x, event.button.y))
+					refreshVideoOptions(&config, crc, &lcdPresentation, palette);
 				continue;
 			}
 			if (event.type == SDL_MOUSEMOTION)
@@ -617,6 +738,7 @@ int main(int argc, char** argv) {
 					if (audio) SDL_ClearQueuedAudio(audio);
 				} else if (action == MENUBAR_ACTION_RESET) {
 					gamateReset(&g);
+					swkLcdPresentationSnap(&lcdPresentation, 0);
 					paused = false;
 					speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
 					if (audio) SDL_ClearQueuedAudio(audio);
@@ -633,6 +755,33 @@ int main(int argc, char** argv) {
 						windowedHeight = height;
 						SDL_SetWindowSize(window, windowedWidth, windowedHeight);
 					}
+				} else if (action >= MENUBAR_ACTION_PALETTE_BASE &&
+					action < MENUBAR_ACTION_PALETTE_BASE + 6) {
+					static const unsigned paletteMap[6] = {
+						SWK_PALETTE_ORIGINAL, SWK_PALETTE_AUTO, SWK_PALETTE_ACCURATE,
+						SWK_PALETTE_GREYSCALE, SWK_PALETTE_YELLOW_RGB, SWK_PALETTE_CUSTOM
+					};
+					config.palette = paletteMap[action - MENUBAR_ACTION_PALETTE_BASE];
+					refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+				} else if (action >= MENUBAR_ACTION_CONTRAST_BASE + 1 &&
+					action <= MENUBAR_ACTION_CONTRAST_BASE + 16) {
+					config.contrast = (unsigned) (action - MENUBAR_ACTION_CONTRAST_BASE);
+					refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+				} else if (action >= MENUBAR_ACTION_GHOSTING_BASE &&
+					action <= MENUBAR_ACTION_GHOSTING_BASE + 5) {
+					config.ghosting = (unsigned) (action - MENUBAR_ACTION_GHOSTING_BASE);
+					updateLcdFilters(&config, crc, &lcdPresentation);
+				} else if (action >= MENUBAR_ACTION_FLICKER_BASE &&
+					action <= MENUBAR_ACTION_FLICKER_BASE + 4) {
+					config.flicker = (unsigned) (action - MENUBAR_ACTION_FLICKER_BASE);
+					updateLcdFilters(&config, crc, &lcdPresentation);
+				} else if (action == MENUBAR_ACTION_CUSTOM_PALETTE) {
+					config.palette = SWK_PALETTE_CUSTOM;
+					refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+					customPaletteWasPaused = paused;
+					paused = true;
+					customPaletteOpen = true;
+					quitPromptActive = false;
 				} else if (action == MENUBAR_ACTION_LOAD) {
 					browserWasPaused = pausedBeforeMenu;
 					paused = true;
@@ -667,6 +816,7 @@ int main(int argc, char** argv) {
 				}
 				if (event.key.keysym.sym == SDLK_F2) {
 					gamateReset(&g);
+					swkLcdPresentationSnap(&lcdPresentation, 0);
 					if (menubarIsOpen(&menubar)) pausedBeforeMenu = false;
 					else paused = false;
 					speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
@@ -714,8 +864,7 @@ int main(int argc, char** argv) {
 			if (audio && SDL_GetQueuedAudioSize(audio) < 48000 * 4 / 5)
 				SDL_QueueAudio(audio, samples, (Uint32) (frames * 4));
 		}
-		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; ++i)
-			pixels[i] = palette[g.frameBuffer[i] & 3];
+		swkLcdPresentationRender(&lcdPresentation, g.frameBuffer, 0, pixels, palette);
 		SDL_UpdateTexture(texture, NULL, pixels, GAMATE_WIDTH * sizeof(*pixels));
 		setColor(renderer, 40, 44, 54);
 		SDL_RenderClear(renderer);
@@ -736,6 +885,8 @@ int main(int argc, char** argv) {
 				menubarDraw(renderer, &menubar, windowWidth,
 					menubarIsOpen(&menubar) ? pausedBeforeMenu : paused);
 			if (browserOpen) drawBrowser(renderer, &browser, windowWidth, windowHeight);
+			if (customPaletteOpen)
+				drawCustomPaletteEditor(renderer, windowWidth, windowHeight, &config);
 			Uint8 promptAlpha = quitPromptAlpha(&quitPromptActive,
 				SDL_GetPerformanceCounter(), quitPromptDeadline, frequency);
 			drawQuitPrompt(renderer, windowWidth, windowHeight, promptAlpha);
