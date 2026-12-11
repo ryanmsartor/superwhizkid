@@ -4,8 +4,101 @@
 #include "gamate/gamate.h"
 
 #include <SDL.h>
+#include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+
+struct Config { bool mono; };
+
+static bool createConfig(const char* path) {
+	static const char defaults[] =
+		"superwhizkid_palette = \"original\"\n"
+		"superwhizkid_contrast = \"8\"\n"
+		"superwhizkid_audio_output = \"stereo\"\n"
+		"superwhizkid_tap_latch = \"off\"\n"
+		"superwhizkid_lcd_ghosting = \"off\"\n"
+		"superwhizkid_flicker_reduction = \"off\"\n"
+		"superwhizkid_debug_full_framebuffer = \"off\"\n"
+		"superwhizkid_bios = \"umc\"\n"
+		"superwhizkid_skip_intro = \"off\"\n"
+		"superwhizkid_dual_mode = \"off\"\n"
+		"superwhizkid_dual_screen = \"1P\"\n"
+		"superwhizkid_composite_controls = \"specialized\"\n"
+		"superwhizkid_custom_shade0_red = \"31\"\n"
+		"superwhizkid_custom_shade0_green = \"63\"\n"
+		"superwhizkid_custom_shade0_blue = \"31\"\n"
+		"superwhizkid_custom_shade1_red = \"21\"\n"
+		"superwhizkid_custom_shade1_green = \"42\"\n"
+		"superwhizkid_custom_shade1_blue = \"21\"\n"
+		"superwhizkid_custom_shade2_red = \"10\"\n"
+		"superwhizkid_custom_shade2_green = \"21\"\n"
+		"superwhizkid_custom_shade2_blue = \"10\"\n"
+		"superwhizkid_custom_shade3_red = \"0\"\n"
+		"superwhizkid_custom_shade3_green = \"0\"\n"
+		"superwhizkid_custom_shade3_blue = \"0\"\n"
+		"superwhizkid_custom_ink_red = \"0\"\n"
+		"superwhizkid_custom_ink_green = \"0\"\n"
+		"superwhizkid_custom_ink_blue = \"0\"\n";
+	FILE* file = fopen(path, "wx");
+	if (!file) {
+		if (errno == EEXIST) return true;
+		perror(path);
+		return false;
+	}
+	bool ok = fputs(defaults, file) >= 0;
+	if (fclose(file)) ok = false;
+	if (!ok) {
+		fprintf(stderr, "Could not write default config: %s\n", path);
+		remove(path);
+	}
+	return ok;
+}
+
+static char* trim(char* text) {
+	while (isspace((unsigned char) *text)) text++;
+	char* end = text + strlen(text);
+	while (end > text && isspace((unsigned char) end[-1])) *--end = '\0';
+	return text;
+}
+
+static bool loadConfig(const char* path, struct Config* config) {
+	FILE* file = fopen(path, "r");
+	if (!file) { perror(path); return false; }
+	char line[4096];
+	unsigned number = 0;
+	bool ok = true;
+	while (fgets(line, sizeof(line), file)) {
+		number++;
+		if (!strchr(line, '\n') && !feof(file)) {
+			fprintf(stderr, "Config line %u is too long\n", number);
+			ok = false;
+			break;
+		}
+		char* key = trim(line);
+		if (!*key || *key == '#') continue;
+		char* separator = strchr(key, '=');
+		if (!separator) { fprintf(stderr, "Invalid config line %u\n", number); ok = false; break; }
+		*separator = '\0';
+		key = trim(key);
+		char* value = trim(separator + 1);
+		size_t length = strlen(value);
+		if (length >= 2 && value[0] == '"' && value[length - 1] == '"') {
+			value[length - 1] = '\0';
+			value++;
+		}
+		if (!strcmp(key, "superwhizkid_audio_output") &&
+				(!strcmp(value, "stereo") || !strcmp(value, "mono"))) {
+			config->mono = !strcmp(value, "mono");
+		} else if (!strncmp(key, "superwhizkid_", 13)) {
+			fprintf(stderr, "Config option %s=%s is not supported by standalone\n", key, value);
+		}
+	}
+	if (ferror(file)) { perror(path); ok = false; }
+	if (fclose(file)) { perror(path); ok = false; }
+	return ok;
+}
 
 static uint8_t* readFile(const char* path, size_t* size) {
 	FILE* file = fopen(path, "rb");
@@ -36,13 +129,41 @@ static uint8_t readButtons(void) {
 }
 
 int main(int argc, char** argv) {
-	if (argc != 3) {
-		fprintf(stderr, "Usage: %s BIOS CARTRIDGE\n", argv[0]);
+	const char* configPath = NULL;
+	const char* files[2];
+	unsigned fileCount = 0;
+	for (int i = 1; i < argc; i++) {
+		if (!strcmp(argv[i], "--config") && i + 1 < argc && !configPath)
+			configPath = argv[++i];
+		else if (argv[i][0] != '-' && fileCount < 2) files[fileCount++] = argv[i];
+		else { fileCount = 0; break; }
+	}
+	if (fileCount != 2) {
+		fprintf(stderr, "Usage: %s [--config FILE] BIOS CARTRIDGE\n", argv[0]);
 		return 2;
 	}
+	struct Config config = { 0 };
+	char* basePath = NULL;
+	char* implicitPath = NULL;
+	if (!configPath) {
+		basePath = SDL_GetBasePath();
+		if (!basePath) {
+			fprintf(stderr, "Could not find executable directory: %s\n", SDL_GetError());
+			return 1;
+		}
+		size_t length = strlen(basePath) + sizeof("superwhizkid.opt");
+		implicitPath = malloc(length);
+		if (implicitPath) snprintf(implicitPath, length, "%ssuperwhizkid.opt", basePath);
+		SDL_free(basePath);
+		if (!implicitPath) { fprintf(stderr, "Out of memory\n"); return 1; }
+		configPath = implicitPath;
+	}
+	bool configOk = createConfig(configPath) && loadConfig(configPath, &config);
+	free(implicitPath);
+	if (!configOk) return 1;
 	size_t biosSize = 0, romSize = 0;
-	uint8_t* bios = readFile(argv[1], &biosSize);
-	uint8_t* rom = readFile(argv[2], &romSize);
+	uint8_t* bios = readFile(files[0], &biosSize);
+	uint8_t* rom = readFile(files[1], &romSize);
 	struct Gamate g;
 	gamateInit(&g);
 	bool loaded = bios && rom && gamateLoad(&g, rom, romSize, bios, biosSize);
@@ -105,8 +226,15 @@ int main(int argc, char** argv) {
 		g.buttons = readButtons();
 		if (!paused) {
 			gamateRunFrame(&g);
+			size_t frames = g.audioCount < g.audioCapacity ? g.audioCount : g.audioCapacity;
+			if (config.mono) {
+				for (size_t i = 0; i < frames; i++) {
+					int16_t mono = (int16_t) (((int32_t) samples[i * 2] + samples[i * 2 + 1]) / 2);
+					samples[i * 2] = samples[i * 2 + 1] = mono;
+				}
+			}
 			if (audio && SDL_GetQueuedAudioSize(audio) < 48000 * 4 / 5)
-				SDL_QueueAudio(audio, samples, (Uint32) (g.audioCount * 4));
+				SDL_QueueAudio(audio, samples, (Uint32) (frames * 4));
 		}
 		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; ++i)
 			pixels[i] = palette[g.frameBuffer[i] & 3];

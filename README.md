@@ -17,7 +17,7 @@ input, and stereo audio. Debugger panels are planned and are not yet available. 
 development package and [build the standalone frontend](#build), then run it with:
 
 ```sh
-./build/superwhizkid-standalone BIOS CARTRIDGE
+./build/superwhizkid-standalone [--config FILE] BIOS CARTRIDGE
 ```
 
 Both arguments are required, in that order. `BIOS` is the path to a 4,096-byte Gamate BIOS image;
@@ -29,7 +29,13 @@ from the current working directory. Quote paths containing spaces, for example:
 ./build/superwhizkid-standalone "path/to/bios.bin" "path/to/my game.bin"
 ```
 
-There are currently no optional command-line arguments.
+`--config FILE` selects a RetroArch core options file. Without it, the frontend uses
+`superwhizkid.opt` beside the standalone executable. If the selected file does not exist, the
+frontend creates it with the libretro core's default options; its parent directory must already
+exist and be writable. Existing files are left intact.
+Currently the standalone applies `superwhizkid_audio_output` values `stereo` and `mono`;
+other superwhizkid settings are reported as unsupported and do not change the frontend.
+The BIOS argument remains required when a config file is supplied.
 
 Use the arrow keys for directions, X and Z for A and B, Enter for Start, and right Shift for
 Select. F5 pauses or resumes, F2 resets, and Escape exits.
