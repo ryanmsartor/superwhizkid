@@ -19,22 +19,35 @@ enum {
 };
 
 struct MemorySection {
-	uint32_t start, end;
+	uint32_t start, end, rowStride;
+	unsigned rowValueCount;
 	char label[48];
 	Uint8 red, green, blue;
 };
 
-static size_t buildSections(const struct Gamate* gamate, struct MemorySection* sections) {
+static size_t buildSections(const struct Gamate* gamate, bool condensed,
+	struct MemorySection* sections) {
 	static const struct MemorySection fixed[] = {
-		{ 0x0000, 0x2000, "RAM [0000-1FFF]", 39, 52, 66 },
-		{ 0x2000, 0x4000, "SYSTEM [2000-3FFF]", 49, 47, 64 },
-		{ 0x4000, 0x5000, "I/O [4000-4FFF]", 40, 60, 54 },
-		{ 0x5000, 0x6000, "VIDEO/UART [5000-5FFF]", 67, 54, 40 },
-		{ 0x6000, 0xA000, "", 40, 54, 74 },
-		{ 0xA000, 0xE000, "", 56, 45, 76 },
-		{ 0xE000, 0x10000, "BIOS [E000-FFFF]", 66, 45, 55 }
+		{ 0x0000, 0x2000, 8, 8, "RAM [0000-1FFF]", 28, 65, 112 },
+		{ 0x2000, 0x4000, 8, 8, "SYSTEM [2000-3FFF]", 105, 99, 25 },
+		{ 0x4000, 0x5000, 8, 8, "I/O [4000-4FFF]", 24, 105, 57 },
+		{ 0x5000, 0x6000, 8, 8, "VIDEO/UART [5000-5FFF]", 133, 73, 17 },
+		{ 0x6000, 0xA000, 8, 8, "", 15, 88, 130 },
+		{ 0xA000, 0xE000, 8, 8, "", 143, 39, 68 },
+		{ 0xE000, 0x10000, 8, 8, "BIOS [E000-FFFF]", 88, 42, 112 }
 	};
 	memcpy(sections, fixed, sizeof(fixed));
+	if (condensed) {
+		sections[0].end = 0x0400;
+		snprintf(sections[0].label, sizeof(sections[0].label), "RAM [0000-03FF]");
+		sections[1].rowStride = 0x100;
+		sections[1].rowValueCount = 1;
+		sections[2].rowStride = 0x100;
+		sections[2].rowValueCount = 1;
+		sections[3].rowStride = 0x100;
+		sections[6].start = 0xF000;
+		snprintf(sections[6].label, sizeof(sections[6].label), "BIOS [F000-FFFF]");
+	}
 	if (!gamate || gamate->mapper == GAMATE_MAPPER_PLAIN) {
 		snprintf(sections[4].label, sizeof(sections[4].label), "CARTRIDGE ROM [6000-9FFF]");
 		snprintf(sections[5].label, sizeof(sections[5].label), "CARTRIDGE ROM [A000-DFFF]");
@@ -59,12 +72,12 @@ static void setColor(SDL_Renderer* renderer, Uint8 red, Uint8 green, Uint8 blue)
 }
 
 static size_t sectionRows(const struct MemorySection* section) {
-	return (section->end - section->start) / MAP_BYTES_PER_ROW;
+	return (section->end - section->start) / section->rowStride;
 }
 
-size_t standaloneMemoryMapTotalRows(void) {
+size_t standaloneMemoryMapTotalRows(const struct StandaloneMemoryMap* map) {
 	struct MemorySection sections[7];
-	size_t count = buildSections(NULL, sections);
+	size_t count = buildSections(NULL, map->condensed, sections);
 	size_t rows = 0;
 	for (size_t i = 0; i < count; ++i)
 		rows += 1 + sectionRows(&sections[i]);
@@ -80,9 +93,10 @@ size_t standaloneMemoryMapVisibleRows(SDL_Rect panel) {
 	return (size_t) (panel.h - MAP_TITLE_HEIGHT) / MAP_ROW_HEIGHT;
 }
 
-size_t standaloneMemoryMapMaximumScroll(SDL_Rect panel) {
+size_t standaloneMemoryMapMaximumScroll(const struct StandaloneMemoryMap* map, SDL_Rect panel) {
 	size_t visible = standaloneMemoryMapVisibleRows(panel);
-	return standaloneMemoryMapTotalRows() > visible ? standaloneMemoryMapTotalRows() - visible : 0;
+	size_t total = standaloneMemoryMapTotalRows(map);
+	return total > visible ? total - visible : 0;
 }
 
 static SDL_Rect scrollbarTrack(SDL_Rect panel) {
@@ -94,12 +108,12 @@ static SDL_Rect scrollbarTrack(SDL_Rect panel) {
 static SDL_Rect scrollbarThumb(const struct StandaloneMemoryMap* map, SDL_Rect panel) {
 	SDL_Rect track = scrollbarTrack(panel);
 	if (track.h <= 0) return (SDL_Rect) { track.x, track.y, track.w, 0 };
-	size_t totalRows = standaloneMemoryMapTotalRows();
+	size_t totalRows = standaloneMemoryMapTotalRows(map);
 	size_t visibleRows = standaloneMemoryMapVisibleRows(panel);
 	int thumbHeight = totalRows ? (int) ((uint64_t) track.h * visibleRows / totalRows) : track.h;
 	if (thumbHeight < MAP_SCROLLBAR_MIN_THUMB) thumbHeight = MAP_SCROLLBAR_MIN_THUMB;
 	if (thumbHeight > track.h) thumbHeight = track.h;
-	size_t maximum = standaloneMemoryMapMaximumScroll(panel);
+	size_t maximum = standaloneMemoryMapMaximumScroll(map, panel);
 	size_t first = map->firstRow > maximum ? maximum : map->firstRow;
 	int travel = track.h - thumbHeight;
 	int thumbOffset = maximum ? (int) ((uint64_t) travel * first / maximum) : 0;
@@ -117,17 +131,18 @@ static void scrollThumbToY(struct StandaloneMemoryMap* map, int y, SDL_Rect pane
 	int offset = y - map->scrollbarDragOffset - track.y;
 	if (offset < 0) offset = 0;
 	if (offset > travel) offset = travel;
-	size_t maximum = standaloneMemoryMapMaximumScroll(panel);
+	size_t maximum = standaloneMemoryMapMaximumScroll(map, panel);
 	map->firstRow = (size_t) ((uint64_t) maximum * (unsigned) offset / (unsigned) travel);
 }
 
 static void clampScroll(struct StandaloneMemoryMap* map, SDL_Rect panel) {
-	size_t maximum = standaloneMemoryMapMaximumScroll(panel);
+	size_t maximum = standaloneMemoryMapMaximumScroll(map, panel);
 	if (map->firstRow > maximum) map->firstRow = maximum;
 }
 
 void standaloneMemoryMapInit(struct StandaloneMemoryMap* map) {
 	map->enabled = false;
+	map->condensed = false;
 	map->scrollbarDragging = false;
 	map->scrollbarDragOffset = 0;
 	map->firstRow = 0;
@@ -145,8 +160,19 @@ bool standaloneMemoryMapIsEnabled(const struct StandaloneMemoryMap* map) {
 	return map->enabled;
 }
 
+void standaloneMemoryMapSetCondensed(struct StandaloneMemoryMap* map, bool condensed) {
+	if (map->condensed == condensed) return;
+	map->condensed = condensed;
+	map->firstRow = 0;
+	map->scrollbarDragging = false;
+}
+
+bool standaloneMemoryMapIsCondensed(const struct StandaloneMemoryMap* map) {
+	return map->condensed;
+}
+
 static void scrollBy(struct StandaloneMemoryMap* map, int64_t amount, SDL_Rect panel) {
-	size_t maximum = standaloneMemoryMapMaximumScroll(panel);
+	size_t maximum = standaloneMemoryMapMaximumScroll(map, panel);
 	if (amount < 0) {
 		uint64_t backward = (uint64_t) -amount;
 		map->firstRow = backward > map->firstRow ? 0 : map->firstRow - (size_t) backward;
@@ -202,7 +228,7 @@ bool standaloneMemoryMapHandleEvent(struct StandaloneMemoryMap* map, const SDL_E
 	case SDLK_PAGEUP: scrollBy(map, -(int64_t) page, panel); return true;
 	case SDLK_PAGEDOWN: scrollBy(map, (int64_t) page, panel); return true;
 	case SDLK_HOME: map->firstRow = 0; return true;
-	case SDLK_END: map->firstRow = standaloneMemoryMapMaximumScroll(panel); return true;
+	case SDLK_END: map->firstRow = standaloneMemoryMapMaximumScroll(map, panel); return true;
 	default: return false;
 	}
 }
@@ -212,12 +238,20 @@ static void drawDataRow(SDL_Renderer* renderer, const struct Gamate* gamate,
 	setColor(renderer, section->red, section->green, section->blue);
 	SDL_RenderFillRect(renderer, &line);
 	char text[64];
+	if (section->rowValueCount == 1) {
+		uint8_t value = gamatePeek(gamate, address);
+		snprintf(text, sizeof(text), "%04X-%04X: %02X", (unsigned) address,
+			(unsigned) (address + section->rowStride - 1), value);
+		standaloneTerminusFontDrawText(renderer, text, line.x + MAP_PADDING,
+			line.y + 1, false, 229, 234, 240);
+		return;
+	}
 	int offset = snprintf(text, sizeof(text), "%04X: ", address);
-	for (unsigned i = 0; i < MAP_BYTES_PER_ROW && offset > 0 &&
+	for (unsigned i = 0; i < section->rowValueCount && offset > 0 &&
 		(size_t) offset + 4 < sizeof(text); ++i) {
 		int written = snprintf(text + offset, sizeof(text) - (size_t) offset,
 			"%02X%s", gamatePeek(gamate, (uint16_t) (address + i)),
-			i + 1 == MAP_BYTES_PER_ROW ? "" : " ");
+			i + 1 == section->rowValueCount ? "" : " ");
 		if (written < 0) return;
 		offset += written;
 	}
@@ -230,7 +264,7 @@ void standaloneMemoryMapDraw(SDL_Renderer* renderer, const struct StandaloneMemo
 	if (!map->enabled || panel.w <= 0 || panel.h <= 0) return;
 	standaloneTerminusFontInit();
 	struct MemorySection sections[7];
-	size_t sectionCount = buildSections(gamate, sections);
+	size_t sectionCount = buildSections(gamate, map->condensed, sections);
 	setColor(renderer, 27, 32, 41);
 	SDL_RenderFillRect(renderer, &panel);
 	setColor(renderer, 87, 99, 116);
@@ -269,7 +303,7 @@ void standaloneMemoryMapDraw(SDL_Renderer* renderer, const struct StandaloneMemo
 			SDL_Rect line = { panel.x + 1, y,
 				panel.w - 2 - MAP_CONTENT_SCROLLBAR_GAP, MAP_ROW_HEIGHT };
 			drawDataRow(renderer, gamate, section,
-				(uint16_t) (section->start + row * MAP_BYTES_PER_ROW), line);
+				(uint16_t) (section->start + row * section->rowStride), line);
 		}
 	}
 
@@ -280,7 +314,7 @@ void standaloneMemoryMapDraw(SDL_Renderer* renderer, const struct StandaloneMemo
 		if (sectionRow <= bounded.firstRow) {
 			activeSection = i;
 		} else {
-		nextHeaderRow = sectionRow;
+			nextHeaderRow = sectionRow;
 			break;
 		}
 		sectionRow += 1 + sectionRows(&sections[i]);
@@ -305,7 +339,7 @@ void standaloneMemoryMapDraw(SDL_Renderer* renderer, const struct StandaloneMemo
 	if (track.w > 0 && track.h > 0) {
 		setColor(renderer, 21, 25, 32);
 		SDL_RenderFillRect(renderer, &track);
-		uint64_t totalRows = standaloneMemoryMapTotalRows();
+		uint64_t totalRows = standaloneMemoryMapTotalRows(map);
 		uint64_t cumulativeRows = 0;
 		for (size_t i = 0; i < sectionCount; ++i) {
 			uint64_t sectionRowCount = 1 + sectionRows(&sections[i]);

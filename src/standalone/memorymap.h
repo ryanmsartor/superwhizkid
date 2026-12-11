@@ -15,6 +15,7 @@ enum { STANDALONE_MEMORY_MAP_WIDTH = 264 };
 
 struct StandaloneMemoryMap {
 	bool enabled;
+	bool condensed;
 	bool scrollbarDragging;
 	int scrollbarDragOffset;
 	size_t firstRow;
@@ -23,12 +24,14 @@ struct StandaloneMemoryMap {
 void standaloneMemoryMapInit(struct StandaloneMemoryMap* map);
 void standaloneMemoryMapSetEnabled(struct StandaloneMemoryMap* map, bool enabled);
 bool standaloneMemoryMapIsEnabled(const struct StandaloneMemoryMap* map);
+void standaloneMemoryMapSetCondensed(struct StandaloneMemoryMap* map, bool condensed);
+bool standaloneMemoryMapIsCondensed(const struct StandaloneMemoryMap* map);
 bool standaloneMemoryMapHandleEvent(struct StandaloneMemoryMap* map, const SDL_Event* event,
 	SDL_Rect panel, int mouseX, int mouseY);
-size_t standaloneMemoryMapTotalRows(void);
+size_t standaloneMemoryMapTotalRows(const struct StandaloneMemoryMap* map);
 size_t standaloneMemoryMapFirstRow(const struct StandaloneMemoryMap* map);
 size_t standaloneMemoryMapVisibleRows(SDL_Rect panel);
-size_t standaloneMemoryMapMaximumScroll(SDL_Rect panel);
+size_t standaloneMemoryMapMaximumScroll(const struct StandaloneMemoryMap* map, SDL_Rect panel);
 void standaloneMemoryMapDraw(SDL_Renderer* renderer, const struct StandaloneMemoryMap* map,
 	const struct Gamate* gamate, SDL_Rect panel);
 

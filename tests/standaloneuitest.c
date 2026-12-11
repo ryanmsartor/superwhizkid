@@ -164,12 +164,13 @@ static void testMenubar(void) {
 	assert(!menubarIsOpen(&menu));
 	menubarSetVideoSelection(&menu, 2, 9, 3, 1);
 	menubarSetAudioSelection(&menu, 70, 1, true);
-	menubarSetDebugSelection(&menu, true, true);
+	menubarSetDebugSelection(&menu, true, true, true);
 	assert(menu.selectedPalette == 2 && menu.selectedContrast == 9 &&
 		menu.selectedGhosting == 3 && menu.selectedFlicker == 1);
 	assert(menu.selectedVolume == 70 && menu.selectedAudioOutput == 1 && menu.muted);
 	assert(menu.fullFramebuffer);
 	assert(menu.memoryMap);
+	assert(menu.condensedMemoryMap);
 
 	menubarHandleClick(&menu, tileX(0), 5, 800, false);
 	assert(menubarIsOpen(&menu));
@@ -221,14 +222,23 @@ static void testMenubar(void) {
 	menubarHandleClick(&menu, tileX(4), 5, 800, false);
 	assert(menubarHandleClick(&menu, tileX(4), menuRowY(1), 800, false) ==
 		MENUBAR_ACTION_DEBUG_MEMORY_MAP);
+	menubarHandleClick(&menu, tileX(4), 5, 800, false);
+	assert(menubarHandleClick(&menu, tileX(4), menuRowY(2), 800, false) ==
+		MENUBAR_ACTION_DEBUG_CONDENSED_MAP);
 
 	struct StandaloneMemoryMap memoryMap;
 	standaloneMemoryMapInit(&memoryMap);
 	assert(!standaloneMemoryMapIsEnabled(&memoryMap));
-	assert(standaloneMemoryMapTotalRows() == 8199);
+	assert(!standaloneMemoryMapIsCondensed(&memoryMap));
+	assert(standaloneMemoryMapTotalRows(&memoryMap) == 8199);
 	standaloneMemoryMapSetEnabled(&memoryMap, true);
 	SDL_Rect mapRect = { 0, MENUBAR_HEIGHT, STANDALONE_MEMORY_MAP_WIDTH, 600 - MENUBAR_HEIGHT };
 	assert(standaloneMemoryMapVisibleRows(mapRect) == 30);
+	standaloneMemoryMapSetCondensed(&memoryMap, true);
+	assert(standaloneMemoryMapIsCondensed(&memoryMap));
+	assert(standaloneMemoryMapTotalRows(&memoryMap) == 4807);
+	standaloneMemoryMapSetCondensed(&memoryMap, false);
+	assert(!standaloneMemoryMapIsCondensed(&memoryMap));
 	SDL_Event wheel = { 0 };
 	wheel.type = SDL_MOUSEWHEEL;
 	wheel.wheel.y = -1;
@@ -242,7 +252,7 @@ static void testMenubar(void) {
 	key.key.keysym.sym = SDLK_END;
 	assert(standaloneMemoryMapHandleEvent(&memoryMap, &key, mapRect, 12, 100));
 	assert(standaloneMemoryMapFirstRow(&memoryMap) ==
-		standaloneMemoryMapMaximumScroll(mapRect));
+		standaloneMemoryMapMaximumScroll(&memoryMap, mapRect));
 	key = keyEvent(SDL_SCANCODE_HOME);
 	key.key.keysym.sym = SDLK_HOME;
 	assert(standaloneMemoryMapHandleEvent(&memoryMap, &key, mapRect, 12, 100));
@@ -265,7 +275,7 @@ static void testMenubar(void) {
 	assert(standaloneMemoryMapHandleEvent(&memoryMap, &motion, mapRect,
 		mouse.button.x, motion.motion.y));
 	assert(standaloneMemoryMapFirstRow(&memoryMap) ==
-		standaloneMemoryMapMaximumScroll(mapRect));
+		standaloneMemoryMapMaximumScroll(&memoryMap, mapRect));
 	SDL_Event release = { 0 };
 	release.type = SDL_MOUSEBUTTONUP;
 	release.button.button = SDL_BUTTON_LEFT;

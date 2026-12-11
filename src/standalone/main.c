@@ -100,7 +100,9 @@ static void resizeWindowForScale(SDL_Window* window, bool fullscreen, unsigned s
 	int* windowedWidth, int* windowedHeight) {
 	int width = (int) contentWidth * (int) scale + panelWidth;
 	int height = (int) contentHeight * (int) scale + MENUBAR_HEIGHT;
-	int minimumWidth = menubarMinimumWidth() + panelWidth;
+	int minimumWidth = menubarMinimumWidth();
+	if (minimumWidth < (int) contentWidth + panelWidth)
+		minimumWidth = (int) contentWidth + panelWidth;
 	if (width < minimumWidth) width = minimumWidth;
 	*windowedWidth = width;
 	*windowedHeight = height;
@@ -129,8 +131,27 @@ static int memoryMapPanelWidth(const struct StandaloneMemoryMap* memoryMap) {
 
 static void updateWindowMinimumSize(SDL_Window* window, const struct Config* config,
 	const struct StandaloneMemoryMap* memoryMap) {
-	SDL_SetWindowMinimumSize(window, menubarMinimumWidth() + memoryMapPanelWidth(memoryMap),
+	int minimumWidth = menubarMinimumWidth();
+	int gameMinimumWidth = (int) displayWidth(config) + memoryMapPanelWidth(memoryMap);
+	if (minimumWidth < gameMinimumWidth) minimumWidth = gameMinimumWidth;
+	SDL_SetWindowMinimumSize(window, minimumWidth,
 		(int) displayHeight(config) + MENUBAR_HEIGHT);
+}
+
+static int windowWidthForMapPanel(int windowWidth, int windowHeight, bool reserveMenuBar,
+	int oldPanelWidth, int newPanelWidth, const struct Config* config) {
+	int width;
+	if (newPanelWidth > oldPanelWidth) {
+		SDL_Rect game = gameDestinationRect(windowWidth, windowHeight, reserveMenuBar,
+			oldPanelWidth, displayWidth(config), displayHeight(config));
+		width = game.w + newPanelWidth;
+	} else {
+		width = windowWidth - oldPanelWidth + newPanelWidth;
+	}
+	int minimumWidth = menubarMinimumWidth();
+	if (minimumWidth < (int) displayWidth(config) + newPanelWidth)
+		minimumWidth = (int) displayWidth(config) + newPanelWidth;
+	return width < minimumWidth ? minimumWidth : width;
 }
 
 static void drawPausedBadge(SDL_Renderer* renderer, const SDL_Rect* gameRect) {
@@ -253,7 +274,8 @@ static void updateMenubarSelection(struct Menubar* menubar, const struct Config*
 		preferences->volume % 10 ? -1 : (int) preferences->volume,
 		(int) config->audio, preferences->muted);
 	menubarSetDebugSelection(menubar, config->fullFramebuffer,
-		standaloneMemoryMapIsEnabled(memoryMap));
+		standaloneMemoryMapIsEnabled(memoryMap),
+		standaloneMemoryMapIsCondensed(memoryMap));
 }
 
 static bool createDefaultConfigFile(const char* path, const char* defaults) {
@@ -1312,19 +1334,23 @@ int main(int argc, char** argv) {
 					swkLcdPresentationSnap(&lcdPresentation, 0);
 				} else if (action == MENUBAR_ACTION_DEBUG_MEMORY_MAP) {
 					bool wasEnabled = standaloneMemoryMapIsEnabled(&memoryMap);
-					standaloneMemoryMapSetEnabled(&memoryMap, !wasEnabled);
-					int widthDelta = wasEnabled ? -STANDALONE_MEMORY_MAP_WIDTH :
-						STANDALONE_MEMORY_MAP_WIDTH;
-					updateWindowMinimumSize(window, &config, &memoryMap);
-					if (fullscreen) windowedWidth += widthDelta;
-					else {
+					int oldPanelWidth = memoryMapPanelWidth(&memoryMap);
+					int newPanelWidth = wasEnabled ? 0 : STANDALONE_MEMORY_MAP_WIDTH;
+					if (fullscreen) {
+						windowedWidth = windowWidthForMapPanel(windowedWidth, windowedHeight,
+							true, oldPanelWidth, newPanelWidth, &config);
+					} else {
 						SDL_GetWindowSize(window, &windowWidth, &windowHeight);
-						windowedWidth = windowWidth + widthDelta;
+						windowedWidth = windowWidthForMapPanel(windowWidth, windowHeight,
+							true, oldPanelWidth, newPanelWidth, &config);
 						windowedHeight = windowHeight;
-						int minimumWidth = menubarMinimumWidth() + memoryMapPanelWidth(&memoryMap);
-						if (windowedWidth < minimumWidth) windowedWidth = minimumWidth;
-						SDL_SetWindowSize(window, windowedWidth, windowedHeight);
 					}
+					standaloneMemoryMapSetEnabled(&memoryMap, !wasEnabled);
+					updateWindowMinimumSize(window, &config, &memoryMap);
+					if (!fullscreen) SDL_SetWindowSize(window, windowedWidth, windowedHeight);
+				} else if (action == MENUBAR_ACTION_DEBUG_CONDENSED_MAP) {
+					standaloneMemoryMapSetCondensed(&memoryMap,
+						!standaloneMemoryMapIsCondensed(&memoryMap));
 				} else if (action == MENUBAR_ACTION_BIOS_BUILTIN) {
 					if (rememberBiosSelection(&preferences, "builtin", confPath)) {
 						biosSelectionPending = true;
