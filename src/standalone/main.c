@@ -27,7 +27,7 @@ enum { MENU_BAR_HEIGHT = 26, MENU_TILE_HEIGHT = 20, MENU_ENTRY_HEIGHT = 22,
 	MENU_DROPDOWN_WIDTH = 120, MENU_FONT_SCALE = 2, MENU_TILE_GAP = 2,
 	MENU_LEFT_PADDING = 8, MENU_SCALE_SUBMENU = 0, MENU_ACTION_NONE = 0,
 	MENU_ACTION_PAUSE = 1, MENU_ACTION_RESET = 2, MENU_ACTION_LOAD = 3,
-	MENU_ACTION_SCALE_BASE = 100 };
+	MENU_ACTION_SCALE_BASE = 100, MENU_ACTION_FULLSCREEN = 200 };
 struct Menu {
 	int active, submenu, hoveredEntry, hoveredSubentry;
 };
@@ -40,7 +40,9 @@ static const char* const menuEntries[MENU_COUNT][5] = {
 	{ "VERSION", "CREDITS" }
 };
 static const unsigned menuEntryCounts[MENU_COUNT] = { 3, 5, 3, 2 };
-static const char* const menuScaleEntries[] = { "1X", "2X", "3X", "4X", "5X", "6X" };
+static const char* const menuScaleEntries[] = {
+	"1X", "2X", "3X", "4X", "5X", "6X", "FULL SCREEN"
+};
 static const unsigned menuScaleCount = sizeof(menuScaleEntries) / sizeof(*menuScaleEntries);
 
 static const uint8_t menuGlyphs[26][6] = {
@@ -119,6 +121,11 @@ static int menuTileWidth(int menu) {
 	return menuTextWidth(menuTitles[menu]) + 12;
 }
 
+static int menuScaleSubmenuWidth(void) {
+	int width = menuTextWidth("FULL SCREEN") + 20;
+	return width < MENU_DROPDOWN_WIDTH ? MENU_DROPDOWN_WIDTH : width;
+}
+
 static SDL_Rect menuTileRect(int menu) {
 	int x = MENU_LEFT_PADDING;
 	for (int i = 0; i < menu; ++i) x += menuTileWidth(i) + MENU_TILE_GAP;
@@ -131,8 +138,22 @@ static int menuLayoutWidth(void) {
 	SDL_Rect settings = menuTileRect(MENU_SETTINGS);
 	int settingsMenuWidth = menuTextWidth("WINDOW SCALE") + 20;
 	if (settingsMenuWidth < MENU_DROPDOWN_WIDTH) settingsMenuWidth = MENU_DROPDOWN_WIDTH;
-	int submenuWidth = settings.x + settingsMenuWidth + MENU_DROPDOWN_WIDTH + 4;
+	int submenuWidth = settings.x + settingsMenuWidth + menuScaleSubmenuWidth() + 4;
 	return submenuWidth > width ? submenuWidth : width;
+}
+
+static bool setFullscreen(SDL_Window* window, bool* fullscreen, bool enable,
+	int* windowedWidth, int* windowedHeight) {
+	if (*fullscreen == enable) return true;
+	if (enable) SDL_GetWindowSize(window, windowedWidth, windowedHeight);
+	Uint32 flags = enable ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0;
+	if (SDL_SetWindowFullscreen(window, flags) != 0) {
+		fprintf(stderr, "Could not change fullscreen mode: %s\n", SDL_GetError());
+		return false;
+	}
+	*fullscreen = enable;
+	if (!enable) SDL_SetWindowSize(window, *windowedWidth, *windowedHeight);
+	return true;
 }
 
 static int menuAt(int x, int y) {
@@ -163,7 +184,7 @@ static SDL_Rect menuDropdownRect(int menu, int windowWidth, bool paused) {
 
 static SDL_Rect menuScaleSubmenuRect(int windowWidth) {
 	SDL_Rect parent = menuDropdownRect(MENU_SETTINGS, windowWidth, false);
-	int width = MENU_DROPDOWN_WIDTH;
+	int width = menuScaleSubmenuWidth();
 	int x = parent.x + parent.w;
 	if (x + width > windowWidth) x = parent.x - width;
 	if (x < 0) x = 0;
@@ -217,7 +238,8 @@ static int handleMenuClick(struct Menu* menu, int x, int y, int windowWidth, boo
 					menu->active = -1;
 					menu->submenu = -1;
 					menu->hoveredEntry = menu->hoveredSubentry = -1;
-					return MENU_ACTION_SCALE_BASE + entry + 1;
+					return entry == (int) menuScaleCount - 1 ? MENU_ACTION_FULLSCREEN :
+						MENU_ACTION_SCALE_BASE + entry + 1;
 				}
 			}
 		}
@@ -318,8 +340,9 @@ static void drawMenu(SDL_Renderer* renderer, const struct Menu* menu, int window
 	}
 }
 
-static SDL_Rect gameDestinationRect(int windowWidth, int windowHeight) {
-	int availableHeight = windowHeight - MENU_BAR_HEIGHT;
+static SDL_Rect gameDestinationRect(int windowWidth, int windowHeight, bool reserveMenuBar) {
+	int menuOffset = reserveMenuBar ? MENU_BAR_HEIGHT : 0;
+	int availableHeight = windowHeight - menuOffset;
 	if (availableHeight < 1) availableHeight = 1;
 	float scaleX = (float) windowWidth / GAMATE_WIDTH;
 	float scaleY = (float) availableHeight / GAMATE_HEIGHT;
@@ -327,7 +350,7 @@ static SDL_Rect gameDestinationRect(int windowWidth, int windowHeight) {
 	int width = (int) (GAMATE_WIDTH * scale);
 	int height = (int) (GAMATE_HEIGHT * scale);
 	return (SDL_Rect) { (windowWidth - width) / 2,
-		MENU_BAR_HEIGHT + (availableHeight - height) / 2, width, height };
+		menuOffset + (availableHeight - height) / 2, width, height };
 }
 
 static void drawPausedBadge(SDL_Renderer* renderer, const SDL_Rect* gameRect) {
@@ -769,6 +792,8 @@ int main(int argc, char** argv) {
 	}
 	int windowWidth, windowHeight;
 	SDL_GetWindowSize(window, &windowWidth, &windowHeight);
+	int windowedWidth = windowWidth, windowedHeight = windowHeight;
+	bool fullscreen = false;
 	SDL_RenderSetLogicalSize(renderer, windowWidth, windowHeight);
 	int logicalWidth = windowWidth, logicalHeight = windowHeight;
 	SDL_AudioSpec desired = { 0 };
@@ -805,6 +830,10 @@ int main(int argc, char** argv) {
 				(event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
 				 event.window.event == SDL_WINDOWEVENT_RESIZED)) {
 				SDL_GetWindowSize(window, &windowWidth, &windowHeight);
+				if (!fullscreen && windowWidth > 0 && windowHeight > 0) {
+					windowedWidth = windowWidth;
+					windowedHeight = windowHeight;
+				}
 				if (windowWidth > 0 && windowHeight > 0 &&
 					(windowWidth != logicalWidth || windowHeight != logicalHeight)) {
 					SDL_RenderSetLogicalSize(renderer, windowWidth, windowHeight);
@@ -877,11 +906,19 @@ int main(int argc, char** argv) {
 					paused = false;
 					speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
 					if (audio) SDL_ClearQueuedAudio(audio);
-				} else if (action > MENU_ACTION_SCALE_BASE) {
+				} else if (action == MENU_ACTION_FULLSCREEN) {
+					setFullscreen(window, &fullscreen, !fullscreen, &windowedWidth, &windowedHeight);
+				} else if (action > MENU_ACTION_SCALE_BASE && action < MENU_ACTION_FULLSCREEN) {
 					int scale = action - MENU_ACTION_SCALE_BASE;
 					int width = GAMATE_WIDTH * scale;
+					int height = GAMATE_HEIGHT * scale + MENU_BAR_HEIGHT;
 					if (width < menuLayoutWidth()) width = menuLayoutWidth();
-					SDL_SetWindowSize(window, width, GAMATE_HEIGHT * scale + MENU_BAR_HEIGHT);
+					if (!fullscreen || setFullscreen(window, &fullscreen, false,
+							&windowedWidth, &windowedHeight)) {
+						windowedWidth = width;
+						windowedHeight = height;
+						SDL_SetWindowSize(window, windowedWidth, windowedHeight);
+					}
 				} else if (action == MENU_ACTION_LOAD) {
 					browserWasPaused = pausedBeforeMenu;
 					paused = true;
@@ -911,6 +948,8 @@ int main(int argc, char** argv) {
 					updateMenuPause(menuWasOpen, &menu, &paused, &pausedBeforeMenu, audio);
 					if (!menuWasOpen && menu.active >= 0) quitPromptActive = false;
 				}
+				if (event.key.keysym.sym == SDLK_F11)
+					setFullscreen(window, &fullscreen, !fullscreen, &windowedWidth, &windowedHeight);
 				if (event.key.keysym.sym == SDLK_p) {
 					if (menu.active >= 0) pausedBeforeMenu = !pausedBeforeMenu;
 					else paused = !paused;
@@ -977,11 +1016,15 @@ int main(int argc, char** argv) {
 				logicalWidth = windowWidth;
 				logicalHeight = windowHeight;
 			}
-			SDL_Rect gameRect = gameDestinationRect(windowWidth, windowHeight);
+			int mouseY;
+			SDL_GetMouseState(NULL, &mouseY);
+			bool menuBarVisible = !fullscreen || menu.active >= 0 || mouseY < MENU_BAR_HEIGHT;
+			SDL_Rect gameRect = gameDestinationRect(windowWidth, windowHeight, !fullscreen);
 			SDL_RenderCopy(renderer, texture, NULL, &gameRect);
 			if (paused) drawPausedBadge(renderer, &gameRect);
-			drawMenu(renderer, &menu, windowWidth,
-			menu.active >= 0 ? pausedBeforeMenu : paused);
+			if (menuBarVisible)
+				drawMenu(renderer, &menu, windowWidth,
+					menu.active >= 0 ? pausedBeforeMenu : paused);
 			if (browserOpen) drawBrowser(renderer, &browser, windowWidth, windowHeight);
 			Uint8 promptAlpha = quitPromptAlpha(&quitPromptActive,
 				SDL_GetPerformanceCounter(), quitPromptDeadline, frequency);
