@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "gamate/gamate.h"
 #include "browser.h"
-#include "../shared/auto-profiles.h"
+#include "presentation.h"
 
 #include <SDL.h>
 #include <ctype.h>
@@ -16,8 +16,6 @@
 
 extern const uint8_t embeddedSwkBios[GAMATE_BIOS_SIZE];
 
-enum { PALETTE_ORIGINAL, PALETTE_ACCURATE, PALETTE_GREYSCALE, PALETTE_RGB,
-	PALETTE_CUSTOM, PALETTE_AUTO };
 enum { AUDIO_STEREO, AUDIO_MONO, AUDIO_SPEAKER };
 struct Config {
 	unsigned palette, contrast, audio;
@@ -350,53 +348,13 @@ static bool customOption(struct Config* config, const char* key, const char* val
 	return false;
 }
 
-static uint32_t cartridgeCrc32(const uint8_t* data, size_t size) {
-	uint32_t crc = 0xffffffff;
-	for (size_t i = 0; i < size; i++) {
-		crc ^= data[i];
-		for (unsigned bit = 0; bit < 8; bit++)
-			crc = (crc >> 1) ^ (0xedb88320u & (uint32_t) -(int32_t) (crc & 1));
-	}
-	return ~crc;
-}
-
 static void buildPalette(const struct Config* config, uint32_t crc, uint16_t output[4]) {
-	static const uint16_t palettes[4][5] = {
-		{0xce93, 0x8ceb, 0x5327, 0x1102, 0x0040},
-		{0x8c6a, 0x6348, 0x3208, 0x1906, 0x0848},
-		{0xffff, 0xad55, 0x52aa, 0x0000, 0x0000},
-		{0xd654, 0xebf1, 0x2b47, 0x5c19, 0x0000}
-	};
 	uint16_t custom[5];
-	const uint16_t* colors = palettes[0];
-	if (config->palette < 4) colors = palettes[config->palette];
-	else if (config->palette == PALETTE_CUSTOM) {
-		for (unsigned i = 0; i < 5; i++)
-			custom[i] = (uint16_t) (config->custom[i][0] << 11 | config->custom[i][1] << 5 | config->custom[i][2]);
-		colors = custom;
-	} else {
-		for (size_t i = 0; i < sizeof(autoProfiles) / sizeof(*autoProfiles); i++)
-			if (autoProfiles[i].crc32 == crc) { colors = autoProfiles[i].colors; break; }
-	}
-	output[0] = colors[0];
-	for (unsigned i = 1; i < 4; i++) {
-		unsigned result = 0;
-		for (unsigned c = 0; c < 3; c++) {
-			unsigned shift = c == 0 ? 11 : c == 1 ? 5 : 0;
-			unsigned mask = c == 1 ? 63 : 31;
-			int bg = (colors[0] >> shift) & mask;
-			int ink = (colors[i] >> shift) & mask;
-			int end = (colors[4] >> shift) & mask;
-			int v;
-			if (config->contrast <= 8) v = bg + (ink - bg) * (int) config->contrast / 8;
-			else {
-				unsigned weight = 2 * (16 - config->contrast) + (config->contrast == 15);
-				v = (ink * (int) weight + end * (int) (16 - weight)) / 16;
-			}
-			result |= (unsigned) v << shift;
-		}
-		output[i] = (uint16_t) result;
-	}
+	for (unsigned i = 0; i < 5; ++i)
+		custom[i] = (uint16_t) (config->custom[i][0] << 11 |
+			config->custom[i][1] << 5 | config->custom[i][2]);
+	const uint16_t* base = swkSelectPalette(config->palette, custom, crc, NULL);
+	swkBuildContrastPalette(base, config->contrast, output);
 }
 
 static bool createConfig(const char* path) {
@@ -481,11 +439,11 @@ static bool loadConfig(const char* path, struct Config* config) {
 		} else if (!strcmp(key, "superwhizkid_contrast")) {
 			config->contrast = numberOption(value, 1, 16, 8);
 		} else if (!strcmp(key, "superwhizkid_palette")) {
-			config->palette = !strcmp(value, "accurate") ? PALETTE_ACCURATE :
-				!strcmp(value, "greyscale") ? PALETTE_GREYSCALE :
-				!strcmp(value, "yellow_rgb") ? PALETTE_RGB :
-				!strcmp(value, "custom") ? PALETTE_CUSTOM :
-				!strcmp(value, "auto") ? PALETTE_AUTO : PALETTE_ORIGINAL;
+			config->palette = !strcmp(value, "accurate") ? SWK_PALETTE_ACCURATE :
+				!strcmp(value, "greyscale") ? SWK_PALETTE_GREYSCALE :
+				!strcmp(value, "yellow_rgb") ? SWK_PALETTE_YELLOW_RGB :
+				!strcmp(value, "custom") ? SWK_PALETTE_CUSTOM :
+				!strcmp(value, "auto") ? SWK_PALETTE_AUTO : SWK_PALETTE_ORIGINAL;
 		} else if (customOption(config, key, value)) {
 			/* Custom channels are retained even when another palette is selected. */
 		} else if (!strncmp(key, "superwhizkid_", 13)) {
@@ -615,7 +573,7 @@ static bool activateBrowserSelection(struct Browser* browser, struct Gamate* gam
 	}
 	bool loaded = gamateLoad(gamate, rom, romSize, bios, biosSize);
 	if (loaded) {
-		*crc = cartridgeCrc32(rom, romSize);
+		*crc = swkCartridgeCrc32(rom, romSize);
 		buildPalette(config, *crc, palette);
 		browserSetMessage(browser, "");
 	} else {
@@ -715,7 +673,7 @@ int main(int argc, char** argv) {
 	struct Gamate g;
 	gamateInit(&g);
 	bool loaded = rom && gamateLoad(&g, rom, romSize, bios, biosSize);
-	uint32_t crc = loaded ? cartridgeCrc32(rom, romSize) : 0;
+	uint32_t crc = loaded ? swkCartridgeCrc32(rom, romSize) : 0;
 	if (rom && !loaded) {
 		fprintf(stderr, "Could not load cartridge.\n");
 		free(biosFile);

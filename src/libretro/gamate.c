@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "libretro.h"
 #include "gamate/gamate.h"
+#include "presentation.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,12 +49,7 @@ static uint8_t pendingPresses;
 static const uint16_t* selectedPalette;
 static uint16_t contrastPalette[4];
 static const uint16_t* activePalette = contrastPalette;
-static const uint16_t originalPalette[5] = { 0xCE93, 0x8CEB, 0x5327, 0x1102, 0x0040 };
-static const uint16_t gamateLcdPalette[5] = { 0x8C6A, 0x6348, 0x3208, 0x1906, 0x0848 };
-static const uint16_t greyscalePalette[5] = { 0xFFFF, 0xAD55, 0x52AA, 0x0000, 0x0000 };
-static const uint16_t yellowRgbPalette[5] = { 0xD654, 0xEBF1, 0x2B47, 0x5C19, 0x0000 };
 static uint16_t customPalette[5] = { 0xFFFF, 0xAD55, 0x52AA, 0x0000, 0x0000 };
-#include "../shared/auto-profiles.h"
 static const struct AutoProfile* loadedAutoProfile;
 static unsigned selectedPaletteIndex;
 static uint16_t shades[3 * 256 + 1];
@@ -601,57 +597,8 @@ static uint16_t blend565(uint16_t a, uint16_t b, unsigned t) {
 	return (uint16_t) (r << 11 | g << 5 | bl);
 }
 
-static unsigned contrastChannel(unsigned background, unsigned ink, unsigned endpoint,
-		unsigned maximum) {
-	int value;
-	if (contrastLevel <= 8) {
-		value = (int) background +
-			((int) ink - (int) background) * (int) contrastLevel / 8;
-	} else {
-		unsigned inkWeight = 2 * (16 - contrastLevel);
-		if (contrastLevel == 15) inkWeight++;
-		value = (int) (ink * inkWeight + endpoint * (16 - inkWeight)) / 16;
-	}
-	if (value < 0) return 0;
-	return (unsigned) value > maximum ? maximum : (unsigned) value;
-}
-
 static void buildContrastPalette(void) {
-	contrastPalette[0] = selectedPalette[0];
-	unsigned br = selectedPalette[0] >> 11;
-	unsigned bg = selectedPalette[0] >> 5 & 63;
-	unsigned bb = selectedPalette[0] & 31;
-	uint16_t endpoint = selectedPalette[4];
-	unsigned er = endpoint >> 11;
-	unsigned eg = endpoint >> 5 & 63;
-	unsigned eb = endpoint & 31;
-	for (unsigned i = 1; i < 4; i++) {
-		unsigned r = contrastChannel(br, selectedPalette[i] >> 11, er, 31);
-		unsigned g = contrastChannel(bg, selectedPalette[i] >> 5 & 63, eg, 63);
-		unsigned b = contrastChannel(bb, selectedPalette[i] & 31, eb, 31);
-		contrastPalette[i] = (uint16_t) (r << 11 | g << 5 | b);
-	}
-}
-
-static uint32_t cartridgeCrc32(const uint8_t* data, size_t size) {
-	uint32_t crc = 0xFFFFFFFF;
-	for (size_t i = 0; i < size; i++) {
-		crc ^= data[i];
-		for (unsigned bit = 0; bit < 8; bit++)
-			crc = (crc >> 1) ^ (0xEDB88320u & (uint32_t) -(int32_t) (crc & 1));
-	}
-	return ~crc;
-}
-
-static const struct AutoProfile* findAutoProfile(uint32_t crc32) {
-	size_t low = 0, high = sizeof(autoProfiles) / sizeof(*autoProfiles);
-	while (low < high) {
-		size_t middle = low + (high - low) / 2;
-		if (autoProfiles[middle].crc32 < crc32) low = middle + 1;
-		else high = middle;
-	}
-	return low < sizeof(autoProfiles) / sizeof(*autoProfiles) &&
-		autoProfiles[low].crc32 == crc32 ? &autoProfiles[low] : NULL;
+	swkBuildContrastPalette(selectedPalette, contrastLevel, contrastPalette);
 }
 
 static unsigned readCustomChannel(const char* key, unsigned maximum, unsigned fallback) {
@@ -704,15 +651,16 @@ static void readOptions(void) {
 	struct retro_variable var = { "superwhizkid_palette", NULL };
 	const char* palette = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value ?
 		var.value : "original";
-	selectedPaletteIndex = !strcmp(palette, "accurate") ? 1 :
-		!strcmp(palette, "greyscale") ? 2 :
-		!strcmp(palette, "yellow_rgb") ? 3 :
-		!strcmp(palette, "custom") ? 4 : !strcmp(palette, "auto") ? 5 : 0;
+	selectedPaletteIndex = !strcmp(palette, "accurate") ? SWK_PALETTE_ACCURATE :
+		!strcmp(palette, "greyscale") ? SWK_PALETTE_GREYSCALE :
+		!strcmp(palette, "yellow_rgb") ? SWK_PALETTE_YELLOW_RGB :
+		!strcmp(palette, "custom") ? SWK_PALETTE_CUSTOM :
+		!strcmp(palette, "auto") ? SWK_PALETTE_AUTO : SWK_PALETTE_ORIGINAL;
 	updateCustomPaletteVisibility();
 	static const unsigned defaults[5][3] = {
 		{ 31, 63, 31 }, { 21, 42, 21 }, { 10, 21, 10 }, { 0, 0, 0 }, { 0, 0, 0 }
 	};
-	if (selectedPaletteIndex == 4) {
+	if (selectedPaletteIndex == SWK_PALETTE_CUSTOM) {
 		for (unsigned color = 0; color < 5; color++) {
 			unsigned red = readCustomChannel(customColorKeys[color][0], 31, defaults[color][0]);
 			unsigned green = readCustomChannel(customColorKeys[color][1], 63, defaults[color][1]);
@@ -721,13 +669,8 @@ static void readOptions(void) {
 			customPalette[color] = value;
 		}
 	}
-	selectedPalette = selectedPaletteIndex == 1 ? gamateLcdPalette :
-		selectedPaletteIndex == 2 ? greyscalePalette :
-		selectedPaletteIndex == 3 ? yellowRgbPalette :
-		selectedPaletteIndex == 4 ? customPalette :
-		selectedPaletteIndex == 5 ?
-			(loadedAutoProfile ? loadedAutoProfile->colors : originalPalette) :
-		originalPalette;
+	selectedPalette = swkSelectPalette(selectedPaletteIndex, customPalette,
+		loadedAutoProfile ? loadedAutoProfile->crc32 : 0, NULL);
 
 	var.key = "superwhizkid_contrast";
 	var.value = NULL;
@@ -992,7 +935,7 @@ void retro_init(void) {
 	} else {
 		gamateSetLink(&gamate, queueLinkBit, NULL);
 	}
-	selectedPalette = originalPalette;
+	selectedPalette = swkSelectPalette(SWK_PALETTE_ORIGINAL, NULL, 0, NULL);
 	contrastLevel = 8;
 	buildContrastPalette();
 	buildShades();
@@ -1346,7 +1289,7 @@ bool retro_load_game(const struct retro_game_info* game) {
 		message("superwhizkid: unsupported cartridge size");
 		return false;
 	}
-	loadedAutoProfile = findAutoProfile(cartridgeCrc32(game->data, game->size));
+	loadedAutoProfile = swkFindAutoProfile(swkCartridgeCrc32(game->data, game->size));
 	readOptions();
 	pendingPresses = 0;
 	contrastShortcutButtons = 0;

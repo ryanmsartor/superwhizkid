@@ -22,6 +22,11 @@ add_library(superwhizkid STATIC src/gamate/gamate.c src/gamate/cpu.c)
 target_include_directories(superwhizkid PUBLIC src)
 target_compile_options(superwhizkid PRIVATE -O3)
 
+add_library(superwhizkid_presentation STATIC
+	src/shared/auto-profiles.c
+	src/shared/presentation.c)
+target_include_directories(superwhizkid_presentation PUBLIC src/shared)
+
 option(SUPERWHIZKID_STANDALONE "Build the SDL2 standalone frontend" OFF)
 if(SUPERWHIZKID_STANDALONE)
 	find_package(SDL2 REQUIRED)
@@ -30,7 +35,8 @@ if(SUPERWHIZKID_STANDALONE)
 		src/standalone/browser.c)
 	target_compile_definitions(superwhizkid-standalone PRIVATE
 		SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")
-	target_link_libraries(superwhizkid-standalone PRIVATE superwhizkid SDL2::SDL2)
+	target_link_libraries(superwhizkid-standalone PRIVATE
+		superwhizkid superwhizkid_presentation SDL2::SDL2)
 endif()
 
 # Heavy VRAM access instrumentation is compiled only into diagnostic executables. Keeping its checks
@@ -179,7 +185,7 @@ add_library(superwhizkid_libretro SHARED src/libretro/gamate.c "${EMBEDDED_SWK_B
 target_include_directories(superwhizkid_libretro PRIVATE src/libretro)
 target_compile_definitions(superwhizkid_libretro PRIVATE
 	SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")
-target_link_libraries(superwhizkid_libretro superwhizkid)
+target_link_libraries(superwhizkid_libretro superwhizkid superwhizkid_presentation)
 set_target_properties(superwhizkid_libretro PROPERTIES PREFIX "")
 target_link_options(superwhizkid_libretro PRIVATE
 	-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/src/libretro/link.T
