@@ -680,8 +680,6 @@ int main(int argc, char** argv) {
 	const char* optPath = NULL;
 	const char* biosPath = NULL;
 	const char* cartridgePath = NULL;
-	const char* positional[2];
-	unsigned positionalCount = 0;
 	bool invalidArgs = false;
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "--conf") && i + 1 < argc && !confPath)
@@ -692,22 +690,14 @@ int main(int argc, char** argv) {
 			biosPath = argv[++i];
 		else if (!strcmp(argv[i], "--game") && i + 1 < argc && !cartridgePath)
 			cartridgePath = argv[++i];
-		else if (argv[i][0] != '-' && positionalCount < 2)
-			positional[positionalCount++] = argv[i];
 		else {
 			invalidArgs = true;
 			break;
 		}
 	}
-	if (positionalCount && (biosPath || cartridgePath)) invalidArgs = true;
-	if (positionalCount == 1) biosPath = positional[0];
-	if (positionalCount == 2) {
-		biosPath = positional[0];
-		cartridgePath = positional[1];
-	}
 	if (invalidArgs) {
-		fprintf(stderr, "Usage: %s [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] "
-			"[BIOS [CARTRIDGE]]\n", argv[0]);
+		fprintf(stderr, "Usage: %s [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE]\n",
+			argv[0]);
 		return 2;
 	}
 	char defaultConfPath[PATH_MAX], defaultOptPath[PATH_MAX];

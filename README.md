@@ -12,43 +12,44 @@ known uncertainties are recorded in [`docs/SOURCES.md`](docs/SOURCES.md).
 
 ## Standalone frontend (in progress)
 
-The SDL2 frontend currently supports running a cartridge with a supplied 4 KiB BIOS, keyboard
-input, and stereo audio. Debugger panels are planned and are not yet available. Install the SDL2
-development package and [build the standalone frontend](#build), then run it with:
+Build with SDL2 enabled, then launch the frontend:
 
 ```sh
 ./build/superwhizkid-standalone [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE]
 ```
 
-All command line arguments are optional. The standalone embeds the independently authored SWK BIOS and uses it
-when `--bios` is omitted or its path does not contain a readable 4,096-byte BIOS. Without `--game`, the file browser opens at startup. The browser can load `.bin` or `.gam`
-cartridges while the emulator is running. The legacy positional form `BIOS [CARTRIDGE]` remains
-supported. Relative paths are resolved from the current working directory. Quote paths containing
-spaces, for example:
+All arguments are optional. Relative paths use the current working directory.
 
-```sh
-./build/superwhizkid-standalone --bios "path/to/bios.bin" --game "path/to/my game.bin"
-```
+| Argument | Purpose |
+| --- | --- |
+| `--conf FILE` | Standalone preferences file |
+| `--opt FILE` | Shared options file using libretro-compatible keys |
+| `--bios BIOS` | BIOS file; the embedded SWK BIOS is used if omitted or invalid |
+| `--game ROM` | Cartridge to load at startup; without it, the game browser opens |
 
-`--opt FILE` selects the libretro-compatible shared options file. `--conf FILE` selects
-standalone-only preferences. By default, both files live in
-`$HOME/.superwhizkid/` as `superwhizkid.opt` and `superwhizkid.conf`. The frontend creates that
-directory and initializes either file with defaults when missing. The `.opt` file uses the same
-`superwhizkid_*` keys and values as the libretro core. The `.conf` file stores the last ROM browser
-directory, volume, mute state, and last intentionally selected window scale. Changes to those
-preferences are saved as they are made.
-The standalone applies the shared palette, custom palette channels, contrast, LCD presentation,
-and audio output settings. Libretro options not yet supported by the standalone are ignored.
-The BIOS argument remains optional even when either config file is supplied.
+By default, configuration files are stored under `$HOME/.superwhizkid/`:
 
-Use the arrow keys for directions, X and Z for A and B, Enter for Start, and right Shift for
-Select. Q and W decrease and increase contrast, P pauses or resumes, F2 resets, and Escape exits
-(or closes an open menu). The Game menu also provides Pause and Reset. Settings > Window Scale
-resizes the game from 1× to 6×. Game > Load Game opens a browser that pauses the current game; use
-the arrow keys and Enter, X, or Space to select an entry; Z goes up a directory, and double-clicking
-a file loads it. Escape closes the browser and restores the previous pause state. A centered badge
-indicates when the game is paused. Debug and About menus currently contain placeholders. Keyboard
-contrast adjustments last until the frontend exits.
+| File | Contents |
+| --- | --- |
+| `superwhizkid.conf` | Last ROM directory, volume, mute state, and selected window scale |
+| `superwhizkid.opt` | Shared `superwhizkid_*` options and custom palette channels |
+
+The directory and files are created when missing. Preference changes are saved automatically.
+
+The in-window menus provide game loading and controls, video and audio settings, window scaling,
+fullscreen, and a custom palette editor. The browser loads `.bin` and `.gam` cartridges and pauses
+the current game while open. Debug and About menus are placeholders.
+
+| Input | Action |
+| --- | --- |
+| Arrow keys | Directional controls and browser navigation |
+| X / Z | A / B; in the browser, Accept / Back |
+| Enter / Space | Start; in the browser, select an entry |
+| Right Shift | Select |
+| Q / W | Decrease / increase contrast |
+| P / F2 | Pause / reset |
+| F10 / F11 | Open Game menu / toggle fullscreen |
+| Escape | Close an open menu; show the quit prompt |
 
 ## Libretro Core
 
