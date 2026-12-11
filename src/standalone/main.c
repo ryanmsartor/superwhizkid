@@ -139,7 +139,7 @@ static void requestQuit(bool* running, bool* promptActive, uint64_t* deadline,
 	*deadline = now + frequency + frequency / 2;
 }
 
-static Uint8 quitPromptAlpha(bool* promptActive, uint64_t now, uint64_t deadline,
+static Uint8 popupAlpha(bool* promptActive, uint64_t now, uint64_t deadline,
 	uint64_t frequency) {
 	if (!*promptActive) return 0;
 	if (now <= deadline) return 255;
@@ -152,14 +152,15 @@ static Uint8 quitPromptAlpha(bool* promptActive, uint64_t now, uint64_t deadline
 	return (Uint8) ((fadeDuration - fadeElapsed) * 255 / fadeDuration);
 }
 
-static void drawQuitPrompt(SDL_Renderer* renderer, int windowWidth, int windowHeight,
-	Uint8 alpha) {
+static void drawPopup(SDL_Renderer* renderer, int windowWidth, int windowHeight,
+	const char* firstLine, const char* secondLine, Uint8 alpha) {
 	if (!alpha) return;
-	const char* text = "ESC AGAIN TO QUIT";
-	int width = standaloneFontTextWidth(text) + 20;
-	int height = 6 * STANDALONE_FONT_SCALE + 16;
-	SDL_Rect popup = { (windowWidth - width) / 2,
-		(windowHeight - height) / 2, width, height };
+	int firstWidth = standaloneFontTextWidth(firstLine);
+	int secondWidth = secondLine ? standaloneFontTextWidth(secondLine) : 0;
+	int width = (firstWidth > secondWidth ? firstWidth : secondWidth) + 20;
+	int lineHeight = 6 * STANDALONE_FONT_SCALE;
+	int height = lineHeight * (secondLine ? 2 : 1) + 16;
+	SDL_Rect popup = { (windowWidth - width) / 2, (windowHeight - height) / 2, width, height };
 	SDL_BlendMode oldBlendMode;
 	SDL_GetRenderDrawBlendMode(renderer, &oldBlendMode);
 	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
@@ -167,9 +168,18 @@ static void drawQuitPrompt(SDL_Renderer* renderer, int windowWidth, int windowHe
 	SDL_RenderFillRect(renderer, &popup);
 	SDL_SetRenderDrawColor(renderer, 91, 105, 126, alpha);
 	SDL_RenderDrawRect(renderer, &popup);
-	standaloneFontDrawTextAlpha(renderer, text, popup.x + 10,
-		popup.y + (popup.h - 6 * STANDALONE_FONT_SCALE) / 2, 240, 243, 248, alpha);
+	int textY = popup.y + (popup.h - lineHeight * (secondLine ? 2 : 1)) / 2;
+	standaloneFontDrawTextAlpha(renderer, firstLine, popup.x + 10, textY,
+		240, 243, 248, alpha);
+	if (secondLine)
+		standaloneFontDrawTextAlpha(renderer, secondLine, popup.x + 10,
+			textY + lineHeight, 240, 243, 248, alpha);
 	SDL_SetRenderDrawBlendMode(renderer, oldBlendMode);
+}
+
+static void drawQuitPrompt(SDL_Renderer* renderer, int windowWidth, int windowHeight,
+	Uint8 alpha) {
+	drawPopup(renderer, windowWidth, windowHeight, "ESC AGAIN TO QUIT", NULL, alpha);
 }
 
 static unsigned numberOption(const char* value, unsigned min, unsigned max, unsigned fallback) {
@@ -532,6 +542,23 @@ static bool setBiosSelection(struct Gamate* gamate, const char* path,
 	*biosFile = candidate;
 	*bios = candidateData;
 	*biosSize = candidateSize;
+	return true;
+}
+
+static bool validBiosSelection(const char* path) {
+	if (!strcmp(path, "builtin")) return true;
+	size_t size = 0;
+	uint8_t* data = readFile(path, &size);
+	bool valid = data && size == GAMATE_BIOS_SIZE;
+	free(data);
+	return valid;
+}
+
+static bool rememberBiosSelection(struct FrontendPreferences* preferences,
+	const char* path, const char* confPath) {
+	if (!validBiosSelection(path) || strlen(path) >= sizeof(preferences->biosPath)) return false;
+	snprintf(preferences->biosPath, sizeof(preferences->biosPath), "%s", path);
+	savePreferences(confPath, preferences);
 	return true;
 }
 
@@ -948,6 +975,9 @@ int main(int argc, char** argv) {
 	const uint64_t frequency = SDL_GetPerformanceFrequency();
 	bool quitPromptActive = false;
 	uint64_t quitPromptDeadline = 0;
+	bool biosNoticeActive = false;
+	uint64_t biosNoticeDeadline = 0;
+	bool biosSelectionPending = false;
 	while (running) {
 		SDL_Event event;
 		while (SDL_PollEvent(&event)) {
@@ -1019,18 +1049,14 @@ int main(int argc, char** argv) {
 								char selectedBiosPath[PATH_MAX];
 								if (browserSelectedBiosPath(&browser, selectedBiosPath,
 									sizeof(selectedBiosPath))) {
-									if (setBiosSelection(&g, selectedBiosPath, &biosFile, &bios, &biosSize)) {
-										swkTapLatchReset(&tapLatchState);
-										snprintf(preferences.biosPath, sizeof(preferences.biosPath),
-										"%s", selectedBiosPath);
-										savePreferences(confPath, &preferences);
+									if (rememberBiosSelection(&preferences, selectedBiosPath, confPath)) {
+										biosSelectionPending = true;
+										biosNoticeActive = true;
+										biosNoticeDeadline = SDL_GetPerformanceCounter() +
+										frequency * 3;
 										browserOpen = false;
 										browserSetBiosOnly(&browser, false);
 										paused = browserWasPaused;
-										refreshVideoOptions(&config, crc, &lcdPresentation, palette);
-										swkLcdPresentationSnap(&lcdPresentation, 0);
-										swkAudioPresentationReset(&audioPresentation);
-										if (audio) SDL_ClearQueuedAudio(audio);
 									} else browserSetMessage(&browser, "INVALID BIOS FILE");
 								}
 							} else if (event.button.clicks >= 2 && activateBrowserSelection(&browser,
@@ -1088,18 +1114,13 @@ int main(int argc, char** argv) {
 						char selectedBiosPath[PATH_MAX];
 						if (browserSelectedBiosPath(&browser, selectedBiosPath,
 							sizeof(selectedBiosPath))) {
-							if (setBiosSelection(&g, selectedBiosPath, &biosFile, &bios, &biosSize)) {
-								swkTapLatchReset(&tapLatchState);
-								snprintf(preferences.biosPath, sizeof(preferences.biosPath),
-									"%s", selectedBiosPath);
-								savePreferences(confPath, &preferences);
+							if (rememberBiosSelection(&preferences, selectedBiosPath, confPath)) {
+								biosSelectionPending = true;
+								biosNoticeActive = true;
+								biosNoticeDeadline = SDL_GetPerformanceCounter() + frequency * 3;
 								browserOpen = false;
 								browserSetBiosOnly(&browser, false);
 								paused = browserWasPaused;
-								refreshVideoOptions(&config, crc, &lcdPresentation, palette);
-								swkLcdPresentationSnap(&lcdPresentation, 0);
-								swkAudioPresentationReset(&audioPresentation);
-								if (audio) SDL_ClearQueuedAudio(audio);
 							} else browserSetMessage(&browser, "INVALID BIOS FILE");
 						}
 					} else if (standaloneControlsAcceptKey(&preferences.controls, key) && browser.count) {
@@ -1173,11 +1194,18 @@ int main(int argc, char** argv) {
 					paused = !pausedBeforeMenu;
 					if (audio) SDL_ClearQueuedAudio(audio);
 				} else if (action == MENUBAR_ACTION_RESET) {
-					gamateReset(&g);
+					bool biosApplied = biosSelectionPending && g.rom &&
+						setBiosSelection(&g, preferences.biosPath, &biosFile, &bios, &biosSize);
+					if (!biosApplied) gamateReset(&g);
+					if (biosApplied) {
+						biosSelectionPending = false;
+						refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+						swkAudioPresentationReset(&audioPresentation);
+					}
 					swkTapLatchReset(&tapLatchState);
 					swkLcdPresentationSnap(&lcdPresentation, 0);
 					paused = false;
-					swkAudioPresentationReset(&audioPresentation);
+					if (!biosApplied) swkAudioPresentationReset(&audioPresentation);
 					if (audio) SDL_ClearQueuedAudio(audio);
 				} else if (action == MENUBAR_ACTION_FULLSCREEN) {
 					setFullscreen(window, &fullscreen, !fullscreen, &windowedWidth, &windowedHeight);
@@ -1235,14 +1263,10 @@ int main(int argc, char** argv) {
 						&windowedWidth, &windowedHeight);
 					swkLcdPresentationSnap(&lcdPresentation, 0);
 				} else if (action == MENUBAR_ACTION_BIOS_BUILTIN) {
-					if (setBiosSelection(&g, "builtin", &biosFile, &bios, &biosSize)) {
-						swkTapLatchReset(&tapLatchState);
-						snprintf(preferences.biosPath, sizeof(preferences.biosPath), "builtin");
-						savePreferences(confPath, &preferences);
-						refreshVideoOptions(&config, crc, &lcdPresentation, palette);
-						swkLcdPresentationSnap(&lcdPresentation, 0);
-						swkAudioPresentationReset(&audioPresentation);
-						if (audio) SDL_ClearQueuedAudio(audio);
+					if (rememberBiosSelection(&preferences, "builtin", confPath)) {
+						biosSelectionPending = true;
+						biosNoticeActive = true;
+						biosNoticeDeadline = SDL_GetPerformanceCounter() + frequency * 3;
 					}
 				} else if (action == MENUBAR_ACTION_BIOS_BROWSE) {
 					browserWasPaused = pausedBeforeMenu;
@@ -1397,9 +1421,13 @@ int main(int argc, char** argv) {
 				drawCustomPaletteEditor(renderer, windowWidth, windowHeight, &config);
 			if (standaloneControlsIsOpen(&preferences.controls))
 				standaloneControlsDraw(renderer, &preferences.controls, windowWidth, windowHeight);
-			Uint8 promptAlpha = quitPromptAlpha(&quitPromptActive,
+			Uint8 promptAlpha = popupAlpha(&quitPromptActive,
 				SDL_GetPerformanceCounter(), quitPromptDeadline, frequency);
 			drawQuitPrompt(renderer, windowWidth, windowHeight, promptAlpha);
+			Uint8 biosNoticeAlpha = popupAlpha(&biosNoticeActive,
+				SDL_GetPerformanceCounter(), biosNoticeDeadline, frequency);
+			drawPopup(renderer, windowWidth, windowHeight, "SELECTED BIOS WILL",
+				"APPLY ON RESTART", biosNoticeAlpha);
 		}
 		SDL_RenderPresent(renderer);
 		nextFrame += frequency * GAMATE_CLOCKS_PER_FRAME / 4433000;
