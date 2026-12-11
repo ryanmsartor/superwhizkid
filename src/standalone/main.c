@@ -34,6 +34,8 @@ struct FrontendPreferences {
 	struct StandaloneControls controls;
 };
 
+enum { BROWSER_REPEAT_DELAY_MS = 400, BROWSER_REPEAT_INTERVAL_MS = 36 };
+
 static void setColor(SDL_Renderer* renderer, Uint8 r, Uint8 g, Uint8 b) {
 	SDL_SetRenderDrawColor(renderer, r, g, b, 255);
 }
@@ -575,6 +577,16 @@ static int browserMouseEntry(struct Browser* browser, int windowWidth, int windo
 	return index < browser->count ? (int) index : -1;
 }
 
+static void browserMoveSelection(struct Browser* browser, int direction) {
+	if (!browser->count) return;
+	if (direction < 0) {
+		if (browser->selected) browser->selected--;
+		else browser->selected = browser->count - 1;
+	} else {
+		browser->selected = (browser->selected + 1) % browser->count;
+	}
+}
+
 static bool activateBrowserSelection(struct Browser* browser, struct Gamate* gamate,
 	const uint8_t* bios, size_t biosSize, struct Config* config, uint32_t* crc,
 	uint16_t palette[4]) {
@@ -826,6 +838,8 @@ int main(int argc, char** argv) {
 	if (preferences.lastRomDirectory[0])
 		browserSetDirectory(&browser, preferences.lastRomDirectory);
 	bool browserOpen = !loaded, browserWasPaused = false;
+	SDL_Scancode browserRepeatKey = SDL_SCANCODE_UNKNOWN;
+	uint64_t browserRepeatDeadline = 0;
 	if (browserOpen) paused = true;
 	uint64_t nextFrame = SDL_GetPerformanceCounter();
 	const uint64_t frequency = SDL_GetPerformanceFrequency();
@@ -861,6 +875,17 @@ int main(int argc, char** argv) {
 				continue;
 			}
 			if (browserOpen) {
+				if (event.type == SDL_MOUSEWHEEL && browser.count) {
+					int direction = event.wheel.y;
+					if (event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) direction = -direction;
+					uint64_t magnitude = direction < 0 ? (uint64_t) -(int64_t) direction :
+						(uint64_t) direction;
+					size_t steps = (size_t) (magnitude % browser.count);
+					if (direction > 0)
+						browser.selected = (browser.selected + browser.count - steps) % browser.count;
+					else if (direction < 0)
+						browser.selected = (browser.selected + steps) % browser.count;
+				}
 				if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
 					SDL_Rect panel;
 					int listTop;
@@ -892,6 +917,8 @@ int main(int argc, char** argv) {
 						}
 					}
 				}
+				if (event.type == SDL_KEYUP && event.key.keysym.scancode == browserRepeatKey)
+					browserRepeatKey = SDL_SCANCODE_UNKNOWN;
 				if (event.type == SDL_KEYDOWN && !event.key.repeat) {
 					SDL_Scancode key = event.key.keysym.scancode;
 					if (key == SDL_SCANCODE_ESCAPE) {
@@ -904,11 +931,16 @@ int main(int argc, char** argv) {
 						}
 					} else if (standaloneControlsKeyMatches(&preferences.controls,
 						SWK_CONTROL_UP, key) && browser.count) {
-						if (browser.selected) browser.selected--;
-						else browser.selected = browser.count - 1;
+						browserMoveSelection(&browser, -1);
+						browserRepeatKey = key;
+						browserRepeatDeadline = SDL_GetPerformanceCounter() +
+							frequency * BROWSER_REPEAT_DELAY_MS / 1000;
 					} else if (standaloneControlsKeyMatches(&preferences.controls,
 						SWK_CONTROL_DOWN, key) && browser.count) {
-						browser.selected = (browser.selected + 1) % browser.count;
+						browserMoveSelection(&browser, 1);
+						browserRepeatKey = key;
+						browserRepeatDeadline = SDL_GetPerformanceCounter() +
+							frequency * BROWSER_REPEAT_DELAY_MS / 1000;
 					} else if (standaloneControlsKeyMatches(&preferences.controls,
 						SWK_CONTROL_LEFT, key) || standaloneControlsBackKey(&preferences.controls, key)) {
 						browserGoParent(&browser);
@@ -1106,6 +1138,18 @@ int main(int argc, char** argv) {
 			}
 		}
 		if (!running) break;
+		if (!browserOpen) browserRepeatKey = SDL_SCANCODE_UNKNOWN;
+		if (browserOpen && browserRepeatKey != SDL_SCANCODE_UNKNOWN) {
+			const Uint8* keyState = SDL_GetKeyboardState(NULL);
+			if (!keyState[browserRepeatKey]) browserRepeatKey = SDL_SCANCODE_UNKNOWN;
+			else if (SDL_GetPerformanceCounter() >= browserRepeatDeadline) {
+				int direction = standaloneControlsKeyMatches(&preferences.controls,
+					SWK_CONTROL_UP, browserRepeatKey) ? -1 : 1;
+				browserMoveSelection(&browser, direction);
+				browserRepeatDeadline = SDL_GetPerformanceCounter() +
+					frequency * BROWSER_REPEAT_INTERVAL_MS / 1000;
+			}
+		}
 		g.buttons = standaloneControlsReadGamateButtons(&preferences.controls);
 		if (!paused) {
 			gamateRunFrame(&g);
