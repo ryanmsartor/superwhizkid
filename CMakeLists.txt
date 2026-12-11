@@ -25,6 +25,10 @@ target_compile_options(superwhizkid PRIVATE -O3)
 add_library(superwhizkid_presentation STATIC
 	src/shared/auto-profiles.c
 	src/shared/audio-presentation.c
+	src/shared/bios-boot.c
+	src/shared/bios-selection.c
+	src/shared/debug-presentation.c
+	src/shared/input-presentation.c
 	src/shared/lcd-presentation.c
 	src/shared/palette.c)
 target_include_directories(superwhizkid_presentation PUBLIC src src/shared)

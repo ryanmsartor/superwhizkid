@@ -8,6 +8,10 @@
 #include "palette.h"
 #include "lcd-presentation.h"
 #include "audio-presentation.h"
+#include "bios-boot.h"
+#include "bios-selection.h"
+#include "debug-presentation.h"
+#include "input-presentation.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,13 +34,11 @@ static unsigned viewed;
 static int16_t otherAudio[4096 * 2];
 static bool loaded;
 enum {
-	DEBUG_FRAMEBUFFER_WIDTH = 256,
-	DEBUG_FRAMEBUFFER_HEIGHT = 256,
 	SIDE_BY_SIDE_WIDTH = GAMATE_WIDTH * 2,
 	HEAD_TO_HEAD_WIDTH = GAMATE_HEIGHT * 2,
 	HEAD_TO_HEAD_HEIGHT = GAMATE_WIDTH
 };
-static uint16_t video[SIDE_BY_SIDE_WIDTH * DEBUG_FRAMEBUFFER_HEIGHT];
+static uint16_t video[SIDE_BY_SIDE_WIDTH * SWK_DEBUG_FRAMEBUFFER_HEIGHT];
 static uint16_t lcdVideo[2][GAMATE_WIDTH * GAMATE_HEIGHT];
 static int16_t audio[2048 * 2];
 static bool tapLatch, skipIntro;
@@ -46,7 +48,7 @@ static enum SwkAudioOutput audioOutput;
 static struct SwkAudioPresentation audioPresentation;
 static unsigned contrastLevel = 8;
 static uint8_t contrastShortcutButtons;
-static uint8_t pendingPresses;
+static struct SwkTapLatch tapLatchState;
 static const uint16_t* selectedPalette;
 static uint16_t contrastPalette[4];
 static const uint16_t* activePalette = contrastPalette;
@@ -153,7 +155,7 @@ static void setInputDescriptors(void) {
 	}
 }
 
-enum { INTRO_SKIP_CLOCK_LIMIT = 4433000 * 12, LINK_PACKET_HEADER = 13 };
+enum { LINK_PACKET_HEADER = 13 };
 
 static const char* customColorKeys[5][3] = {
 	{ "superwhizkid_custom_shade0_red", "superwhizkid_custom_shade0_green",
@@ -584,14 +586,14 @@ static unsigned readCustomChannel(const char* key, unsigned maximum, unsigned fa
 }
 
 static unsigned currentVideoWidth(void) {
-	if (fullFramebuffer) return DEBUG_FRAMEBUFFER_WIDTH;
+	if (fullFramebuffer) return SWK_DEBUG_FRAMEBUFFER_WIDTH;
 	if (dualMode && viewed == 2) return SIDE_BY_SIDE_WIDTH;
 	if (dualMode && viewed == 3) return HEAD_TO_HEAD_WIDTH;
 	return GAMATE_WIDTH;
 }
 
 static unsigned currentVideoHeight(void) {
-	if (fullFramebuffer) return DEBUG_FRAMEBUFFER_HEIGHT;
+	if (fullFramebuffer) return SWK_DEBUG_FRAMEBUFFER_HEIGHT;
 	return dualMode && viewed == 3 ? HEAD_TO_HEAD_HEIGHT : GAMATE_HEIGHT;
 }
 
@@ -607,7 +609,7 @@ static void setVideoGeometry(void) {
 		.base_width = currentVideoWidth(),
 		.base_height = currentVideoHeight(),
 		.max_width = SIDE_BY_SIDE_WIDTH,
-		.max_height = DEBUG_FRAMEBUFFER_HEIGHT,
+		.max_height = SWK_DEBUG_FRAMEBUFFER_HEIGHT,
 		.aspect_ratio = currentAspectRatio()
 	};
 	environCb(RETRO_ENVIRONMENT_SET_GEOMETRY, &geometry);
@@ -758,62 +760,6 @@ static void renderHeadToHead(void) {
 	}
 }
 
-static void drawDebugBox(unsigned x, unsigned y, unsigned width, unsigned height,
-		unsigned verticalWrap, uint16_t color) {
-	unsigned left = (x - 1) & 0xFF;
-	unsigned right = (x + width) & 0xFF;
-	unsigned top = (y + verticalWrap - 1) % verticalWrap;
-	unsigned bottom = (y + height) % verticalWrap;
-	for (unsigned i = 0; i < width + 2; i++) {
-		unsigned px = (x + i - 1) & 0xFF;
-		video[top * DEBUG_FRAMEBUFFER_WIDTH + px] = color;
-		video[bottom * DEBUG_FRAMEBUFFER_WIDTH + px] = color;
-	}
-	for (unsigned i = 0; i < height; i++) {
-		unsigned py = (y + i) % verticalWrap;
-		video[py * DEBUG_FRAMEBUFFER_WIDTH + left] = color;
-		video[py * DEBUG_FRAMEBUFFER_WIDTH + right] = color;
-	}
-}
-
-static void renderFullFramebuffer(const struct Gamate* display) {
-	for (unsigned y = 0; y < DEBUG_FRAMEBUFFER_HEIGHT; y++) {
-		for (unsigned x = 0; x < DEBUG_FRAMEBUFFER_WIDTH; x++) {
-			unsigned offset = (y * 32 + (x >> 3)) << 1;
-			unsigned shift = 7 - (x & 7);
-			unsigned plane0 = display->vram[offset] >> shift & 1;
-			unsigned plane1 = display->vram[offset + 1] >> shift & 1;
-			unsigned shade = display->swapPlanes ? plane1 | plane0 << 1 : plane0 | plane1 << 1;
-			video[y * DEBUG_FRAMEBUFFER_WIDTH + x] = activePalette[shade];
-		}
-	}
-
-	const uint16_t mainOutline = 0xF800;
-	const uint16_t windowOutline = 0xFFE0;
-	unsigned firstLine = 0;
-	if (display->window) {
-		drawDebugBox(0, 0xD0, GAMATE_WIDTH, 0x10, 256, windowOutline);
-		firstLine = 0x10;
-	}
-	if (display->scrollY < 0xC8) {
-		drawDebugBox(display->scrollX, (display->scrollY + firstLine) % 0xC8,
-			GAMATE_WIDTH, GAMATE_HEIGHT - firstLine, 0xC8, mainOutline);
-	} else if (display->scrollY & 8) {
-		drawDebugBox(display->scrollX, firstLine, GAMATE_WIDTH,
-			GAMATE_HEIGHT - firstLine, 256, mainOutline);
-	} else {
-		unsigned first = display->scrollY & 7;
-		unsigned fixedLines = 8 - first;
-		if (!firstLine) {
-			drawDebugBox(0, 0xF8 + first, GAMATE_WIDTH, fixedLines, 256, windowOutline);
-			drawDebugBox(display->scrollX, 0, GAMATE_WIDTH,
-				GAMATE_HEIGHT - fixedLines, 256, mainOutline);
-		} else {
-			drawDebugBox(display->scrollX, firstLine - fixedLines, GAMATE_WIDTH,
-				GAMATE_HEIGHT - firstLine, 256, mainOutline);
-		}
-	}
-}
 void retro_set_video_refresh(retro_video_refresh_t cb) { videoCb = cb; }
 void retro_set_audio_sample(retro_audio_sample_t cb) { (void) cb; }
 void retro_set_audio_sample_batch(retro_audio_sample_batch_t cb) { audioCb = cb; }
@@ -822,6 +768,7 @@ void retro_set_input_state(retro_input_state_t cb) { inputStateCb = cb; }
 
 void retro_init(void) {
 	swkAudioPresentationInit(&audioPresentation);
+	swkTapLatchReset(&tapLatchState);
 	struct retro_variable mode = { "superwhizkid_dual_mode", NULL };
 	dualMode = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &mode) && mode.value &&
 		!strcmp(mode.value, "on");
@@ -878,7 +825,7 @@ void retro_get_system_av_info(struct retro_system_av_info* info) {
 	info->geometry.base_width = currentVideoWidth();
 	info->geometry.base_height = currentVideoHeight();
 	info->geometry.max_width = SIDE_BY_SIDE_WIDTH;
-	info->geometry.max_height = DEBUG_FRAMEBUFFER_HEIGHT;
+	info->geometry.max_height = SWK_DEBUG_FRAMEBUFFER_HEIGHT;
 	info->geometry.aspect_ratio = currentAspectRatio();
 	info->timing.fps = 4433000.0 / 72900.0;
 	info->timing.sample_rate = 48000.0;
@@ -890,27 +837,15 @@ void retro_set_controller_port_device(unsigned port, unsigned device) {
 }
 
 // Runs the real BIOS boot unseen until it jumps to the cartridge entry.
-static bool runIntro(void) {
-	uint64_t start = gamate.masterClocks;
-	gamateSetAudio(&gamate, audio, sizeof(audio) / sizeof(audio[0]) / 2, 48000);
-	while (!(gamate.protectionPassed && gamate.cpu.pc == 0x6020) &&
-			gamate.masterClocks - start < INTRO_SKIP_CLOCK_LIMIT) {
-		gamate.audioCount = 0;
-		gamateRunClocks(&gamate, gamateCpuStep(&gamate) * 2);
-	}
-	gamate.audioCount = 0;
-	return gamate.protectionPassed && gamate.cpu.pc == 0x6020;
-}
-
 static void skipIntroOrReset(void) {
-	if (runIntro()) return;
+	if (swkBiosSkipIntro(&gamate, audio, sizeof(audio) / sizeof(audio[0]) / 2, 48000)) return;
 	gamateReset(&gamate);
 	message("superwhizkid: BIOS intro skip timed out; using normal boot");
 }
 
 void retro_reset(void) {
 	if (!loaded) return;
-	pendingPresses = 0;
+	swkTapLatchReset(&tapLatchState);
 	contrastShortcutButtons = 0;
 	clearReceivedLink();
 	gamateReset(&gamate);
@@ -985,7 +920,7 @@ static void readInput(void) {
 		if (analogX > 0x4000) player2 &= (uint8_t) ~(1u << 3);
 		gamate.buttons = player1;
 		secondMachine.buttons = player2;
-		pendingPresses = 0;
+		swkTapLatchReset(&tapLatchState);
 		return;
 	}
 	if (headToHeadControls) {
@@ -1022,7 +957,7 @@ static void readInput(void) {
 		if (analogY > 0x4000) player2 &= (uint8_t) ~(1u << 2);
 		gamate.buttons = player1;
 		secondMachine.buttons = player2;
-		pendingPresses = 0;
+		swkTapLatchReset(&tapLatchState);
 		return;
 	}
 	uint8_t buttons = 0xFF;
@@ -1067,11 +1002,10 @@ static void readInput(void) {
 		if (analogX > 0x4000) buttons &= ~(1 << 3);
 		secondMachine.buttons = buttons;
 	} else if (tapLatch) {
-		pendingPresses |= (uint8_t) ~buttons;
-		gamate.buttons = buttons & (uint8_t) ~pendingPresses;
+		gamate.buttons = swkTapLatchApply(&tapLatchState, buttons);
 	} else {
 		gamate.buttons = buttons;
-		pendingPresses = 0;
+		swkTapLatchReset(&tapLatchState);
 	}
 }
 
@@ -1096,10 +1030,10 @@ void retro_run(void) {
 		else gamateRunFrame(&gamate);
 		flushLink();
 		linkCanSend = false;
-		if (gamate.diagnostics.controllerReads != controllerReads) pendingPresses = 0;
+		if (gamate.diagnostics.controllerReads != controllerReads) swkTapLatchReset(&tapLatchState);
 	}
 	if (fullFramebuffer) {
-		renderFullFramebuffer(display);
+		swkDebugRenderFullFramebuffer(display, activePalette, video);
 	} else if (dualMode && viewed == 2) {
 		renderLcd(gamate.frameBuffer, 0, lcdVideo[0]);
 		renderLcd(secondMachine.frameBuffer, 1, lcdVideo[1]);
@@ -1127,21 +1061,20 @@ static void readBios(uint8_t* out) {
 	const char* system = NULL;
 	bool haveSystem = environCb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system) && system;
 	struct retro_variable var = { "superwhizkid_bios", NULL };
-	const char* preference = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value ?
-		var.value : "umc";
-	if (!strcmp(preference, "swk")) {
-		memcpy(out, embeddedSwkBios, GAMATE_BIOS_SIZE);
-		message("superwhizkid: using embedded SWK replacement BIOS (experimental)");
-		return;
-	}
-	const char* names[] = { "gamate_bios_umc.bin", "gamate_bios_bit.bin" };
-	if (!strcmp(preference, "bit")) {
-		names[0] = "gamate_bios_bit.bin";
-		names[1] = "gamate_bios_umc.bin";
-	}
+	const char* value = environCb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value ? var.value : "umc";
+	enum SwkBiosSource order[3];
+	size_t count = swkBiosPreferenceOrder(swkBiosParsePreference(value), order);
 	char path[4096];
-	for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++) {
-		if (haveSystem && snprintf(path, sizeof(path), "%s/%s", system, names[i]) < (int) sizeof(path)) {
+	for (size_t i = 0; i < count; i++) {
+		if (order[i] == SWK_BIOS_SOURCE_SWK) {
+			memcpy(out, embeddedSwkBios, GAMATE_BIOS_SIZE);
+			message("superwhizkid: using embedded SWK replacement BIOS (experimental)");
+			return;
+		}
+		const char* name = order[i] == SWK_BIOS_SOURCE_UMC ?
+			"gamate_bios_umc.bin" : "gamate_bios_bit.bin";
+		int pathLength = haveSystem ? snprintf(path, sizeof(path), "%s/%s", system, name) : -1;
+		if (pathLength >= 0 && pathLength < (int) sizeof(path)) {
 			FILE* file = fopen(path, "rb");
 			if (file) {
 				size_t got = fread(out, 1, GAMATE_BIOS_SIZE, file);
@@ -1153,8 +1086,8 @@ static void readBios(uint8_t* out) {
 			}
 		}
 	}
+	/* Every preference order ends with the embedded replacement BIOS. */
 	memcpy(out, embeddedSwkBios, GAMATE_BIOS_SIZE);
-	message("superwhizkid: using embedded SWK replacement BIOS (experimental)");
 }
 
 bool retro_load_game(const struct retro_game_info* game) {
@@ -1173,7 +1106,7 @@ bool retro_load_game(const struct retro_game_info* game) {
 	}
 	loadedAutoProfile = swkFindAutoProfile(swkCartridgeCrc32(game->data, game->size));
 	readOptions();
-	pendingPresses = 0;
+	swkTapLatchReset(&tapLatchState);
 	contrastShortcutButtons = 0;
 	clearReceivedLink();
 	if (skipIntro) skipIntroOrReset();
@@ -1191,7 +1124,7 @@ bool retro_load_game_special(unsigned type, const struct retro_game_info* info, 
 
 void retro_unload_game(void) {
 	setFastForwardOverride(false);
-	pendingPresses = 0;
+	swkTapLatchReset(&tapLatchState);
 	contrastShortcutButtons = 0;
 	linkBitCount = 0;
 	clearReceivedLink();
