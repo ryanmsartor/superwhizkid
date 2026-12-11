@@ -250,6 +250,19 @@ static void handleMenuMotion(struct Menu* menu, int x, int y, int windowWidth, b
 	menu->submenu = -1;
 }
 
+static void updateMenuPause(bool wasOpen, const struct Menu* menu, bool* paused,
+	bool* pausedBeforeMenu, SDL_AudioDeviceID audio) {
+	bool isOpen = menu->active >= 0;
+	if (!wasOpen && isOpen) {
+		*pausedBeforeMenu = *paused;
+		*paused = true;
+		if (audio) SDL_ClearQueuedAudio(audio);
+	} else if (wasOpen && !isOpen) {
+		*paused = *pausedBeforeMenu;
+		if (audio) SDL_ClearQueuedAudio(audio);
+	}
+}
+
 static void drawMenu(SDL_Renderer* renderer, const struct Menu* menu, int windowWidth,
 	bool paused) {
 	SDL_Rect bar = { 0, 0, windowWidth, MENU_BAR_HEIGHT };
@@ -727,6 +740,7 @@ int main(int argc, char** argv) {
 	bool running = true, paused = false;
 	struct Menu menu = { .active = -1, .submenu = -1,
 		.hoveredEntry = -1, .hoveredSubentry = -1 };
+	bool pausedBeforeMenu = false;
 	struct Browser browser;
 	browserInit(&browser);
 	bool browserOpen = !loaded, browserWasPaused = false;
@@ -793,12 +807,15 @@ int main(int argc, char** argv) {
 				continue;
 			}
 			if (event.type == SDL_MOUSEMOTION)
-				handleMenuMotion(&menu, event.motion.x, event.motion.y, windowWidth, paused);
+				handleMenuMotion(&menu, event.motion.x, event.motion.y, windowWidth,
+					menu.active >= 0 ? pausedBeforeMenu : paused);
 			if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
+				bool menuWasOpen = menu.active >= 0;
 				int action = handleMenuClick(&menu, event.button.x, event.button.y,
-					windowWidth, paused);
+					windowWidth, menuWasOpen ? pausedBeforeMenu : paused);
+				updateMenuPause(menuWasOpen, &menu, &paused, &pausedBeforeMenu, audio);
 				if (action == MENU_ACTION_PAUSE) {
-					paused = !paused;
+					paused = !pausedBeforeMenu;
 					if (audio) SDL_ClearQueuedAudio(audio);
 				} else if (action == MENU_ACTION_RESET) {
 					gamateReset(&g);
@@ -811,7 +828,7 @@ int main(int argc, char** argv) {
 					if (width < menuLayoutWidth()) width = menuLayoutWidth();
 					SDL_SetWindowSize(window, width, GAMATE_HEIGHT * scale + MENU_BAR_HEIGHT);
 				} else if (action == MENU_ACTION_LOAD) {
-					browserWasPaused = paused;
+					browserWasPaused = pausedBeforeMenu;
 					paused = true;
 					if (audio) SDL_ClearQueuedAudio(audio);
 					browserRefresh(&browser);
@@ -821,24 +838,30 @@ int main(int argc, char** argv) {
 			if (event.type == SDL_KEYDOWN && !event.key.repeat) {
 				if (event.key.keysym.sym == SDLK_ESCAPE) {
 					if (menu.active >= 0) {
+						bool menuWasOpen = true;
 						menu.active = -1;
 						menu.submenu = -1;
 						menu.hoveredEntry = menu.hoveredSubentry = -1;
+						updateMenuPause(menuWasOpen, &menu, &paused, &pausedBeforeMenu, audio);
 					}
 					else running = false;
 				}
 				if (event.key.keysym.sym == SDLK_F10) {
+					bool menuWasOpen = menu.active >= 0;
 					menu.active = menu.active == MENU_GAME ? -1 : MENU_GAME;
 					menu.submenu = -1;
 					menu.hoveredEntry = menu.hoveredSubentry = -1;
+					updateMenuPause(menuWasOpen, &menu, &paused, &pausedBeforeMenu, audio);
 				}
 				if (event.key.keysym.sym == SDLK_p) {
-					paused = !paused;
+					if (menu.active >= 0) pausedBeforeMenu = !pausedBeforeMenu;
+					else paused = !paused;
 					if (audio) SDL_ClearQueuedAudio(audio);
 				}
 				if (event.key.keysym.sym == SDLK_F2) {
 					gamateReset(&g);
-					paused = false;
+					if (menu.active >= 0) pausedBeforeMenu = false;
+					else paused = false;
 					speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
 					if (audio) SDL_ClearQueuedAudio(audio);
 				}
@@ -898,8 +921,9 @@ int main(int argc, char** argv) {
 			SDL_Rect gameRect = gameDestinationRect(windowWidth, windowHeight);
 			SDL_RenderCopy(renderer, texture, NULL, &gameRect);
 			if (paused) drawPausedBadge(renderer, &gameRect);
-			drawMenu(renderer, &menu, windowWidth, paused);
-				if (browserOpen) drawBrowser(renderer, &browser, windowWidth, windowHeight);
+			drawMenu(renderer, &menu, windowWidth,
+			menu.active >= 0 ? pausedBeforeMenu : paused);
+			if (browserOpen) drawBrowser(renderer, &browser, windowWidth, windowHeight);
 		}
 		SDL_RenderPresent(renderer);
 		nextFrame += frequency * GAMATE_CLOCKS_PER_FRAME / 4433000;
