@@ -21,12 +21,17 @@ enum {
 	MENUBAR_ACTION_CONTRAST_BASE = 320,
 	MENUBAR_ACTION_GHOSTING_BASE = 340,
 	MENUBAR_ACTION_FLICKER_BASE = 350,
-	MENUBAR_ACTION_CUSTOM_PALETTE = 360
+	MENUBAR_ACTION_CUSTOM_PALETTE = 360,
+	MENUBAR_ACTION_MUTE_TOGGLE = 400,
+	MENUBAR_ACTION_VOLUME_BASE = 500,
+	MENUBAR_ACTION_AUDIO_OUTPUT_BASE = 430
 };
 
 struct Menubar {
 	int active, submenu, hoveredEntry, hoveredSubentry;
 	int selectedPalette, selectedContrast, selectedGhosting, selectedFlicker;
+	int selectedVolume, selectedAudioOutput;
+	bool muted;
 };
 
 void menubarInit(struct Menubar* menubar);
@@ -35,6 +40,7 @@ void menubarClose(struct Menubar* menubar);
 void menubarToggleGame(struct Menubar* menubar);
 void menubarSetVideoSelection(struct Menubar* menubar, int palette, int contrast,
 	int ghosting, int flicker);
+void menubarSetAudioSelection(struct Menubar* menubar, int volume, int output, bool muted);
 int menubarMinimumWidth(void);
 int menubarHandleClick(struct Menubar* menubar, int x, int y,
 	int windowWidth, bool gamePaused);

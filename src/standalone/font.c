@@ -40,6 +40,7 @@ void standaloneFontDrawTextAlpha(SDL_Renderer* renderer, const char* text, int x
 	static const uint8_t colon[6] = { 0, 0x04, 0x04, 0, 0x04, 0x04 };
 	static const uint8_t openParen[6] = { 0x02, 0x04, 0x08, 0x08, 0x04, 0x02 };
 	static const uint8_t closeParen[6] = { 0x08, 0x04, 0x02, 0x02, 0x04, 0x08 };
+	static const uint8_t percent[6] = { 0x19, 0x19, 0x02, 0x04, 0x13, 0x13 };
 	SDL_SetRenderDrawColor(renderer, r, g, b, alpha);
 	for (; *text; ++text, x += 6 * STANDALONE_FONT_SCALE) {
 		unsigned char c = (unsigned char) toupper((unsigned char) *text);
@@ -48,7 +49,7 @@ void standaloneFontDrawTextAlpha(SDL_Renderer* renderer, const char* text, int x
 			c >= '0' && c <= '9' ? menuDigits[c - '0'] :
 			c == '.' ? dot : c == '-' ? dash : c == '_' ? underscore :
 			c == '/' ? slash : c == '\\' ? backslash : c == ':' ? colon :
-			c == '(' ? openParen : c == ')' ? closeParen : NULL;
+			c == '(' ? openParen : c == ')' ? closeParen : c == '%' ? percent : NULL;
 		if (!glyph) continue;
 		for (int row = 0; row < 6; ++row) for (int col = 0; col < 5; ++col) {
 			if (glyph[row] & (1u << (4 - col))) {

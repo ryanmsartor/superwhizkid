@@ -4,26 +4,28 @@
 #include "menubar.h"
 #include "font.h"
 
-enum { MENU_GAME, MENU_VIDEO, MENU_DEBUG, MENU_ABOUT, MENU_COUNT };
+enum { MENU_GAME, MENU_VIDEO, MENU_AUDIO, MENU_DEBUG, MENU_ABOUT, MENU_COUNT };
 enum { SUBMENU_NONE = -1, SUBMENU_SCALE, SUBMENU_PALETTE, SUBMENU_CONTRAST,
-	SUBMENU_GHOSTING, SUBMENU_FLICKER };
+	SUBMENU_GHOSTING, SUBMENU_FLICKER, SUBMENU_VOLUME, SUBMENU_AUDIO_OUTPUT };
 enum { MENU_TILE_HEIGHT = 20, MENU_DROPDOWN_WIDTH = 120, MENU_TILE_GAP = 2,
 	MENU_LEFT_PADDING = 8 };
 
-static const char* const menuTitles[MENU_COUNT] = { "GAME", "VIDEO", "DEBUG", "ABOUT" };
+static const char* const menuTitles[MENU_COUNT] = { "GAME", "VIDEO", "AUDIO", "DEBUG", "ABOUT" };
 static const char* const gameEntries[] = { "PAUSE", "RESET", "LOAD GAME" };
 static const char* const videoEntries[] = {
 	"WINDOW SCALE", "PALETTE", "CONTRAST", "LCD GHOSTING", "FLICKER REDUCTION",
 	"CUSTOM PALETTE"
 };
+static const char* const audioEntries[] = { "VOLUME", "UNMUTE", "OUTPUT" };
 static const char* const debugEntries[] = { "ITEM A", "ITEM B", "ITEM C" };
 static const char* const aboutEntries[] = { "VERSION", "CREDITS" };
 static const char* const* const menuEntries[MENU_COUNT] = {
-	gameEntries, videoEntries, debugEntries, aboutEntries
+	gameEntries, videoEntries, audioEntries, debugEntries, aboutEntries
 };
 static const unsigned menuEntryCounts[MENU_COUNT] = {
 	(unsigned) (sizeof(gameEntries) / sizeof(*gameEntries)),
 	(unsigned) (sizeof(videoEntries) / sizeof(*videoEntries)),
+	(unsigned) (sizeof(audioEntries) / sizeof(*audioEntries)),
 	(unsigned) (sizeof(debugEntries) / sizeof(*debugEntries)),
 	(unsigned) (sizeof(aboutEntries) / sizeof(*aboutEntries))
 };
@@ -42,6 +44,10 @@ static const char* const ghostingEntries[] = {
 static const char* const flickerEntries[] = {
 	"OFF", "AUTO", "1 FRAME", "2 FRAMES", "3 FRAMES"
 };
+static const char* const volumeEntries[] = {
+	"0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"
+};
+static const char* const audioOutputEntries[] = { "STEREO", "MONO", "BUILT-IN SPEAKER" };
 
 struct SubmenuEntries {
 	const char* const* labels;
@@ -60,6 +66,11 @@ static struct SubmenuEntries submenuEntries(int submenu) {
 		return (struct SubmenuEntries) { ghostingEntries, sizeof(ghostingEntries) / sizeof(*ghostingEntries) };
 	case SUBMENU_FLICKER:
 		return (struct SubmenuEntries) { flickerEntries, sizeof(flickerEntries) / sizeof(*flickerEntries) };
+	case SUBMENU_VOLUME:
+		return (struct SubmenuEntries) { volumeEntries, sizeof(volumeEntries) / sizeof(*volumeEntries) };
+	case SUBMENU_AUDIO_OUTPUT:
+		return (struct SubmenuEntries) { audioOutputEntries,
+			sizeof(audioOutputEntries) / sizeof(*audioOutputEntries) };
 	default:
 		return (struct SubmenuEntries) { NULL, 0 };
 	}
@@ -90,6 +101,14 @@ static int videoSubmenuForEntry(int entry) {
 	}
 }
 
+static int audioSubmenuForEntry(int entry) {
+	switch (entry) {
+	case 0: return SUBMENU_VOLUME;
+	case 2: return SUBMENU_AUDIO_OUTPUT;
+	default: return SUBMENU_NONE;
+	}
+}
+
 int menubarMinimumWidth(void) {
 	SDL_Rect last = menuTileRect(MENU_COUNT - 1);
 	int width = last.x + last.w + MENU_LEFT_PADDING;
@@ -97,6 +116,11 @@ int menubarMinimumWidth(void) {
 	int submenuWidth = standaloneFontTextWidth("FLICKER REDUCTION") + 20;
 	if (submenuWidth < MENU_DROPDOWN_WIDTH) submenuWidth = MENU_DROPDOWN_WIDTH;
 	int minimum = video.x + submenuWidth + standaloneFontTextWidth("VERY STRONG") + 28;
+	SDL_Rect audio = menuTileRect(MENU_AUDIO);
+	int audioMenuWidth = standaloneFontTextWidth("UNMUTE") + 20;
+	int audioSubmenuWidth = standaloneFontTextWidth("BUILT-IN SPEAKER") + 20;
+	int audioMinimum = audio.x + audioMenuWidth + audioSubmenuWidth + 4;
+	if (audioMinimum > minimum) minimum = audioMinimum;
 	return minimum > width ? minimum : width;
 }
 
@@ -127,7 +151,7 @@ static SDL_Rect menuDropdownRect(int menu, int windowWidth) {
 }
 
 static SDL_Rect submenuRect(const struct Menubar* menu, int windowWidth) {
-	SDL_Rect parent = menuDropdownRect(MENU_VIDEO, windowWidth);
+	SDL_Rect parent = menuDropdownRect(menu->active, windowWidth);
 	struct SubmenuEntries entries = submenuEntries(menu->submenu);
 	int textWidth = 0;
 	for (unsigned i = 0; i < entries.count; ++i) {
@@ -232,10 +256,21 @@ int menubarHandleClick(struct Menubar* menu, int x, int y, int windowWidth, bool
 			closeMenu(menu);
 			return MENUBAR_ACTION_CUSTOM_PALETTE;
 		}
+		if (menu->active == MENU_AUDIO) {
+			int submenu = audioSubmenuForEntry(entry);
+			if (submenu != SUBMENU_NONE) {
+				menu->hoveredEntry = entry;
+				menu->submenu = submenu;
+				return MENUBAR_ACTION_NONE;
+			}
+			closeMenu(menu);
+			return MENUBAR_ACTION_MUTE_TOGGLE;
+		}
 		closeMenu(menu);
 		return MENUBAR_ACTION_NONE;
 	}
-	if (menu->active == MENU_VIDEO && menu->submenu != SUBMENU_NONE) {
+	if ((menu->active == MENU_VIDEO || menu->active == MENU_AUDIO) &&
+		menu->submenu != SUBMENU_NONE) {
 		struct SubmenuEntries entries = submenuEntries(menu->submenu);
 		SDL_Rect submenu = submenuRect(menu, windowWidth);
 		int headerHeight = menu->submenu == SUBMENU_PALETTE ? MENUBAR_ENTRY_HEIGHT : 0;
@@ -251,6 +286,8 @@ int menubarHandleClick(struct Menubar* menu, int x, int y, int windowWidth, bool
 				case SUBMENU_CONTRAST: action = MENUBAR_ACTION_CONTRAST_BASE + entry + 1; break;
 				case SUBMENU_GHOSTING: action = MENUBAR_ACTION_GHOSTING_BASE + entry; break;
 				case SUBMENU_FLICKER: action = MENUBAR_ACTION_FLICKER_BASE + entry; break;
+				case SUBMENU_VOLUME: action = MENUBAR_ACTION_VOLUME_BASE + entry * 10; break;
+				case SUBMENU_AUDIO_OUTPUT: action = MENUBAR_ACTION_AUDIO_OUTPUT_BASE + entry; break;
 				default: break;
 				}
 				closeMenu(menu);
@@ -271,10 +308,11 @@ void menubarHandleMotion(struct Menubar* menu, int x, int y, int windowWidth, bo
 		menu->hoveredEntry = (y - dropdown.y - 2) / MENUBAR_ENTRY_HEIGHT;
 		menu->hoveredSubentry = -1;
 		menu->submenu = menu->active == MENU_VIDEO ? videoSubmenuForEntry(menu->hoveredEntry) :
-			SUBMENU_NONE;
+			menu->active == MENU_AUDIO ? audioSubmenuForEntry(menu->hoveredEntry) : SUBMENU_NONE;
 		return;
 	}
-	if (menu->active == MENU_VIDEO && menu->submenu != SUBMENU_NONE) {
+	if ((menu->active == MENU_VIDEO || menu->active == MENU_AUDIO) &&
+		menu->submenu != SUBMENU_NONE) {
 		struct SubmenuEntries entries = submenuEntries(menu->submenu);
 		SDL_Rect submenu = submenuRect(menu, windowWidth);
 		int headerHeight = menu->submenu == SUBMENU_PALETTE ? MENUBAR_ENTRY_HEIGHT : 0;
@@ -329,10 +367,15 @@ void menubarDraw(SDL_Renderer* renderer, const struct Menubar* menu, int windowW
 	}
 	if (menu->active >= 0) {
 		SDL_Rect dropdown = menuDropdownRect(menu->active, windowWidth);
-		drawDropdown(renderer, dropdown, menuEntries[menu->active],
+		if (menu->active == MENU_AUDIO) {
+			const char* audioDisplayEntries[] = { "VOLUME", menu->muted ? "UNMUTE" : "MUTE", "OUTPUT" };
+			drawDropdown(renderer, dropdown, audioDisplayEntries,
+				menuEntryCounts[menu->active], menu->hoveredEntry, menu->muted ? 1 : -1);
+		} else drawDropdown(renderer, dropdown, menuEntries[menu->active],
 			menuEntryCounts[menu->active], menu->hoveredEntry, -1);
 	}
-	if (menu->active == MENU_VIDEO && menu->submenu != SUBMENU_NONE) {
+	if ((menu->active == MENU_VIDEO || menu->active == MENU_AUDIO) &&
+		menu->submenu != SUBMENU_NONE) {
 		struct SubmenuEntries entries = submenuEntries(menu->submenu);
 		SDL_Rect submenu = submenuRect(menu, windowWidth);
 		if (menu->submenu == SUBMENU_PALETTE)
@@ -341,7 +384,10 @@ void menubarDraw(SDL_Renderer* renderer, const struct Menubar* menu, int windowW
 		else {
 			int selected = menu->submenu == SUBMENU_CONTRAST ? menu->selectedContrast :
 				menu->submenu == SUBMENU_GHOSTING ? menu->selectedGhosting :
-				menu->submenu == SUBMENU_FLICKER ? menu->selectedFlicker : -1;
+				menu->submenu == SUBMENU_FLICKER ? menu->selectedFlicker :
+				menu->submenu == SUBMENU_VOLUME ?
+					(menu->selectedVolume >= 0 ? menu->selectedVolume / 10 : -1) :
+				menu->submenu == SUBMENU_AUDIO_OUTPUT ? menu->selectedAudioOutput : -1;
 			drawDropdown(renderer, submenu, entries.labels, entries.count,
 				menu->hoveredSubentry, selected);
 		}
@@ -353,6 +399,8 @@ void menubarInit(struct Menubar* menubar) {
 	menubar->hoveredEntry = menubar->hoveredSubentry = -1;
 	menubar->selectedPalette = menubar->selectedContrast = -1;
 	menubar->selectedGhosting = menubar->selectedFlicker = -1;
+	menubar->selectedVolume = menubar->selectedAudioOutput = -1;
+	menubar->muted = false;
 }
 
 bool menubarIsOpen(const struct Menubar* menubar) {
@@ -375,4 +423,10 @@ void menubarSetVideoSelection(struct Menubar* menubar, int palette, int contrast
 	menubar->selectedContrast = contrast;
 	menubar->selectedGhosting = ghosting;
 	menubar->selectedFlicker = flicker;
+}
+
+void menubarSetAudioSelection(struct Menubar* menubar, int volume, int output, bool muted) {
+	menubar->selectedVolume = volume;
+	menubar->selectedAudioOutput = output;
+	menubar->muted = muted;
 }

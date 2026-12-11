@@ -20,7 +20,8 @@ extern const uint8_t embeddedSwkBios[GAMATE_BIOS_SIZE];
 
 enum { AUDIO_STEREO, AUDIO_MONO, AUDIO_SPEAKER };
 struct Config {
-	unsigned palette, contrast, audio, ghosting, flicker;
+	unsigned palette, contrast, audio, ghosting, flicker, volume;
+	bool muted;
 	unsigned custom[5][3];
 };
 
@@ -186,6 +187,9 @@ static void updateMenubarSelection(struct Menubar* menubar, const struct Config*
 		if (paletteOptions[i] == config->palette) palette = (int) i;
 	menubarSetVideoSelection(menubar, palette, (int) config->contrast - 1,
 		(int) config->ghosting, (int) config->flicker);
+	menubarSetAudioSelection(menubar,
+		config->volume % 10 ? -1 : (int) config->volume,
+		(int) config->audio, config->muted);
 }
 
 static bool createConfig(const char* path) {
@@ -193,6 +197,7 @@ static bool createConfig(const char* path) {
 		"superwhizkid_palette = \"original\"\n"
 		"superwhizkid_contrast = \"8\"\n"
 		"superwhizkid_audio_output = \"stereo\"\n"
+		"superwhizkid_volume = \"100\"\n"
 		"superwhizkid_tap_latch = \"off\"\n"
 		"superwhizkid_lcd_ghosting = \"off\"\n"
 		"superwhizkid_flicker_reduction = \"off\"\n"
@@ -267,6 +272,8 @@ static bool loadConfig(const char* path, struct Config* config) {
 		if (!strcmp(key, "superwhizkid_audio_output")) {
 			config->audio = !strcmp(value, "mono") ? AUDIO_MONO :
 				!strcmp(value, "speaker") ? AUDIO_SPEAKER : AUDIO_STEREO;
+		} else if (!strcmp(key, "superwhizkid_volume")) {
+			config->volume = numberOption(value, 0, 100, 100);
 		} else if (!strcmp(key, "superwhizkid_contrast")) {
 			config->contrast = numberOption(value, 1, 16, 8);
 		} else if (!strcmp(key, "superwhizkid_palette")) {
@@ -577,7 +584,7 @@ int main(int argc, char** argv) {
 			"[BIOS [CARTRIDGE]]\n", argv[0]);
 		return 2;
 	}
-	struct Config config = { .contrast = 8, .custom = {
+	struct Config config = { .contrast = 8, .volume = 100, .custom = {
 		{31, 63, 31}, {21, 42, 21}, {10, 21, 10}, {0, 0, 0}, {0, 0, 0} } };
 	char* basePath = NULL;
 	char* implicitPath = NULL;
@@ -864,6 +871,19 @@ int main(int argc, char** argv) {
 					action <= MENUBAR_ACTION_FLICKER_BASE + 4) {
 					config.flicker = (unsigned) (action - MENUBAR_ACTION_FLICKER_BASE);
 					updateLcdFilters(&config, crc, &lcdPresentation);
+				} else if (action >= MENUBAR_ACTION_VOLUME_BASE &&
+					action <= MENUBAR_ACTION_VOLUME_BASE + 100 &&
+					(action - MENUBAR_ACTION_VOLUME_BASE) % 10 == 0) {
+					config.volume = (unsigned) (action - MENUBAR_ACTION_VOLUME_BASE);
+					if (audio) SDL_ClearQueuedAudio(audio);
+				} else if (action >= MENUBAR_ACTION_AUDIO_OUTPUT_BASE &&
+					action < MENUBAR_ACTION_AUDIO_OUTPUT_BASE + 3) {
+					config.audio = (unsigned) (action - MENUBAR_ACTION_AUDIO_OUTPUT_BASE);
+					speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
+					if (audio) SDL_ClearQueuedAudio(audio);
+				} else if (action == MENUBAR_ACTION_MUTE_TOGGLE) {
+					config.muted = !config.muted;
+					if (audio) SDL_ClearQueuedAudio(audio);
 				} else if (action == MENUBAR_ACTION_CUSTOM_PALETTE) {
 					config.palette = SWK_PALETTE_CUSTOM;
 					refreshVideoOptions(&config, crc, &lcdPresentation, palette);
@@ -926,9 +946,11 @@ int main(int argc, char** argv) {
 		if (!paused) {
 			gamateRunFrame(&g);
 			size_t frames = g.audioCount < g.audioCapacity ? g.audioCount : g.audioCapacity;
-			if (config.audio != AUDIO_STEREO) {
-				for (size_t i = 0; i < frames; i++) {
-					int32_t mixed = ((int32_t) samples[i * 2] + samples[i * 2 + 1]) / 2;
+			for (size_t i = 0; i < frames; i++) {
+				int32_t left = samples[i * 2];
+				int32_t right = samples[i * 2 + 1];
+				if (config.audio != AUDIO_STEREO) {
+					int32_t mixed = (left + right) / 2;
 					if (config.audio == AUDIO_SPEAKER) {
 						speakerBass += (mixed - speakerBass) * 1262 / 32768;
 						mixed -= speakerBass;
@@ -945,10 +967,19 @@ int main(int argc, char** argv) {
 						}
 						mixed = magnitude * sign;
 					}
-					if (mixed > 32767) mixed = 32767;
-					if (mixed < -32768) mixed = -32768;
-					samples[i * 2] = samples[i * 2 + 1] = (int16_t) mixed;
+					left = right = mixed;
 				}
+				if (config.muted) left = right = 0;
+				else {
+					left = left * (int32_t) config.volume / 100;
+					right = right * (int32_t) config.volume / 100;
+				}
+				if (left > 32767) left = 32767;
+				if (left < -32768) left = -32768;
+				if (right > 32767) right = 32767;
+				if (right < -32768) right = -32768;
+				samples[i * 2] = (int16_t) left;
+				samples[i * 2 + 1] = (int16_t) right;
 			}
 			if (audio && SDL_GetQueuedAudioSize(audio) < 48000 * 4 / 5)
 				SDL_QueueAudio(audio, samples, (Uint32) (frames * 4));
