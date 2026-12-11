@@ -250,6 +250,10 @@ bool gamatePoke(struct Gamate* gamate, uint16_t address, uint8_t value);
 size_t gamateRomOffset(const struct Gamate* gamate, uint16_t address);
 void gamateRunClocks(struct Gamate* gamate, unsigned clocks);
 void gamateRunFrame(struct Gamate* gamate);
+// Current VRAM source position for a displayed scanline, including fixed-window behavior.
+// Returns false for scanlines outside the physical LCD height.
+bool gamateDisplaySourcePosition(const struct Gamate* gamate, unsigned line,
+	uint8_t* sourceX, uint8_t* sourceY, bool* fixedWindow);
 // Connect the outgoing UART data sampled by each local transmit-clock access.
 // The callback and context are transport state and are deliberately not serialized.
 void gamateSetLink(struct Gamate* gamate, GamateLinkBitCallback callback, void* context);

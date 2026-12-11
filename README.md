@@ -32,7 +32,7 @@ By default, configuration files are stored under `$HOME/.superwhizkid/`:
 
 | File | Contents |
 | --- | --- |
-| `superwhizkid.conf` | BIOS selection, last ROM directory, volume, mute state, window scale, keyboard bindings, and memory-map visibility/density |
+| `superwhizkid.conf` | BIOS selection, last ROM directory, volume, mute state, window scale, keyboard bindings, CPU map visibility/density, and VRAM map visibility |
 | `superwhizkid.opt` | Shared `superwhizkid_*` options and custom palette channels |
 
 The directory and files are created when missing. Preference changes are saved automatically.
@@ -42,8 +42,9 @@ settings, window scaling, fullscreen, and a custom palette editor. The game brow
 and `.gam` cartridges, and can load the first `.bin` or `.gam` cartridge inside a `.zip` archive.
 The BIOS browser shows directories and files with the expected BIOS size.
 Both pause the current game while open. A selected BIOS takes effect on the next reset. Debug provides
-the full-framebuffer view and a scrollable CPU memory map, with an optional condensed view. Manual
-memory-map changes are saved to the preferences file; command-line overrides are not.
+the full-framebuffer view, a scrollable CPU memory map with an optional condensed view, and a
+scrollable VRAM map. The VRAM map highlights the visible scroll area in red and fixed window rows in
+yellow. Manual map changes are saved to the preferences file; command-line overrides are not.
 
 | Default key | Action |
 | --- | --- |

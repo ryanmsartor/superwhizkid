@@ -705,10 +705,12 @@ void gamateSetAudio(struct Gamate* g, int16_t* output, size_t frameCapacity, uns
 	g->sampleRate = sampleRate ? sampleRate : 48000;
 }
 
-static void displayPosition(const struct Gamate* g, int line, int* x, int* y) {
+static void displayPosition(const struct Gamate* g, int line, int* x, int* y, bool* fixedWindow) {
+	if (fixedWindow) *fixedWindow = false;
 	if (g->window && line < 0x10) {
 		*x = 0;
 		*y = 0xD0 + line;
+		if (fixedWindow) *fixedWindow = true;
 		return;
 	}
 	if (g->scrollY < 0xC8) {
@@ -729,9 +731,22 @@ static void displayPosition(const struct Gamate* g, int line, int* x, int* y) {
 	if (line < fixedLines) {
 		*x = 0;
 		*y = 0xF8 + first + line;
+		if (fixedWindow) *fixedWindow = true;
 	} else {
 		*y = line - fixedLines;
 	}
+}
+
+bool gamateDisplaySourcePosition(const struct Gamate* g, unsigned line,
+	uint8_t* sourceX, uint8_t* sourceY, bool* fixedWindow) {
+	if (line >= GAMATE_HEIGHT || !sourceX || !sourceY) return false;
+	int x, y;
+	bool fixed = false;
+	displayPosition(g, (int) line, &x, &y, &fixed);
+	*sourceX = (uint8_t) x;
+	*sourceY = (uint8_t) y;
+	if (fixedWindow) *fixedWindow = fixed;
+	return true;
 }
 
 static void lcdRefreshRow(struct Gamate* g) {
@@ -739,7 +754,7 @@ static void lcdRefreshRow(struct Gamate* g) {
 	int line = g->lcdRowEvent / 3;
 	int pass = g->lcdRowEvent % 3;
 	int sx, sy;
-	displayPosition(g, line, &sx, &sy);
+	displayPosition(g, line, &sx, &sy, NULL);
 	int plane = pass != 0;
 	if (g->swapPlanes) plane ^= 1;
 	// Each row pass is latched at one clock edge, so pixels within one source byte share its value.
@@ -769,7 +784,7 @@ void gamateRenderSnapshot(struct Gamate* g) {
 	}
 	for (int y = 0; y < GAMATE_HEIGHT; y++) {
 		int sx, sy;
-		displayPosition(g, y, &sx, &sy);
+		displayPosition(g, y, &sx, &sy, NULL);
 		for (int x = 0; x < GAMATE_WIDTH; x++) {
 			int px = (x + sx) & 0xFF;
 			int offset = (((sy & 0xFF) * 0x20) + (px >> 3)) << 1;

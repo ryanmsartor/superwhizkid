@@ -6,6 +6,7 @@
 #include "menubar.h"
 #include "memorymap.h"
 #include "terminus-font.h"
+#include "vrammap.h"
 
 #include "core/gamate.h"
 
@@ -164,13 +165,14 @@ static void testMenubar(void) {
 	assert(!menubarIsOpen(&menu));
 	menubarSetVideoSelection(&menu, 2, 9, 3, 1);
 	menubarSetAudioSelection(&menu, 70, 1, true);
-	menubarSetDebugSelection(&menu, true, true, true);
+	menubarSetDebugSelection(&menu, true, true, true, true);
 	assert(menu.selectedPalette == 2 && menu.selectedContrast == 9 &&
 		menu.selectedGhosting == 3 && menu.selectedFlicker == 1);
 	assert(menu.selectedVolume == 70 && menu.selectedAudioOutput == 1 && menu.muted);
 	assert(menu.fullFramebuffer);
 	assert(menu.memoryMap);
 	assert(menu.condensedMemoryMap);
+	assert(menu.vramMap);
 
 	menubarHandleClick(&menu, tileX(0), 5, 800, false);
 	assert(menubarIsOpen(&menu));
@@ -225,6 +227,9 @@ static void testMenubar(void) {
 	menubarHandleClick(&menu, tileX(4), 5, 800, false);
 	assert(menubarHandleClick(&menu, tileX(4), menuRowY(2), 800, false) ==
 		MENUBAR_ACTION_DEBUG_CONDENSED_MAP);
+	menubarHandleClick(&menu, tileX(4), 5, 800, false);
+	assert(menubarHandleClick(&menu, tileX(4), menuRowY(3), 800, false) ==
+		MENUBAR_ACTION_DEBUG_VRAM_MAP);
 
 	struct StandaloneMemoryMap memoryMap;
 	standaloneMemoryMapInit(&memoryMap);
@@ -284,6 +289,40 @@ static void testMenubar(void) {
 	standaloneMemoryMapSetEnabled(&memoryMap, false);
 	assert(!standaloneMemoryMapFirstRow(&memoryMap));
 
+	struct StandaloneVramMap vramMap;
+	standaloneVramMapInit(&vramMap);
+	assert(!standaloneVramMapIsEnabled(&vramMap));
+	assert(standaloneVramMapTotalRows() == 2048);
+	standaloneVramMapSetEnabled(&vramMap, true);
+	assert(standaloneVramMapIsEnabled(&vramMap));
+	assert(standaloneVramMapVisibleRows(mapRect) == 29);
+	SDL_Event vramWheel = { 0 };
+	vramWheel.type = SDL_MOUSEWHEEL;
+	vramWheel.wheel.y = -1;
+	assert(standaloneVramMapHandleEvent(&vramMap, &vramWheel, mapRect, 12, 100));
+	assert(standaloneVramMapFirstRow(&vramMap) == 3);
+	standaloneVramMapSetEnabled(&vramMap, false);
+	assert(!standaloneVramMapFirstRow(&vramMap));
+
+	struct Gamate highlightGamate;
+	gamateInit(&highlightGamate);
+	uint8_t highlights[STANDALONE_VRAM_SIZE];
+	standaloneVramMapBuildHighlights(&highlightGamate, highlights);
+	assert(highlights[0x0280] == STANDALONE_VRAM_MAP_SCROLLABLE);
+	assert(highlights[0x0281] == STANDALONE_VRAM_MAP_SCROLLABLE);
+	assert(highlights[0x3E00] == STANDALONE_VRAM_MAP_UNHIGHLIGHTED);
+	highlightGamate.window = true;
+	standaloneVramMapBuildHighlights(&highlightGamate, highlights);
+	assert(highlights[0x3400] == STANDALONE_VRAM_MAP_FIXED_WINDOW);
+	assert(highlights[0x3401] == STANDALONE_VRAM_MAP_FIXED_WINDOW);
+	assert(highlights[0x0680] == STANDALONE_VRAM_MAP_SCROLLABLE);
+	highlightGamate.window = false;
+	highlightGamate.scrollY = 0xF0;
+	standaloneVramMapBuildHighlights(&highlightGamate, highlights);
+	assert(highlights[0x3E00] == STANDALONE_VRAM_MAP_FIXED_WINDOW);
+	assert(highlights[0x0000] == STANDALONE_VRAM_MAP_SCROLLABLE);
+	gamateFree(&highlightGamate);
+
 	menubarHandleClick(&menu, tileX(0), 5, 800, false);
 	menubarHandleMotion(&menu, tileX(0), menuRowY(3), 800, false);
 	assert(menubarIsOpen(&menu));
@@ -324,6 +363,12 @@ static void testDrawing(void) {
 	standaloneTerminusFontDrawText(renderer, "TERMINUS 8X16", 8, 8, false, 255, 255, 255);
 	standaloneTerminusFontDrawText(renderer, "BOLD SECTION", 8, 28, true, 255, 255, 255);
 	standaloneMemoryMapDraw(renderer, &memoryMap, &gamate, mapRect);
+	struct StandaloneVramMap vramMap;
+	standaloneVramMapInit(&vramMap);
+	standaloneVramMapSetEnabled(&vramMap, true);
+	SDL_Rect vramRect = { 800 - STANDALONE_VRAM_MAP_WIDTH, MENUBAR_HEIGHT,
+		STANDALONE_VRAM_MAP_WIDTH, 600 - MENUBAR_HEIGHT };
+	standaloneVramMapDraw(renderer, &vramMap, &gamate, vramRect);
 	gamateFree(&gamate);
 	SDL_DestroyRenderer(renderer);
 	SDL_FreeSurface(surface);
