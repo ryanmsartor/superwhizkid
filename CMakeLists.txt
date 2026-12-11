@@ -33,7 +33,9 @@ if(SUPERWHIZKID_STANDALONE)
 	find_package(SDL2 REQUIRED)
 	add_executable(superwhizkid-standalone
 		src/standalone/main.c
-		src/standalone/browser.c)
+		src/standalone/browser.c
+		src/standalone/font.c
+		src/standalone/menubar.c)
 	target_compile_definitions(superwhizkid-standalone PRIVATE
 		SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")
 	target_link_libraries(superwhizkid-standalone PRIVATE

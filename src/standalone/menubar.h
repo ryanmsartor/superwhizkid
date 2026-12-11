@@ -1,0 +1,38 @@
+/* Copyright (c) 2026 Ry
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+#ifndef SUPERWHIZKID_STANDALONE_MENUBAR_H
+#define SUPERWHIZKID_STANDALONE_MENUBAR_H
+
+#include <SDL.h>
+
+#include <stdbool.h>
+
+enum {
+	MENUBAR_HEIGHT = 26,
+	MENUBAR_ENTRY_HEIGHT = 22,
+	MENUBAR_ACTION_NONE = 0,
+	MENUBAR_ACTION_PAUSE = 1,
+	MENUBAR_ACTION_RESET = 2,
+	MENUBAR_ACTION_LOAD = 3,
+	MENUBAR_ACTION_SCALE_BASE = 100,
+	MENUBAR_ACTION_FULLSCREEN = 200
+};
+
+struct Menubar {
+	int active, submenu, hoveredEntry, hoveredSubentry;
+};
+
+void menubarInit(struct Menubar* menubar);
+bool menubarIsOpen(const struct Menubar* menubar);
+void menubarClose(struct Menubar* menubar);
+void menubarToggleGame(struct Menubar* menubar);
+int menubarMinimumWidth(void);
+int menubarHandleClick(struct Menubar* menubar, int x, int y,
+	int windowWidth, bool gamePaused);
+void menubarHandleMotion(struct Menubar* menubar, int x, int y,
+	int windowWidth, bool gamePaused);
+void menubarDraw(SDL_Renderer* renderer, const struct Menubar* menubar,
+	int windowWidth, bool gamePaused);
+
+#endif
