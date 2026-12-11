@@ -7,9 +7,14 @@
 #include <SDL.h>
 #include <ctype.h>
 #include <errno.h>
+#include <dirent.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 enum { PALETTE_ORIGINAL, PALETTE_ACCURATE, PALETTE_GREYSCALE, PALETTE_RGB,
 	PALETTE_CUSTOM, PALETTE_AUTO };
@@ -23,19 +28,34 @@ enum { MENU_GAME, MENU_SETTINGS, MENU_DEBUG, MENU_ABOUT, MENU_COUNT };
 enum { MENU_BAR_HEIGHT = 26, MENU_TILE_HEIGHT = 20, MENU_ENTRY_HEIGHT = 22,
 	MENU_DROPDOWN_WIDTH = 120, MENU_FONT_SCALE = 2, MENU_TILE_GAP = 2,
 	MENU_LEFT_PADDING = 8, MENU_SCALE_SUBMENU = 0, MENU_ACTION_NONE = 0,
-	MENU_ACTION_PAUSE = 1, MENU_ACTION_RESET = 2, MENU_ACTION_SCALE_BASE = 100 };
+	MENU_ACTION_PAUSE = 1, MENU_ACTION_RESET = 2, MENU_ACTION_LOAD = 3,
+	MENU_ACTION_SCALE_BASE = 100 };
 struct Menu {
 	int active, submenu, hoveredEntry, hoveredSubentry;
 };
 
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
+struct BrowserEntry {
+	char* name;
+	bool directory;
+};
+struct Browser {
+	char directory[PATH_MAX];
+	struct BrowserEntry* entries;
+	size_t count, selected, top;
+	char message[96];
+};
+
 static const char* const menuTitles[MENU_COUNT] = { "GAME", "SETTINGS", "DEBUG", "ABOUT" };
 static const char* const menuEntries[MENU_COUNT][5] = {
-	{ "PAUSE", "RESET" },
+	{ "PAUSE", "RESET", "LOAD GAME" },
 	{ "WINDOW SCALE", "ITEM A", "ITEM B", "ITEM C", "ITEM D" },
 	{ "ITEM A", "ITEM B", "ITEM C" },
 	{ "VERSION", "CREDITS" }
 };
-static const unsigned menuEntryCounts[MENU_COUNT] = { 2, 5, 3, 2 };
+static const unsigned menuEntryCounts[MENU_COUNT] = { 3, 5, 3, 2 };
 static const char* const menuScaleEntries[] = { "1X", "2X", "3X", "4X", "5X", "6X" };
 static const unsigned menuScaleCount = sizeof(menuScaleEntries) / sizeof(*menuScaleEntries);
 
@@ -62,6 +82,8 @@ static const uint8_t menuDigits[10][6] = {
 	{ 0x0e, 0x11, 0x0e, 0x11, 0x11, 0x0e }, { 0x0e, 0x11, 0x11, 0x0f, 0x01, 0x0e }
 };
 
+enum { BROWSER_KEEP_OPEN, BROWSER_GAME_LOADED };
+
 static const char* menuEntryLabel(int menu, unsigned entry, bool paused) {
 	if (menu == MENU_GAME && entry == 0 && paused) return "RESUME";
 	return menuEntries[menu][entry];
@@ -73,12 +95,23 @@ static void setColor(SDL_Renderer* renderer, Uint8 r, Uint8 g, Uint8 b) {
 
 static void drawMenuText(SDL_Renderer* renderer, const char* text, int x, int y,
 	Uint8 r, Uint8 g, Uint8 b) {
+	static const uint8_t dot[6] = { 0, 0, 0, 0, 0x04, 0x04 };
+	static const uint8_t dash[6] = { 0, 0, 0x0e, 0, 0, 0 };
+	static const uint8_t underscore[6] = { 0, 0, 0, 0, 0, 0x1f };
+	static const uint8_t slash[6] = { 0x01, 0x02, 0x02, 0x04, 0x08, 0x08 };
+	static const uint8_t backslash[6] = { 0x10, 0x08, 0x08, 0x04, 0x02, 0x02 };
+	static const uint8_t colon[6] = { 0, 0x04, 0x04, 0, 0x04, 0x04 };
+	static const uint8_t openParen[6] = { 0x02, 0x04, 0x08, 0x08, 0x04, 0x02 };
+	static const uint8_t closeParen[6] = { 0x08, 0x04, 0x02, 0x02, 0x04, 0x08 };
 	setColor(renderer, r, g, b);
 	for (; *text; ++text, x += 6 * MENU_FONT_SCALE) {
 		unsigned char c = (unsigned char) toupper((unsigned char) *text);
 		if (c == ' ') continue;
 		const uint8_t* glyph = c >= 'A' && c <= 'Z' ? menuGlyphs[c - 'A'] :
-			c >= '0' && c <= '9' ? menuDigits[c - '0'] : NULL;
+			c >= '0' && c <= '9' ? menuDigits[c - '0'] :
+			c == '.' ? dot : c == '-' ? dash : c == '_' ? underscore :
+			c == '/' ? slash : c == '\\' ? backslash : c == ':' ? colon :
+			c == '(' ? openParen : c == ')' ? closeParen : NULL;
 		if (!glyph) continue;
 		for (int row = 0; row < 6; ++row) for (int col = 0; col < 5; ++col) {
 			if (glyph[row] & (1u << (4 - col))) {
@@ -180,7 +213,8 @@ static int handleMenuClick(struct Menu* menu, int x, int y, int windowWidth, boo
 				menu->active = -1;
 				menu->submenu = -1;
 				menu->hoveredEntry = menu->hoveredSubentry = -1;
-				return entry == 0 ? MENU_ACTION_PAUSE : MENU_ACTION_RESET;
+				return entry == 0 ? MENU_ACTION_PAUSE : entry == 1 ?
+					MENU_ACTION_RESET : MENU_ACTION_LOAD;
 			}
 			menu->active = -1;
 			menu->submenu = -1;
@@ -496,6 +530,236 @@ static uint8_t* readFile(const char* path, size_t* size) {
 	return data;
 }
 
+static void browserClearEntries(struct Browser* browser) {
+	for (size_t i = 0; i < browser->count; ++i) free(browser->entries[i].name);
+	free(browser->entries);
+	browser->entries = NULL;
+	browser->count = 0;
+	browser->selected = browser->top = 0;
+}
+
+static bool browserAddEntry(struct Browser* browser, const char* name, bool directory) {
+	struct BrowserEntry* entries = realloc(browser->entries,
+		(browser->count + 1) * sizeof(*browser->entries));
+	if (!entries) return false;
+	browser->entries = entries;
+	size_t length = strlen(name) + 1;
+	char* copy = malloc(length);
+	if (!copy) return false;
+	memcpy(copy, name, length);
+	browser->entries[browser->count++] = (struct BrowserEntry) { copy, directory };
+	return true;
+}
+
+static int compareBrowserEntries(const void* left, const void* right) {
+	const struct BrowserEntry* a = left;
+	const struct BrowserEntry* b = right;
+	if (a->directory != b->directory) return a->directory ? -1 : 1;
+	if (!strcmp(a->name, "..")) return !strcmp(b->name, "..") ? 0 : -1;
+	if (!strcmp(b->name, "..")) return 1;
+	return strcasecmp(a->name, b->name);
+}
+
+static bool isCartridgeFile(const char* name) {
+	const char* extension = strrchr(name, '.');
+	return extension && (!strcasecmp(extension, ".bin") || !strcasecmp(extension, ".gam"));
+}
+
+static void browserRefresh(struct Browser* browser) {
+	browserClearEntries(browser);
+	browser->message[0] = '\0';
+	DIR* directory = opendir(browser->directory);
+	if (!directory) {
+		snprintf(browser->message, sizeof(browser->message), "CANNOT OPEN FOLDER");
+		return;
+	}
+	if (strcmp(browser->directory, "/") && !browserAddEntry(browser, "..", true)) {
+		snprintf(browser->message, sizeof(browser->message), "OUT OF MEMORY");
+		closedir(directory);
+		return;
+	}
+	struct dirent* entry;
+	while ((entry = readdir(directory))) {
+		if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..") ||
+			entry->d_name[0] == '.') continue;
+		char path[PATH_MAX];
+		int length = snprintf(path, sizeof(path), "%s%s%s", browser->directory,
+			strcmp(browser->directory, "/") ? "/" : "", entry->d_name);
+		if (length < 0 || (size_t) length >= sizeof(path)) continue;
+		struct stat info;
+		if (stat(path, &info)) continue;
+		bool isDirectory = S_ISDIR(info.st_mode);
+		if (!isDirectory && (!S_ISREG(info.st_mode) || !isCartridgeFile(entry->d_name))) continue;
+		if (!browserAddEntry(browser, entry->d_name, isDirectory)) {
+			snprintf(browser->message, sizeof(browser->message), "OUT OF MEMORY");
+			break;
+		}
+	}
+	closedir(directory);
+	if (browser->count > 1)
+		qsort(browser->entries, browser->count, sizeof(*browser->entries), compareBrowserEntries);
+	if (!browser->count && !browser->message[0])
+		snprintf(browser->message, sizeof(browser->message), "NO GAMES OR FOLDERS");
+}
+
+static void browserSetInitialDirectory(struct Browser* browser) {
+	memset(browser, 0, sizeof(*browser));
+	if (!getcwd(browser->directory, sizeof(browser->directory)))
+		snprintf(browser->directory, sizeof(browser->directory), ".");
+	browserRefresh(browser);
+}
+
+static void browserGoParent(struct Browser* browser) {
+	if (!strcmp(browser->directory, "/")) return;
+	char* slash = strrchr(browser->directory, '/');
+	if (!slash) {
+		snprintf(browser->directory, sizeof(browser->directory), ".");
+	} else if (slash == browser->directory) {
+		browser->directory[1] = '\0';
+	} else {
+		*slash = '\0';
+	}
+	browserRefresh(browser);
+}
+
+static void browserEnterDirectory(struct Browser* browser, const char* name) {
+	if (!strcmp(name, "..")) {
+		browserGoParent(browser);
+		return;
+	}
+	char path[PATH_MAX];
+	int length = snprintf(path, sizeof(path), "%s%s%s", browser->directory,
+		strcmp(browser->directory, "/") ? "/" : "", name);
+	if (length < 0 || (size_t) length >= sizeof(path)) {
+		snprintf(browser->message, sizeof(browser->message), "FOLDER PATH TOO LONG");
+		return;
+	}
+	memcpy(browser->directory, path, (size_t) length + 1);
+	browserRefresh(browser);
+}
+
+static int browserActivate(struct Browser* browser, struct Gamate* gamate,
+	const uint8_t* bios, size_t biosSize, struct Config* config, uint32_t* crc,
+	uint16_t palette[4]) {
+	if (browser->selected >= browser->count) return BROWSER_KEEP_OPEN;
+	struct BrowserEntry* entry = &browser->entries[browser->selected];
+	if (entry->directory) {
+		browserEnterDirectory(browser, entry->name);
+		return BROWSER_KEEP_OPEN;
+	}
+	char path[PATH_MAX];
+	int length = snprintf(path, sizeof(path), "%s%s%s", browser->directory,
+		strcmp(browser->directory, "/") ? "/" : "", entry->name);
+	if (length < 0 || (size_t) length >= sizeof(path)) {
+		snprintf(browser->message, sizeof(browser->message), "GAME PATH TOO LONG");
+		return BROWSER_KEEP_OPEN;
+	}
+	size_t romSize = 0;
+	uint8_t* rom = readFile(path, &romSize);
+	if (!rom) {
+		snprintf(browser->message, sizeof(browser->message), "CANNOT READ GAME");
+		return BROWSER_KEEP_OPEN;
+	}
+	bool loaded = gamateLoad(gamate, rom, romSize, bios, biosSize);
+	if (loaded) {
+		*crc = cartridgeCrc32(rom, romSize);
+		buildPalette(config, *crc, palette);
+		browser->message[0] = '\0';
+	} else {
+		snprintf(browser->message, sizeof(browser->message), "INVALID GAME FILE");
+	}
+	free(rom);
+	return loaded ? BROWSER_GAME_LOADED : BROWSER_KEEP_OPEN;
+}
+
+static void browserEnsureVisible(struct Browser* browser, unsigned visibleRows) {
+	if (!visibleRows) visibleRows = 1;
+	if (browser->selected < browser->top) browser->top = browser->selected;
+	if (browser->selected >= browser->top + visibleRows)
+		browser->top = browser->selected - visibleRows + 1;
+}
+
+static void drawBrowserText(SDL_Renderer* renderer, const char* text, int x, int y,
+	int maxWidth, Uint8 r, Uint8 g, Uint8 b, bool keepTail) {
+	char clipped[256];
+	size_t length = strlen(text);
+	size_t maxChars = maxWidth > 0 ? (size_t) maxWidth / (6 * MENU_FONT_SCALE) : 0;
+	if (maxChars >= sizeof(clipped)) maxChars = sizeof(clipped) - 1;
+	const char* start = text;
+	if (length > maxChars) {
+		if (keepTail) start += length - maxChars;
+		length = maxChars;
+	}
+	memcpy(clipped, start, length);
+	clipped[length] = '\0';
+	drawMenuText(renderer, clipped, x, y, r, g, b);
+}
+
+static void browserLayout(int windowWidth, int windowHeight, SDL_Rect* panel,
+	int* listTop, unsigned* visibleRows) {
+	int width = windowWidth - 16;
+	int height = windowHeight - MENU_BAR_HEIGHT - 16;
+	if (width < 1) width = 1;
+	if (height < 1) height = 1;
+	*panel = (SDL_Rect) { 8, MENU_BAR_HEIGHT + 8, width, height };
+	*listTop = panel->y + 58;
+	int listHeight = panel->y + panel->h - 42 - *listTop;
+	*visibleRows = listHeight > 0 ? (unsigned) (listHeight / MENU_ENTRY_HEIGHT) : 1;
+}
+
+static void drawBrowser(SDL_Renderer* renderer, struct Browser* browser,
+	int windowWidth, int windowHeight) {
+	SDL_Rect panel;
+	int listTop;
+	unsigned visibleRows;
+	browserLayout(windowWidth, windowHeight, &panel, &listTop, &visibleRows);
+	browserEnsureVisible(browser, visibleRows);
+	setColor(renderer, 31, 36, 47);
+	SDL_RenderFillRect(renderer, &panel);
+	setColor(renderer, 83, 91, 108);
+	SDL_RenderDrawRect(renderer, &panel);
+	drawMenuText(renderer, "LOAD GAME", panel.x + 10, panel.y + 8, 240, 243, 248);
+	drawBrowserText(renderer, browser->directory, panel.x + 10, panel.y + 30,
+		panel.w - 20, 174, 185, 201, true);
+	setColor(renderer, 60, 67, 80);
+	SDL_RenderDrawLine(renderer, panel.x + 8, panel.y + 50, panel.x + panel.w - 8, panel.y + 50);
+	for (unsigned row = 0; row < visibleRows; ++row) {
+		size_t index = browser->top + row;
+		if (index >= browser->count) break;
+		int y = listTop + (int) row * MENU_ENTRY_HEIGHT;
+		if (index == browser->selected) {
+			SDL_Rect highlight = { panel.x + 4, y, panel.w - 8, MENU_ENTRY_HEIGHT };
+			setColor(renderer, 68, 81, 101);
+			SDL_RenderFillRect(renderer, &highlight);
+		}
+		bool isDirectory = browser->entries[index].directory;
+		const char* prefix = isDirectory ? "DIR " : "ROM ";
+		drawMenuText(renderer, prefix, panel.x + 10, y + 3,
+			isDirectory ? 238 : 169, isDirectory ? 222 : 220, isDirectory ? 142 : 174);
+		drawBrowserText(renderer, browser->entries[index].name,
+			panel.x + 10 + menuTextWidth(prefix) + 8, y + 3,
+			panel.w - 20 - menuTextWidth(prefix) - 8, 220, 225, 233, false);
+	}
+	if (browser->message[0])
+		drawBrowserText(renderer, browser->message, panel.x + 10, panel.y + panel.h - 34,
+			panel.w - 20, 238, 173, 124, false);
+	else
+		drawMenuText(renderer, "ENTER OPEN ESC CANCEL", panel.x + 10,
+			panel.y + panel.h - 34, 174, 185, 201);
+}
+
+static int browserMouseEntry(struct Browser* browser, int windowWidth, int windowHeight,
+	int x, int y) {
+	SDL_Rect panel;
+	int listTop;
+	unsigned visibleRows;
+	browserLayout(windowWidth, windowHeight, &panel, &listTop, &visibleRows);
+	if (x < panel.x || x >= panel.x + panel.w || y < listTop ||
+		y >= listTop + (int) visibleRows * MENU_ENTRY_HEIGHT) return -1;
+	size_t index = browser->top + (unsigned) ((y - listTop) / MENU_ENTRY_HEIGHT);
+	return index < browser->count ? (int) index : -1;
+}
+
 static uint8_t readButtons(void) {
 	const Uint8* keys = SDL_GetKeyboardState(NULL);
 	const SDL_Scancode mapping[8] = { SDL_SCANCODE_UP, SDL_SCANCODE_DOWN,
@@ -517,8 +781,8 @@ int main(int argc, char** argv) {
 		else if (argv[i][0] != '-' && fileCount < 2) files[fileCount++] = argv[i];
 		else { fileCount = 0; break; }
 	}
-	if (fileCount != 2) {
-		fprintf(stderr, "Usage: %s [--config FILE] BIOS CARTRIDGE\n", argv[0]);
+	if (fileCount < 1 || fileCount > 2) {
+		fprintf(stderr, "Usage: %s [--config FILE] BIOS [CARTRIDGE]\n", argv[0]);
 		return 2;
 	}
 	struct Config config = { .contrast = 8, .custom = {
@@ -543,19 +807,24 @@ int main(int argc, char** argv) {
 	if (!configOk) return 1;
 	size_t biosSize = 0, romSize = 0;
 	uint8_t* bios = readFile(files[0], &biosSize);
-	uint8_t* rom = readFile(files[1], &romSize);
-	uint32_t crc = rom ? cartridgeCrc32(rom, romSize) : 0;
 	struct Gamate g;
 	gamateInit(&g);
-	bool loaded = bios && rom && gamateLoad(&g, rom, romSize, bios, biosSize);
-	free(bios);
-	free(rom);
-	if (!loaded) {
+	bool biosValid = bios && biosSize == GAMATE_BIOS_SIZE;
+	uint8_t* rom = fileCount == 2 ? readFile(files[1], &romSize) : NULL;
+	bool loaded = biosValid && fileCount == 2 && rom && gamateLoad(&g, rom, romSize, bios, biosSize);
+	uint32_t crc = loaded ? cartridgeCrc32(rom, romSize) : 0;
+	if (!biosValid || (fileCount == 2 && !loaded)) {
 		fprintf(stderr, "Could not load BIOS or cartridge (BIOS must be 4096 bytes).\n");
+		free(bios);
+		free(rom);
+		gamateFree(&g);
 		return 1;
 	}
+	/* Keep the BIOS for cartridges selected later in the file browser. */
+	free(rom);
 	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
 		fprintf(stderr, "SDL initialization failed: %s\n", SDL_GetError());
+		free(bios);
 		gamateFree(&g);
 		return 1;
 	}
@@ -572,6 +841,7 @@ int main(int argc, char** argv) {
 		if (renderer) SDL_DestroyRenderer(renderer);
 		if (window) SDL_DestroyWindow(window);
 		SDL_Quit();
+		free(bios);
 		gamateFree(&g);
 		return 1;
 	}
@@ -596,6 +866,10 @@ int main(int argc, char** argv) {
 	bool running = true, paused = false;
 	struct Menu menu = { .active = -1, .submenu = -1,
 		.hoveredEntry = -1, .hoveredSubentry = -1 };
+	struct Browser browser;
+	browserSetInitialDirectory(&browser);
+	bool browserOpen = !loaded, browserWasPaused = false;
+	if (browserOpen) paused = true;
 	uint64_t nextFrame = SDL_GetPerformanceCounter();
 	const uint64_t frequency = SDL_GetPerformanceFrequency();
 	while (running) {
@@ -612,6 +886,51 @@ int main(int argc, char** argv) {
 					logicalWidth = windowWidth;
 					logicalHeight = windowHeight;
 				}
+			}
+			if (browserOpen) {
+				if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
+					int index = browserMouseEntry(&browser, windowWidth, windowHeight,
+						event.button.x, event.button.y);
+					if (index >= 0) {
+						browser.selected = (size_t) index;
+						if (event.button.clicks >= 2 &&
+							browserActivate(&browser, &g, bios, biosSize, &config, &crc, palette) ==
+								BROWSER_GAME_LOADED) {
+							loaded = true;
+							browserOpen = false;
+							paused = false;
+							speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
+							if (audio) SDL_ClearQueuedAudio(audio);
+						}
+					}
+				}
+				if (event.type == SDL_KEYDOWN && !event.key.repeat) {
+					if (event.key.keysym.sym == SDLK_ESCAPE) {
+						browserOpen = false;
+						if (loaded) paused = browserWasPaused;
+						else running = false;
+					} else if (event.key.keysym.sym == SDLK_UP && browser.count) {
+					if (browser.selected) browser.selected--;
+					else browser.selected = browser.count - 1;
+				} else if (event.key.keysym.sym == SDLK_DOWN && browser.count) {
+					browser.selected = (browser.selected + 1) % browser.count;
+					} else if (event.key.keysym.sym == SDLK_BACKSPACE ||
+						event.key.keysym.sym == SDLK_LEFT || event.key.keysym.sym == SDLK_z) {
+					browserGoParent(&browser);
+					} else if ((event.key.keysym.sym == SDLK_RETURN ||
+						event.key.keysym.sym == SDLK_x || event.key.keysym.sym == SDLK_SPACE) &&
+						browser.count) {
+					if (browserActivate(&browser, &g, bios, biosSize, &config, &crc, palette) ==
+						BROWSER_GAME_LOADED) {
+						loaded = true;
+						browserOpen = false;
+						paused = false;
+						speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
+						if (audio) SDL_ClearQueuedAudio(audio);
+					}
+				}
+				}
+				continue;
 			}
 			if (event.type == SDL_MOUSEMOTION)
 				handleMenuMotion(&menu, event.motion.x, event.motion.y, windowWidth, paused);
@@ -631,6 +950,12 @@ int main(int argc, char** argv) {
 					int width = GAMATE_WIDTH * scale;
 					if (width < menuLayoutWidth()) width = menuLayoutWidth();
 					SDL_SetWindowSize(window, width, GAMATE_HEIGHT * scale + MENU_BAR_HEIGHT);
+				} else if (action == MENU_ACTION_LOAD) {
+					browserWasPaused = paused;
+					paused = true;
+					if (audio) SDL_ClearQueuedAudio(audio);
+					browserRefresh(&browser);
+					browserOpen = true;
 				}
 			}
 			if (event.type == SDL_KEYDOWN && !event.key.repeat) {
@@ -714,6 +1039,7 @@ int main(int argc, char** argv) {
 			SDL_RenderCopy(renderer, texture, NULL, &gameRect);
 			if (paused) drawPausedBadge(renderer, &gameRect);
 			drawMenu(renderer, &menu, windowWidth, paused);
+				if (browserOpen) drawBrowser(renderer, &browser, windowWidth, windowHeight);
 		}
 		SDL_RenderPresent(renderer);
 		nextFrame += frequency * GAMATE_CLOCKS_PER_FRAME / 4433000;
@@ -726,6 +1052,8 @@ int main(int argc, char** argv) {
 	SDL_DestroyRenderer(renderer);
 	SDL_DestroyWindow(window);
 	SDL_Quit();
+	browserClearEntries(&browser);
+	free(bios);
 	gamateFree(&g);
 	return 0;
 }

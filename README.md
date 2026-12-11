@@ -17,13 +17,14 @@ input, and stereo audio. Debugger panels are planned and are not yet available. 
 development package and [build the standalone frontend](#build), then run it with:
 
 ```sh
-./build/superwhizkid-standalone [--config FILE] BIOS CARTRIDGE
+./build/superwhizkid-standalone [--config FILE] BIOS [CARTRIDGE]
 ```
 
-Both arguments are required, in that order. `BIOS` is the path to a 4,096-byte Gamate BIOS image;
-`CARTRIDGE` is the path to the game ROM. Provide the files explicitly: the standalone frontend does
-not search a BIOS directory or use the libretro core's embedded BIOS. Relative paths are resolved
-from the current working directory. Quote paths containing spaces, for example:
+`BIOS` is the path to a 4,096-byte Gamate BIOS image. `CARTRIDGE` is optional; when omitted, the
+standalone opens its file browser. The browser can also load another `.bin` or `.gam` cartridge
+while the emulator is running. The standalone does not search a BIOS directory or use the libretro
+core's embedded BIOS. Relative paths are resolved from the current working directory. Quote paths
+containing spaces, for example:
 
 ```sh
 ./build/superwhizkid-standalone "path/to/bios.bin" "path/to/my game.bin"
@@ -40,8 +41,11 @@ The BIOS argument remains required when a config file is supplied.
 Use the arrow keys for directions, X and Z for A and B, Enter for Start, and right Shift for
 Select. Q and W decrease and increase contrast, P pauses or resumes, F2 resets, and Escape exits
 (or closes an open menu). The Game menu also provides Pause and Reset. Settings > Window Scale
-resizes the game from 1× to 6×. A centered badge indicates when the game is paused. Debug and About
-menus currently contain placeholders. Keyboard contrast adjustments last until the frontend exits.
+resizes the game from 1× to 6×. Game > Load Game opens a browser that pauses the current game; use
+the arrow keys and Enter, X, or Space to select an entry; Z goes up a directory, and double-clicking
+a file loads it. Escape closes the browser and restores the previous pause state. A centered badge
+indicates when the game is paused. Debug and About menus currently contain placeholders. Keyboard
+contrast adjustments last until the frontend exits.
 
 ## Libretro Core
 
