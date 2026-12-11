@@ -5,6 +5,10 @@
 
 #include <string.h>
 
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+#include <arm_neon.h>
+#endif
+
 static uint16_t blend565(uint16_t a, uint16_t b, unsigned t) {
 	unsigned r = ((a >> 11) * (256 - t) + (b >> 11) * t) >> 8;
 	unsigned g = (((a >> 5) & 63) * (256 - t) + ((b >> 5) & 63) * t) >> 8;
@@ -82,12 +86,35 @@ static uint8_t reduceFlickerPixel(struct SwkLcdPresentation* presentation,
 	return presentation->flickerPixel[machine][i];
 }
 
+static void renderRaw(const uint16_t* frameBuffer, uint16_t* output,
+	const uint16_t palette[4]) {
+	size_t i = 0;
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+	const uint16x8_t pixelMask = vdupq_n_u16(3);
+	const uint16x8_t shade1 = vdupq_n_u16(palette[1]);
+	const uint16x8_t shade2 = vdupq_n_u16(palette[2]);
+	const uint16x8_t shade3 = vdupq_n_u16(palette[3]);
+	const uint16x8_t index1 = vdupq_n_u16(1);
+	const uint16x8_t index2 = vdupq_n_u16(2);
+	const uint16x8_t index3 = vdupq_n_u16(3);
+	for (; i + 8 <= GAMATE_WIDTH * GAMATE_HEIGHT; i += 8) {
+		uint16x8_t index = vandq_u16(vld1q_u16(frameBuffer + i), pixelMask);
+		uint16x8_t color = vdupq_n_u16(palette[0]);
+		color = vbslq_u16(vceqq_u16(index, index1), shade1, color);
+		color = vbslq_u16(vceqq_u16(index, index2), shade2, color);
+		color = vbslq_u16(vceqq_u16(index, index3), shade3, color);
+		vst1q_u16(output + i, color);
+	}
+#endif
+	for (; i < GAMATE_WIDTH * GAMATE_HEIGHT; ++i)
+		output[i] = palette[frameBuffer[i] & 3];
+}
+
 void swkLcdPresentationRender(struct SwkLcdPresentation* presentation,
 	const uint16_t* frameBuffer, unsigned machine, uint16_t* output, const uint16_t palette[4]) {
 	if (machine >= SWK_PRESENTATION_MACHINES) return;
 	if (swkLcdPresentationIsRaw(presentation)) {
-		for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; ++i)
-			output[i] = palette[frameBuffer[i] & 3];
+		renderRaw(frameBuffer, output, palette);
 		presentation->lcdSnap[machine] = presentation->flickerSnap[machine] = false;
 		return;
 	}
