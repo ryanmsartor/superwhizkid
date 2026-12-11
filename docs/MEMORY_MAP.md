@@ -12,7 +12,7 @@ by superwhizkid, and the areas that remain uncertain. It is not a complete pin-l
 
 The principal physical source for the map is Kevtris, “Gamate Inside,” version 1.00 (2016-06-29),
 archived at <https://web.archive.org/web/20160630141941id_/http://blog.kevtris.org/blogfiles/Gamate%20Inside.txt>.
-Its status and use are recorded in [`../src/gamate/SOURCES.md`](../src/gamate/SOURCES.md).
+Its status and use are recorded in [`SOURCES.md`](SOURCES.md).
 
 ## Overview
 

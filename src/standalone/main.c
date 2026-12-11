@@ -2,7 +2,7 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "gamate/gamate.h"
-#include "../shared/auto-profiles.h"
+#include "../../shared/auto-profiles.h"
 
 #include <SDL.h>
 #include <ctype.h>

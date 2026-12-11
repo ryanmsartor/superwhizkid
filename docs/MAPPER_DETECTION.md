@@ -22,7 +22,7 @@ The notes suspect, but do not establish, that the chips may decode the wider `$8
 Source: Kevtris, “Gamate Inside,” version 1.00 (2016-06-29), archived at
 <https://web.archive.org/web/20160630141941id_/http://blog.kevtris.org/blogfiles/Gamate%20Inside.txt>.
 Its use and status as physical hardware research are also recorded in
-[`src/gamate/SOURCES.md`](../src/gamate/SOURCES.md).
+[`SOURCES.md`](SOURCES.md).
 
 ## Why a ROM dump cannot reproduce native identification
 

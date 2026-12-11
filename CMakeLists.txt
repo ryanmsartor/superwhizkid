@@ -25,7 +25,7 @@ target_compile_options(superwhizkid PRIVATE -O3)
 option(SUPERWHIZKID_STANDALONE "Build the SDL2 standalone frontend" OFF)
 if(SUPERWHIZKID_STANDALONE)
 	find_package(SDL2 REQUIRED)
-	add_executable(superwhizkid-standalone src/standalone.c)
+	add_executable(superwhizkid-standalone src/standalone/main.c)
 	target_compile_definitions(superwhizkid-standalone PRIVATE
 		SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")
 	target_link_libraries(superwhizkid-standalone PRIVATE superwhizkid SDL2::SDL2)
@@ -117,11 +117,11 @@ if(SUPERWHIZKID_REPLACEMENT_BIOS)
 	set(REPLACEMENT_BIOS_OBJECT "${CMAKE_CURRENT_BINARY_DIR}/replacement-gamate-bios.o")
 	add_custom_command(OUTPUT "${REPLACEMENT_BIOS}"
 		COMMAND "${SUPERWHIZKID_CA65}" -o "${REPLACEMENT_BIOS_OBJECT}"
-			"${CMAKE_CURRENT_SOURCE_DIR}/src/gamate/gamate_bios.s"
+			"${CMAKE_CURRENT_SOURCE_DIR}/src/bios/gamate_bios.s"
 		COMMAND "${SUPERWHIZKID_LD65}" -C
-			"${CMAKE_CURRENT_SOURCE_DIR}/src/gamate/gamate_bios.cfg"
+			"${CMAKE_CURRENT_SOURCE_DIR}/src/bios/gamate_bios.cfg"
 			-o "${REPLACEMENT_BIOS}" "${REPLACEMENT_BIOS_OBJECT}"
-		DEPENDS src/gamate/gamate_bios.s src/gamate/gamate_bios.cfg
+		DEPENDS src/bios/gamate_bios.s src/bios/gamate_bios.cfg
 		BYPRODUCTS "${REPLACEMENT_BIOS_OBJECT}"
 		VERBATIM)
 	add_custom_target(gamate-replacement-bios DEPENDS "${REPLACEMENT_BIOS}")
@@ -159,12 +159,12 @@ else()
 	set(EMBEDDED_SWK_OBJECT "${CMAKE_CURRENT_BINARY_DIR}/embedded-gamate-bios.o")
 	add_custom_command(OUTPUT "${EMBEDDED_SWK_BIOS}"
 		COMMAND "${SUPERWHIZKID_CA65}" -o "${EMBEDDED_SWK_OBJECT}"
-			"${CMAKE_CURRENT_SOURCE_DIR}/src/gamate/gamate_bios.s"
-		COMMAND "${SUPERWHIZKID_LD65}" -C "${CMAKE_CURRENT_SOURCE_DIR}/src/gamate/gamate_bios.cfg"
+			"${CMAKE_CURRENT_SOURCE_DIR}/src/bios/gamate_bios.s"
+		COMMAND "${SUPERWHIZKID_LD65}" -C "${CMAKE_CURRENT_SOURCE_DIR}/src/bios/gamate_bios.cfg"
 			-o "${EMBEDDED_SWK_BIN}" "${EMBEDDED_SWK_OBJECT}"
 		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed-binary.py"
 			"${EMBEDDED_SWK_BIN}" "${EMBEDDED_SWK_BIOS}"
-		DEPENDS src/gamate/gamate_bios.s src/gamate/gamate_bios.cfg tools/embed-binary.py
+		DEPENDS src/bios/gamate_bios.s src/bios/gamate_bios.cfg tools/embed-binary.py
 		BYPRODUCTS "${EMBEDDED_SWK_BIN}" "${EMBEDDED_SWK_OBJECT}"
 		VERBATIM)
 endif()

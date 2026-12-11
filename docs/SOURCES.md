@@ -8,9 +8,9 @@ External hardware, implementation, frontend, build, audio, compatibility, and CP
 followed by local cartridge and BIOS analysis, emulator validation, and performance experiments.
 Local hardware-behavior results are emulator observations unless identified as physical measurements.
 
-The code in this directory is an original C implementation for this project. Emulator source is
-used to cross-check observations and identify test cases, not as source text to translate. Primary
-hardware measurements take precedence where they conflict with an emulator.
+The emulator is an original C implementation for this project. Emulator source is used to
+cross-check observations and identify test cases, not as source text to translate. Primary hardware
+measurements take precedence where they conflict with an emulator.
 
 ## Primary hardware research
 
@@ -291,7 +291,7 @@ hardware measurements take precedence where they conflict with an emulator.
   image; selecting SWK always uses the embedded copy. The libretro adapter does not inspect external
   SWK BIOS files, preventing older development builds from overriding the embedded firmware.
 
-- Three-instance interactive differential method: [tools/gamate-three-bios-diff.py](../../tools/gamate-three-bios-diff.py)
+- Three-instance interactive differential method: [tools/gamate-three-bios-diff.py](../tools/gamate-three-bios-diff.py)
   isolates UMC, Bit, and SWK in separate RetroArch system/config/state/screenshot directories.
   The selected authentic or experimental BIOS is linked from its local read-only source rather than
   copied or embedded. The launcher records ROM/core/BIOS SHA-256 values and per-instance priorities
@@ -396,7 +396,7 @@ the PSG runs at 4.433 MHz / 4; channel A goes left, B right, and C to both sides
   catalogued dumps. Neo Fuji is treated as historical catalogue
   evidence rather than dump verification because its page explicitly combines owned material,
   auctions, other websites, and rumors.
-- Full inventory and methodology: [`../../docs/roms/ROM_CORPUS.md`](../../docs/roms/ROM_CORPUS.md).
+- Full inventory and methodology: [`roms/ROM_CORPUS.md`](roms/ROM_CORPUS.md).
 
 ### MAME Gamate implementation
 
@@ -533,9 +533,9 @@ the PSG runs at 4.433 MHz / 4; channel A goes left, B right, and C to both sides
   No dump is a systematic half mirror. Four 512 KiB games have terminal uniform banks, while Hot
   Hero has the corpus's only repeated nonuniform regions at 16/32 KiB granularity. Bytes
   `$6003-$6004` and `$601E-$601F` remain unexplained and are not assigned semantics.
-- Header and boot-ABI findings: [`../../docs/roms/ROM_HEADER_ANALYSIS.md`](../../docs/roms/ROM_HEADER_ANALYSIS.md).
+- Header and boot-ABI findings: [`roms/ROM_HEADER_ANALYSIS.md`](roms/ROM_HEADER_ANALYSIS.md).
 - Capacity, padding, and repetition findings:
-  [`../../docs/roms/ROM_LAYOUT_ANALYSIS.md`](../../docs/roms/ROM_LAYOUT_ANALYSIS.md).
+  [`roms/ROM_LAYOUT_ANALYSIS.md`](roms/ROM_LAYOUT_ANALYSIS.md).
 
 ### Commercial software-library comparison
 
@@ -551,7 +551,7 @@ the PSG runs at 4.433 MHz / 4; channel A goes left, B right, and C to both sides
   Matches remain classified as code-or-data until disassembly and reachability analysis establish
   their role.
 - Full findings and limitations:
-  [`../../docs/roms/SOFTWARE_LIBRARY_ANALYSIS.md`](../../docs/roms/SOFTWARE_LIBRARY_ANALYSIS.md).
+  [`roms/SOFTWARE_LIBRARY_ANALYSIS.md`](roms/SOFTWARE_LIBRARY_ANALYSIS.md).
 - Complete-corpus extension: the same independently authored fixed-bank comparison was rerun after
   four locally dumped, MAME-hash-matched cartridges completed the 62-image catalogue. No new pair
   reached the original 500-window summary threshold. Mighty Boxer shares a consistently placed
@@ -639,7 +639,7 @@ the PSG runs at 4.433 MHz / 4; channel A goes left, B right, and C to both sides
 
 ### Open-source BIOS replacement development
 
-- See [the open-source BIOS development log](../../docs/bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md).
+- See [the open-source BIOS development log](bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md).
 
 
 ## Local emulator validation (files not distributed)

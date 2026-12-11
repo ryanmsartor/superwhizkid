@@ -8,7 +8,7 @@ The emulator includes cartridge protection and banking, progressive four-shade L
 stereo AY-compatible audio, controller input, save states, and two-player Gamate link-cable play
 through the libretro Netpacket interface. Its NMOS 6502-compatible CPU has been validated with
 focused tests and the Klaus Dormann functional test. Hardware research, comparison sources, and 
-known uncertainties are recorded in [`src/gamate/SOURCES.md`](src/gamate/SOURCES.md).
+known uncertainties are recorded in [`docs/SOURCES.md`](docs/SOURCES.md).
 
 ## Standalone frontend (in progress)
 

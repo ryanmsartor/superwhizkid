@@ -84,7 +84,7 @@ can affect later scan activity without retroactively changing pixels already dri
 - [emulators.org Gamate machine description](https://emulators.org/emulator/gamate/): independently
   authored emulator documentation used to corroborate the 16 KiB, two-bitplane framebuffer and
   eight-pixels-per-byte interface. It is not treated as a replacement for the physical measurements.
-- [`src/gamate/SOURCES.md`](../src/gamate/SOURCES.md): the project's complete provenance record,
+- [`SOURCES.md`](SOURCES.md): the project's complete provenance record,
   including implementation comparisons, disagreements, and validation performed by Superwhizkid.
 
 The conclusions that there are no hardware tiles, hardware sprites, or sprite-per-line limits follow

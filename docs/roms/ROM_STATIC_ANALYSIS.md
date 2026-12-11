@@ -254,7 +254,7 @@ logic-analyzer traces.
 The 62-image inventory and local hashes are recorded in [`ROM_CORPUS.md`](ROM_CORPUS.md). Topic
 reports linked above distinguish static candidates from reachable or dynamically confirmed behavior;
 record new implementation-relevant methods and findings in
-[`../../src/gamate/SOURCES.md`](../../src/gamate/SOURCES.md).
+[`../SOURCES.md`](../SOURCES.md).
 
 - The local 62-cartridge collection is user-supplied and must remain read-only. Do not copy ROM
   bytes into the repository, retained traces, reports, tests, or releases.
