@@ -10,6 +10,8 @@ project(superwhizkid VERSION "${SUPERWHIZKID_VERSION}" LANGUAGES C)
 include(GNUInstallDirs)
 include(CTest)
 
+option(SUPERWHIZKID_ENABLE_COVERAGE "Instrument C targets for gcov coverage reports" OFF)
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_EXTENSIONS ON)
 if(NOT CMAKE_BUILD_TYPE)
@@ -17,6 +19,14 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_compile_options(-Wall -Wextra -Wno-unused-parameter)
+if(SUPERWHIZKID_ENABLE_COVERAGE)
+	if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+		add_compile_options(--coverage -O0 -g)
+		add_link_options(--coverage)
+	else()
+		message(FATAL_ERROR "Coverage instrumentation requires GCC or Clang")
+	endif()
+endif()
 
 add_library(superwhizkid STATIC src/core/gamate.c src/core/cpu.c)
 target_include_directories(superwhizkid PUBLIC src)
@@ -32,6 +42,26 @@ add_library(superwhizkid_presentation STATIC
 	src/shared/palette.c)
 target_include_directories(superwhizkid_presentation PUBLIC src src/shared)
 
+add_executable(gamatepresentationtest tests/presentationtest.c)
+target_link_libraries(gamatepresentationtest superwhizkid_presentation)
+target_compile_options(gamatepresentationtest PRIVATE -UNDEBUG)
+add_test(NAME gamate-presentation COMMAND gamatepresentationtest)
+
+add_executable(gamateruntimetest
+	tests/libretromoduletest.c
+	src/libretro/bios-selection.c
+	src/libretro/input-mapping.c
+	src/libretro/link-transport.c)
+target_include_directories(gamateruntimetest PRIVATE src/libretro)
+target_link_libraries(gamateruntimetest superwhizkid_presentation)
+target_compile_options(gamateruntimetest PRIVATE -UNDEBUG)
+add_test(NAME gamate-libretro-modules COMMAND gamateruntimetest)
+
+add_executable(gamatebrowsertest tests/browsertest.c src/standalone/browser.c)
+target_include_directories(gamatebrowsertest PRIVATE src src/standalone)
+target_compile_options(gamatebrowsertest PRIVATE -UNDEBUG)
+add_test(NAME gamate-standalone-browser COMMAND gamatebrowsertest)
+
 option(SUPERWHIZKID_STANDALONE "Build the SDL2 standalone frontend" OFF)
 if(SUPERWHIZKID_STANDALONE)
 	find_package(SDL2 REQUIRED)
@@ -45,6 +75,15 @@ if(SUPERWHIZKID_STANDALONE)
 		SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")
 	target_link_libraries(superwhizkid-standalone PRIVATE
 		superwhizkid superwhizkid_presentation SDL2::SDL2)
+	add_executable(gamatesuitest
+		tests/standaloneuitest.c
+		src/standalone/controls.c
+		src/standalone/font.c
+		src/standalone/menubar.c)
+	target_include_directories(gamatesuitest PRIVATE src/standalone src/shared)
+	target_link_libraries(gamatesuitest SDL2::SDL2)
+	target_compile_options(gamatesuitest PRIVATE -UNDEBUG)
+	add_test(NAME gamate-standalone-ui COMMAND gamatesuitest)
 endif()
 
 # Heavy VRAM access instrumentation is compiled only into diagnostic executables. Keeping its checks

@@ -160,7 +160,14 @@ static bool environment(unsigned command, void* data) {
 				unsigned limit = channel == 1 ? 64 : 32;
 				for (unsigned i = 0; i < limit; i++) {
 					char expected[3];
-					snprintf(expected, sizeof(expected), "%u", i);
+					if (i < 10) {
+						expected[0] = (char) ('0' + i);
+						expected[1] = '\0';
+					} else {
+						expected[0] = (char) ('0' + i / 10);
+						expected[1] = (char) ('0' + i % 10);
+						expected[2] = '\0';
+					}
 					channelRanges &= option->values[i].value &&
 						!strcmp(option->values[i].value, expected);
 				}
@@ -461,37 +468,37 @@ static bool environment(unsigned command, void* data) {
 		for (const struct retro_input_descriptor* input = descriptors;
 				input && input->description; input++) {
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_L3 &&
-				!strcmp(input->description, "Start")) p1Start = true;
+				!strcmp(input->description, "Start (P1)")) p1Start = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_R3 &&
-				!strcmp(input->description, "Start")) p2Start = true;
+				!strcmp(input->description, "Start (P2)")) p2Start = true;
 			if (input->port == 0 && input->device == RETRO_DEVICE_ANALOG &&
 				input->index == RETRO_DEVICE_INDEX_ANALOG_LEFT) p1Stick = true;
 			if (input->port == 0 && input->device == RETRO_DEVICE_ANALOG &&
 				input->index == RETRO_DEVICE_INDEX_ANALOG_RIGHT) p2Stick = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_X &&
-				!strcmp(input->description, "Up")) p2FaceUp = true;
+				!strcmp(input->description, "Up (P2)")) p2FaceUp = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_L &&
-				!strcmp(input->description, "B") && input->index == 0) p1Shoulders = true;
+				!strcmp(input->description, "B (P1)") && input->index == 0) p1Shoulders = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_R2 &&
-				!strcmp(input->description, "A") && input->index == 0) p2Shoulders = true;
+				!strcmp(input->description, "A (P2)") && input->index == 0) p2Shoulders = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_SELECT &&
-				!strcmp(input->description, "Select")) p1Select = true;
+				!strcmp(input->description, "Select (P1)")) p1Select = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_START &&
-				!strcmp(input->description, "Select")) p2Select = true;
+				!strcmp(input->description, "Select (P2)")) p2Select = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_UP &&
-				!strcmp(input->description, "Left")) p1UpLeft = true;
+				!strcmp(input->description, "Left (P1)")) p1UpLeft = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_RIGHT &&
-				!strcmp(input->description, "Up")) p1RightUp = true;
+				!strcmp(input->description, "Up (P1)")) p1RightUp = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_DOWN &&
-				!strcmp(input->description, "Right")) p1DownRight = true;
+				!strcmp(input->description, "Right (P1)")) p1DownRight = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_LEFT &&
-				!strcmp(input->description, "Down")) p1LeftDown = true;
+				!strcmp(input->description, "Down (P1)")) p1LeftDown = true;
 			if (input->port == 0 && input->device == RETRO_DEVICE_ANALOG &&
 				input->index == RETRO_DEVICE_INDEX_ANALOG_LEFT &&
-				!strcmp(input->description, "A (stick up/down)")) p1StickA = true;
+				!strcmp(input->description, "A (stick up/down) (P1)")) p1StickA = true;
 			if (input->port == 0 && input->device == RETRO_DEVICE_ANALOG &&
 				input->index == RETRO_DEVICE_INDEX_ANALOG_LEFT &&
-				!strcmp(input->description, "B (stick left/right)")) p1StickB = true;
+				!strcmp(input->description, "B (stick left/right) (P1)")) p1StickB = true;
 			if (input->port == 0 && input->device == RETRO_DEVICE_ANALOG &&
 				input->index == RETRO_DEVICE_INDEX_ANALOG_RIGHT &&
 				input->id == RETRO_DEVICE_ID_ANALOG_X &&
@@ -501,9 +508,9 @@ static bool environment(unsigned command, void* data) {
 				input->id == RETRO_DEVICE_ID_ANALOG_Y &&
 				strstr(input->description, "Rotated D-pad")) p2RotatedY = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_X &&
-				!strcmp(input->description, "A") && input->index == 0) p2FaceA = true;
+				!strcmp(input->description, "A (P2)") && input->index == 0) p2FaceA = true;
 			if (input->port == 0 && input->id == RETRO_DEVICE_ID_JOYPAD_A &&
-				!strcmp(input->description, "B") && input->index == 0) p2FaceB = true;
+				!strcmp(input->description, "B (P2)") && input->index == 0) p2FaceB = true;
 		}
 		sideBySideInputDescriptors = p1Start && p2Start && p1Stick && p2Stick &&
 			p2FaceUp && p1Shoulders && p2Shoulders && p1Select && p2Select;

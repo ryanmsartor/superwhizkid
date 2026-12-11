@@ -1,0 +1,222 @@
+/* Copyright (c) 2026 Ry
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+#include "controls.h"
+#include "font.h"
+#include "menubar.h"
+
+#include <assert.h>
+#include <string.h>
+
+static SDL_Event keyEvent(SDL_Scancode key) {
+	SDL_Event event;
+	memset(&event, 0, sizeof(event));
+	event.type = SDL_KEYDOWN;
+	event.key.keysym.scancode = key;
+	return event;
+}
+
+static SDL_Event clickEvent(int x, int y) {
+	SDL_Event event;
+	memset(&event, 0, sizeof(event));
+	event.type = SDL_MOUSEBUTTONDOWN;
+	event.button.button = SDL_BUTTON_LEFT;
+	event.button.x = x;
+	event.button.y = y;
+	return event;
+}
+
+static void testControls(void) {
+	struct StandaloneControls controls;
+	standaloneControlsInit(&controls);
+	assert(standaloneControlsGetKey(&controls, SWK_CONTROL_UP) == SDL_SCANCODE_UP);
+	assert(standaloneControlsGetKey(&controls, SWK_CONTROL_A) == SDL_SCANCODE_X);
+	assert(standaloneControlsGetKey(&controls, SWK_CONTROL_COUNT) == SDL_SCANCODE_UNKNOWN);
+	assert(standaloneControlsActionFromConfigKey("keyboard_contrast_down") ==
+		SWK_CONTROL_CONTRAST_DOWN);
+	assert(standaloneControlsActionFromConfigKey("unknown") == -1);
+	assert(!strcmp(standaloneControlsConfigKey(SWK_CONTROL_START), "keyboard_start"));
+	assert(!strcmp(standaloneControlsName(SWK_CONTROL_B), "B"));
+	assert(standaloneControlsAcceptKey(&controls, SDL_SCANCODE_X));
+	assert(standaloneControlsAcceptKey(&controls, SDL_SCANCODE_RETURN));
+	assert(standaloneControlsAcceptKey(&controls, SDL_SCANCODE_SPACE));
+	assert(standaloneControlsBackKey(&controls, SDL_SCANCODE_Z));
+	assert(!standaloneControlsBackKey(&controls, SDL_SCANCODE_X));
+
+	char name[32];
+	standaloneControlsKeyName(SDL_SCANCODE_W, name, sizeof(name));
+	assert(!strcmp(name, "W"));
+	assert(standaloneControlsParseKey(name) == SDL_SCANCODE_W);
+	assert(standaloneControlsParseKey("UNBOUND") == SDL_SCANCODE_UNKNOWN);
+	standaloneControlsKeyName(SDL_SCANCODE_UNKNOWN, name, sizeof(name));
+	assert(!strcmp(name, "UNBOUND"));
+
+	standaloneControlsOpen(&controls);
+	SDL_Event click = clickEvent(170, 69); /* first row with a short window */
+	assert(standaloneControlsHandleEvent(&controls, &click, 240, 200) == SWK_CONTROLS_NO_CHANGE);
+	assert(controls.captureAction == SWK_CONTROL_UP);
+	SDL_Event key = keyEvent(SDL_SCANCODE_F11);
+	assert(standaloneControlsHandleEvent(&controls, &key, 240, 200) == SWK_CONTROLS_NO_CHANGE);
+	assert(controls.rejectedKey && controls.captureAction == SWK_CONTROL_UP);
+	key = keyEvent(SDL_SCANCODE_W);
+	assert(standaloneControlsHandleEvent(&controls, &key, 240, 200) == SWK_CONTROLS_KEY_CHANGED);
+	assert(standaloneControlsGetKey(&controls, SWK_CONTROL_UP) == SDL_SCANCODE_W);
+	assert(!controls.rejectedKey && controls.captureAction == -1);
+
+	click = clickEvent(170, 69);
+	standaloneControlsHandleEvent(&controls, &click, 240, 200);
+	key = keyEvent(SDL_SCANCODE_ESCAPE);
+	assert(standaloneControlsHandleEvent(&controls, &key, 240, 200) == SWK_CONTROLS_NO_CHANGE);
+	assert(controls.captureAction == -1 && standaloneControlsIsOpen(&controls));
+	click = clickEvent(170, 69);
+	standaloneControlsHandleEvent(&controls, &click, 240, 200);
+	key = keyEvent(SDL_SCANCODE_DELETE);
+	assert(standaloneControlsHandleEvent(&controls, &key, 240, 200) == SWK_CONTROLS_KEY_CHANGED);
+	assert(standaloneControlsGetKey(&controls, SWK_CONTROL_UP) == SDL_SCANCODE_UNKNOWN);
+
+	SDL_Event wheel;
+	memset(&wheel, 0, sizeof(wheel));
+	wheel.type = SDL_MOUSEWHEEL;
+	wheel.wheel.y = -2;
+	standaloneControlsHandleEvent(&controls, &wheel, 240, 200);
+	assert(controls.scroll > 0);
+	wheel.wheel.direction = SDL_MOUSEWHEEL_FLIPPED;
+	standaloneControlsHandleEvent(&controls, &wheel, 240, 200);
+	assert(controls.scroll == 0);
+
+	click = clickEvent(1000, 1000);
+	standaloneControlsHandleEvent(&controls, &click, 800, 600);
+	key = keyEvent(SDL_SCANCODE_ESCAPE);
+	assert(standaloneControlsHandleEvent(&controls, &key, 800, 600) == SWK_CONTROLS_CLOSED);
+	assert(!standaloneControlsIsOpen(&controls));
+}
+
+static int tileX(unsigned tile) {
+	static const char* const titles[] = { "GAME", "VIDEO", "AUDIO", "CONTROLS", "DEBUG" };
+	int x = 8;
+	for (unsigned i = 0; i < tile; i++) x += standaloneFontTextWidth(titles[i]) + 14;
+	return x + 1;
+}
+
+static int menuRowY(unsigned row) {
+	return MENUBAR_HEIGHT + 3 + (int) row * MENUBAR_ENTRY_HEIGHT;
+}
+
+static int clickSubentry(struct Menubar* menu, unsigned tile, unsigned parentRow,
+	unsigned entry, const char* widestParentLabel, bool paletteHeader) {
+	menubarHandleClick(menu, tileX(tile), 5, 800, false);
+	assert(menubarHandleClick(menu, tileX(tile), menuRowY(parentRow), 800, false) ==
+		MENUBAR_ACTION_NONE);
+	int parentWidth = standaloneFontTextWidth(widestParentLabel) + 20;
+	if (parentWidth < 120) parentWidth = 120;
+	int y = MENUBAR_HEIGHT + 5 + (int) parentRow * MENUBAR_ENTRY_HEIGHT +
+		(int) entry * MENUBAR_ENTRY_HEIGHT + (paletteHeader ? MENUBAR_ENTRY_HEIGHT : 0);
+	return menubarHandleClick(menu, tileX(tile) + parentWidth + 1, y, 800, false);
+}
+
+static void testMenubar(void) {
+	struct Menubar menu;
+	menubarInit(&menu);
+	assert(!menubarIsOpen(&menu) && menubarMinimumWidth() > 100);
+	menubarToggleGame(&menu);
+	assert(menubarIsOpen(&menu));
+	menubarToggleGame(&menu);
+	assert(!menubarIsOpen(&menu));
+	menubarSetVideoSelection(&menu, 2, 9, 3, 1);
+	menubarSetAudioSelection(&menu, 70, 1, true);
+	menubarSetDebugSelection(&menu, true);
+	assert(menu.selectedPalette == 2 && menu.selectedContrast == 9 &&
+		menu.selectedGhosting == 3 && menu.selectedFlicker == 1);
+	assert(menu.selectedVolume == 70 && menu.selectedAudioOutput == 1 && menu.muted);
+	assert(menu.fullFramebuffer);
+
+	menubarHandleClick(&menu, tileX(0), 5, 800, false);
+	assert(menubarIsOpen(&menu));
+	assert(menubarHandleClick(&menu, 9, menuRowY(0), 800, false) == MENUBAR_ACTION_PAUSE);
+	assert(!menubarIsOpen(&menu));
+
+	menubarHandleClick(&menu, tileX(0), 5, 800, false);
+	assert(menubarHandleClick(&menu, 9, menuRowY(1), 800, false) == MENUBAR_ACTION_RESET);
+	menubarHandleClick(&menu, tileX(0), 5, 800, false);
+	assert(menubarHandleClick(&menu, 9, menuRowY(3), 800, false) == MENUBAR_ACTION_NONE);
+	assert(menubarIsOpen(&menu));
+	assert(menubarHandleClick(&menu, tileX(0) + 180,
+		MENUBAR_HEIGHT + 2 + 3 * MENUBAR_ENTRY_HEIGHT + 3,
+		800, false) == MENUBAR_ACTION_BIOS_BUILTIN);
+	assert(clickSubentry(&menu, 0, 3, 1, "LOAD GAME", false) == MENUBAR_ACTION_BIOS_BROWSE);
+	menubarHandleClick(&menu, tileX(0), 5, 800, false);
+	assert(menubarHandleClick(&menu, tileX(0), menuRowY(2), 800, false) == MENUBAR_ACTION_LOAD);
+
+	assert(clickSubentry(&menu, 1, 0, 0, "FLICKER REDUCTION", false) ==
+		MENUBAR_ACTION_SCALE_BASE + 1);
+	assert(clickSubentry(&menu, 1, 0, 6, "FLICKER REDUCTION", false) ==
+		MENUBAR_ACTION_FULLSCREEN);
+	assert(clickSubentry(&menu, 1, 1, 5, "FLICKER REDUCTION", true) ==
+		MENUBAR_ACTION_PALETTE_BASE + 5);
+	assert(clickSubentry(&menu, 1, 2, 8, "FLICKER REDUCTION", false) ==
+		MENUBAR_ACTION_CONTRAST_BASE + 9);
+	assert(clickSubentry(&menu, 1, 3, 5, "FLICKER REDUCTION", false) ==
+		MENUBAR_ACTION_GHOSTING_BASE + 5);
+	assert(clickSubentry(&menu, 1, 4, 4, "FLICKER REDUCTION", false) ==
+		MENUBAR_ACTION_FLICKER_BASE + 4);
+	menubarHandleClick(&menu, tileX(1), 5, 800, false);
+	assert(menubarHandleClick(&menu, tileX(1), menuRowY(5), 800, false) ==
+		MENUBAR_ACTION_CUSTOM_PALETTE);
+
+	assert(clickSubentry(&menu, 2, 0, 7, "VOLUME", false) ==
+		MENUBAR_ACTION_VOLUME_BASE + 70);
+	assert(clickSubentry(&menu, 2, 2, 2, "VOLUME", false) ==
+		MENUBAR_ACTION_AUDIO_OUTPUT_BASE + 2);
+	menubarHandleClick(&menu, tileX(2), 5, 800, false);
+	assert(menubarHandleClick(&menu, tileX(2), menuRowY(1), 800, false) ==
+		MENUBAR_ACTION_MUTE_TOGGLE);
+	menubarHandleClick(&menu, tileX(3), 5, 800, false);
+	assert(menubarHandleClick(&menu, tileX(3), menuRowY(0), 800, false) ==
+		MENUBAR_ACTION_CONTROLS);
+	menubarHandleClick(&menu, tileX(4), 5, 800, false);
+	assert(menubarHandleClick(&menu, tileX(4), menuRowY(0), 800, false) ==
+		MENUBAR_ACTION_DEBUG_FULL_FRAMEBUFFER);
+
+	menubarHandleClick(&menu, tileX(0), 5, 800, false);
+	menubarHandleMotion(&menu, tileX(0), menuRowY(3), 800, false);
+	assert(menubarIsOpen(&menu));
+	menubarClose(&menu);
+	assert(!menubarIsOpen(&menu));
+}
+
+static void testDrawing(void) {
+	SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, 800, 600, 32,
+		SDL_PIXELFORMAT_RGBA32);
+	assert(surface);
+	SDL_Renderer* renderer = SDL_CreateSoftwareRenderer(surface);
+	assert(renderer);
+	struct Menubar menu;
+	menubarInit(&menu);
+	menubarDraw(renderer, &menu, 800, false);
+	menubarToggleGame(&menu);
+	menubarDraw(renderer, &menu, 800, false);
+	menubarHandleMotion(&menu, tileX(0), menuRowY(3), 800, false);
+	menubarDraw(renderer, &menu, 800, false);
+	menubarClose(&menu);
+	menubarHandleClick(&menu, tileX(1), 5, 800, false);
+	menubarHandleClick(&menu, tileX(1), menuRowY(1), 800, false);
+	menubarHandleMotion(&menu, tileX(1) + 300,
+		MENUBAR_HEIGHT + 2 + MENUBAR_ENTRY_HEIGHT + 5, 800, false);
+	menubarDraw(renderer, &menu, 800, false);
+
+	struct StandaloneControls controls;
+	standaloneControlsInit(&controls);
+	standaloneControlsOpen(&controls);
+	standaloneControlsDraw(renderer, &controls, 800, 600);
+	SDL_DestroyRenderer(renderer);
+	SDL_FreeSurface(surface);
+}
+
+int main(void) {
+	assert(SDL_Init(0) == 0);
+	testControls();
+	testMenubar();
+	testDrawing();
+	SDL_Quit();
+	return 0;
+}

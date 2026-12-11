@@ -191,6 +191,16 @@ ctest --test-dir build --output-on-failure
 
 The libretro core is produced as `build/superwhizkid_libretro.so`. 
 
+To build and run the test suite with GCC/Clang coverage instrumentation, add
+`-DSUPERWHIZKID_ENABLE_COVERAGE=ON`. Enable `SUPERWHIZKID_STANDALONE` to include the SDL UI tests.
+The build writes `.gcda` coverage data beside its object files after tests run. For example, report
+the shared presentation tests with:
+
+```sh
+gcov -b -c -o build-coverage/CMakeFiles/gamatepresentationtest.dir/tests/presentationtest.c.gcda \
+	tests/presentationtest.c
+```
+
 To build the standalone frontend, install the SDL2 development package and enable its CMake option:
 
 ```sh
