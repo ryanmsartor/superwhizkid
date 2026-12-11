@@ -925,7 +925,7 @@ int main(int argc, char** argv) {
 	const char* optPath = NULL;
 	const char* biosPath = NULL;
 	const char* cartridgePath = NULL;
-	bool hasMemoryMapArg = false, memoryMapDenseArg = false;
+	bool hasMemoryMapArg = false, memoryMapDenseArg = false, hasVramMapArg = false;
 	bool invalidArgs = false;
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "--conf") && i + 1 < argc && !confPath)
@@ -942,6 +942,8 @@ int main(int argc, char** argv) {
 				memoryMapDenseArg = true;
 				i++;
 			}
+		} else if (!strcmp(argv[i], "--vram-map") && !hasVramMapArg) {
+			hasVramMapArg = true;
 		} else {
 			invalidArgs = true;
 			break;
@@ -950,7 +952,7 @@ int main(int argc, char** argv) {
 	if (invalidArgs) {
 		fprintf(stderr,
 			"Usage: %s [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] "
-			"[--mem-map [dense]]\n",
+			"[--mem-map [dense]] [--vram-map]\n",
 			argv[0]);
 		return 2;
 	}
@@ -1016,7 +1018,8 @@ int main(int argc, char** argv) {
 		hasMemoryMapArg ? memoryMapDenseArg : preferences.memoryMapCondensed);
 	struct StandaloneVramMap vramMap;
 	standaloneVramMapInit(&vramMap);
-	standaloneVramMapSetEnabled(&vramMap, preferences.vramMap);
+	standaloneVramMapSetEnabled(&vramMap,
+		hasVramMapArg ? true : preferences.vramMap);
 	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
 		fprintf(stderr, "SDL initialization failed: %s\n", SDL_GetError());
 		free(biosFile);

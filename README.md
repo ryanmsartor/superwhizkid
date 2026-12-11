@@ -10,56 +10,6 @@ through the libretro Netpacket interface. Its NMOS 6502-compatible CPU has been 
 focused tests and the Klaus Dormann functional test. Hardware research, comparison sources, and 
 known uncertainties are recorded in [`docs/SOURCES.md`](docs/SOURCES.md).
 
-## Standalone frontend (in progress)
-
-Build with SDL2 enabled, then launch the frontend:
-
-```sh
-./build/superwhizkid-standalone [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] [--mem-map [dense]]
-```
-
-All arguments are optional. Relative paths use the current working directory.
-
-| Argument | Purpose |
-| --- | --- |
-| `--conf FILE` | Standalone preferences file |
-| `--opt FILE` | Shared options file using libretro-compatible keys |
-| `--bios BIOS` | BIOS file; the embedded SWK BIOS is used if omitted or invalid |
-| `--game ROM` | Cartridge to load at startup; without it, the game browser opens |
-| `--mem-map [dense]` | Open the CPU memory map at startup; `dense` starts in condensed mode. This overrides saved map settings for this run |
-
-By default, configuration files are stored under `$HOME/.superwhizkid/`:
-
-| File | Contents |
-| --- | --- |
-| `superwhizkid.conf` | BIOS selection, last ROM directory, volume, mute state, window scale, keyboard bindings, CPU map visibility/density, and VRAM map visibility |
-| `superwhizkid.opt` | Shared `superwhizkid_*` options and custom palette channels |
-
-The directory and files are created when missing. Preference changes are saved automatically.
-
-The in-window menus provide game loading and BIOS selection, keyboard controls, video and audio
-settings, window scaling, fullscreen, and a custom palette editor. The game browser loads `.bin`
-and `.gam` cartridges, and can load the first `.bin` or `.gam` cartridge inside a `.zip` archive.
-The BIOS browser shows directories and files with the expected BIOS size.
-Both pause the current game while open. A selected BIOS takes effect on the next reset. Debug provides
-the full-framebuffer view, a scrollable CPU memory map with an optional condensed view, and a
-scrollable VRAM map. The VRAM map highlights the visible scroll area in red and fixed window rows in
-yellow. Manual map changes are saved to the preferences file; command-line overrides are not.
-
-| Default key | Action |
-| --- | --- |
-| Arrow keys | Directional controls and browser navigation |
-| X / Z | A / B; in the browser, A accepts and B goes back |
-| Enter / Right Shift | Start / Select; Enter and Space accept in the browser |
-| W / Q | Increase / decrease contrast |
-| P / F2 | Pause / reset |
-| F10 / F11 | Open Game menu / toggle fullscreen |
-| Escape | Close an open menu; show the quit prompt |
-
-Use **Controls → Keyboard** to remap the Gamate buttons, directions, and contrast shortcuts.
-Browser navigation follows the remapped directions, A, and B. Remappings are saved in
-`superwhizkid.conf`.
-
 ## Libretro Core
 
 Gamate emulation can use `gamate_bios_umc.bin` or `gamate_bios_bit.bin` from the frontend's system
@@ -171,6 +121,57 @@ controls and keeps the contrast shortcuts and fast-forward available on port 1.
 
 For remote link play, host or join a standard RetroArch Netplay room. The transport accepts one
 remote peer and requires a frontend implementing libretro's Netpacket interface.
+
+## Standalone frontend (in progress)
+
+Build with SDL2 enabled, then launch the frontend:
+
+```sh
+./build/superwhizkid-standalone [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] [--mem-map [dense]] [--vram-map]
+```
+
+All arguments are optional. Relative paths use the current working directory.
+
+| Argument | Purpose |
+| --- | --- |
+| `--conf FILE` | Standalone preferences file |
+| `--opt FILE` | Shared options file using libretro-compatible keys |
+| `--bios BIOS` | BIOS file; the embedded SWK BIOS is used if omitted or invalid |
+| `--game ROM` | Cartridge to load at startup; without it, the game browser opens |
+| `--mem-map [dense]` | Open the CPU memory map at startup; `dense` starts in condensed mode. This overrides saved map settings for this run |
+| `--vram-map` | Open the VRAM map at startup, overriding its saved setting for this run |
+
+By default, configuration files are stored under `$HOME/.superwhizkid/`:
+
+| File | Contents |
+| --- | --- |
+| `superwhizkid.conf` | BIOS selection, last ROM directory, volume, mute state, window scale, keyboard bindings, CPU map visibility/density, and VRAM map visibility |
+| `superwhizkid.opt` | Shared `superwhizkid_*` options and custom palette channels |
+
+The directory and files are created when missing. Preference changes are saved automatically.
+
+The in-window menus provide game loading and BIOS selection, keyboard controls, video and audio
+settings, window scaling, fullscreen, and a custom palette editor. The game browser loads `.bin`
+and `.gam` cartridges, and can load the first `.bin` or `.gam` cartridge inside a `.zip` archive.
+The BIOS browser shows directories and files with the expected BIOS size.
+Both pause the current game while open. A selected BIOS takes effect on the next reset. Debug provides
+the full-framebuffer view, a scrollable CPU memory map with an optional condensed view, and a
+scrollable VRAM map. The VRAM map highlights the visible scroll area in red and fixed window rows in
+yellow. Manual map changes are saved to the preferences file; command-line overrides are not.
+
+| Default key | Action |
+| --- | --- |
+| Arrow keys | Directional controls and browser navigation |
+| X / Z | A / B; in the browser, A accepts and B goes back |
+| Enter / Right Shift | Start / Select; Enter and Space accept in the browser |
+| W / Q | Increase / decrease contrast |
+| P / F2 | Pause / reset |
+| F10 / F11 | Open Game menu / toggle fullscreen |
+| Escape | Close an open menu; show the quit prompt |
+
+Use **Controls → Keyboard** to remap the Gamate buttons, directions, and contrast shortcuts.
+Browser navigation follows the remapped directions, A, and B. Remappings are saved in
+`superwhizkid.conf`.
 
 ## Research and Development
 
