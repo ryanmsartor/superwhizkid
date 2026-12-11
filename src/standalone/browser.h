@@ -26,6 +26,7 @@ struct Browser {
 void browserInit(struct Browser* browser);
 void browserClearEntries(struct Browser* browser);
 void browserRefresh(struct Browser* browser);
+bool browserSetDirectory(struct Browser* browser, const char* path);
 void browserGoParent(struct Browser* browser);
 void browserEnterDirectory(struct Browser* browser, const char* name);
 bool browserSelectedRomPath(struct Browser* browser, char* path, size_t capacity);

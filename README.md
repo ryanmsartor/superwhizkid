@@ -17,7 +17,7 @@ input, and stereo audio. Debugger panels are planned and are not yet available. 
 development package and [build the standalone frontend](#build), then run it with:
 
 ```sh
-./build/superwhizkid-standalone [--config FILE] [--bios BIOS] [--game CARTRIDGE]
+./build/superwhizkid-standalone [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE]
 ```
 
 All command line arguments are optional. The standalone embeds the independently authored SWK BIOS and uses it
@@ -30,13 +30,16 @@ spaces, for example:
 ./build/superwhizkid-standalone --bios "path/to/bios.bin" --game "path/to/my game.bin"
 ```
 
-`--config FILE` selects a RetroArch core options file. Without it, the frontend uses
-`superwhizkid.opt` beside the standalone executable. If the selected file does not exist, the
-frontend creates it with the libretro core's default options; its parent directory must already
-exist and be writable. Existing files are left intact.
-The standalone applies palette, custom palette channels, contrast, and audio output settings;
-other superwhizkid settings are reported as unsupported and do not change the frontend.
-The BIOS argument remains required when a config file is supplied.
+`--opt FILE` selects the libretro-compatible shared options file. `--conf FILE` selects
+standalone-only preferences. By default, both files live in
+`$HOME/.superwhizkid/` as `superwhizkid.opt` and `superwhizkid.conf`. The frontend creates that
+directory and initializes either file with defaults when missing. The `.opt` file uses the same
+`superwhizkid_*` keys and values as the libretro core. The `.conf` file stores the last ROM browser
+directory, volume, mute state, and last intentionally selected window scale. Changes to those
+preferences are saved as they are made.
+The standalone applies the shared palette, custom palette channels, contrast, LCD presentation,
+and audio output settings. Libretro options not yet supported by the standalone are ignored.
+The BIOS argument remains optional even when either config file is supplied.
 
 Use the arrow keys for directions, X and Z for A and B, Enter for Start, and right Shift for
 Select. Q and W decrease and increase contrast, P pauses or resumes, F2 resets, and Escape exits

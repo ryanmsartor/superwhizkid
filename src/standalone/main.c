@@ -16,13 +16,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 extern const uint8_t embeddedSwkBios[GAMATE_BIOS_SIZE];
 
 struct Config {
-	unsigned palette, contrast, audio, ghosting, flicker, volume;
-	bool muted;
+	unsigned palette, contrast, audio, ghosting, flicker;
 	unsigned custom[5][3];
+};
+
+struct FrontendPreferences {
+	char lastRomDirectory[PATH_MAX];
+	unsigned volume, windowScale;
+	bool muted;
 };
 
 static void setColor(SDL_Renderer* renderer, Uint8 r, Uint8 g, Uint8 b) {
@@ -177,7 +184,8 @@ static void refreshVideoOptions(const struct Config* config, uint32_t crc,
 	updateLcdFilters(config, crc, presentation);
 }
 
-static void updateMenubarSelection(struct Menubar* menubar, const struct Config* config) {
+static void updateMenubarSelection(struct Menubar* menubar, const struct Config* config,
+	const struct FrontendPreferences* preferences) {
 	static const unsigned paletteOptions[6] = {
 		SWK_PALETTE_ORIGINAL, SWK_PALETTE_AUTO, SWK_PALETTE_ACCURATE,
 		SWK_PALETTE_GREYSCALE, SWK_PALETTE_YELLOW_RGB, SWK_PALETTE_CUSTOM
@@ -188,16 +196,31 @@ static void updateMenubarSelection(struct Menubar* menubar, const struct Config*
 	menubarSetVideoSelection(menubar, palette, (int) config->contrast - 1,
 		(int) config->ghosting, (int) config->flicker);
 	menubarSetAudioSelection(menubar,
-		config->volume % 10 ? -1 : (int) config->volume,
-		(int) config->audio, config->muted);
+		preferences->volume % 10 ? -1 : (int) preferences->volume,
+		(int) config->audio, preferences->muted);
 }
 
-static bool createConfig(const char* path) {
+static bool createDefaultConfigFile(const char* path, const char* defaults) {
+	FILE* file = fopen(path, "wx");
+	if (!file) {
+		if (errno == EEXIST) return true;
+		perror(path);
+		return false;
+	}
+	bool ok = fputs(defaults, file) >= 0;
+	if (fclose(file)) ok = false;
+	if (!ok) {
+		fprintf(stderr, "Could not write default config: %s\n", path);
+		remove(path);
+	}
+	return ok;
+}
+
+static bool createOptionFile(const char* path) {
 	static const char defaults[] =
 		"superwhizkid_palette = \"original\"\n"
 		"superwhizkid_contrast = \"8\"\n"
 		"superwhizkid_audio_output = \"stereo\"\n"
-		"superwhizkid_volume = \"100\"\n"
 		"superwhizkid_tap_latch = \"off\"\n"
 		"superwhizkid_lcd_ghosting = \"off\"\n"
 		"superwhizkid_flicker_reduction = \"off\"\n"
@@ -222,19 +245,16 @@ static bool createConfig(const char* path) {
 		"superwhizkid_custom_ink_red = \"0\"\n"
 		"superwhizkid_custom_ink_green = \"0\"\n"
 		"superwhizkid_custom_ink_blue = \"0\"\n";
-	FILE* file = fopen(path, "wx");
-	if (!file) {
-		if (errno == EEXIST) return true;
-		perror(path);
-		return false;
-	}
-	bool ok = fputs(defaults, file) >= 0;
-	if (fclose(file)) ok = false;
-	if (!ok) {
-		fprintf(stderr, "Could not write default config: %s\n", path);
-		remove(path);
-	}
-	return ok;
+	return createDefaultConfigFile(path, defaults);
+}
+
+static bool createPreferencesFile(const char* path) {
+	static const char defaults[] =
+		"last_rom_directory =\n"
+		"volume = 100\n"
+		"muted = off\n"
+		"window_scale = 4\n";
+	return createDefaultConfigFile(path, defaults);
 }
 
 static char* trim(char* text) {
@@ -272,8 +292,6 @@ static bool loadConfig(const char* path, struct Config* config) {
 		if (!strcmp(key, "superwhizkid_audio_output")) {
 			config->audio = !strcmp(value, "mono") ? SWK_AUDIO_OUTPUT_MONO :
 				!strcmp(value, "speaker") ? SWK_AUDIO_OUTPUT_SPEAKER : SWK_AUDIO_OUTPUT_STEREO;
-		} else if (!strcmp(key, "superwhizkid_volume")) {
-			config->volume = numberOption(value, 0, 100, 100);
 		} else if (!strcmp(key, "superwhizkid_contrast")) {
 			config->contrast = numberOption(value, 1, 16, 8);
 		} else if (!strcmp(key, "superwhizkid_palette")) {
@@ -290,6 +308,14 @@ static bool loadConfig(const char* path, struct Config* config) {
 				frames ? frames + 1 : 0;
 		} else if (customOption(config, key, value)) {
 			/* Custom channels are retained even when another palette is selected. */
+		} else if (!strcmp(key, "superwhizkid_tap_latch") ||
+			!strcmp(key, "superwhizkid_debug_full_framebuffer") ||
+			!strcmp(key, "superwhizkid_bios") ||
+			!strcmp(key, "superwhizkid_skip_intro") ||
+			!strcmp(key, "superwhizkid_dual_mode") ||
+			!strcmp(key, "superwhizkid_dual_screen") ||
+			!strcmp(key, "superwhizkid_composite_controls")) {
+			/* Valid libretro options that this standalone frontend does not use yet. */
 		} else if (!strncmp(key, "superwhizkid_", 13)) {
 			fprintf(stderr, "Config option %s=%s is not supported by standalone\n", key, value);
 		}
@@ -297,6 +323,103 @@ static bool loadConfig(const char* path, struct Config* config) {
 	if (ferror(file)) { perror(path); ok = false; }
 	if (fclose(file)) { perror(path); ok = false; }
 	return ok;
+}
+
+static bool loadPreferences(const char* path, struct FrontendPreferences* preferences) {
+	FILE* file = fopen(path, "r");
+	if (!file) { perror(path); return false; }
+	char line[4096];
+	unsigned number = 0;
+	bool ok = true;
+	while (fgets(line, sizeof(line), file)) {
+		number++;
+		if (!strchr(line, '\n') && !feof(file)) {
+			fprintf(stderr, "Preference line %u is too long\n", number);
+			ok = false;
+			break;
+		}
+		char* key = trim(line);
+		if (!*key || *key == '#') continue;
+		char* separator = strchr(key, '=');
+		if (!separator) { fprintf(stderr, "Invalid preference line %u\n", number); ok = false; break; }
+		*separator = '\0';
+		key = trim(key);
+		char* value = trim(separator + 1);
+		size_t length = strlen(value);
+		if (length >= 2 && value[0] == '"' && value[length - 1] == '"') {
+			value[length - 1] = '\0';
+			value++;
+		}
+		if (!strcmp(key, "last_rom_directory")) {
+			if (strlen(value) < sizeof(preferences->lastRomDirectory))
+				snprintf(preferences->lastRomDirectory, sizeof(preferences->lastRomDirectory), "%s", value);
+			else fprintf(stderr, "Last ROM directory on preference line %u is too long\n", number);
+		} else if (!strcmp(key, "volume")) {
+			preferences->volume = numberOption(value, 0, 100, 100);
+		} else if (!strcmp(key, "muted")) {
+			preferences->muted = !strcmp(value, "on") || !strcmp(value, "true") || !strcmp(value, "1");
+		} else if (!strcmp(key, "window_scale")) {
+			preferences->windowScale = numberOption(value, 1, 6, 4);
+		}
+	}
+	if (ferror(file)) { perror(path); ok = false; }
+	if (fclose(file)) { perror(path); ok = false; }
+	return ok;
+}
+
+static bool savePreferences(const char* path, const struct FrontendPreferences* preferences) {
+	char temporary[PATH_MAX + 16];
+	int length = snprintf(temporary, sizeof(temporary), "%s.XXXXXX", path);
+	if (length < 0 || (size_t) length >= sizeof(temporary)) {
+		fprintf(stderr, "Preference file path is too long\n");
+		return false;
+	}
+	int descriptor = mkstemp(temporary);
+	if (descriptor < 0) { perror(path); return false; }
+	FILE* file = fdopen(descriptor, "w");
+	if (!file) {
+		close(descriptor);
+		unlink(temporary);
+		perror(path);
+		return false;
+	}
+	bool ok = fprintf(file, "last_rom_directory = %s\nvolume = %u\nmuted = %s\nwindow_scale = %u\n",
+		preferences->lastRomDirectory, preferences->volume,
+		preferences->muted ? "on" : "off", preferences->windowScale) >= 0;
+	if (fclose(file)) ok = false;
+	if (ok && rename(temporary, path) == 0) return true;
+	if (ok) perror(path);
+	else fprintf(stderr, "Could not write preferences: %s\n", path);
+	unlink(temporary);
+	return false;
+}
+
+static bool defaultConfigPaths(char* confPath, size_t confCapacity,
+	char* optPath, size_t optCapacity) {
+	const char* home = getenv("HOME");
+	if (!home || !*home) {
+		fprintf(stderr, "HOME is not set; pass --conf and --opt explicitly\n");
+		return false;
+	}
+	char directory[PATH_MAX];
+	int length = snprintf(directory, sizeof(directory), "%s/.superwhizkid", home);
+	if (length < 0 || (size_t) length >= sizeof(directory)) {
+		fprintf(stderr, "Default configuration directory path is too long\n");
+		return false;
+	}
+	if (mkdir(directory, 0700) && errno != EEXIST) {
+		perror(directory);
+		return false;
+	}
+	struct stat info;
+	if (stat(directory, &info) || !S_ISDIR(info.st_mode)) {
+		fprintf(stderr, "Default configuration path is not a directory: %s\n", directory);
+		return false;
+	}
+	length = snprintf(confPath, confCapacity, "%s/superwhizkid.conf", directory);
+	if (length < 0 || (size_t) length >= confCapacity) return false;
+	length = snprintf(optPath, optCapacity, "%s/superwhizkid.opt", directory);
+	return length >= 0 && (size_t) length < optCapacity;
 }
 
 static uint8_t* readFile(const char* path, size_t* size) {
@@ -553,15 +676,18 @@ static uint8_t readButtons(void) {
 }
 
 int main(int argc, char** argv) {
-	const char* configPath = NULL;
+	const char* confPath = NULL;
+	const char* optPath = NULL;
 	const char* biosPath = NULL;
 	const char* cartridgePath = NULL;
 	const char* positional[2];
 	unsigned positionalCount = 0;
 	bool invalidArgs = false;
 	for (int i = 1; i < argc; i++) {
-		if (!strcmp(argv[i], "--config") && i + 1 < argc && !configPath)
-			configPath = argv[++i];
+		if (!strcmp(argv[i], "--conf") && i + 1 < argc && !confPath)
+			confPath = argv[++i];
+		else if (!strcmp(argv[i], "--opt") && i + 1 < argc && !optPath)
+			optPath = argv[++i];
 		else if (!strcmp(argv[i], "--bios") && i + 1 < argc && !biosPath)
 			biosPath = argv[++i];
 		else if (!strcmp(argv[i], "--game") && i + 1 < argc && !cartridgePath)
@@ -580,29 +706,20 @@ int main(int argc, char** argv) {
 		cartridgePath = positional[1];
 	}
 	if (invalidArgs) {
-		fprintf(stderr, "Usage: %s [--config FILE] [--bios BIOS] [--game CARTRIDGE] "
+		fprintf(stderr, "Usage: %s [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] "
 			"[BIOS [CARTRIDGE]]\n", argv[0]);
 		return 2;
 	}
-	struct Config config = { .contrast = 8, .volume = 100, .custom = {
+	char defaultConfPath[PATH_MAX], defaultOptPath[PATH_MAX];
+	if ((!confPath || !optPath) && !defaultConfigPaths(defaultConfPath,
+		sizeof(defaultConfPath), defaultOptPath, sizeof(defaultOptPath))) return 1;
+	if (!confPath) confPath = defaultConfPath;
+	if (!optPath) optPath = defaultOptPath;
+	struct Config config = { .contrast = 8, .custom = {
 		{31, 63, 31}, {21, 42, 21}, {10, 21, 10}, {0, 0, 0}, {0, 0, 0} } };
-	char* basePath = NULL;
-	char* implicitPath = NULL;
-	if (!configPath) {
-		basePath = SDL_GetBasePath();
-		if (!basePath) {
-			fprintf(stderr, "Could not find executable directory: %s\n", SDL_GetError());
-			return 1;
-		}
-		size_t length = strlen(basePath) + sizeof("superwhizkid.opt");
-		implicitPath = malloc(length);
-		if (implicitPath) snprintf(implicitPath, length, "%ssuperwhizkid.opt", basePath);
-		SDL_free(basePath);
-		if (!implicitPath) { fprintf(stderr, "Out of memory\n"); return 1; }
-		configPath = implicitPath;
-	}
-	bool configOk = createConfig(configPath) && loadConfig(configPath, &config);
-	free(implicitPath);
+	struct FrontendPreferences preferences = { .volume = 100, .windowScale = 4 };
+	bool configOk = createOptionFile(optPath) && loadConfig(optPath, &config) &&
+		createPreferencesFile(confPath) && loadPreferences(confPath, &preferences);
 	if (!configOk) return 1;
 	size_t biosSize = GAMATE_BIOS_SIZE, romSize = 0;
 	uint8_t* biosFile = NULL;
@@ -647,9 +764,12 @@ int main(int argc, char** argv) {
 		gamateFree(&g);
 		return 1;
 	}
+	int initialWidth = GAMATE_WIDTH * (int) preferences.windowScale;
+	int initialHeight = GAMATE_HEIGHT * (int) preferences.windowScale + MENUBAR_HEIGHT;
+	if (initialWidth < menubarMinimumWidth()) initialWidth = menubarMinimumWidth();
 	SDL_Window* window = SDL_CreateWindow("superwhizkid v" SUPERWHIZKID_VERSION,
 		SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-		GAMATE_WIDTH * 4, GAMATE_HEIGHT * 4 + MENUBAR_HEIGHT, SDL_WINDOW_RESIZABLE);
+		initialWidth, initialHeight, SDL_WINDOW_RESIZABLE);
 	if (window) SDL_SetWindowMinimumSize(window, menubarMinimumWidth(), GAMATE_HEIGHT + MENUBAR_HEIGHT);
 	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
 	SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, -1, 0) : NULL;
@@ -695,6 +815,8 @@ int main(int argc, char** argv) {
 	int customPaletteDragColor = -1, customPaletteDragChannel = -1;
 	struct Browser browser;
 	browserInit(&browser);
+	if (preferences.lastRomDirectory[0])
+		browserSetDirectory(&browser, preferences.lastRomDirectory);
 	bool browserOpen = !loaded, browserWasPaused = false;
 	if (browserOpen) paused = true;
 	uint64_t nextFrame = SDL_GetPerformanceCounter();
@@ -741,6 +863,9 @@ int main(int argc, char** argv) {
 								loaded = true;
 								browserOpen = false;
 								paused = false;
+								snprintf(preferences.lastRomDirectory,
+									sizeof(preferences.lastRomDirectory), "%s", browser.directory);
+								savePreferences(confPath, &preferences);
 								refreshVideoOptions(&config, crc, &lcdPresentation, palette);
 								swkLcdPresentationSnap(&lcdPresentation, 0);
 								swkAudioPresentationReset(&audioPresentation);
@@ -774,6 +899,9 @@ int main(int argc, char** argv) {
 						loaded = true;
 						browserOpen = false;
 						paused = false;
+						snprintf(preferences.lastRomDirectory,
+							sizeof(preferences.lastRomDirectory), "%s", browser.directory);
+						savePreferences(confPath, &preferences);
 						refreshVideoOptions(&config, crc, &lcdPresentation, palette);
 						swkLcdPresentationSnap(&lcdPresentation, 0);
 						swkAudioPresentationReset(&audioPresentation);
@@ -851,6 +979,8 @@ int main(int argc, char** argv) {
 						windowedWidth = width;
 						windowedHeight = height;
 						SDL_SetWindowSize(window, windowedWidth, windowedHeight);
+						preferences.windowScale = (unsigned) scale;
+						savePreferences(confPath, &preferences);
 					}
 				} else if (action >= MENUBAR_ACTION_PALETTE_BASE &&
 					action < MENUBAR_ACTION_PALETTE_BASE + 6) {
@@ -875,7 +1005,8 @@ int main(int argc, char** argv) {
 				} else if (action >= MENUBAR_ACTION_VOLUME_BASE &&
 					action <= MENUBAR_ACTION_VOLUME_BASE + 100 &&
 					(action - MENUBAR_ACTION_VOLUME_BASE) % 10 == 0) {
-					config.volume = (unsigned) (action - MENUBAR_ACTION_VOLUME_BASE);
+					preferences.volume = (unsigned) (action - MENUBAR_ACTION_VOLUME_BASE);
+					savePreferences(confPath, &preferences);
 					if (audio) SDL_ClearQueuedAudio(audio);
 				} else if (action >= MENUBAR_ACTION_AUDIO_OUTPUT_BASE &&
 					action < MENUBAR_ACTION_AUDIO_OUTPUT_BASE + 3) {
@@ -883,7 +1014,8 @@ int main(int argc, char** argv) {
 					swkAudioPresentationReset(&audioPresentation);
 					if (audio) SDL_ClearQueuedAudio(audio);
 				} else if (action == MENUBAR_ACTION_MUTE_TOGGLE) {
-					config.muted = !config.muted;
+					preferences.muted = !preferences.muted;
+					savePreferences(confPath, &preferences);
 					if (audio) SDL_ClearQueuedAudio(audio);
 				} else if (action == MENUBAR_ACTION_CUSTOM_PALETTE) {
 					config.palette = SWK_PALETTE_CUSTOM;
@@ -952,10 +1084,10 @@ int main(int argc, char** argv) {
 			for (size_t i = 0; i < frames; i++) {
 				int32_t left = samples[i * 2];
 				int32_t right = samples[i * 2 + 1];
-				if (config.muted) left = right = 0;
+				if (preferences.muted) left = right = 0;
 				else {
-					left = left * (int32_t) config.volume / 100;
-					right = right * (int32_t) config.volume / 100;
+					left = left * (int32_t) preferences.volume / 100;
+					right = right * (int32_t) preferences.volume / 100;
 				}
 				if (left > 32767) left = 32767;
 				if (left < -32768) left = -32768;
@@ -981,7 +1113,7 @@ int main(int argc, char** argv) {
 			int mouseY;
 			SDL_GetMouseState(NULL, &mouseY);
 			bool menuBarVisible = !fullscreen || menubarIsOpen(&menubar) || mouseY < MENUBAR_HEIGHT;
-			updateMenubarSelection(&menubar, &config);
+			updateMenubarSelection(&menubar, &config, &preferences);
 			SDL_Rect gameRect = gameDestinationRect(windowWidth, windowHeight, !fullscreen);
 			SDL_RenderCopy(renderer, texture, NULL, &gameRect);
 			if (paused) drawPausedBadge(renderer, &gameRect);

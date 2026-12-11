@@ -87,6 +87,16 @@ void browserRefresh(struct Browser* browser) {
 		browserSetMessage(browser, "NO GAMES OR FOLDERS");
 }
 
+bool browserSetDirectory(struct Browser* browser, const char* path) {
+	if (!path || !*path || strlen(path) >= sizeof(browser->directory)) return false;
+	DIR* directory = opendir(path);
+	if (!directory) return false;
+	closedir(directory);
+	snprintf(browser->directory, sizeof(browser->directory), "%s", path);
+	browserRefresh(browser);
+	return true;
+}
+
 void browserInit(struct Browser* browser) {
 	memset(browser, 0, sizeof(*browser));
 	if (!getcwd(browser->directory, sizeof(browser->directory)))
