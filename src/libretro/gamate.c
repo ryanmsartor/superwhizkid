@@ -12,6 +12,7 @@
 #include "bios-selection.h"
 #include "debug-presentation.h"
 #include "input-presentation.h"
+#include "link-transport.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,17 +57,6 @@ static uint16_t customPalette[5] = { 0xFFFF, 0xAD55, 0x52AA, 0x0000, 0x0000 };
 static const struct AutoProfile* loadedAutoProfile;
 static unsigned selectedPaletteIndex;
 static struct SwkLcdPresentation lcdPresentation;
-static retro_netpacket_send_t linkSend;
-static uint16_t linkLocalId, linkPeerId;
-static bool linkActive, linkPeerConnected, linkCanSend;
-static uint8_t linkBits[2048];
-static uint64_t linkBitClocks[2048];
-static unsigned linkBitCount;
-static uint8_t linkReceivedBits[4096];
-static uint64_t linkReceivedClocks[4096];
-static unsigned linkReceiveHead, linkReceiveCount;
-static uint64_t linkRemoteBase, linkLocalBase, linkLastRemoteClock;
-static bool linkClockSynchronized;
 
 static const struct retro_input_descriptor soloInputs[] = {
 	{ 0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP, "Up" },
@@ -155,8 +145,6 @@ static void setInputDescriptors(void) {
 	}
 }
 
-enum { LINK_PACKET_HEADER = 13 };
-
 static const char* customColorKeys[5][3] = {
 	{ "superwhizkid_custom_shade0_red", "superwhizkid_custom_shade0_green",
 		"superwhizkid_custom_shade0_blue" },
@@ -191,135 +179,33 @@ static void resetAudioPresentation(void) {
 	swkAudioPresentationReset(&audioPresentation);
 }
 
-static void write64le(uint8_t* out, uint64_t value) {
-	for (unsigned i = 0; i < 8; i++) out[i] = (uint8_t) (value >> (i * 8));
-}
-
-static uint64_t read64le(const uint8_t* in) {
-	uint64_t value = 0;
-	for (unsigned i = 0; i < 8; i++) value |= (uint64_t) in[i] << (i * 8);
-	return value;
-}
-
-static void clearReceivedLink(void) {
-	linkReceiveHead = linkReceiveCount = 0;
-	linkClockSynchronized = false;
-	linkLastRemoteClock = 0;
-}
-
-static void flushLink(void) {
-	if (!linkBitCount) return;
-	if (linkSend && linkPeerConnected) {
-		uint8_t packet[LINK_PACKET_HEADER + sizeof(linkBits) * 5];
-		packet[0] = 'G';
-		packet[1] = 'L';
-		packet[2] = 1;
-		packet[3] = (uint8_t) linkBitCount;
-		packet[4] = (uint8_t) (linkBitCount >> 8);
-		uint64_t base = linkBitClocks[0];
-		write64le(packet + 5, base);
-		for (unsigned i = 0; i < linkBitCount; i++) {
-			uint32_t delta = (uint32_t) (linkBitClocks[i] - base);
-			uint8_t* event = packet + LINK_PACKET_HEADER + i * 5;
-			event[0] = (uint8_t) delta;
-			event[1] = (uint8_t) (delta >> 8);
-			event[2] = (uint8_t) (delta >> 16);
-			event[3] = (uint8_t) (delta >> 24);
-			event[4] = linkBits[i];
-		}
-		linkSend(RETRO_NETPACKET_RELIABLE | RETRO_NETPACKET_FLUSH_HINT, packet,
-			LINK_PACKET_HEADER + linkBitCount * 5, linkPeerId);
-	}
-	linkBitCount = 0;
-}
-
 static void queueLinkBit(void* context, bool bit) {
 	(void) context;
-	if (!linkActive || !linkPeerConnected || !linkCanSend) return;
-	linkBits[linkBitCount] = bit;
-	linkBitClocks[linkBitCount] = gamate.masterClocks;
-	if (++linkBitCount == sizeof(linkBits)) flushLink();
+	swkLibretroLinkQueueBit(bit, gamate.masterClocks);
 }
 
 static void linkStart(uint16_t clientId, retro_netpacket_send_t send,
 		retro_netpacket_poll_receive_t pollReceive) {
 	(void) pollReceive;
-	linkLocalId = clientId;
-	linkSend = send;
-	linkActive = true;
-	linkPeerConnected = clientId != 0;
-	linkPeerId = 0;
-	linkBitCount = 0;
-	clearReceivedLink();
+	swkLibretroLinkStart(clientId, send);
 }
 
 static void linkReceive(const void* data, size_t size, uint16_t clientId) {
-	if (!linkActive || !linkPeerConnected || !loaded || clientId != linkPeerId || !data ||
-			size < LINK_PACKET_HEADER) return;
-	const uint8_t* packet = data;
-	unsigned count = packet[3] | (unsigned) packet[4] << 8;
-	if (packet[0] != 'G' || packet[1] != 'L' || packet[2] != 1 ||
-			!count || count > sizeof(linkBits) || size != LINK_PACKET_HEADER + count * 5 ||
-			count > sizeof(linkReceivedBits) - linkReceiveCount) return;
-	uint64_t remoteBase = read64le(packet + 5);
-	if (!linkClockSynchronized) {
-		linkRemoteBase = remoteBase;
-		linkLocalBase = gamate.masterClocks;
-		linkLastRemoteClock = remoteBase;
-		linkClockSynchronized = true;
-	} else if (remoteBase < linkLastRemoteClock) {
-		return;
-	}
-	if (!linkReceiveCount) {
-		uint64_t mappedBase = linkLocalBase + (remoteBase - linkRemoteBase);
-		if (mappedBase < gamate.masterClocks) linkLocalBase += gamate.masterClocks - mappedBase;
-	}
-	uint64_t previousClock = linkLastRemoteClock;
-	for (unsigned i = 0; i < count; i++) {
-		const uint8_t* event = packet + LINK_PACKET_HEADER + i * 5;
-		uint32_t delta = event[0] | (uint32_t) event[1] << 8 | (uint32_t) event[2] << 16 |
-			(uint32_t) event[3] << 24;
-		uint64_t remoteClock = remoteBase + delta;
-		if (remoteClock < remoteBase || remoteClock < previousClock) return;
-		previousClock = remoteClock;
-	}
-	for (unsigned i = 0; i < count; i++) {
-		const uint8_t* event = packet + LINK_PACKET_HEADER + i * 5;
-		uint32_t delta = event[0] | (uint32_t) event[1] << 8 | (uint32_t) event[2] << 16 |
-			(uint32_t) event[3] << 24;
-		uint64_t remoteClock = remoteBase + delta;
-		unsigned tail = (linkReceiveHead + linkReceiveCount) % sizeof(linkReceivedBits);
-		linkReceivedBits[tail] = event[4] != 0;
-		linkReceivedClocks[tail] = linkLocalBase + (remoteClock - linkRemoteBase);
-		linkReceiveCount++;
-	}
-	linkLastRemoteClock = previousClock;
+	swkLibretroLinkReceive(data, size, clientId, loaded, gamate.masterClocks);
 }
 
 static void linkStop(void) {
-	linkSend = NULL;
-	linkActive = linkPeerConnected = linkCanSend = false;
-	linkBitCount = 0;
-	clearReceivedLink();
+	swkLibretroLinkStop();
 }
 
-static void linkPoll(void) { flushLink(); }
+static void linkPoll(void) { swkLibretroLinkPoll(); }
 
 static bool linkConnected(uint16_t clientId) {
-	if (!linkActive || linkLocalId != 0 || linkPeerConnected || clientId == 0) return false;
-	linkPeerId = clientId;
-	linkPeerConnected = true;
-	linkBitCount = 0;
-	clearReceivedLink();
-	return true;
+	return swkLibretroLinkConnected(clientId);
 }
 
 static void linkDisconnected(uint16_t clientId) {
-	if (linkLocalId == 0 && linkPeerConnected && clientId == linkPeerId) {
-		linkPeerConnected = false;
-		linkBitCount = 0;
-		clearReceivedLink();
-	}
+	swkLibretroLinkDisconnected(clientId);
 }
 
 /* A bit leaving one Gamate's UART reaches the other's at once: the two run
@@ -346,21 +232,23 @@ static void runLinkedFrame(void) {
 	gamate.frameDone = false;
 	gamate.audioCount = 0;
 	while (!gamate.frameDone) {
-		while (linkReceiveCount && linkReceivedClocks[linkReceiveHead] <= gamate.masterClocks) {
-			gamateUartReceiveBit(&gamate, linkReceivedBits[linkReceiveHead]);
-			linkReceiveHead = (linkReceiveHead + 1) % sizeof(linkReceivedBits);
-			linkReceiveCount--;
+		bool bit;
+		uint64_t receiveClock;
+		while (swkLibretroLinkPeekReceived(&bit, &receiveClock) &&
+			receiveClock <= gamate.masterClocks) {
+			swkLibretroLinkPopReceived();
+			gamateUartReceiveBit(&gamate, bit);
 		}
 		unsigned clocks = gamateCpuStep(&gamate) * 2;
-		while (linkReceiveCount && linkReceivedClocks[linkReceiveHead] < gamate.masterClocks + clocks) {
-			unsigned beforeEdge = (unsigned) (linkReceivedClocks[linkReceiveHead] - gamate.masterClocks);
+		while (swkLibretroLinkPeekReceived(&bit, &receiveClock) &&
+			receiveClock < gamate.masterClocks + clocks) {
+			unsigned beforeEdge = (unsigned) (receiveClock - gamate.masterClocks);
 			if (beforeEdge) {
 				gamateRunClocks(&gamate, beforeEdge);
 				clocks -= beforeEdge;
 			}
-			gamateUartReceiveBit(&gamate, linkReceivedBits[linkReceiveHead]);
-			linkReceiveHead = (linkReceiveHead + 1) % sizeof(linkReceivedBits);
-			linkReceiveCount--;
+			swkLibretroLinkPopReceived();
+			gamateUartReceiveBit(&gamate, bit);
 		}
 		gamateRunClocks(&gamate, clocks);
 	}
@@ -767,6 +655,7 @@ void retro_set_input_poll(retro_input_poll_t cb) { inputPollCb = cb; }
 void retro_set_input_state(retro_input_state_t cb) { inputStateCb = cb; }
 
 void retro_init(void) {
+	swkLibretroLinkReset();
 	swkAudioPresentationInit(&audioPresentation);
 	swkTapLatchReset(&tapLatchState);
 	struct retro_variable mode = { "superwhizkid_dual_mode", NULL };
@@ -847,7 +736,7 @@ void retro_reset(void) {
 	if (!loaded) return;
 	swkTapLatchReset(&tapLatchState);
 	contrastShortcutButtons = 0;
-	clearReceivedLink();
+	swkLibretroLinkClearReceived();
 	gamateReset(&gamate);
 	if (dualMode) gamateReset(&secondMachine);
 	resetAudioPresentation();
@@ -861,7 +750,7 @@ static void readInput(void) {
 	bool sideBySideControls = dualMode && specializedCompositeControls && viewed == 2;
 	bool headToHeadControls = dualMode && specializedCompositeControls && viewed == 3;
 	bool remappedControls = sideBySideControls || headToHeadControls;
-	setFastForwardOverride(!linkActive && !(sideBySideControls) &&
+	setFastForwardOverride(!swkLibretroLinkIsActive() && !(sideBySideControls) &&
 		inputStateCb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2));
 	uint8_t shortcuts = 0;
 	if (!remappedControls) {
@@ -1025,11 +914,12 @@ void retro_run(void) {
 		runDualFrame();
 	} else {
 		gamateSetAudio(&gamate, audio, sizeof(audio) / sizeof(audio[0]) / 2, 48000);
-		linkCanSend = true;
-		if (linkReceiveCount) runLinkedFrame();
+		swkLibretroLinkSetCanSend(true);
+		bool hasReceivedBits = swkLibretroLinkPeekReceived(NULL, NULL);
+		if (hasReceivedBits) runLinkedFrame();
 		else gamateRunFrame(&gamate);
-		flushLink();
-		linkCanSend = false;
+		swkLibretroLinkFlush();
+		swkLibretroLinkSetCanSend(false);
 		if (gamate.diagnostics.controllerReads != controllerReads) swkTapLatchReset(&tapLatchState);
 	}
 	if (fullFramebuffer) {
@@ -1108,7 +998,7 @@ bool retro_load_game(const struct retro_game_info* game) {
 	readOptions();
 	swkTapLatchReset(&tapLatchState);
 	contrastShortcutButtons = 0;
-	clearReceivedLink();
+	swkLibretroLinkClearReceived();
 	if (skipIntro) skipIntroOrReset();
 	swkLcdPresentationSnap(&lcdPresentation, 0);
 	swkLcdPresentationSnap(&lcdPresentation, 1);
@@ -1126,8 +1016,8 @@ void retro_unload_game(void) {
 	setFastForwardOverride(false);
 	swkTapLatchReset(&tapLatchState);
 	contrastShortcutButtons = 0;
-	linkBitCount = 0;
-	clearReceivedLink();
+	swkLibretroLinkClearOutgoing();
+	swkLibretroLinkClearReceived();
 	resetAudioPresentation();
 	gamateFree(&gamate);
 	if (dualMode) gamateFree(&secondMachine);
@@ -1164,7 +1054,7 @@ bool retro_unserialize(const void* data, size_t size) {
 		if (!valid || !gamateLoadState(&gamate, data, one) ||
 				!gamateLoadState(&secondMachine, (const uint8_t*) data + one, one)) return false;
 	}
-	clearReceivedLink();
+	swkLibretroLinkClearReceived();
 	contrastShortcutButtons = 0;
 	swkLcdPresentationSnap(&lcdPresentation, 0);
 	swkLcdPresentationSnap(&lcdPresentation, 1);
