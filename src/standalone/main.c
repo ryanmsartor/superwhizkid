@@ -75,8 +75,8 @@ static void setColor(SDL_Renderer* renderer, Uint8 r, Uint8 g, Uint8 b) {
 	SDL_SetRenderDrawColor(renderer, r, g, b, 255);
 }
 
-static void drawMenuText(SDL_Renderer* renderer, const char* text, int x, int y,
-	Uint8 r, Uint8 g, Uint8 b) {
+static void drawMenuTextAlpha(SDL_Renderer* renderer, const char* text, int x, int y,
+	Uint8 r, Uint8 g, Uint8 b, Uint8 alpha) {
 	static const uint8_t dot[6] = { 0, 0, 0, 0, 0x04, 0x04 };
 	static const uint8_t dash[6] = { 0, 0, 0x0e, 0, 0, 0 };
 	static const uint8_t underscore[6] = { 0, 0, 0, 0, 0, 0x1f };
@@ -85,7 +85,7 @@ static void drawMenuText(SDL_Renderer* renderer, const char* text, int x, int y,
 	static const uint8_t colon[6] = { 0, 0x04, 0x04, 0, 0x04, 0x04 };
 	static const uint8_t openParen[6] = { 0x02, 0x04, 0x08, 0x08, 0x04, 0x02 };
 	static const uint8_t closeParen[6] = { 0x08, 0x04, 0x02, 0x02, 0x04, 0x08 };
-	setColor(renderer, r, g, b);
+	SDL_SetRenderDrawColor(renderer, r, g, b, alpha);
 	for (; *text; ++text, x += 6 * MENU_FONT_SCALE) {
 		unsigned char c = (unsigned char) toupper((unsigned char) *text);
 		if (c == ' ') continue;
@@ -103,6 +103,11 @@ static void drawMenuText(SDL_Renderer* renderer, const char* text, int x, int y,
 			}
 		}
 	}
+}
+
+static void drawMenuText(SDL_Renderer* renderer, const char* text, int x, int y,
+	Uint8 r, Uint8 g, Uint8 b) {
+	drawMenuTextAlpha(renderer, text, x, y, r, g, b, 255);
 }
 
 static int menuTextWidth(const char* text) {
@@ -336,6 +341,49 @@ static void drawPausedBadge(SDL_Renderer* renderer, const SDL_Rect* gameRect) {
 	SDL_RenderDrawRect(renderer, &badge);
 	drawMenuText(renderer, "PAUSED", badge.x + 10,
 		badge.y + (badge.h - 6 * MENU_FONT_SCALE) / 2, 240, 243, 248);
+}
+
+static void requestQuit(bool* running, bool* promptActive, uint64_t* deadline,
+	uint64_t now, uint64_t frequency) {
+	if (*promptActive && now <= *deadline) {
+		*running = false;
+		return;
+	}
+	*promptActive = true;
+	*deadline = now + frequency + frequency / 2;
+}
+
+static Uint8 quitPromptAlpha(bool* promptActive, uint64_t now, uint64_t deadline,
+	uint64_t frequency) {
+	if (!*promptActive) return 0;
+	if (now <= deadline) return 255;
+	uint64_t fadeDuration = frequency / 4;
+	uint64_t fadeElapsed = now - deadline;
+	if (!fadeDuration || fadeElapsed >= fadeDuration) {
+		*promptActive = false;
+		return 0;
+	}
+	return (Uint8) ((fadeDuration - fadeElapsed) * 255 / fadeDuration);
+}
+
+static void drawQuitPrompt(SDL_Renderer* renderer, int windowWidth, int windowHeight,
+	Uint8 alpha) {
+	if (!alpha) return;
+	const char* text = "ESC AGAIN TO QUIT";
+	int width = menuTextWidth(text) + 20;
+	int height = 6 * MENU_FONT_SCALE + 16;
+	SDL_Rect popup = { (windowWidth - width) / 2,
+		(windowHeight - height) / 2, width, height };
+	SDL_BlendMode oldBlendMode;
+	SDL_GetRenderDrawBlendMode(renderer, &oldBlendMode);
+	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+	SDL_SetRenderDrawColor(renderer, 24, 29, 39, alpha);
+	SDL_RenderFillRect(renderer, &popup);
+	SDL_SetRenderDrawColor(renderer, 91, 105, 126, alpha);
+	SDL_RenderDrawRect(renderer, &popup);
+	drawMenuTextAlpha(renderer, text, popup.x + 10,
+		popup.y + (popup.h - 6 * MENU_FONT_SCALE) / 2, 240, 243, 248, alpha);
+	SDL_SetRenderDrawBlendMode(renderer, oldBlendMode);
 }
 
 static unsigned numberOption(const char* value, unsigned min, unsigned max, unsigned fallback) {
@@ -747,6 +795,8 @@ int main(int argc, char** argv) {
 	if (browserOpen) paused = true;
 	uint64_t nextFrame = SDL_GetPerformanceCounter();
 	const uint64_t frequency = SDL_GetPerformanceFrequency();
+	bool quitPromptActive = false;
+	uint64_t quitPromptDeadline = 0;
 	while (running) {
 		SDL_Event event;
 		while (SDL_PollEvent(&event)) {
@@ -780,9 +830,13 @@ int main(int argc, char** argv) {
 				}
 				if (event.type == SDL_KEYDOWN && !event.key.repeat) {
 					if (event.key.keysym.sym == SDLK_ESCAPE) {
-						browserOpen = false;
-						if (loaded) paused = browserWasPaused;
-						else running = false;
+						if (loaded) {
+							browserOpen = false;
+							paused = browserWasPaused;
+						} else {
+							requestQuit(&running, &quitPromptActive, &quitPromptDeadline,
+								SDL_GetPerformanceCounter(), frequency);
+						}
 					} else if (event.key.keysym.sym == SDLK_UP && browser.count) {
 					if (browser.selected) browser.selected--;
 					else browser.selected = browser.count - 1;
@@ -814,6 +868,7 @@ int main(int argc, char** argv) {
 				int action = handleMenuClick(&menu, event.button.x, event.button.y,
 					windowWidth, menuWasOpen ? pausedBeforeMenu : paused);
 				updateMenuPause(menuWasOpen, &menu, &paused, &pausedBeforeMenu, audio);
+				if (!menuWasOpen && menu.active >= 0) quitPromptActive = false;
 				if (action == MENU_ACTION_PAUSE) {
 					paused = !pausedBeforeMenu;
 					if (audio) SDL_ClearQueuedAudio(audio);
@@ -833,6 +888,7 @@ int main(int argc, char** argv) {
 					if (audio) SDL_ClearQueuedAudio(audio);
 					browserRefresh(&browser);
 					browserOpen = true;
+					quitPromptActive = false;
 				}
 			}
 			if (event.type == SDL_KEYDOWN && !event.key.repeat) {
@@ -844,7 +900,8 @@ int main(int argc, char** argv) {
 						menu.hoveredEntry = menu.hoveredSubentry = -1;
 						updateMenuPause(menuWasOpen, &menu, &paused, &pausedBeforeMenu, audio);
 					}
-					else running = false;
+					else requestQuit(&running, &quitPromptActive, &quitPromptDeadline,
+						SDL_GetPerformanceCounter(), frequency);
 				}
 				if (event.key.keysym.sym == SDLK_F10) {
 					bool menuWasOpen = menu.active >= 0;
@@ -852,6 +909,7 @@ int main(int argc, char** argv) {
 					menu.submenu = -1;
 					menu.hoveredEntry = menu.hoveredSubentry = -1;
 					updateMenuPause(menuWasOpen, &menu, &paused, &pausedBeforeMenu, audio);
+					if (!menuWasOpen && menu.active >= 0) quitPromptActive = false;
 				}
 				if (event.key.keysym.sym == SDLK_p) {
 					if (menu.active >= 0) pausedBeforeMenu = !pausedBeforeMenu;
@@ -875,6 +933,7 @@ int main(int argc, char** argv) {
 				}
 			}
 		}
+		if (!running) break;
 		g.buttons = readButtons();
 		if (!paused) {
 			gamateRunFrame(&g);
@@ -924,6 +983,9 @@ int main(int argc, char** argv) {
 			drawMenu(renderer, &menu, windowWidth,
 			menu.active >= 0 ? pausedBeforeMenu : paused);
 			if (browserOpen) drawBrowser(renderer, &browser, windowWidth, windowHeight);
+			Uint8 promptAlpha = quitPromptAlpha(&quitPromptActive,
+				SDL_GetPerformanceCounter(), quitPromptDeadline, frequency);
+			drawQuitPrompt(renderer, windowWidth, windowHeight, promptAlpha);
 		}
 		SDL_RenderPresent(renderer);
 		nextFrame += frequency * GAMATE_CLOCKS_PER_FRAME / 4433000;
