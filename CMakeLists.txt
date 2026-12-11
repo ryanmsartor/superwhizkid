@@ -193,6 +193,7 @@ add_library(superwhizkid_libretro SHARED
 	src/libretro/gamate.c
 	src/libretro/bios-selection.c
 	src/libretro/link-transport.c
+	src/libretro/input-mapping.c
 	"${EMBEDDED_SWK_BIOS}")
 target_include_directories(superwhizkid_libretro PRIVATE src/libretro)
 target_compile_definitions(superwhizkid_libretro PRIVATE
