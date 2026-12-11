@@ -38,8 +38,10 @@ other superwhizkid settings are reported as unsupported and do not change the fr
 The BIOS argument remains required when a config file is supplied.
 
 Use the arrow keys for directions, X and Z for A and B, Enter for Start, and right Shift for
-Select. Q and W decrease and increase contrast, P pauses or resumes, F2 resets, and Escape exits.
-Keyboard contrast adjustments last until the frontend exits.
+Select. Q and W decrease and increase contrast, P pauses or resumes, F2 resets, and Escape exits
+(or closes an open menu). The Game menu also provides Pause and Reset. Settings > Window Scale
+resizes the game from 1× to 6×. A centered badge indicates when the game is paused. Debug and About
+menus currently contain placeholders. Keyboard contrast adjustments last until the frontend exits.
 
 ## Libretro Core
 

@@ -1246,8 +1246,9 @@ copied into the repository, build output, tests, or releases.
   GPL-2.0-or-later with the project. The 5×6 uppercase A–Z glyphs were extracted from its 7-column
   character grid and embedded as pixel masks for the standalone menu. The SDL renderer draws those
   pixels directly, so its logical-size scaling enlarges them without interpolation. The image
-  contains no lowercase letters, digits, or punctuation; menu labels and placeholders use only
-  uppercase letters and spaces. The bitmap itself is not copied into the repository.
+  contains no lowercase letters, digits, or punctuation; the six numeric glyphs used for scale
+  choices were drawn locally to match its style. Menu labels use uppercase letters, spaces, and
+  those digits. The bitmap itself is not copied into the repository.
 
 - A frontend presentation pass used the purpose-written libretro integration workload, which cycles
   raw output, every ghosting level, every redraw-flicker level, live option transitions, palettes,

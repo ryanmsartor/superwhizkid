@@ -22,19 +22,22 @@ struct Config {
 enum { MENU_GAME, MENU_SETTINGS, MENU_DEBUG, MENU_ABOUT, MENU_COUNT };
 enum { MENU_BAR_HEIGHT = 26, MENU_TILE_HEIGHT = 20, MENU_ENTRY_HEIGHT = 22,
 	MENU_DROPDOWN_WIDTH = 120, MENU_FONT_SCALE = 2, MENU_TILE_GAP = 2,
-	MENU_LEFT_PADDING = 8 };
+	MENU_LEFT_PADDING = 8, MENU_SCALE_SUBMENU = 0, MENU_ACTION_NONE = 0,
+	MENU_ACTION_PAUSE = 1, MENU_ACTION_RESET = 2, MENU_ACTION_SCALE_BASE = 100 };
 struct Menu {
-	int active;
+	int active, submenu, hoveredEntry, hoveredSubentry;
 };
 
 static const char* const menuTitles[MENU_COUNT] = { "GAME", "SETTINGS", "DEBUG", "ABOUT" };
 static const char* const menuEntries[MENU_COUNT][5] = {
-	{ "ITEM A", "ITEM B" },
-	{ "ITEM A", "ITEM B", "ITEM C", "ITEM D", "ITEM E" },
+	{ "PAUSE", "RESET" },
+	{ "WINDOW SCALE", "ITEM A", "ITEM B", "ITEM C", "ITEM D" },
 	{ "ITEM A", "ITEM B", "ITEM C" },
 	{ "VERSION", "CREDITS" }
 };
 static const unsigned menuEntryCounts[MENU_COUNT] = { 2, 5, 3, 2 };
+static const char* const menuScaleEntries[] = { "1X", "2X", "3X", "4X", "5X", "6X" };
+static const unsigned menuScaleCount = sizeof(menuScaleEntries) / sizeof(*menuScaleEntries);
 
 static const uint8_t menuGlyphs[26][6] = {
 	{ 0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11 }, { 0x1e, 0x11, 0x11, 0x1e, 0x11, 0x1e },
@@ -51,6 +54,18 @@ static const uint8_t menuGlyphs[26][6] = {
 	{ 0x11, 0x11, 0x11, 0x15, 0x15, 0x0a }, { 0x11, 0x11, 0x0a, 0x04, 0x0a, 0x11 },
 	{ 0x11, 0x0a, 0x04, 0x04, 0x04, 0x04 }, { 0x1f, 0x01, 0x02, 0x0c, 0x10, 0x1f }
 };
+static const uint8_t menuDigits[10][6] = {
+	{ 0x0e, 0x11, 0x13, 0x15, 0x19, 0x0e }, { 0x04, 0x0c, 0x04, 0x04, 0x04, 0x0e },
+	{ 0x0e, 0x11, 0x01, 0x02, 0x04, 0x1f }, { 0x1e, 0x01, 0x01, 0x0e, 0x01, 0x1e },
+	{ 0x02, 0x06, 0x0a, 0x12, 0x1f, 0x02 }, { 0x1f, 0x10, 0x1e, 0x01, 0x11, 0x0e },
+	{ 0x0e, 0x10, 0x1e, 0x11, 0x11, 0x0e }, { 0x1f, 0x01, 0x02, 0x04, 0x08, 0x08 },
+	{ 0x0e, 0x11, 0x0e, 0x11, 0x11, 0x0e }, { 0x0e, 0x11, 0x11, 0x0f, 0x01, 0x0e }
+};
+
+static const char* menuEntryLabel(int menu, unsigned entry, bool paused) {
+	if (menu == MENU_GAME && entry == 0 && paused) return "RESUME";
+	return menuEntries[menu][entry];
+}
 
 static void setColor(SDL_Renderer* renderer, Uint8 r, Uint8 g, Uint8 b) {
 	SDL_SetRenderDrawColor(renderer, r, g, b, 255);
@@ -62,8 +77,9 @@ static void drawMenuText(SDL_Renderer* renderer, const char* text, int x, int y,
 	for (; *text; ++text, x += 6 * MENU_FONT_SCALE) {
 		unsigned char c = (unsigned char) toupper((unsigned char) *text);
 		if (c == ' ') continue;
-		if (c < 'A' || c > 'Z') continue;
-		const uint8_t* glyph = menuGlyphs[c - 'A'];
+		const uint8_t* glyph = c >= 'A' && c <= 'Z' ? menuGlyphs[c - 'A'] :
+			c >= '0' && c <= '9' ? menuDigits[c - '0'] : NULL;
+		if (!glyph) continue;
 		for (int row = 0; row < 6; ++row) for (int col = 0; col < 5; ++col) {
 			if (glyph[row] & (1u << (4 - col))) {
 				SDL_Rect pixel = { x + col * MENU_FONT_SCALE, y + row * MENU_FONT_SCALE,
@@ -74,14 +90,29 @@ static void drawMenuText(SDL_Renderer* renderer, const char* text, int x, int y,
 	}
 }
 
+static int menuTextWidth(const char* text) {
+	size_t length = strlen(text);
+	return length ? (int) (length * 6 * MENU_FONT_SCALE - MENU_FONT_SCALE) : 0;
+}
+
 static int menuTileWidth(int menu) {
-	return (int) strlen(menuTitles[menu]) * 6 * MENU_FONT_SCALE - MENU_FONT_SCALE + 12;
+	return menuTextWidth(menuTitles[menu]) + 12;
 }
 
 static SDL_Rect menuTileRect(int menu) {
 	int x = MENU_LEFT_PADDING;
 	for (int i = 0; i < menu; ++i) x += menuTileWidth(i) + MENU_TILE_GAP;
 	return (SDL_Rect) { x, 3, menuTileWidth(menu), MENU_TILE_HEIGHT };
+}
+
+static int menuLayoutWidth(void) {
+	SDL_Rect last = menuTileRect(MENU_COUNT - 1);
+	int width = last.x + last.w + MENU_LEFT_PADDING;
+	SDL_Rect settings = menuTileRect(MENU_SETTINGS);
+	int settingsMenuWidth = menuTextWidth("WINDOW SCALE") + 20;
+	if (settingsMenuWidth < MENU_DROPDOWN_WIDTH) settingsMenuWidth = MENU_DROPDOWN_WIDTH;
+	int submenuWidth = settings.x + settingsMenuWidth + MENU_DROPDOWN_WIDTH + 4;
+	return submenuWidth > width ? submenuWidth : width;
 }
 
 static int menuAt(int x, int y) {
@@ -93,9 +124,16 @@ static int menuAt(int x, int y) {
 	return -1;
 }
 
-static SDL_Rect menuDropdownRect(int menu, int windowWidth) {
+static SDL_Rect menuDropdownRect(int menu, int windowWidth, bool paused) {
 	SDL_Rect tile = menuTileRect(menu);
-	int width = windowWidth < MENU_DROPDOWN_WIDTH ? windowWidth : MENU_DROPDOWN_WIDTH;
+	int textWidth = 0;
+	for (unsigned i = 0; i < menuEntryCounts[menu]; ++i) {
+		int itemWidth = menuTextWidth(menuEntryLabel(menu, i, paused));
+		if (itemWidth > textWidth) textWidth = itemWidth;
+	}
+	int desiredWidth = textWidth + 20;
+	if (desiredWidth < MENU_DROPDOWN_WIDTH) desiredWidth = MENU_DROPDOWN_WIDTH;
+	int width = windowWidth < desiredWidth ? windowWidth : desiredWidth;
 	int x = tile.x;
 	if (x + width > windowWidth) x = windowWidth - width;
 	if (x < 0) x = 0;
@@ -103,24 +141,101 @@ static SDL_Rect menuDropdownRect(int menu, int windowWidth) {
 		(int) menuEntryCounts[menu] * MENU_ENTRY_HEIGHT + 4 };
 }
 
-static void handleMenuClick(struct Menu* menu, int x, int y, int windowWidth) {
+static SDL_Rect menuScaleSubmenuRect(int windowWidth) {
+	SDL_Rect parent = menuDropdownRect(MENU_SETTINGS, windowWidth, false);
+	int width = MENU_DROPDOWN_WIDTH;
+	int x = parent.x + parent.w;
+	if (x + width > windowWidth) x = parent.x - width;
+	if (x < 0) x = 0;
+	return (SDL_Rect) { x, parent.y + 2, width,
+		(int) menuScaleCount * MENU_ENTRY_HEIGHT + 4 };
+}
+
+static int handleMenuClick(struct Menu* menu, int x, int y, int windowWidth, bool paused) {
 	int clicked = menuAt(x, y);
 	if (clicked >= 0) {
 		menu->active = menu->active == clicked ? -1 : clicked;
-		return;
+		menu->submenu = -1;
+		menu->hoveredEntry = menu->hoveredSubentry = -1;
+		return MENU_ACTION_NONE;
 	}
 	if (menu->active >= 0) {
-		SDL_Rect dropdown = menuDropdownRect(menu->active, windowWidth);
+		SDL_Rect dropdown = menuDropdownRect(menu->active, windowWidth, paused);
 		if (x >= dropdown.x && x < dropdown.x + dropdown.w &&
 			y >= dropdown.y && y < dropdown.y + dropdown.h) {
+			int entry = (y - dropdown.y - 2) / MENU_ENTRY_HEIGHT;
+			if (entry < 0 || entry >= (int) menuEntryCounts[menu->active]) {
+				menu->active = -1;
+				menu->submenu = -1;
+				menu->hoveredEntry = menu->hoveredSubentry = -1;
+				return MENU_ACTION_NONE;
+			}
+			menu->hoveredEntry = entry;
+			menu->hoveredSubentry = -1;
+			if (menu->active == MENU_SETTINGS && entry == 0) {
+				menu->submenu = MENU_SCALE_SUBMENU;
+				return MENU_ACTION_NONE;
+			}
+			if (menu->active == MENU_GAME) {
+				menu->active = -1;
+				menu->submenu = -1;
+				menu->hoveredEntry = menu->hoveredSubentry = -1;
+				return entry == 0 ? MENU_ACTION_PAUSE : MENU_ACTION_RESET;
+			}
 			menu->active = -1;
-			return;
+			menu->submenu = -1;
+			menu->hoveredEntry = menu->hoveredSubentry = -1;
+			return MENU_ACTION_NONE;
+		}
+		if (menu->submenu == MENU_SCALE_SUBMENU) {
+			SDL_Rect submenu = menuScaleSubmenuRect(windowWidth);
+			if (x >= submenu.x && x < submenu.x + submenu.w &&
+				y >= submenu.y && y < submenu.y + submenu.h) {
+				int entry = (y - submenu.y - 2) / MENU_ENTRY_HEIGHT;
+				if (entry >= 0 && entry < (int) menuScaleCount) {
+					menu->active = -1;
+					menu->submenu = -1;
+					menu->hoveredEntry = menu->hoveredSubentry = -1;
+					return MENU_ACTION_SCALE_BASE + entry + 1;
+				}
+			}
 		}
 	}
 	menu->active = -1;
+	menu->submenu = -1;
+	menu->hoveredEntry = menu->hoveredSubentry = -1;
+	return MENU_ACTION_NONE;
 }
 
-static void drawMenu(SDL_Renderer* renderer, const struct Menu* menu, int windowWidth) {
+static void handleMenuMotion(struct Menu* menu, int x, int y, int windowWidth, bool paused) {
+	if (menu->active < 0) return;
+	SDL_Rect dropdown = menuDropdownRect(menu->active, windowWidth, paused);
+	if (menu->active == MENU_SETTINGS && menu->submenu == MENU_SCALE_SUBMENU) {
+		SDL_Rect submenu = menuScaleSubmenuRect(windowWidth);
+		if (x >= submenu.x && x < submenu.x + submenu.w &&
+			y >= submenu.y + 2 && y < submenu.y + 2 + (int) menuScaleCount * MENU_ENTRY_HEIGHT) {
+			menu->hoveredEntry = 0;
+			menu->hoveredSubentry = (y - submenu.y - 2) / MENU_ENTRY_HEIGHT;
+			return;
+		}
+	}
+	menu->hoveredSubentry = -1;
+	if (x >= dropdown.x && x < dropdown.x + dropdown.w && y >= dropdown.y + 2 &&
+		y < dropdown.y + 2 + (int) menuEntryCounts[menu->active] * MENU_ENTRY_HEIGHT) {
+		menu->hoveredEntry = (y - dropdown.y - 2) / MENU_ENTRY_HEIGHT;
+		if (menu->active == MENU_SETTINGS && menu->hoveredEntry == 0) {
+			menu->submenu = MENU_SCALE_SUBMENU;
+			return;
+		}
+		menu->submenu = -1;
+		return;
+	}
+	menu->hoveredEntry = -1;
+	menu->submenu = -1;
+}
+
+static void drawMenu(SDL_Renderer* renderer, const struct Menu* menu, int windowWidth,
+	bool paused) {
 	SDL_Rect bar = { 0, 0, windowWidth, MENU_BAR_HEIGHT };
 	setColor(renderer, 30, 34, 44);
 	SDL_RenderFillRect(renderer, &bar);
@@ -133,16 +248,38 @@ static void drawMenu(SDL_Renderer* renderer, const struct Menu* menu, int window
 			tile.y + (tile.h - 6 * MENU_FONT_SCALE) / 2, 240, 243, 248);
 	}
 	if (menu->active >= 0) {
-		SDL_Rect dropdown = menuDropdownRect(menu->active, windowWidth);
+		SDL_Rect dropdown = menuDropdownRect(menu->active, windowWidth, paused);
 		setColor(renderer, 38, 43, 55);
 		SDL_RenderFillRect(renderer, &dropdown);
 		setColor(renderer, 83, 91, 108);
 		SDL_RenderDrawRect(renderer, &dropdown);
 		for (unsigned i = 0; i < menuEntryCounts[menu->active]; ++i) {
 			int y = MENU_BAR_HEIGHT + 2 + (int) i * MENU_ENTRY_HEIGHT;
-			drawMenuText(renderer, menuEntries[menu->active][i], dropdown.x + 8,
+			if ((int) i == menu->hoveredEntry) {
+				SDL_Rect highlight = { dropdown.x + 1, y, dropdown.w - 2, MENU_ENTRY_HEIGHT };
+				setColor(renderer, 68, 81, 101);
+				SDL_RenderFillRect(renderer, &highlight);
+			}
+			drawMenuText(renderer, menuEntryLabel(menu->active, i, paused), dropdown.x + 8,
 				y + (MENU_ENTRY_HEIGHT - 6 * MENU_FONT_SCALE) / 2,
 				220, 225, 233);
+		}
+	}
+	if (menu->active == MENU_SETTINGS && menu->submenu == MENU_SCALE_SUBMENU) {
+		SDL_Rect submenu = menuScaleSubmenuRect(windowWidth);
+		setColor(renderer, 38, 43, 55);
+		SDL_RenderFillRect(renderer, &submenu);
+		setColor(renderer, 83, 91, 108);
+		SDL_RenderDrawRect(renderer, &submenu);
+		for (unsigned i = 0; i < menuScaleCount; ++i) {
+			int y = submenu.y + 2 + (int) i * MENU_ENTRY_HEIGHT;
+			if ((int) i == menu->hoveredSubentry) {
+				SDL_Rect highlight = { submenu.x + 1, y, submenu.w - 2, MENU_ENTRY_HEIGHT };
+				setColor(renderer, 68, 81, 101);
+				SDL_RenderFillRect(renderer, &highlight);
+			}
+			drawMenuText(renderer, menuScaleEntries[i], submenu.x + 8,
+				y + (MENU_ENTRY_HEIGHT - 6 * MENU_FONT_SCALE) / 2, 220, 225, 233);
 		}
 	}
 }
@@ -157,6 +294,19 @@ static SDL_Rect gameDestinationRect(int windowWidth, int windowHeight) {
 	int height = (int) (GAMATE_HEIGHT * scale);
 	return (SDL_Rect) { (windowWidth - width) / 2,
 		MENU_BAR_HEIGHT + (availableHeight - height) / 2, width, height };
+}
+
+static void drawPausedBadge(SDL_Renderer* renderer, const SDL_Rect* gameRect) {
+	int width = menuTextWidth("PAUSED") + 20;
+	int height = 6 * MENU_FONT_SCALE + 16;
+	SDL_Rect badge = { gameRect->x + (gameRect->w - width) / 2,
+		gameRect->y + (gameRect->h - height) / 2, width, height };
+	setColor(renderer, 24, 29, 39);
+	SDL_RenderFillRect(renderer, &badge);
+	setColor(renderer, 91, 105, 126);
+	SDL_RenderDrawRect(renderer, &badge);
+	drawMenuText(renderer, "PAUSED", badge.x + 10,
+		badge.y + (badge.h - 6 * MENU_FONT_SCALE) / 2, 240, 243, 248);
 }
 
 static unsigned numberOption(const char* value, unsigned min, unsigned max, unsigned fallback) {
@@ -412,6 +562,7 @@ int main(int argc, char** argv) {
 	SDL_Window* window = SDL_CreateWindow("superwhizkid v" SUPERWHIZKID_VERSION,
 		SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
 		GAMATE_WIDTH * 4, GAMATE_HEIGHT * 4 + MENU_BAR_HEIGHT, SDL_WINDOW_RESIZABLE);
+	if (window) SDL_SetWindowMinimumSize(window, menuLayoutWidth(), GAMATE_HEIGHT + MENU_BAR_HEIGHT);
 	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
 	SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, -1, 0) : NULL;
 	SDL_Texture* texture = renderer ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565,
@@ -443,7 +594,8 @@ int main(int argc, char** argv) {
 	buildPalette(&config, crc, palette);
 	int32_t speakerBass = 0, speakerTreble[2] = { 0, 0 };
 	bool running = true, paused = false;
-	struct Menu menu = { .active = -1 };
+	struct Menu menu = { .active = -1, .submenu = -1,
+		.hoveredEntry = -1, .hoveredSubentry = -1 };
 	uint64_t nextFrame = SDL_GetPerformanceCounter();
 	const uint64_t frequency = SDL_GetPerformanceFrequency();
 	while (running) {
@@ -461,22 +613,47 @@ int main(int argc, char** argv) {
 					logicalHeight = windowHeight;
 				}
 			}
+			if (event.type == SDL_MOUSEMOTION)
+				handleMenuMotion(&menu, event.motion.x, event.motion.y, windowWidth, paused);
 			if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
-				handleMenuClick(&menu, event.button.x, event.button.y, windowWidth);
+				int action = handleMenuClick(&menu, event.button.x, event.button.y,
+					windowWidth, paused);
+				if (action == MENU_ACTION_PAUSE) {
+					paused = !paused;
+					if (audio) SDL_ClearQueuedAudio(audio);
+				} else if (action == MENU_ACTION_RESET) {
+					gamateReset(&g);
+					paused = false;
+					speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
+					if (audio) SDL_ClearQueuedAudio(audio);
+				} else if (action > MENU_ACTION_SCALE_BASE) {
+					int scale = action - MENU_ACTION_SCALE_BASE;
+					int width = GAMATE_WIDTH * scale;
+					if (width < menuLayoutWidth()) width = menuLayoutWidth();
+					SDL_SetWindowSize(window, width, GAMATE_HEIGHT * scale + MENU_BAR_HEIGHT);
+				}
 			}
 			if (event.type == SDL_KEYDOWN && !event.key.repeat) {
 				if (event.key.keysym.sym == SDLK_ESCAPE) {
-					if (menu.active >= 0) menu.active = -1;
+					if (menu.active >= 0) {
+						menu.active = -1;
+						menu.submenu = -1;
+						menu.hoveredEntry = menu.hoveredSubentry = -1;
+					}
 					else running = false;
 				}
-				if (event.key.keysym.sym == SDLK_F10)
+				if (event.key.keysym.sym == SDLK_F10) {
 					menu.active = menu.active == MENU_GAME ? -1 : MENU_GAME;
+					menu.submenu = -1;
+					menu.hoveredEntry = menu.hoveredSubentry = -1;
+				}
 				if (event.key.keysym.sym == SDLK_p) {
 					paused = !paused;
 					if (audio) SDL_ClearQueuedAudio(audio);
 				}
 				if (event.key.keysym.sym == SDLK_F2) {
 					gamateReset(&g);
+					paused = false;
 					speakerBass = speakerTreble[0] = speakerTreble[1] = 0;
 					if (audio) SDL_ClearQueuedAudio(audio);
 				}
@@ -535,7 +712,8 @@ int main(int argc, char** argv) {
 			}
 			SDL_Rect gameRect = gameDestinationRect(windowWidth, windowHeight);
 			SDL_RenderCopy(renderer, texture, NULL, &gameRect);
-			drawMenu(renderer, &menu, windowWidth);
+			if (paused) drawPausedBadge(renderer, &gameRect);
+			drawMenu(renderer, &menu, windowWidth, paused);
 		}
 		SDL_RenderPresent(renderer);
 		nextFrame += frequency * GAMATE_CLOCKS_PER_FRAME / 4433000;
