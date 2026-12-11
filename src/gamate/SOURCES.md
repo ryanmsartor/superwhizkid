@@ -1242,6 +1242,13 @@ copied into the repository, build output, tests, or releases.
 
 ### Frontend presentation
 
+- `swk 5x6 font` bitmap by Ry, supplied in this conversation. Status: user-authored font, licensed
+  GPL-2.0-or-later with the project. The 5×6 uppercase A–Z glyphs were extracted from its 7-column
+  character grid and embedded as pixel masks for the standalone menu. The SDL renderer draws those
+  pixels directly, so its logical-size scaling enlarges them without interpolation. The image
+  contains no lowercase letters, digits, or punctuation; menu labels and placeholders use only
+  uppercase letters and spaces. The bitmap itself is not copied into the repository.
+
 - A frontend presentation pass used the purpose-written libretro integration workload, which cycles
   raw output, every ghosting level, every redraw-flicker level, live option transitions, palettes,
   and contrast states. The filtered renderer now has separate flicker-only and ghosting-only loops;
