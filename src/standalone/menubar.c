@@ -4,28 +4,30 @@
 #include "menubar.h"
 #include "font.h"
 
-enum { MENU_GAME, MENU_VIDEO, MENU_AUDIO, MENU_DEBUG, MENU_ABOUT, MENU_COUNT };
+enum { MENU_GAME, MENU_VIDEO, MENU_AUDIO, MENU_CONTROLS, MENU_DEBUG, MENU_ABOUT, MENU_COUNT };
 enum { SUBMENU_NONE = -1, SUBMENU_SCALE, SUBMENU_PALETTE, SUBMENU_CONTRAST,
 	SUBMENU_GHOSTING, SUBMENU_FLICKER, SUBMENU_VOLUME, SUBMENU_AUDIO_OUTPUT };
 enum { MENU_TILE_HEIGHT = 20, MENU_DROPDOWN_WIDTH = 120, MENU_TILE_GAP = 2,
 	MENU_LEFT_PADDING = 8 };
 
-static const char* const menuTitles[MENU_COUNT] = { "GAME", "VIDEO", "AUDIO", "DEBUG", "ABOUT" };
+static const char* const menuTitles[MENU_COUNT] = { "GAME", "VIDEO", "AUDIO", "CONTROLS", "DEBUG", "ABOUT" };
 static const char* const gameEntries[] = { "PAUSE", "RESET", "LOAD GAME" };
 static const char* const videoEntries[] = {
 	"WINDOW SCALE", "PALETTE", "CONTRAST", "LCD GHOSTING", "FLICKER REDUCTION",
 	"CUSTOM PALETTE"
 };
 static const char* const audioEntries[] = { "VOLUME", "UNMUTE", "OUTPUT" };
+static const char* const controlsEntries[] = { "KEYBOARD" };
 static const char* const debugEntries[] = { "ITEM A", "ITEM B", "ITEM C" };
 static const char* const aboutEntries[] = { "VERSION", "CREDITS" };
 static const char* const* const menuEntries[MENU_COUNT] = {
-	gameEntries, videoEntries, audioEntries, debugEntries, aboutEntries
+	gameEntries, videoEntries, audioEntries, controlsEntries, debugEntries, aboutEntries
 };
 static const unsigned menuEntryCounts[MENU_COUNT] = {
 	(unsigned) (sizeof(gameEntries) / sizeof(*gameEntries)),
 	(unsigned) (sizeof(videoEntries) / sizeof(*videoEntries)),
 	(unsigned) (sizeof(audioEntries) / sizeof(*audioEntries)),
+	(unsigned) (sizeof(controlsEntries) / sizeof(*controlsEntries)),
 	(unsigned) (sizeof(debugEntries) / sizeof(*debugEntries)),
 	(unsigned) (sizeof(aboutEntries) / sizeof(*aboutEntries))
 };
@@ -255,6 +257,10 @@ int menubarHandleClick(struct Menubar* menu, int x, int y, int windowWidth, bool
 			}
 			closeMenu(menu);
 			return MENUBAR_ACTION_MUTE_TOGGLE;
+		}
+		if (menu->active == MENU_CONTROLS) {
+			closeMenu(menu);
+			return MENUBAR_ACTION_CONTROLS;
 		}
 		closeMenu(menu);
 		return MENUBAR_ACTION_NONE;

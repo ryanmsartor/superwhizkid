@@ -36,20 +36,23 @@ By default, configuration files are stored under `$HOME/.superwhizkid/`:
 
 The directory and files are created when missing. Preference changes are saved automatically.
 
-The in-window menus provide game loading and controls, video and audio settings, window scaling,
-fullscreen, and a custom palette editor. The browser loads `.bin` and `.gam` cartridges and pauses
-the current game while open. Debug and About menus are placeholders.
+The in-window menus provide game loading, keyboard controls, video and audio settings, window
+scaling, fullscreen, and a custom palette editor. The browser loads `.bin` and `.gam` cartridges
+and pauses the current game while open. Debug and About menus are placeholders.
 
-| Input | Action |
+| Default key | Action |
 | --- | --- |
 | Arrow keys | Directional controls and browser navigation |
-| X / Z | A / B; in the browser, Accept / Back |
-| Enter / Space | Start; in the browser, select an entry |
-| Right Shift | Select |
-| Q / W | Decrease / increase contrast |
+| X / Z | A / B; in the browser, A accepts and B goes back |
+| Enter / Right Shift | Start / Select; Enter and Space accept in the browser |
+| W / Q | Increase / decrease contrast |
 | P / F2 | Pause / reset |
 | F10 / F11 | Open Game menu / toggle fullscreen |
 | Escape | Close an open menu; show the quit prompt |
+
+Use **Controls → Keyboard** to remap the Gamate buttons, directions, and contrast shortcuts.
+Browser navigation follows the remapped directions, A, and B. Remappings are saved in
+`superwhizkid.conf`.
 
 ## Libretro Core
 

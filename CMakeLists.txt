@@ -40,6 +40,7 @@ if(SUPERWHIZKID_STANDALONE)
 		src/standalone/main.c
 		src/standalone/browser.c
 		src/standalone/font.c
+		src/standalone/controls.c
 		src/standalone/menubar.c)
 	target_compile_definitions(superwhizkid-standalone PRIVATE
 		SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")

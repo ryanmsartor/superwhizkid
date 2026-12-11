@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "core/gamate.h"
 #include "browser.h"
+#include "controls.h"
 #include "menubar.h"
 #include "font.h"
 #include "palette.h"
@@ -30,6 +31,7 @@ struct FrontendPreferences {
 	char lastRomDirectory[PATH_MAX];
 	unsigned volume, windowScale;
 	bool muted;
+	struct StandaloneControls controls;
 };
 
 static void setColor(SDL_Renderer* renderer, Uint8 r, Uint8 g, Uint8 b) {
@@ -253,7 +255,17 @@ static bool createPreferencesFile(const char* path) {
 		"last_rom_directory =\n"
 		"volume = 100\n"
 		"muted = off\n"
-		"window_scale = 4\n";
+		"window_scale = 4\n"
+		"keyboard_up = Up\n"
+		"keyboard_down = Down\n"
+		"keyboard_left = Left\n"
+		"keyboard_right = Right\n"
+		"keyboard_a = X\n"
+		"keyboard_b = Z\n"
+		"keyboard_start = Return\n"
+		"keyboard_select = Right Shift\n"
+		"keyboard_contrast_up = W\n"
+		"keyboard_contrast_down = Q\n";
 	return createDefaultConfigFile(path, defaults);
 }
 
@@ -360,6 +372,15 @@ static bool loadPreferences(const char* path, struct FrontendPreferences* prefer
 			preferences->muted = !strcmp(value, "on") || !strcmp(value, "true") || !strcmp(value, "1");
 		} else if (!strcmp(key, "window_scale")) {
 			preferences->windowScale = numberOption(value, 1, 6, 4);
+		} else {
+			int action = standaloneControlsActionFromConfigKey(key);
+			if (action >= 0) {
+				SDL_Scancode parsed = standaloneControlsParseKey(value);
+				if (parsed != SDL_SCANCODE_UNKNOWN || !strcmp(value, "UNBOUND"))
+					standaloneControlsSetKey(&preferences->controls, action, parsed);
+				else
+					fprintf(stderr, "Unknown key '%s' on preference line %u\n", value, number);
+			}
 		}
 	}
 	if (ferror(file)) { perror(path); ok = false; }
@@ -386,6 +407,12 @@ static bool savePreferences(const char* path, const struct FrontendPreferences* 
 	bool ok = fprintf(file, "last_rom_directory = %s\nvolume = %u\nmuted = %s\nwindow_scale = %u\n",
 		preferences->lastRomDirectory, preferences->volume,
 		preferences->muted ? "on" : "off", preferences->windowScale) >= 0;
+	for (int action = 0; ok && action < SWK_CONTROL_COUNT; ++action) {
+		char keyName[64];
+		standaloneControlsKeyName(standaloneControlsGetKey(&preferences->controls, action),
+			keyName, sizeof(keyName));
+		ok = fprintf(file, "%s = %s\n", standaloneControlsConfigKey(action), keyName) >= 0;
+	}
 	if (fclose(file)) ok = false;
 	if (ok && rename(temporary, path) == 0) return true;
 	if (ok) perror(path);
@@ -664,17 +691,6 @@ static bool setCustomPaletteFromDrag(struct Config* config, int windowWidth, int
 	return true;
 }
 
-static uint8_t readButtons(void) {
-	const Uint8* keys = SDL_GetKeyboardState(NULL);
-	const SDL_Scancode mapping[8] = { SDL_SCANCODE_UP, SDL_SCANCODE_DOWN,
-		SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_X, SDL_SCANCODE_Z,
-		SDL_SCANCODE_RETURN, SDL_SCANCODE_RSHIFT };
-	uint8_t buttons = 0xff;
-	for (unsigned i = 0; i < 8; ++i)
-		if (keys[mapping[i]]) buttons &= (uint8_t) ~(1u << i);
-	return buttons;
-}
-
 int main(int argc, char** argv) {
 	const char* confPath = NULL;
 	const char* optPath = NULL;
@@ -708,6 +724,7 @@ int main(int argc, char** argv) {
 	struct Config config = { .contrast = 8, .custom = {
 		{31, 63, 31}, {21, 42, 21}, {10, 21, 10}, {0, 0, 0}, {0, 0, 0} } };
 	struct FrontendPreferences preferences = { .volume = 100, .windowScale = 4 };
+	standaloneControlsInit(&preferences.controls);
 	bool configOk = createOptionFile(optPath) && loadConfig(optPath, &config) &&
 		createPreferencesFile(confPath) && loadPreferences(confPath, &preferences);
 	if (!configOk) return 1;
@@ -802,6 +819,7 @@ int main(int argc, char** argv) {
 	menubarInit(&menubar);
 	bool pausedBeforeMenu = false;
 	bool customPaletteOpen = false, customPaletteWasPaused = false;
+	bool controlsWasPaused = false;
 	int customPaletteDragColor = -1, customPaletteDragChannel = -1;
 	struct Browser browser;
 	browserInit(&browser);
@@ -831,6 +849,16 @@ int main(int argc, char** argv) {
 					logicalWidth = windowWidth;
 					logicalHeight = windowHeight;
 				}
+			}
+			if (standaloneControlsIsOpen(&preferences.controls)) {
+				enum StandaloneControlsResult result = standaloneControlsHandleEvent(
+					&preferences.controls, &event, windowWidth, windowHeight);
+				if (result == SWK_CONTROLS_KEY_CHANGED) savePreferences(confPath, &preferences);
+				if (result == SWK_CONTROLS_CLOSED) {
+					paused = controlsWasPaused;
+					if (audio) SDL_ClearQueuedAudio(audio);
+				}
+				continue;
 			}
 			if (browserOpen) {
 				if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
@@ -865,7 +893,8 @@ int main(int argc, char** argv) {
 					}
 				}
 				if (event.type == SDL_KEYDOWN && !event.key.repeat) {
-					if (event.key.keysym.sym == SDLK_ESCAPE) {
+					SDL_Scancode key = event.key.keysym.scancode;
+					if (key == SDL_SCANCODE_ESCAPE) {
 						if (loaded) {
 							browserOpen = false;
 							paused = browserWasPaused;
@@ -873,31 +902,35 @@ int main(int argc, char** argv) {
 							requestQuit(&running, &quitPromptActive, &quitPromptDeadline,
 								SDL_GetPerformanceCounter(), frequency);
 						}
-					} else if (event.key.keysym.sym == SDLK_UP && browser.count) {
-					if (browser.selected) browser.selected--;
-					else browser.selected = browser.count - 1;
-				} else if (event.key.keysym.sym == SDLK_DOWN && browser.count) {
-					browser.selected = (browser.selected + 1) % browser.count;
-					} else if (event.key.keysym.sym == SDLK_BACKSPACE ||
-						event.key.keysym.sym == SDLK_LEFT || event.key.keysym.sym == SDLK_z) {
-					browserGoParent(&browser);
-					} else if ((event.key.keysym.sym == SDLK_RETURN ||
-						event.key.keysym.sym == SDLK_x || event.key.keysym.sym == SDLK_SPACE) &&
-						browser.count) {
-					if (activateBrowserSelection(&browser, &g, bios, biosSize,
-						&config, &crc, palette)) {
-						loaded = true;
-						browserOpen = false;
-						paused = false;
-						snprintf(preferences.lastRomDirectory,
-							sizeof(preferences.lastRomDirectory), "%s", browser.directory);
-						savePreferences(confPath, &preferences);
-						refreshVideoOptions(&config, crc, &lcdPresentation, palette);
-						swkLcdPresentationSnap(&lcdPresentation, 0);
-						swkAudioPresentationReset(&audioPresentation);
-						if (audio) SDL_ClearQueuedAudio(audio);
+					} else if (standaloneControlsKeyMatches(&preferences.controls,
+						SWK_CONTROL_UP, key) && browser.count) {
+						if (browser.selected) browser.selected--;
+						else browser.selected = browser.count - 1;
+					} else if (standaloneControlsKeyMatches(&preferences.controls,
+						SWK_CONTROL_DOWN, key) && browser.count) {
+						browser.selected = (browser.selected + 1) % browser.count;
+					} else if (standaloneControlsKeyMatches(&preferences.controls,
+						SWK_CONTROL_LEFT, key) || standaloneControlsBackKey(&preferences.controls, key)) {
+						browserGoParent(&browser);
+					} else if (standaloneControlsKeyMatches(&preferences.controls,
+						SWK_CONTROL_RIGHT, key) && browser.count &&
+						browser.entries[browser.selected].directory) {
+						browserEnterDirectory(&browser, browser.entries[browser.selected].name);
+					} else if (standaloneControlsAcceptKey(&preferences.controls, key) && browser.count) {
+						if (activateBrowserSelection(&browser, &g, bios, biosSize,
+							&config, &crc, palette)) {
+							loaded = true;
+							browserOpen = false;
+							paused = false;
+							snprintf(preferences.lastRomDirectory,
+								sizeof(preferences.lastRomDirectory), "%s", browser.directory);
+							savePreferences(confPath, &preferences);
+							refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+							swkLcdPresentationSnap(&lcdPresentation, 0);
+							swkAudioPresentationReset(&audioPresentation);
+							if (audio) SDL_ClearQueuedAudio(audio);
+						}
 					}
-				}
 				}
 				continue;
 			}
@@ -1007,6 +1040,12 @@ int main(int argc, char** argv) {
 					preferences.muted = !preferences.muted;
 					savePreferences(confPath, &preferences);
 					if (audio) SDL_ClearQueuedAudio(audio);
+				} else if (action == MENUBAR_ACTION_CONTROLS) {
+					controlsWasPaused = pausedBeforeMenu;
+					paused = true;
+					if (audio) SDL_ClearQueuedAudio(audio);
+					standaloneControlsOpen(&preferences.controls);
+					quitPromptActive = false;
 				} else if (action == MENUBAR_ACTION_CUSTOM_PALETTE) {
 					config.palette = SWK_PALETTE_CUSTOM;
 					refreshVideoOptions(&config, crc, &lcdPresentation, palette);
@@ -1054,18 +1093,20 @@ int main(int argc, char** argv) {
 					swkAudioPresentationReset(&audioPresentation);
 					if (audio) SDL_ClearQueuedAudio(audio);
 				}
-				if (event.key.keysym.sym == SDLK_q && config.contrast > 1) {
+				if (standaloneControlsKeyMatches(&preferences.controls,
+					SWK_CONTROL_CONTRAST_DOWN, event.key.keysym.scancode) && config.contrast > 1) {
 					config.contrast--;
 					buildPalette(&config, crc, palette);
 				}
-				if (event.key.keysym.sym == SDLK_w && config.contrast < 16) {
+				if (standaloneControlsKeyMatches(&preferences.controls,
+					SWK_CONTROL_CONTRAST_UP, event.key.keysym.scancode) && config.contrast < 16) {
 					config.contrast++;
 					buildPalette(&config, crc, palette);
 				}
 			}
 		}
 		if (!running) break;
-		g.buttons = readButtons();
+		g.buttons = standaloneControlsReadGamateButtons(&preferences.controls);
 		if (!paused) {
 			gamateRunFrame(&g);
 			size_t frames = g.audioCount < g.audioCapacity ? g.audioCount : g.audioCapacity;
@@ -1113,6 +1154,8 @@ int main(int argc, char** argv) {
 			if (browserOpen) drawBrowser(renderer, &browser, windowWidth, windowHeight);
 			if (customPaletteOpen)
 				drawCustomPaletteEditor(renderer, windowWidth, windowHeight, &config);
+			if (standaloneControlsIsOpen(&preferences.controls))
+				standaloneControlsDraw(renderer, &preferences.controls, windowWidth, windowHeight);
 			Uint8 promptAlpha = quitPromptAlpha(&quitPromptActive,
 				SDL_GetPerformanceCounter(), quitPromptDeadline, frequency);
 			drawQuitPrompt(renderer, windowWidth, windowHeight, promptAlpha);
