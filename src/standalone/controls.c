@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { CONTROLS_ROW_HEIGHT = 22 };
+enum { CONTROLS_ROW_HEIGHT = 22, SETTINGS_ROW_HEIGHT = 22 };
 
 static const char* const controlNames[SWK_CONTROL_COUNT] = {
 	"UP", "DOWN", "LEFT", "RIGHT", "A", "B", "START", "SELECT",
@@ -47,10 +47,15 @@ static bool inside(int x, int y, SDL_Rect rect) {
 	return x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
 }
 
-static void listLayout(SDL_Rect panel, int* listY, int* footerY, int* visibleRows) {
+static SDL_Rect settingsRect(SDL_Rect panel, unsigned row) {
+	return (SDL_Rect) { panel.x + 8, panel.y + panel.h - 78 + (int) row * 26,
+		panel.w - 16, SETTINGS_ROW_HEIGHT };
+}
+
+static void listLayout(SDL_Rect panel, int* listY, int* visibleRows) {
 	*listY = panel.y + 34;
-	*footerY = panel.y + panel.h - 22;
-	*visibleRows = (*footerY - *listY) / CONTROLS_ROW_HEIGHT;
+	int settingsY = panel.y + panel.h - 78;
+	*visibleRows = (settingsY - *listY - 8) / CONTROLS_ROW_HEIGHT;
 	if (*visibleRows < 1) *visibleRows = 1;
 	if (*visibleRows > SWK_CONTROL_COUNT) *visibleRows = SWK_CONTROL_COUNT;
 }
@@ -64,6 +69,22 @@ void standaloneControlsInit(struct StandaloneControls* controls) {
 	memset(controls, 0, sizeof(*controls));
 	memcpy(controls->keys, defaultKeys, sizeof(defaultKeys));
 	controls->captureAction = -1;
+}
+
+void standaloneControlsRestoreDefaults(struct StandaloneControls* controls) {
+	memcpy(controls->keys, defaultKeys, sizeof(defaultKeys));
+	controls->scroll = 0;
+	controls->captureAction = -1;
+	controls->rejectedKey = false;
+	controls->tapLatch = false;
+}
+
+bool standaloneControlsGetTapLatch(const struct StandaloneControls* controls) {
+	return controls->tapLatch;
+}
+
+void standaloneControlsSetTapLatch(struct StandaloneControls* controls, bool enabled) {
+	controls->tapLatch = enabled;
 }
 
 void standaloneControlsOpen(struct StandaloneControls* controls) {
@@ -185,8 +206,8 @@ enum StandaloneControlsResult standaloneControlsHandleEvent(struct StandaloneCon
 		return SWK_CONTROLS_NO_CHANGE;
 	}
 	if (event->type == SDL_MOUSEWHEEL) {
-		int listY, footerY, visibleRows;
-		listLayout(editorRect(windowWidth, windowHeight), &listY, &footerY, &visibleRows);
+		int listY, visibleRows;
+		listLayout(editorRect(windowWidth, windowHeight), &listY, &visibleRows);
 		int direction = event->wheel.y;
 		if (event->wheel.direction == SDL_MOUSEWHEEL_FLIPPED) direction = -direction;
 		controls->scroll -= direction;
@@ -201,9 +222,17 @@ enum StandaloneControlsResult standaloneControlsHandleEvent(struct StandaloneCon
 			controls->captureAction = -1;
 			return SWK_CONTROLS_CLOSED;
 		}
+		if (inside(event->button.x, event->button.y, settingsRect(panel, 0))) {
+			controls->tapLatch = !controls->tapLatch;
+			return SWK_CONTROLS_TAP_LATCH_CHANGED;
+		}
+		if (inside(event->button.x, event->button.y, settingsRect(panel, 1))) {
+			standaloneControlsRestoreDefaults(controls);
+			return SWK_CONTROLS_DEFAULTS_RESTORED;
+		}
 		if (controls->captureAction >= 0) return SWK_CONTROLS_NO_CHANGE;
-		int listY, footerY, visibleRows;
-		listLayout(panel, &listY, &footerY, &visibleRows);
+		int listY, visibleRows;
+		listLayout(panel, &listY, &visibleRows);
 		int relativeY = event->button.y - listY;
 		if (relativeY >= 0 && relativeY < visibleRows * CONTROLS_ROW_HEIGHT) {
 			int action = controls->scroll + relativeY / CONTROLS_ROW_HEIGHT;
@@ -236,8 +265,8 @@ void standaloneControlsDraw(SDL_Renderer* renderer, const struct StandaloneContr
 	SDL_RenderDrawRect(renderer, &close);
 	standaloneFontDrawText(renderer, "X", close.x + 6, close.y + 3, 240, 243, 248);
 
-	int listY, footerY, visibleRows;
-	listLayout(panel, &listY, &footerY, &visibleRows);
+	int listY, visibleRows;
+	listLayout(panel, &listY, &visibleRows);
 	for (int row = 0; row < visibleRows; ++row) {
 		int action = controls->scroll + row;
 		if (action >= SWK_CONTROL_COUNT) break;
@@ -263,8 +292,21 @@ void standaloneControlsDraw(SDL_Renderer* renderer, const struct StandaloneContr
 				rect.y + 3, 174, 185, 201);
 		}
 	}
+	for (unsigned row = 0; row < 2; ++row) {
+		SDL_Rect rect = settingsRect(panel, row);
+		bool hovered = inside(mouseX, mouseY, rect);
+		bool active = row == 0 && controls->tapLatch;
+		setColor(renderer, active ? 49 : hovered ? 68 : 42,
+			active ? 77 : hovered ? 81 : 48, active ? 59 : hovered ? 101 : 60);
+		SDL_RenderFillRect(renderer, &rect);
+		standaloneFontDrawText(renderer, row == 0 ?
+			(controls->tapLatch ? "[+] TAP LATCH" : "[ ] TAP LATCH") :
+			"RESTORE DEFAULTS", rect.x + 6, rect.y + 3,
+			220, 225, 233);
+	}
 	setColor(renderer, 60, 67, 80);
-	SDL_RenderDrawLine(renderer, panel.x + 8, footerY - 3, panel.x + panel.w - 8, footerY - 3);
+	SDL_RenderDrawLine(renderer, panel.x + 8, panel.y + panel.h - 26,
+		panel.x + panel.w - 8, panel.y + panel.h - 26);
 	const char* hint = controls->rejectedKey ? "SYSTEM KEY RESERVED" :
 		controls->captureAction >= 0 ? "PRESS KEY  BKSP CLEAR  ESC CANCEL" :
 		"CLICK TO REMAP  WHEEL SCROLLS";

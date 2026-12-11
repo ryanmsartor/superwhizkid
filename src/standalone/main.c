@@ -10,6 +10,7 @@
 #include "lcd-presentation.h"
 #include "audio-presentation.h"
 #include "debug-presentation.h"
+#include "input-presentation.h"
 
 #include <SDL.h>
 #include <ctype.h>
@@ -26,7 +27,7 @@ extern const uint8_t embeddedSwkBios[GAMATE_BIOS_SIZE];
 struct Config {
 	unsigned palette, contrast, audio, ghosting, flicker;
 	unsigned custom[5][3];
-	bool fullFramebuffer;
+	bool fullFramebuffer, tapLatch;
 };
 
 struct FrontendPreferences {
@@ -348,8 +349,10 @@ static bool loadConfig(const char* path, struct Config* config) {
 			config->fullFramebuffer = !strcmp(value, "on");
 		} else if (customOption(config, key, value)) {
 			/* Custom channels are retained even when another palette is selected. */
-		} else if (!strcmp(key, "superwhizkid_tap_latch") ||
-			!strcmp(key, "superwhizkid_bios") ||
+		} else if (!strcmp(key, "superwhizkid_tap_latch")) {
+			config->tapLatch = !strcmp(value, "on") || !strcmp(value, "true") ||
+				!strcmp(value, "1");
+		} else if (!strcmp(key, "superwhizkid_bios") ||
 			!strcmp(key, "superwhizkid_skip_intro") ||
 			!strcmp(key, "superwhizkid_dual_mode") ||
 			!strcmp(key, "superwhizkid_dual_screen") ||
@@ -834,6 +837,8 @@ int main(int argc, char** argv) {
 	bool configOk = createOptionFile(optPath) && loadConfig(optPath, &config) &&
 		createPreferencesFile(confPath) && loadPreferences(confPath, &preferences);
 	if (!configOk) return 1;
+	standaloneControlsSetTapLatch(&preferences.controls, config.tapLatch);
+	struct SwkTapLatch tapLatchState = { 0 };
 	size_t biosSize = GAMATE_BIOS_SIZE, romSize = 0;
 	uint8_t* biosFile = NULL;
 	const uint8_t* bios = embeddedSwkBios;
@@ -965,7 +970,17 @@ int main(int argc, char** argv) {
 			if (standaloneControlsIsOpen(&preferences.controls)) {
 				enum StandaloneControlsResult result = standaloneControlsHandleEvent(
 					&preferences.controls, &event, windowWidth, windowHeight);
-				if (result == SWK_CONTROLS_KEY_CHANGED) savePreferences(confPath, &preferences);
+				if (result == SWK_CONTROLS_KEY_CHANGED) {
+					savePreferences(confPath, &preferences);
+					swkTapLatchReset(&tapLatchState);
+				}
+				if (result == SWK_CONTROLS_TAP_LATCH_CHANGED ||
+					result == SWK_CONTROLS_DEFAULTS_RESTORED) {
+					config.tapLatch = standaloneControlsGetTapLatch(&preferences.controls);
+					swkTapLatchReset(&tapLatchState);
+				}
+				if (result == SWK_CONTROLS_DEFAULTS_RESTORED)
+					savePreferences(confPath, &preferences);
 				if (result == SWK_CONTROLS_CLOSED) {
 					paused = controlsWasPaused;
 					if (audio) SDL_ClearQueuedAudio(audio);
@@ -1005,6 +1020,7 @@ int main(int argc, char** argv) {
 								if (browserSelectedBiosPath(&browser, selectedBiosPath,
 									sizeof(selectedBiosPath))) {
 									if (setBiosSelection(&g, selectedBiosPath, &biosFile, &bios, &biosSize)) {
+										swkTapLatchReset(&tapLatchState);
 										snprintf(preferences.biosPath, sizeof(preferences.biosPath),
 										"%s", selectedBiosPath);
 										savePreferences(confPath, &preferences);
@@ -1019,6 +1035,7 @@ int main(int argc, char** argv) {
 								}
 							} else if (event.button.clicks >= 2 && activateBrowserSelection(&browser,
 								&g, bios, biosSize, &config, &crc, palette)) {
+								swkTapLatchReset(&tapLatchState);
 								loaded = true;
 								browserOpen = false;
 								browserSetBiosOnly(&browser, false);
@@ -1072,6 +1089,7 @@ int main(int argc, char** argv) {
 						if (browserSelectedBiosPath(&browser, selectedBiosPath,
 							sizeof(selectedBiosPath))) {
 							if (setBiosSelection(&g, selectedBiosPath, &biosFile, &bios, &biosSize)) {
+								swkTapLatchReset(&tapLatchState);
 								snprintf(preferences.biosPath, sizeof(preferences.biosPath),
 									"%s", selectedBiosPath);
 								savePreferences(confPath, &preferences);
@@ -1087,6 +1105,7 @@ int main(int argc, char** argv) {
 					} else if (standaloneControlsAcceptKey(&preferences.controls, key) && browser.count) {
 						if (activateBrowserSelection(&browser, &g, bios, biosSize,
 							&config, &crc, palette)) {
+							swkTapLatchReset(&tapLatchState);
 							loaded = true;
 							browserOpen = false;
 							browserSetBiosOnly(&browser, false);
@@ -1155,6 +1174,7 @@ int main(int argc, char** argv) {
 					if (audio) SDL_ClearQueuedAudio(audio);
 				} else if (action == MENUBAR_ACTION_RESET) {
 					gamateReset(&g);
+					swkTapLatchReset(&tapLatchState);
 					swkLcdPresentationSnap(&lcdPresentation, 0);
 					paused = false;
 					swkAudioPresentationReset(&audioPresentation);
@@ -1216,6 +1236,7 @@ int main(int argc, char** argv) {
 					swkLcdPresentationSnap(&lcdPresentation, 0);
 				} else if (action == MENUBAR_ACTION_BIOS_BUILTIN) {
 					if (setBiosSelection(&g, "builtin", &biosFile, &bios, &biosSize)) {
+						swkTapLatchReset(&tapLatchState);
 						snprintf(preferences.biosPath, sizeof(preferences.biosPath), "builtin");
 						savePreferences(confPath, &preferences);
 						refreshVideoOptions(&config, crc, &lcdPresentation, palette);
@@ -1235,6 +1256,7 @@ int main(int argc, char** argv) {
 				} else if (action == MENUBAR_ACTION_CONTROLS) {
 					controlsWasPaused = pausedBeforeMenu;
 					paused = true;
+					swkTapLatchReset(&tapLatchState);
 					if (audio) SDL_ClearQueuedAudio(audio);
 					standaloneControlsOpen(&preferences.controls);
 					quitPromptActive = false;
@@ -1281,6 +1303,7 @@ int main(int argc, char** argv) {
 				}
 				if (event.key.keysym.sym == SDLK_F2) {
 					gamateReset(&g);
+					swkTapLatchReset(&tapLatchState);
 					swkLcdPresentationSnap(&lcdPresentation, 0);
 					if (menubarIsOpen(&menubar)) pausedBeforeMenu = false;
 					else paused = false;
@@ -1312,9 +1335,14 @@ int main(int argc, char** argv) {
 					frequency * BROWSER_REPEAT_INTERVAL_MS / 1000;
 			}
 		}
-		g.buttons = standaloneControlsReadGamateButtons(&preferences.controls);
 		if (!paused) {
+			uint64_t controllerReads = g.diagnostics.controllerReads;
+			g.buttons = standaloneControlsReadGamateButtons(&preferences.controls);
+			if (config.tapLatch) g.buttons = swkTapLatchApply(&tapLatchState, g.buttons);
+			else swkTapLatchReset(&tapLatchState);
 			gamateRunFrame(&g);
+			if (g.diagnostics.controllerReads != controllerReads)
+				swkTapLatchReset(&tapLatchState);
 			size_t frames = g.audioCount < g.audioCapacity ? g.audioCount : g.audioCapacity;
 			swkAudioPresentationRender(&audioPresentation, samples, frames,
 				(enum SwkAudioOutput) config.audio);

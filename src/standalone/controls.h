@@ -27,12 +27,14 @@ enum StandaloneControlAction {
 struct StandaloneControls {
 	SDL_Scancode keys[SWK_CONTROL_COUNT];
 	int scroll, captureAction;
-	bool open, rejectedKey;
+	bool open, rejectedKey, tapLatch;
 };
 
 enum StandaloneControlsResult {
 	SWK_CONTROLS_NO_CHANGE,
 	SWK_CONTROLS_KEY_CHANGED,
+	SWK_CONTROLS_TAP_LATCH_CHANGED,
+	SWK_CONTROLS_DEFAULTS_RESTORED,
 	SWK_CONTROLS_CLOSED
 };
 
@@ -43,6 +45,9 @@ SDL_Scancode standaloneControlsGetKey(const struct StandaloneControls* controls,
 	enum StandaloneControlAction action);
 void standaloneControlsSetKey(struct StandaloneControls* controls,
 	enum StandaloneControlAction action, SDL_Scancode key);
+void standaloneControlsRestoreDefaults(struct StandaloneControls* controls);
+bool standaloneControlsGetTapLatch(const struct StandaloneControls* controls);
+void standaloneControlsSetTapLatch(struct StandaloneControls* controls, bool enabled);
 int standaloneControlsActionFromConfigKey(const char* key);
 const char* standaloneControlsConfigKey(enum StandaloneControlAction action);
 const char* standaloneControlsName(enum StandaloneControlAction action);
