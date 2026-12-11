@@ -4,6 +4,10 @@
 #include "controls.h"
 #include "font.h"
 #include "menubar.h"
+#include "memorymap.h"
+#include "terminus-font.h"
+
+#include "core/gamate.h"
 
 #include <assert.h>
 #include <string.h>
@@ -160,11 +164,12 @@ static void testMenubar(void) {
 	assert(!menubarIsOpen(&menu));
 	menubarSetVideoSelection(&menu, 2, 9, 3, 1);
 	menubarSetAudioSelection(&menu, 70, 1, true);
-	menubarSetDebugSelection(&menu, true);
+	menubarSetDebugSelection(&menu, true, true);
 	assert(menu.selectedPalette == 2 && menu.selectedContrast == 9 &&
 		menu.selectedGhosting == 3 && menu.selectedFlicker == 1);
 	assert(menu.selectedVolume == 70 && menu.selectedAudioOutput == 1 && menu.muted);
 	assert(menu.fullFramebuffer);
+	assert(menu.memoryMap);
 
 	menubarHandleClick(&menu, tileX(0), 5, 800, false);
 	assert(menubarIsOpen(&menu));
@@ -213,6 +218,33 @@ static void testMenubar(void) {
 	menubarHandleClick(&menu, tileX(4), 5, 800, false);
 	assert(menubarHandleClick(&menu, tileX(4), menuRowY(0), 800, false) ==
 		MENUBAR_ACTION_DEBUG_FULL_FRAMEBUFFER);
+	menubarHandleClick(&menu, tileX(4), 5, 800, false);
+	assert(menubarHandleClick(&menu, tileX(4), menuRowY(1), 800, false) ==
+		MENUBAR_ACTION_DEBUG_MEMORY_MAP);
+
+	struct StandaloneMemoryMap memoryMap;
+	standaloneMemoryMapInit(&memoryMap);
+	assert(!standaloneMemoryMapIsEnabled(&memoryMap));
+	assert(standaloneMemoryMapTotalRows() == 8198);
+	standaloneMemoryMapSetEnabled(&memoryMap, true);
+	SDL_Rect mapRect = { 0, MENUBAR_HEIGHT, STANDALONE_MEMORY_MAP_WIDTH, 600 - MENUBAR_HEIGHT };
+	assert(standaloneMemoryMapVisibleRows(mapRect) == 30);
+	SDL_Event wheel = { 0 };
+	wheel.type = SDL_MOUSEWHEEL;
+	wheel.wheel.y = -1;
+	assert(standaloneMemoryMapHandleEvent(&memoryMap, &wheel, mapRect, 12, 100));
+	assert(standaloneMemoryMapFirstRow(&memoryMap) == 3);
+	SDL_Event key = keyEvent(SDL_SCANCODE_PAGEUP);
+	key.key.keysym.sym = SDLK_PAGEUP;
+	assert(standaloneMemoryMapHandleEvent(&memoryMap, &key, mapRect, 12, 100));
+	assert(standaloneMemoryMapFirstRow(&memoryMap) == 0);
+	key = keyEvent(SDL_SCANCODE_END);
+	key.key.keysym.sym = SDLK_END;
+	assert(standaloneMemoryMapHandleEvent(&memoryMap, &key, mapRect, 12, 100));
+	assert(standaloneMemoryMapFirstRow(&memoryMap) ==
+		standaloneMemoryMapMaximumScroll(mapRect));
+	standaloneMemoryMapSetEnabled(&memoryMap, false);
+	assert(!standaloneMemoryMapFirstRow(&memoryMap));
 
 	menubarHandleClick(&menu, tileX(0), 5, 800, false);
 	menubarHandleMotion(&menu, tileX(0), menuRowY(3), 800, false);
@@ -245,6 +277,16 @@ static void testDrawing(void) {
 	standaloneControlsInit(&controls);
 	standaloneControlsOpen(&controls);
 	standaloneControlsDraw(renderer, &controls, 800, 600);
+	struct Gamate gamate;
+	gamateInit(&gamate);
+	struct StandaloneMemoryMap memoryMap;
+	standaloneMemoryMapInit(&memoryMap);
+	standaloneMemoryMapSetEnabled(&memoryMap, true);
+	SDL_Rect mapRect = { 0, MENUBAR_HEIGHT, STANDALONE_MEMORY_MAP_WIDTH, 600 - MENUBAR_HEIGHT };
+	standaloneTerminusFontDrawText(renderer, "TERMINUS 8X16", 8, 8, false, 255, 255, 255);
+	standaloneTerminusFontDrawText(renderer, "BOLD SECTION", 8, 28, true, 255, 255, 255);
+	standaloneMemoryMapDraw(renderer, &memoryMap, &gamate, mapRect);
+	gamateFree(&gamate);
 	SDL_DestroyRenderer(renderer);
 	SDL_FreeSurface(surface);
 }

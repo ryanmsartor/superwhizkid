@@ -222,6 +222,8 @@ jobs:
           mkdir -p output/info
           cp build-bios/superwhizkid_libretro.info output/info/
           cp LICENSE output/
+          cp assets/fonts/terminus/OFL.TXT output/
+          cp assets/fonts/terminus/README.md output/TERMINUS-FONT-NOTICE.md
 
           test -f output/bios/gamate_bios_swk.bin || {
             echo "::error::Replacement BIOS build did not produce gamate_bios_swk.bin"
@@ -242,7 +244,7 @@ jobs:
              test -f output/cores/superwhizkid_libretro.so; then
             cd output
             # shellcheck disable=SC2086 # Intentional expansion into archive members.
-            zip -9 -r ../superwhizkid_libretro.zip $contents LICENSE
+            zip -9 -r ../superwhizkid_libretro.zip $contents LICENSE OFL.TXT TERMINUS-FONT-NOTICE.md
           else
             echo "::error::No builds succeeded for superwhizkid"
             exit 1

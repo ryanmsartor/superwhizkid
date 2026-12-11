@@ -12,6 +12,7 @@
 #include "debug-presentation.h"
 #include "input-presentation.h"
 #include "zip-rom.h"
+#include "memorymap.h"
 
 #include <SDL.h>
 #include <ctype.h>
@@ -95,27 +96,41 @@ static unsigned displayHeight(const struct Config* config) {
 }
 
 static void resizeWindowForScale(SDL_Window* window, bool fullscreen, unsigned scale,
-	unsigned contentWidth, unsigned contentHeight, int* windowedWidth, int* windowedHeight) {
-	int width = (int) contentWidth * (int) scale;
+	unsigned contentWidth, unsigned contentHeight, int panelWidth,
+	int* windowedWidth, int* windowedHeight) {
+	int width = (int) contentWidth * (int) scale + panelWidth;
 	int height = (int) contentHeight * (int) scale + MENUBAR_HEIGHT;
-	if (width < menubarMinimumWidth()) width = menubarMinimumWidth();
+	int minimumWidth = menubarMinimumWidth() + panelWidth;
+	if (width < minimumWidth) width = minimumWidth;
 	*windowedWidth = width;
 	*windowedHeight = height;
 	if (!fullscreen) SDL_SetWindowSize(window, width, height);
 }
 
 static SDL_Rect gameDestinationRect(int windowWidth, int windowHeight, bool reserveMenuBar,
-	unsigned contentWidth, unsigned contentHeight) {
+	int leftPanelWidth, unsigned contentWidth, unsigned contentHeight) {
 	int menuOffset = reserveMenuBar ? MENUBAR_HEIGHT : 0;
 	int availableHeight = windowHeight - menuOffset;
 	if (availableHeight < 1) availableHeight = 1;
-	float scaleX = (float) windowWidth / contentWidth;
+	int availableWidth = windowWidth - leftPanelWidth;
+	if (availableWidth < 1) availableWidth = 1;
+	float scaleX = (float) availableWidth / contentWidth;
 	float scaleY = (float) availableHeight / contentHeight;
 	float scale = scaleX < scaleY ? scaleX : scaleY;
 	int width = (int) (contentWidth * scale);
 	int height = (int) (contentHeight * scale);
-	return (SDL_Rect) { (windowWidth - width) / 2,
+	return (SDL_Rect) { leftPanelWidth + (availableWidth - width) / 2,
 		menuOffset + (availableHeight - height) / 2, width, height };
+}
+
+static int memoryMapPanelWidth(const struct StandaloneMemoryMap* memoryMap) {
+	return standaloneMemoryMapIsEnabled(memoryMap) ? STANDALONE_MEMORY_MAP_WIDTH : 0;
+}
+
+static void updateWindowMinimumSize(SDL_Window* window, const struct Config* config,
+	const struct StandaloneMemoryMap* memoryMap) {
+	SDL_SetWindowMinimumSize(window, menubarMinimumWidth() + memoryMapPanelWidth(memoryMap),
+		(int) displayHeight(config) + MENUBAR_HEIGHT);
 }
 
 static void drawPausedBadge(SDL_Renderer* renderer, const SDL_Rect* gameRect) {
@@ -224,7 +239,7 @@ static void refreshVideoOptions(const struct Config* config, uint32_t crc,
 }
 
 static void updateMenubarSelection(struct Menubar* menubar, const struct Config* config,
-	const struct FrontendPreferences* preferences) {
+	const struct FrontendPreferences* preferences, const struct StandaloneMemoryMap* memoryMap) {
 	static const unsigned paletteOptions[6] = {
 		SWK_PALETTE_ORIGINAL, SWK_PALETTE_AUTO, SWK_PALETTE_ACCURATE,
 		SWK_PALETTE_GREYSCALE, SWK_PALETTE_YELLOW_RGB, SWK_PALETTE_CUSTOM
@@ -237,7 +252,8 @@ static void updateMenubarSelection(struct Menubar* menubar, const struct Config*
 	menubarSetAudioSelection(menubar,
 		preferences->volume % 10 ? -1 : (int) preferences->volume,
 		(int) config->audio, preferences->muted);
-	menubarSetDebugSelection(menubar, config->fullFramebuffer);
+	menubarSetDebugSelection(menubar, config->fullFramebuffer,
+		standaloneMemoryMapIsEnabled(memoryMap));
 }
 
 static bool createDefaultConfigFile(const char* path, const char* defaults) {
@@ -925,6 +941,8 @@ int main(int argc, char** argv) {
 	}
 	/* Keep the BIOS for cartridges selected later in the file browser. */
 	free(rom);
+	struct StandaloneMemoryMap memoryMap;
+	standaloneMemoryMapInit(&memoryMap);
 	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
 		fprintf(stderr, "SDL initialization failed: %s\n", SDL_GetError());
 		free(biosFile);
@@ -1201,6 +1219,16 @@ int main(int argc, char** argv) {
 				}
 				continue;
 			}
+			if (standaloneMemoryMapIsEnabled(&memoryMap)) {
+				int mouseX, mouseY;
+				SDL_GetMouseState(&mouseX, &mouseY);
+				int panelTop = !fullscreen || menubarIsOpen(&menubar) || mouseY < MENUBAR_HEIGHT ?
+					MENUBAR_HEIGHT : 0;
+				SDL_Rect mapRect = { 0, panelTop, STANDALONE_MEMORY_MAP_WIDTH,
+					windowHeight - panelTop };
+				if (standaloneMemoryMapHandleEvent(&memoryMap, &event, mapRect, mouseX, mouseY))
+					continue;
+			}
 			if (event.type == SDL_MOUSEMOTION)
 				menubarHandleMotion(&menubar, event.motion.x, event.motion.y, windowWidth,
 					menubarIsOpen(&menubar) ? pausedBeforeMenu : paused);
@@ -1235,6 +1263,7 @@ int main(int argc, char** argv) {
 							&windowedWidth, &windowedHeight)) {
 						resizeWindowForScale(window, fullscreen, (unsigned) scale,
 							displayWidth(&config), displayHeight(&config),
+							memoryMapPanelWidth(&memoryMap),
 							&windowedWidth, &windowedHeight);
 						preferences.windowScale = (unsigned) scale;
 						savePreferences(confPath, &preferences);
@@ -1276,12 +1305,26 @@ int main(int argc, char** argv) {
 					if (audio) SDL_ClearQueuedAudio(audio);
 				} else if (action == MENUBAR_ACTION_DEBUG_FULL_FRAMEBUFFER) {
 					config.fullFramebuffer = !config.fullFramebuffer;
-					SDL_SetWindowMinimumSize(window, menubarMinimumWidth(),
-						(int) displayHeight(&config) + MENUBAR_HEIGHT);
+					updateWindowMinimumSize(window, &config, &memoryMap);
 					resizeWindowForScale(window, fullscreen, preferences.windowScale,
-						displayWidth(&config), displayHeight(&config),
+						displayWidth(&config), displayHeight(&config), memoryMapPanelWidth(&memoryMap),
 						&windowedWidth, &windowedHeight);
 					swkLcdPresentationSnap(&lcdPresentation, 0);
+				} else if (action == MENUBAR_ACTION_DEBUG_MEMORY_MAP) {
+					bool wasEnabled = standaloneMemoryMapIsEnabled(&memoryMap);
+					standaloneMemoryMapSetEnabled(&memoryMap, !wasEnabled);
+					int widthDelta = wasEnabled ? -STANDALONE_MEMORY_MAP_WIDTH :
+						STANDALONE_MEMORY_MAP_WIDTH;
+					updateWindowMinimumSize(window, &config, &memoryMap);
+					if (fullscreen) windowedWidth += widthDelta;
+					else {
+						SDL_GetWindowSize(window, &windowWidth, &windowHeight);
+						windowedWidth = windowWidth + widthDelta;
+						windowedHeight = windowHeight;
+						int minimumWidth = menubarMinimumWidth() + memoryMapPanelWidth(&memoryMap);
+						if (windowedWidth < minimumWidth) windowedWidth = minimumWidth;
+						SDL_SetWindowSize(window, windowedWidth, windowedHeight);
+					}
 				} else if (action == MENUBAR_ACTION_BIOS_BUILTIN) {
 					if (rememberBiosSelection(&preferences, "builtin", confPath)) {
 						biosSelectionPending = true;
@@ -1428,10 +1471,16 @@ int main(int argc, char** argv) {
 			int mouseY;
 			SDL_GetMouseState(NULL, &mouseY);
 			bool menuBarVisible = !fullscreen || menubarIsOpen(&menubar) || mouseY < MENUBAR_HEIGHT;
-			updateMenubarSelection(&menubar, &config, &preferences);
+			updateMenubarSelection(&menubar, &config, &preferences, &memoryMap);
+			int mapWidth = memoryMapPanelWidth(&memoryMap);
 			SDL_Rect gameRect = gameDestinationRect(windowWidth, windowHeight, !fullscreen,
-				contentWidth, contentHeight);
+				mapWidth, contentWidth, contentHeight);
 			SDL_RenderCopy(renderer, texture, &source, &gameRect);
+			if (mapWidth) {
+				int mapTop = menuBarVisible ? MENUBAR_HEIGHT : 0;
+				SDL_Rect mapRect = { 0, mapTop, mapWidth, windowHeight - mapTop };
+				standaloneMemoryMapDraw(renderer, &memoryMap, &g, mapRect);
+			}
 			if (paused) drawPausedBadge(renderer, &gameRect);
 			if (menuBarVisible)
 				menubarDraw(renderer, &menubar, windowWidth,

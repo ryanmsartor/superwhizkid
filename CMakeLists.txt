@@ -10,6 +10,7 @@ project(superwhizkid VERSION "${SUPERWHIZKID_VERSION}" LANGUAGES C)
 include(GNUInstallDirs)
 include(CTest)
 find_package(ZLIB REQUIRED)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 option(SUPERWHIZKID_ENABLE_COVERAGE "Instrument C targets for gcov coverage reports" OFF)
 
@@ -75,12 +76,25 @@ add_test(NAME gamate-standalone-browser COMMAND gamatebrowsertest)
 option(SUPERWHIZKID_STANDALONE "Build the SDL2 standalone frontend" OFF)
 if(SUPERWHIZKID_STANDALONE)
 	find_package(SDL2 REQUIRED)
+	set(TERMINUS_BDF_EMBEDDED "${CMAKE_CURRENT_BINARY_DIR}/terminus-bdf-data.c")
+	add_custom_command(OUTPUT "${TERMINUS_BDF_EMBEDDED}"
+		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed-terminus-bdf.py"
+			"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/terminus/ter-u16n.bdf"
+			"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/terminus/ter-u16b.bdf"
+			"${TERMINUS_BDF_EMBEDDED}"
+		DEPENDS tools/embed-terminus-bdf.py
+			assets/fonts/terminus/ter-u16n.bdf assets/fonts/terminus/ter-u16b.bdf
+		VERBATIM)
 	add_executable(superwhizkid-standalone
 		src/standalone/main.c
 		src/standalone/browser.c
 		src/standalone/font.c
+		src/standalone/terminus-font.c
+		src/standalone/memorymap.c
 		src/standalone/controls.c
-		src/standalone/menubar.c)
+		src/standalone/menubar.c
+		"${TERMINUS_BDF_EMBEDDED}")
+	target_include_directories(superwhizkid-standalone PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 	target_compile_definitions(superwhizkid-standalone PRIVATE
 		SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")
 	target_link_libraries(superwhizkid-standalone PRIVATE
@@ -89,9 +103,13 @@ if(SUPERWHIZKID_STANDALONE)
 		tests/standaloneuitest.c
 		src/standalone/controls.c
 		src/standalone/font.c
-		src/standalone/menubar.c)
-	target_include_directories(gamatesuitest PRIVATE src/standalone src/shared)
-	target_link_libraries(gamatesuitest SDL2::SDL2)
+		src/standalone/menubar.c
+		src/standalone/terminus-font.c
+		src/standalone/memorymap.c
+		"${TERMINUS_BDF_EMBEDDED}")
+	target_include_directories(gamatesuitest PRIVATE src src/standalone src/shared
+	"${CMAKE_CURRENT_BINARY_DIR}")
+	target_link_libraries(gamatesuitest superwhizkid SDL2::SDL2)
 	target_compile_options(gamatesuitest PRIVATE -UNDEBUG)
 	add_test(NAME gamate-standalone-ui COMMAND gamatesuitest)
 endif()
@@ -210,7 +228,6 @@ if(SUPERWHIZKID_SWK_BIOS_C)
 	endif()
 	set(EMBEDDED_SWK_BIOS "${SUPERWHIZKID_SWK_BIOS_C}")
 else()
-	find_package(Python3 REQUIRED COMPONENTS Interpreter)
 	if(NOT SUPERWHIZKID_CA65)
 		find_program(SUPERWHIZKID_CA65 ca65)
 	endif()
