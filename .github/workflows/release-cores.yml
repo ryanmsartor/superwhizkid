@@ -169,7 +169,7 @@ jobs:
                 -DSUPERWHIZKID_STANDALONE=ON \
                 -DSUPERWHIZKID_SWK_BIOS_C=/src/build-bios/gamate_bios_swk_embedded.c \
                 -DSDL2_DIR=/usr/lib/arm-linux-gnueabihf/cmake/SDL2 \
-                -DCMAKE_C_FLAGS="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -I/usr/include/arm-linux-gnueabihf"
+                -DCMAKE_C_FLAGS="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -idirafter /usr/include/arm-linux-gnueabihf"
               cmake --build build-standalone-armhf --parallel "$(nproc)" --target superwhizkid-standalone
             '
           mkdir -p output/standalones
