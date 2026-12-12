@@ -141,14 +141,14 @@ static int menuRowY(unsigned row) {
 }
 
 static int clickSubentry(struct Menubar* menu, unsigned tile, unsigned parentRow,
-	unsigned entry, const char* widestParentLabel, bool paletteHeader) {
+	unsigned entry, const char* widestParentLabel) {
 	menubarHandleClick(menu, tileX(tile), 5, 800, false);
 	assert(menubarHandleClick(menu, tileX(tile), menuRowY(parentRow), 800, false) ==
 		MENUBAR_ACTION_NONE);
 	int parentWidth = standaloneFontTextWidth(widestParentLabel) + 20;
 	if (parentWidth < 120) parentWidth = 120;
 	int y = MENUBAR_HEIGHT + 5 + (int) parentRow * MENUBAR_ENTRY_HEIGHT +
-		(int) entry * MENUBAR_ENTRY_HEIGHT + (paletteHeader ? MENUBAR_ENTRY_HEIGHT : 0);
+		(int) entry * MENUBAR_ENTRY_HEIGHT;
 	return menubarHandleClick(menu, tileX(tile) + parentWidth + 1, y, 800, false);
 }
 
@@ -198,32 +198,32 @@ static void testMenubar(void) {
 	assert(menubarHandleClick(&menu, tileX(0) + 180,
 		MENUBAR_HEIGHT + 2 + 3 * MENUBAR_ENTRY_HEIGHT + 3,
 		800, false) == MENUBAR_ACTION_BIOS_BUILTIN);
-	assert(clickSubentry(&menu, 0, 3, 1, "MAX FF SPD", false) == MENUBAR_ACTION_BIOS_BROWSE);
-	assert(clickSubentry(&menu, 0, 4, 5, "MAX FF SPD", false) ==
+	assert(clickSubentry(&menu, 0, 3, 1, "MAX FF SPD") == MENUBAR_ACTION_BIOS_BROWSE);
+	assert(clickSubentry(&menu, 0, 4, 5, "MAX FF SPD") ==
 		MENUBAR_ACTION_MAX_FF_SPEED_BASE + 5);
 	menubarHandleClick(&menu, tileX(0), 5, 800, false);
 	assert(menubarHandleClick(&menu, tileX(0), menuRowY(2), 800, false) == MENUBAR_ACTION_LOAD);
 
-	assert(clickSubentry(&menu, 1, 0, 0, "FLICKER REDUCTION", false) ==
+	assert(clickSubentry(&menu, 1, 0, 0, "FLICKER REDUCTION") ==
 		MENUBAR_ACTION_SCALE_BASE + 1);
-	assert(clickSubentry(&menu, 1, 0, 6, "FLICKER REDUCTION", false) ==
+	assert(clickSubentry(&menu, 1, 0, 6, "FLICKER REDUCTION") ==
 		MENUBAR_ACTION_FULLSCREEN);
-	assert(clickSubentry(&menu, 1, 1, 5, "FLICKER REDUCTION", true) ==
+	assert(clickSubentry(&menu, 1, 1, 5, "FLICKER REDUCTION") ==
 		MENUBAR_ACTION_PALETTE_BASE + 5);
 	for (unsigned contrast = 0; contrast < 16; contrast++)
 		assert(clickContrastEntry(&menu, contrast) ==
 			MENUBAR_ACTION_CONTRAST_BASE + (int) contrast + 1);
-	assert(clickSubentry(&menu, 1, 3, 5, "FLICKER REDUCTION", false) ==
+	assert(clickSubentry(&menu, 1, 3, 5, "FLICKER REDUCTION") ==
 		MENUBAR_ACTION_GHOSTING_BASE + 5);
-	assert(clickSubentry(&menu, 1, 4, 4, "FLICKER REDUCTION", false) ==
+	assert(clickSubentry(&menu, 1, 4, 4, "FLICKER REDUCTION") ==
 		MENUBAR_ACTION_FLICKER_BASE + 4);
 	menubarHandleClick(&menu, tileX(1), 5, 800, false);
 	assert(menubarHandleClick(&menu, tileX(1), menuRowY(5), 800, false) ==
-		MENUBAR_ACTION_CUSTOM_PALETTE);
+		MENUBAR_ACTION_NONE);
 
-	assert(clickSubentry(&menu, 2, 0, 7, "VOLUME", false) ==
+	assert(clickSubentry(&menu, 2, 0, 7, "VOLUME") ==
 		MENUBAR_ACTION_VOLUME_BASE + 70);
-	assert(clickSubentry(&menu, 2, 2, 2, "VOLUME", false) ==
+	assert(clickSubentry(&menu, 2, 2, 2, "VOLUME") ==
 		MENUBAR_ACTION_AUDIO_OUTPUT_BASE + 2);
 	menubarHandleClick(&menu, tileX(2), 5, 800, false);
 	assert(menubarHandleClick(&menu, tileX(2), menuRowY(1), 800, false) ==

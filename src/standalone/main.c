@@ -886,6 +886,17 @@ static SDL_Rect customPaletteEditorRect(int windowWidth, int windowHeight) {
 		MENUBAR_HEIGHT + (windowHeight - MENUBAR_HEIGHT - height) / 2, width, height };
 }
 
+static SDL_Rect customPaletteResetButton(SDL_Rect panel) {
+	return (SDL_Rect) { panel.x + panel.w - 106, panel.y + 5, 66, 18 };
+}
+
+static void resetCustomPalette(struct Config* config) {
+	static const unsigned defaults[5][3] = {
+		{ 31, 63, 31 }, { 21, 42, 21 }, { 10, 21, 10 }, { 0, 0, 0 }, { 0, 0, 0 }
+	};
+	memcpy(config->custom, defaults, sizeof(defaults));
+}
+
 static SDL_Rect customPaletteBarRect(SDL_Rect panel, unsigned color, unsigned channel) {
 	int labelWidth = 88;
 	int channelWidth = (panel.w - labelWidth - 20) / 3;
@@ -906,6 +917,17 @@ static void drawCustomPaletteEditor(SDL_Renderer* renderer, int windowWidth, int
 	SDL_RenderDrawRect(renderer, &panel);
 	standaloneFontDrawText(renderer, "CUSTOM PALETTE", panel.x + 10, panel.y + 8,
 		240, 243, 248);
+	SDL_Rect reset = customPaletteResetButton(panel);
+	int mouseX, mouseY;
+	SDL_GetMouseState(&mouseX, &mouseY);
+	bool resetHovered = pointInRect(mouseX, mouseY, reset);
+	setColor(renderer, resetHovered ? 68 : 42, resetHovered ? 81 : 48,
+		resetHovered ? 101 : 60);
+	SDL_RenderFillRect(renderer, &reset);
+	setColor(renderer, 110, 123, 143);
+	SDL_RenderDrawRect(renderer, &reset);
+	standaloneFontDrawText(renderer, "RESET", reset.x + 8, reset.y + 3,
+		220, 225, 233);
 	drawPanelCloseButton(renderer, panelCloseButton(panel));
 	int labelWidth = 88;
 	int channelWidth = (panel.w - labelWidth - 20) / 3;
@@ -1333,6 +1355,14 @@ int main(int argc, char** argv) {
 				}
 				if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
 					pointInRect(event.button.x, event.button.y,
+						customPaletteResetButton(customPaletteEditorRect(windowWidth, windowHeight)))) {
+					resetCustomPalette(&config);
+					customPaletteDragColor = customPaletteDragChannel = -1;
+					SDL_CaptureMouse(SDL_FALSE);
+					refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+				}
+				if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
+					pointInRect(event.button.x, event.button.y,
 						panelCloseButton(customPaletteEditorRect(windowWidth, windowHeight)))) {
 					customPaletteOpen = false;
 					customPaletteDragColor = customPaletteDragChannel = -1;
@@ -1428,8 +1458,15 @@ int main(int argc, char** argv) {
 						SWK_PALETTE_ORIGINAL, SWK_PALETTE_AUTO, SWK_PALETTE_ACCURATE,
 						SWK_PALETTE_GREYSCALE, SWK_PALETTE_YELLOW_RGB, SWK_PALETTE_CUSTOM
 					};
-					config.palette = paletteMap[action - MENUBAR_ACTION_PALETTE_BASE];
+					unsigned paletteIndex = (unsigned) (action - MENUBAR_ACTION_PALETTE_BASE);
+					config.palette = paletteMap[paletteIndex];
 					refreshVideoOptions(&config, crc, &lcdPresentation, palette);
+					if (paletteIndex == 5) {
+						customPaletteWasPaused = paused;
+						paused = true;
+						customPaletteOpen = true;
+						quitPromptActive = false;
+					}
 				} else if (action >= MENUBAR_ACTION_CONTRAST_BASE + 1 &&
 					action <= MENUBAR_ACTION_CONTRAST_BASE + 16) {
 					config.contrast = (unsigned) (action - MENUBAR_ACTION_CONTRAST_BASE);
@@ -1574,13 +1611,6 @@ int main(int argc, char** argv) {
 					swkTapLatchReset(&tapLatchState);
 					if (audio) SDL_ClearQueuedAudio(audio);
 					standaloneControlsOpen(&preferences.controls);
-					quitPromptActive = false;
-				} else if (action == MENUBAR_ACTION_CUSTOM_PALETTE) {
-					config.palette = SWK_PALETTE_CUSTOM;
-					refreshVideoOptions(&config, crc, &lcdPresentation, palette);
-					customPaletteWasPaused = paused;
-					paused = true;
-					customPaletteOpen = true;
 					quitPromptActive = false;
 				} else if (action == MENUBAR_ACTION_LOAD) {
 					browserWasPaused = pausedBeforeMenu;
