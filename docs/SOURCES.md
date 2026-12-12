@@ -1302,6 +1302,72 @@ copied into the repository, build output, tests, or releases.
   These results are specific to the tested AArch64 host and compiler. They do not establish gains on
   other ARM CPUs, compiler versions, frontends, or workloads.
 
+### Additional NEON presentation experiments
+
+- These follow-up experiments used temporary AArch64 benchmark variants and the local 62-cartridge
+  collection with UMC and built-in SWK BIOSes, for 124 runs per variant at 1,000 post-entry frames.
+  The reports compared rendered video, audio, frontend presentation history, and machine-state
+  hashes. They and their harnesses remain in temporary storage; no external implementation or source
+  code informed or was copied for these experiments.
+- **Ghosting shade output — not retained.** A vectorized level update followed by scalar shade
+  gathering measured a 3.17% median per-game runtime gain over 124 runs, with exact hashes in all
+  runs and three slower cases. This was one non-counterbalanced corpus pass, so the small gain is
+  insufficient evidence to add more SIMD shade-generation complexity. Revisit only with repeated,
+  alternating whole-game runs.
+- **Combined flicker and ghosting — not retained.** Vectorizing the smoothing arithmetic while
+  keeping shade gathering scalar measured a 2.41% median per-game gain; all 124 output/audio/state
+  hashes matched, with three slower cases. As with ghosting alone, a single-pass small gain did not
+  justify retaining more code without counterbalanced confirmation.
+- **Progressive LCD source-byte batching — already retained in the current renderer.** The renderer
+  forms each eight-pixel output group from adjacent source bytes for unaligned scroll positions.
+  An earlier 124-run raw-render comparison measured an 8.11% median per-game gain with exact output,
+  audio, and state hashes. The broader, counterbalanced 186-cartridge/BIOS comparison and synthetic
+  scroll matrix are recorded in the preceding NEON experiment section; no duplicate source-load
+  optimization was added here.
+- **Debug framebuffer byte batching — not retained.** A temporary batched expansion variant measured
+  a 19.22% median gain across 124 runs of the debug-framebuffer workload with exact hashes. That
+  benchmark rendered the debug framebuffer on every emulated frame; it does not represent ordinary
+  gameplay, and no repeated counterbalanced debug-view benchmark was available. Keep the existing
+  debug renderer and reconsider if profiling shows visible debug output is a material workload.
+
+  The filter and debug figures are exploratory screening results, not claims of repeatable user-level
+  speedups. No conclusions should be drawn for non-AArch64 targets from them.
+
+### NEON suitability checks in the emulation core
+
+- These checks compared the current AArch64 NEON build with a build of the same sources compiled
+  with NEON disabled. Temporary harnesses lived under `/tmp`; no commercial data or generated
+  reports were added to the repository. Core output hashes included frame-buffer and LCD state.
+- **CPU instruction execution — rejected as a NEON target.** No vector candidate was added. Each
+  `gamateCpuStep()` executes one opcode whose bus reads, register/flag changes, and next address
+  depend on prior state; processing multiple instructions together would change that order. A
+  sampling profile could not be collected because `perf record` produced an empty profile on this
+  host. Existing CPU unit and functional coverage remains the relevant correctness check; a future
+  CPU optimization should target scalar decode/dispatch and be justified by a usable profile.
+- **Snapshot renderer — current NEON path retained; no tail optimization needed.** The output width
+  is 160 pixels, exactly 20 eight-pixel vectors per row, so the scalar tail loop executes zero
+  iterations. Nine alternating 3,000-render scalar/NEON pairs produced identical frame-buffer and
+  LCD hashes. Median time was 0.190894 seconds scalar versus 0.054223 seconds NEON (71.6% less
+  elapsed time). There is no further tail work to implement.
+- **Reset and save-state memory operations — no hand-written NEON.** Reset and state transfer use
+  `memset`/`memcpy`, which the system library/compiler already optimizes. A reset harness showed
+  high run-to-run noise across nine pairs (individual apparent changes ranged from an 85.9% loss to
+  a 48.0% gain); those operations also occur only at lifecycle boundaries. No custom SIMD copy or
+  clear was justified. Save-state round-trip and lifecycle tests remain covered by the core suite.
+- **Stereo AY high-pass sample filter — temporary NEON candidate rejected.** The two independent
+  stereo lanes were vectorized with exact signed-division rounding and clipping. Five alternating
+  1,000-frame gameplay pairs matched aggregate video, audio, RAM, VRAM, and serialized-state hashes.
+  The median paired runtime change was a 0.56% slowdown, with four of five candidate runs slower.
+  The candidate was reverted.
+- **Progressive LCD row rendering — existing NEON path retained; no additional vector change.** Five
+  alternating 1,000-frame `gamateRunClocks()` pairs with CPU stepping omitted matched frame-buffer
+  and LCD hashes. The median runtime gain was 3.58% with NEON enabled. This isolates the clock/LCD
+  path and is not a gameplay speedup estimate; the broader game sweep for the renderer is recorded
+  in the earlier LCD experiment. Row events still run at their measured boundaries.
+
+  These results apply to the tested AArch64 machine and compiler. No timing or machine-state changes
+  were retained from these checks.
+
 ### Frontend archive loading
 
 - PKWARE, “ZIP File Format Specification,” APPNOTE version 6.3.3. URL: <https://www.pkware.com/documents/APPNOTE/APPNOTE-6.3.3.TXT>.
