@@ -38,9 +38,17 @@ static void testControls(void) {
 	assert(standaloneControlsGetKey(&controls, SWK_CONTROL_UP) == SDL_SCANCODE_UP);
 	assert(!standaloneControlsGetTapLatch(&controls));
 	assert(standaloneControlsGetKey(&controls, SWK_CONTROL_A) == SDL_SCANCODE_X);
+	assert(standaloneControlsGetKey(&controls, SWK_CONTROL_FAST_FORWARD) == SDL_SCANCODE_F);
+	assert(standaloneControlsKeyMatches(&controls, SWK_CONTROL_FAST_FORWARD, SDL_SCANCODE_F));
+	standaloneControlsSetKey(&controls, SWK_CONTROL_FAST_FORWARD, SDL_SCANCODE_G);
+	assert(standaloneControlsKeyMatches(&controls, SWK_CONTROL_FAST_FORWARD, SDL_SCANCODE_G));
+	assert(!standaloneControlsKeyMatches(&controls, SWK_CONTROL_FAST_FORWARD, SDL_SCANCODE_F));
+	standaloneControlsSetKey(&controls, SWK_CONTROL_FAST_FORWARD, SDL_SCANCODE_F);
 	assert(standaloneControlsGetKey(&controls, SWK_CONTROL_COUNT) == SDL_SCANCODE_UNKNOWN);
 	assert(standaloneControlsActionFromConfigKey("keyboard_contrast_down") ==
 		SWK_CONTROL_CONTRAST_DOWN);
+	assert(standaloneControlsActionFromConfigKey("keyboard_fast_forward") ==
+		SWK_CONTROL_FAST_FORWARD);
 	assert(standaloneControlsActionFromConfigKey("unknown") == -1);
 	assert(!strcmp(standaloneControlsConfigKey(SWK_CONTROL_START), "keyboard_start"));
 	assert(!strcmp(standaloneControlsName(SWK_CONTROL_B), "B"));
@@ -109,7 +117,7 @@ static void testControls(void) {
 	static const SDL_Scancode defaults[SWK_CONTROL_COUNT] = {
 		SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
 		SDL_SCANCODE_X, SDL_SCANCODE_Z, SDL_SCANCODE_RETURN, SDL_SCANCODE_RSHIFT,
-		SDL_SCANCODE_W, SDL_SCANCODE_Q
+		SDL_SCANCODE_W, SDL_SCANCODE_Q, SDL_SCANCODE_F
 	};
 	for (int action = 0; action < SWK_CONTROL_COUNT; action++)
 		assert(standaloneControlsGetKey(&controls, action) == defaults[action]);
@@ -190,7 +198,9 @@ static void testMenubar(void) {
 	assert(menubarHandleClick(&menu, tileX(0) + 180,
 		MENUBAR_HEIGHT + 2 + 3 * MENUBAR_ENTRY_HEIGHT + 3,
 		800, false) == MENUBAR_ACTION_BIOS_BUILTIN);
-	assert(clickSubentry(&menu, 0, 3, 1, "LOAD GAME", false) == MENUBAR_ACTION_BIOS_BROWSE);
+	assert(clickSubentry(&menu, 0, 3, 1, "MAX FF SPD", false) == MENUBAR_ACTION_BIOS_BROWSE);
+	assert(clickSubentry(&menu, 0, 4, 5, "MAX FF SPD", false) ==
+		MENUBAR_ACTION_MAX_FF_SPEED_BASE + 5);
 	menubarHandleClick(&menu, tileX(0), 5, 800, false);
 	assert(menubarHandleClick(&menu, tileX(0), menuRowY(2), 800, false) == MENUBAR_ACTION_LOAD);
 

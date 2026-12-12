@@ -12,17 +12,17 @@ enum { CONTROLS_ROW_HEIGHT = 22, SETTINGS_ROW_HEIGHT = 22 };
 
 static const char* const controlNames[SWK_CONTROL_COUNT] = {
 	"UP", "DOWN", "LEFT", "RIGHT", "A", "B", "START", "SELECT",
-	"CONTRAST UP", "CONTRAST DOWN"
+	"CONTRAST UP", "CONTRAST DOWN", "FAST FORWARD"
 };
 static const char* const controlConfigKeys[SWK_CONTROL_COUNT] = {
 	"keyboard_up", "keyboard_down", "keyboard_left", "keyboard_right",
 	"keyboard_a", "keyboard_b", "keyboard_start", "keyboard_select",
-	"keyboard_contrast_up", "keyboard_contrast_down"
+	"keyboard_contrast_up", "keyboard_contrast_down", "keyboard_fast_forward"
 };
 static const SDL_Scancode defaultKeys[SWK_CONTROL_COUNT] = {
 	SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
 	SDL_SCANCODE_X, SDL_SCANCODE_Z, SDL_SCANCODE_RETURN, SDL_SCANCODE_RSHIFT,
-	SDL_SCANCODE_W, SDL_SCANCODE_Q
+	SDL_SCANCODE_W, SDL_SCANCODE_Q, SDL_SCANCODE_F
 };
 
 static void setColor(SDL_Renderer* renderer, Uint8 r, Uint8 g, Uint8 b) {

@@ -30,7 +30,7 @@
 extern const uint8_t embeddedSwkBios[GAMATE_BIOS_SIZE];
 
 struct Config {
-	unsigned palette, contrast, audio, ghosting, flicker;
+	unsigned palette, contrast, audio, ghosting, flicker, maxFastForwardSpeed;
 	unsigned custom[5][3];
 	bool fullFramebuffer, tapLatch;
 };
@@ -317,6 +317,7 @@ static void updateMenubarSelection(struct Menubar* menubar, const struct Config*
 	menubarSetAudioSelection(menubar,
 		preferences->volume % 10 ? -1 : (int) preferences->volume,
 		(int) config->audio, preferences->muted);
+	menubarSetFastForwardSpeed(menubar, (int) config->maxFastForwardSpeed);
 	menubarSetDebugSelection(menubar, config->fullFramebuffer,
 		standaloneMemoryMapIsEnabled(memoryMap),
 		standaloneMemoryMapIsCondensed(memoryMap),
@@ -353,6 +354,7 @@ static bool createOptionFile(const char* path) {
 		"superwhizkid_dual_mode = \"off\"\n"
 		"superwhizkid_dual_screen = \"1P\"\n"
 		"superwhizkid_composite_controls = \"specialized\"\n"
+		"superwhizkid_max_ff_speed = \"2x\"\n"
 		"superwhizkid_custom_shade0_red = \"31\"\n"
 		"superwhizkid_custom_shade0_green = \"63\"\n"
 		"superwhizkid_custom_shade0_blue = \"31\"\n"
@@ -392,7 +394,8 @@ static bool createPreferencesFile(const char* path) {
 		"keyboard_start = Return\n"
 		"keyboard_select = Right Shift\n"
 		"keyboard_contrast_up = W\n"
-		"keyboard_contrast_down = Q\n";
+		"keyboard_contrast_down = Q\n"
+		"keyboard_fast_forward = F\n";
 	return createDefaultConfigFile(path, defaults);
 }
 
@@ -449,6 +452,10 @@ static bool loadConfig(const char* path, struct Config* config) {
 			unsigned frames = numberOption(value, 1, 3, 0);
 			config->flicker = !strcmp(value, "auto") ? 1 : !strcmp(value, "off") ? 0 :
 				frames ? frames + 1 : 0;
+		} else if (!strcmp(key, "superwhizkid_max_ff_speed")) {
+			config->maxFastForwardSpeed = !strcmp(value, "3x") ? 1 :
+				!strcmp(value, "4x") ? 2 : !strcmp(value, "6x") ? 3 :
+				!strcmp(value, "8x") ? 4 : !strcmp(value, "no_limit") ? 5 : 0;
 		} else if (!strcmp(key, "superwhizkid_debug_full_framebuffer")) {
 			config->fullFramebuffer = !strcmp(value, "on");
 		} else if (customOption(config, key, value)) {
@@ -1128,6 +1135,7 @@ int main(int argc, char** argv) {
 	swkLcdPresentationInit(&lcdPresentation);
 	refreshVideoOptions(&config, crc, &lcdPresentation, palette);
 	bool running = true, paused = false;
+	bool fastForward = false;
 	struct Menubar menubar;
 	menubarInit(&menubar);
 	bool pausedBeforeMenu = false;
@@ -1557,6 +1565,9 @@ int main(int argc, char** argv) {
 						browserSetDirectoryForFile(&browser, preferences.biosPath);
 					browserOpen = true;
 					quitPromptActive = false;
+				} else if (action >= MENUBAR_ACTION_MAX_FF_SPEED_BASE &&
+					action < MENUBAR_ACTION_MAX_FF_SPEED_BASE + 6) {
+					config.maxFastForwardSpeed = (unsigned) (action - MENUBAR_ACTION_MAX_FF_SPEED_BASE);
 				} else if (action == MENUBAR_ACTION_CONTROLS) {
 					controlsWasPaused = pausedBeforeMenu;
 					paused = true;
@@ -1600,6 +1611,12 @@ int main(int argc, char** argv) {
 				}
 				if (event.key.keysym.sym == SDLK_F11)
 					setFullscreen(window, &fullscreen, !fullscreen, &windowedWidth, &windowedHeight);
+				if (standaloneControlsKeyMatches(&preferences.controls,
+					SWK_CONTROL_FAST_FORWARD, event.key.keysym.scancode) && !browserOpen &&
+					!customPaletteOpen && !standaloneControlsIsOpen(&preferences.controls)) {
+					fastForward = !fastForward;
+					nextFrame = SDL_GetPerformanceCounter();
+				}
 				if (event.key.keysym.sym == SDLK_p) {
 					if (menubarIsOpen(&menubar)) pausedBeforeMenu = !pausedBeforeMenu;
 					else paused = !paused;
@@ -1736,10 +1753,19 @@ int main(int argc, char** argv) {
 				"APPLY ON RESTART", biosNoticeAlpha);
 		}
 		SDL_RenderPresent(renderer);
-		nextFrame += frequency * GAMATE_CLOCKS_PER_FRAME / 4433000;
 		uint64_t now = SDL_GetPerformanceCounter();
-		if (nextFrame > now) SDL_Delay((Uint32) ((nextFrame - now) * 1000 / frequency));
-		else if (now - nextFrame > frequency / 4) nextFrame = now;
+		unsigned speed = 1;
+		if (!paused && fastForward) {
+			static const unsigned speeds[] = { 2, 3, 4, 6, 8, 0 };
+			speed = speeds[config.maxFastForwardSpeed];
+		}
+		if (speed) {
+			nextFrame += frequency * GAMATE_CLOCKS_PER_FRAME / 4433000 / speed;
+			if (nextFrame > now) SDL_Delay((Uint32) ((nextFrame - now) * 1000 / frequency));
+			else if (now - nextFrame > frequency / 4) nextFrame = now;
+		} else {
+			nextFrame = now;
+		}
 	}
 	if (audio) SDL_CloseAudioDevice(audio);
 	SDL_DestroyTexture(texture);

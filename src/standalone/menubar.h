@@ -28,6 +28,7 @@ enum {
 	MENUBAR_ACTION_CONTROLS = 700,
 	MENUBAR_ACTION_BIOS_BUILTIN = 800,
 	MENUBAR_ACTION_BIOS_BROWSE = 801,
+	MENUBAR_ACTION_MAX_FF_SPEED_BASE = 820,
 	MENUBAR_ACTION_DEBUG_FULL_FRAMEBUFFER = 900,
 	MENUBAR_ACTION_DEBUG_MEMORY_MAP = 901,
 	MENUBAR_ACTION_DEBUG_CONDENSED_MAP = 902,
@@ -39,7 +40,7 @@ enum {
 struct Menubar {
 	int active, submenu, hoveredEntry, hoveredSubentry;
 	int selectedPalette, selectedContrast, selectedGhosting, selectedFlicker;
-	int selectedVolume, selectedAudioOutput;
+	int selectedVolume, selectedAudioOutput, selectedFastForwardSpeed;
 	bool muted, fullFramebuffer, memoryMap, condensedMemoryMap, vramMap;
 	bool systemState, lcdUartAy;
 };
@@ -51,6 +52,7 @@ void menubarToggleGame(struct Menubar* menubar);
 void menubarSetVideoSelection(struct Menubar* menubar, int palette, int contrast,
 	int ghosting, int flicker);
 void menubarSetAudioSelection(struct Menubar* menubar, int volume, int output, bool muted);
+void menubarSetFastForwardSpeed(struct Menubar* menubar, int speed);
 void menubarSetDebugSelection(struct Menubar* menubar, bool fullFramebuffer, bool memoryMap,
 	bool condensedMemoryMap, bool vramMap, bool systemState, bool lcdUartAy);
 int menubarMinimumWidth(void);
