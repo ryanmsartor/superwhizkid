@@ -164,12 +164,12 @@ jobs:
                 "deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports noble-security main universe" \
                 > /etc/apt/sources.list.d/armhf.list
               apt-get update
-              apt-get install -y --no-install-recommends python3 libsdl2-dev:armhf zlib1g-dev:armhf
+              apt-get install -y --no-install-recommends python3 zlib1g-dev:armhf
               cmake -S . -B build-standalone-armhf -DCMAKE_BUILD_TYPE=Release \
                 -DSUPERWHIZKID_STANDALONE=ON \
                 -DSUPERWHIZKID_SWK_BIOS_C=/src/build-bios/gamate_bios_swk_embedded.c \
-                -DSDL2_DIR=/usr/lib/arm-linux-gnueabihf/cmake/SDL2 \
-                -DCMAKE_C_FLAGS="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -idirafter /usr/include/arm-linux-gnueabihf"
+                -DSUPERWHIZKID_SDL2_ROOT=/opt/a30/arm-a30-linux-gnueabihf/sysroot/usr \
+                -DCMAKE_C_FLAGS="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard"
               cmake --build build-standalone-armhf --parallel "$(nproc)" --target superwhizkid-standalone
             '
           mkdir -p output/standalones

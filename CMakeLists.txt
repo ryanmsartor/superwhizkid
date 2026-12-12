@@ -75,7 +75,19 @@ add_test(NAME gamate-standalone-browser COMMAND gamatebrowsertest)
 
 option(SUPERWHIZKID_STANDALONE "Build the SDL2 standalone frontend" OFF)
 if(SUPERWHIZKID_STANDALONE)
-	find_package(SDL2 REQUIRED)
+	if(SUPERWHIZKID_SDL2_ROOT)
+		if(NOT EXISTS "${SUPERWHIZKID_SDL2_ROOT}/lib/libSDL2.so" OR
+			NOT EXISTS "${SUPERWHIZKID_SDL2_ROOT}/include/SDL2/SDL.h")
+			message(FATAL_ERROR "SDL2 library or headers not found under SUPERWHIZKID_SDL2_ROOT")
+		endif()
+		add_library(SDL2::SDL2 SHARED IMPORTED)
+		set_target_properties(SDL2::SDL2 PROPERTIES
+			IMPORTED_LOCATION "${SUPERWHIZKID_SDL2_ROOT}/lib/libSDL2.so"
+			INTERFACE_INCLUDE_DIRECTORIES
+				"${SUPERWHIZKID_SDL2_ROOT}/include;${SUPERWHIZKID_SDL2_ROOT}/include/SDL2")
+	else()
+		find_package(SDL2 REQUIRED)
+	endif()
 	if(NOT TARGET SDL2::SDL2)
 		add_library(SDL2::SDL2 INTERFACE IMPORTED)
 		set_target_properties(SDL2::SDL2 PROPERTIES
