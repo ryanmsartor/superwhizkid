@@ -86,6 +86,11 @@ static void testLcdPresentation(void) {
 	swkLcdPresentationRender(&presentation, frame, 0, output, palette);
 	assert(output[0] == palette[1]);
 	assert(!presentation.lcdSnap[0] && !presentation.flickerSnap[0]);
+	for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; ++i)
+		frame[i] = (uint16_t) (i & 3);
+	swkLcdPresentationRender(&presentation, frame, 0, output, palette);
+	for (size_t i = 0; i < GAMATE_WIDTH * GAMATE_HEIGHT; ++i)
+		assert(output[i] == palette[frame[i] & 3]);
 
 	swkLcdPresentationSetFilters(&presentation, 0, 128, 128);
 	assert(!swkLcdPresentationIsRaw(&presentation));

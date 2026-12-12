@@ -1260,6 +1260,48 @@ copied into the repository, build output, tests, or releases.
   covered all 487 delivered frames and matched exactly at `6C6C28E5` before and after. No external
   emulator implementation or source code informed these changes.
 
+### NEON presentation and LCD rendering experiments
+
+- The experiments ran on an AArch64 host. The direct synthetic and presentation harnesses used the
+  same C compiler flags (`-O3 -march=armv8-a+simd`); baseline and candidate game comparators both
+  used `-O3` with the toolchain's native AArch64 target. Inputs were deterministic, and reports
+  compared output hashes and serialized state. Reports and harnesses stayed under `/tmp`; local
+  user-supplied BIOS and cartridge files were read-only. No external emulator source or
+  implementation informed or was copied for this work.
+- **Flicker-only output completion — kept.** `reduceFlickerNeon()` already vectorized flicker
+  history, but its following level-buffer and palette-output pass was scalar. The candidate vector
+  stores eight levels and maps eight palette indices per iteration. Nine alternating 3,000-frame
+  flicker-only runs measured median times of 0.153731 seconds before and 0.078436 seconds after, a
+  48.66% median paired gain. Every pair matched both the output hash and full presentation-state
+  hash. The presentation test also compares filtered output and state against its scalar reference;
+  an added raw-mode assertion checks palette mapping for every framebuffer pixel.
+- **Raw palette table lookup — rejected.** Replacing the raw renderer's compare-and-select chain
+  with NEON byte-table lookups produced identical hashes, but nine alternating 30,000-frame pairs
+  measured median runtimes of 0.189759 seconds before and 0.188294 seconds after (0.77% by ratio of
+  medians; 1.07% median paired gain), with individual results fluctuating around zero. The extra
+  lookup path was not retained.
+- **Unaligned progressive LCD expansion — kept.** The core and snapshot renderers now form each
+  eight-pixel output group from one or two source bytes, avoiding scalar per-pixel extraction when
+  horizontal scroll starts inside a source byte. A synthetic active-LCD comparison covered all 256
+  horizontal scroll values and eight combinations of blanking, plane swap, window, and row
+  increment (2,048 cases); frame-buffer and LCD-accumulator hashes matched the scalar baseline.
+  Nine alternating 5,000-frame synthetic clock runs measured 0.567197 seconds before and 0.532031
+  seconds after (6.20% median runtime gain). More relevantly, a no-input 1,000-post-entry-frame
+  comparison covered all 62 local cartridges under UMC, Bit, and built-in SWK (186 pairs). Every
+  frame's video and audio hashes and each final serialized machine state matched. Median paired
+  runtime gains were 1.69% for UMC, 1.73% for Bit, and 1.83% for SWK; the combined median paired gain
+  was 1.76%. The one-pass timings showed 10 slower UMC cases, five slower Bit cases, and two slower
+  SWK cases. Seven-pair follow-ups for the four largest UMC outliers measured gains of 2.44%, 1.26%,
+  2.16%, and 1.69%, with exact output/state matches in every run. The complete 10-target CTest suite
+  passed.
+- **Head-to-head tile traversal reorder — rejected.** Making the 4×4 composition loop x-major rather
+  than y-major kept its scalar layout test exact and was faster in eight of nine 30,000-composition
+  pairs. The median saving was approximately 0.20 microseconds per composition, too small to justify
+  the extra tail-handling complexity for this optional view. The original traversal remains.
+
+  These results are specific to the tested AArch64 host and compiler. They do not establish gains on
+  other ARM CPUs, compiler versions, frontends, or workloads.
+
 ### Frontend archive loading
 
 - PKWARE, “ZIP File Format Specification,” APPNOTE version 6.3.3. URL: <https://www.pkware.com/documents/APPNOTE/APPNOTE-6.3.3.TXT>.
