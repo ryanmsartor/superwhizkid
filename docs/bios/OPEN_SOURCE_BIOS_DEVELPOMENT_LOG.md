@@ -6345,6 +6345,34 @@ updates were not traced. Wait-path timing varies with IRQ phase and callback wor
 changes during IRQ-spanning calls must not be attributed to `$F006` without separating callback
 effects.
 
+#### Catalog audit of `$F006` outputs
+
+Both local authentic BIOS revisions ran all 62 cartridge images for 2,000 post-entry frames per
+pair, with the `controller_cycle` input schedule repeated in the second 1,000 frames. All 124
+runs completed with pressed controller reads. Under each BIOS, 38 images reached this slot.
+The two BIOSes returned from 14,770 calls combined, including 1,338 uninterrupted calls. Calls
+still in progress at the frame limit are excluded from return observations. No link traffic was
+supplied.
+
+The temporary tracer followed registers, flags and `$00B` from each return until first read or
+overwrite, including later BIOS and interrupt execution. It treated stack saves separately from
+other reads and retained derived counts and comparison digests only. Both BIOSes were run as
+black boxes.
+
+| Output | First-use observations | Replacement contract |
+| --- | --- | --- |
+| `$00B=0` | Read before overwrite after 14,766 returns. Later waits, IRQ counter updates, and cartridge code consume the value. | Primary. Clear the counter. |
+| X/Y, D/I, S | Subsequent execution consumes X/Y and D/I. The observed returns balance S. | Preserve Y and D/I and balance S. Honor the IRQ callback ABI for X, which can change during a wait. |
+| A, C/Z/N and V | There were no non-save first reads before overwrite. A was first saved on 212 returns, C on 2, Z on 2, N on 2, and V on 6,832. | Secondary, subject to the replay evidence below. |
+
+All 76 BIOS/cartridge pairs that reached the slot were replayed through frame 2,000. Inverting
+A/C/N together, A/C/Z/N together, or V alone after each return matched their corresponding
+baselines in executed PCs, frame clocks, video, VRAM, non-stack RAM, AY registers and audio.
+The stack page was excluded because saved copies of altered values can remain there. This
+classification covers the exercised post-return paths. IRQ and callback work during waits and the
+42-clock ready path remain part of the service behavior.
+
+
 ### IRQ-gated counter wait: `$F009`
 
 The available completed-call report contains 4,070 balanced `$F009` calls across 41 titles, 2,035
@@ -6384,6 +6412,34 @@ restored, A returned zero, and S was restored. The previous unconditional X-pres
 therefore applies only to the uninterrupted/observed caller contexts, not arbitrary callbacks.
 The synthetic cartridge used the documented header identifier, but no commercial program or asset
 bytes.
+
+#### Catalog audit of `$F009` outputs
+
+Both local authentic BIOS revisions ran all 62 cartridge images for 2,000 post-entry frames per
+pair, with the `controller_cycle` input schedule repeated in the second 1,000 frames. All 124
+runs completed with pressed controller reads. Under each BIOS, 44 images reached this slot.
+The two BIOSes returned from 5,844 calls combined, including 66 uninterrupted calls. Calls
+still in progress at the frame limit are excluded from return observations. No link traffic was
+supplied.
+
+The temporary tracer followed registers, flags and `$00B` from each return until first read or
+overwrite, including later BIOS and interrupt execution. It treated stack saves separately from
+other reads and retained derived counts and comparison digests only. Both BIOSes were run as
+black boxes.
+
+| Output | First-use observations | Replacement contract |
+| --- | --- | --- |
+| `$00B=0` | Read before overwrite after 5,840 returns. Later waits, IRQ counter updates, and cartridge code consume the value. | Primary. Clear the counter. |
+| X/Y, D/I, S | Subsequent execution consumes X/Y and D/I. The observed returns balance S. | Preserve Y and D/I and balance S. Honor the IRQ callback ABI for X, which can change during a wait. |
+| A, C/Z/N and V | There were no non-save first reads before overwrite. A was first saved on 20 returns, C on 8, Z on 0, N on 0, and V on 3,092. | Secondary, subject to the replay evidence below. |
+
+All 88 BIOS/cartridge pairs that reached the slot were replayed through frame 2,000. Inverting
+A/C/N together, A/C/Z/N together, or V alone after each return matched their corresponding
+baselines in executed PCs, frame clocks, video, VRAM, non-stack RAM, AY registers and audio.
+The stack page was excluded because saved copies of altered values can remain there. This
+classification covers the exercised post-return paths. IRQ and callback work during waits and the
+42-clock ready path remain part of the service behavior.
+
 
 ### Two-plane VRAM zero-writer and LCD-control service: `$F00C`
 
