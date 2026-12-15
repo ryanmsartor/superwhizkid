@@ -70,27 +70,30 @@ nonzero value enables it. Cartridges that do not use link reception can make `$6
 
 Every observed direct entry is one of these 18 three-byte slots. Each linked slot leads to its
 authoritative detailed behavior, formulas, edge cases, and interruption notes in the development log.
+For refined slots, primary outputs form the replacement contract. Secondary outputs record authentic
+return behavior that the tested callers did not depend on. The linked evidence gives the scope of
+each audit.
 
-| Slot | Operation | Primary inputs | Primary outputs | Uninterrupted timing |
-| --- | --- | --- | --- | --- |
-| [`$F000`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#fixed-bitmap-writer-f000) | Fixed 64-byte bitmap writer | RAM `$015` LCD control | A/X/Y=`$38/$40/$20`; 64 VRAM writes | 3,278 clocks |
-| [`$F003`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#irq-gated-counter-wait-f003) | Wait until `$00B >= 8` | RAM `$00B` | A=`$00`; `$00B=0` | 42-clock ready path; otherwise `8-n` IRQs |
-| [`$F006`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#irq-gated-counter-wait-f006) | Wait until `$00B >= 5` | RAM `$00B` | A=`$00`; `$00B=0` | 42-clock ready path; otherwise `5-n` IRQs |
-| [`$F009`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#irq-gated-counter-wait-f009) | Wait until `$00B >= 24` | RAM `$00B` | A=`$00`; `$00B=0` | 42-clock ready path; otherwise `24-n` IRQs |
-| [`$F00C`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#two-plane-vram-zero-writer-and-lcd-control-service-f00c) | Clear both VRAM planes | RAM `$015` LCD control | A=`$40 \| $015`; X=`$00`; Y=`$C8` | 247,326 clocks |
-| [`$F00F`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#fixed-plane-0-rectangle-clear-f00f) | Clear fixed 31×25-byte plane-0 rectangle | RAM `$015` | A/X/Y=`$00`; 775 VRAM writes | 15,930 clocks |
-| [`$F012`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#fixed-height-tile-run-contract-f012) | Draw an eight-row glyph run | X/Y, descriptor pointer `$000-$001`, `$015` | VRAM glyph run; see contract | Per-selector formula in linked contract |
-| [`$F015`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#two-plane-bitmap-copy-contract-f015) | Copy a rectangle into both planes | X/Y, pointers `$000-$003`, `$015`, `$01C-$01D` | Two VRAM rectangles | `234 + columns*(132 + 76*rows) + page penalties` |
-| [`$F018`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#command-stream-tile-row-blitter-f018) | Draw a two-plane row/run command stream | Stream pointer `$000-$001`; plane bases `$006-$009` | Variable VRAM output | See linked contract |
-| [`$F01B`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#plane-0-row-run-stream-service-f01b) | Draw plane-0 row/run stream | Stream pointer `$000-$001`; `$015` | Plane-0 VRAM output | `15362 + 140*rows + 134*pairs + 18*(bytes-pairs) + penalties` |
-| [`$F01E`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#caller-supplied-two-plane-graphics-service-f01e) | Draw two-plane tile-literal stream | Stream pointer `$000-$001`; plane bases `$006-$009`; `$015` | Two-plane VRAM output | `144 + 260*rows + 392*selectors + data/penalty terms` |
-| [`$F021`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#plane-0-row-literal-stream-service-f021) | Draw plane-0 literal-row stream | Stream pointer `$000-$001`; `$015` | Plane-0 VRAM output | `15362 + 140*rows + 66*bytes + penalties` |
-| [`$F024`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#strided-ram-initializer-f024) | Initialize two fields in 16 records | D must be clear | 32 RAM bytes become `$FF`; A/Y=`$80`, X=`$00` | 824 clocks |
-| [`$F027`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#sprite-and-background-compositor-f027) | Redraw backgrounds and composite objects | Records `$021-$0A0`, graphics bases `$006-$009`, `$015` | VRAM plus scratch buffers | `6,326 + operation costs` |
-| [`$F02A`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#plane-0-rectangle-fill-f02a) | Fill plane-0 rectangle | A/X/Y, `$01C-$01D` | Rectangle filled with A | `126 + 58*columns + 18*columns*rows` |
-| [`$F02D`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#plane-1-rectangle-fill-f02d) | Fill plane-1 rectangle | A/X/Y, `$015`, `$01C-$01D` | Rectangle filled with A | `120 + 58*columns + 18*columns*rows` |
-| [`$F030`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#pseudorandom-state-transition-f030) | Advance 16-bit pseudorandom state | RAM `$012-$013` | A and `$012-$013` become next state; `$014` scratch | 174 clocks; 188 for zero input |
-| [`$F033`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#packed-digit-formatter-f033) | Format six packed nibbles | A/X/Y | `$0A1-$0A7`; A=`$06`, Y=first digit | `222 + 44*first`, with special cases in the linked contract |
+| Slot | Operation | Primary inputs | Primary outputs | Secondary outputs | Uninterrupted timing | Refined?
+| --- | --- | --- | --- | --- | --- | --- |
+| [`$F000`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#fixed-bitmap-writer-f000) | Fixed 64-byte bitmap writer | RAM `$015` LCD control | 64 VRAM writes in both planes; LCD display modes from `$015`; preserve D/I and balance stack | A/X/Y=`$38/$40/$20`; C/N/V=0, Z=1; final VRAM address `$128B`, plane and increment mode; RAM and stack residue | 3,278 clocks | Yes |
+| [`$F003`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#irq-gated-counter-wait-f003) | Wait until `$00B >= 8` | RAM `$00B` | A=`$00`; `$00B=0` | — | 42-clock ready path; otherwise `8-n` IRQs | No |
+| [`$F006`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#irq-gated-counter-wait-f006) | Wait until `$00B >= 5` | RAM `$00B` | A=`$00`; `$00B=0` | — | 42-clock ready path; otherwise `5-n` IRQs | No |
+| [`$F009`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#irq-gated-counter-wait-f009) | Wait until `$00B >= 24` | RAM `$00B` | A=`$00`; `$00B=0` | — | 42-clock ready path; otherwise `24-n` IRQs | No |
+| [`$F00C`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#two-plane-vram-zero-writer-and-lcd-control-service-f00c) | Clear both VRAM planes | RAM `$015` LCD control | A=`$40 \| $015`; X=`$00`; Y=`$C8` | — | 247,326 clocks | No |
+| [`$F00F`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#fixed-plane-0-rectangle-clear-f00f) | Clear fixed 31×25-byte plane-0 rectangle | RAM `$015` | A/X/Y=`$00`; 775 VRAM writes | — | 15,930 clocks | No |
+| [`$F012`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#fixed-height-tile-run-contract-f012) | Draw an eight-row glyph run | X/Y, descriptor pointer `$000-$001`, `$015` | VRAM glyph run; see contract | — | Per-selector formula in linked contract | No |
+| [`$F015`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#two-plane-bitmap-copy-contract-f015) | Copy a rectangle into both planes | X/Y, pointers `$000-$003`, `$015`, `$01C-$01D` | Two VRAM rectangles | — | `234 + columns*(132 + 76*rows) + page penalties` | No |
+| [`$F018`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#command-stream-tile-row-blitter-f018) | Draw a two-plane row/run command stream | Stream pointer `$000-$001`; plane bases `$006-$009` | Variable VRAM output | — | See linked contract | No |
+| [`$F01B`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#plane-0-row-run-stream-service-f01b) | Draw plane-0 row/run stream | Stream pointer `$000-$001`; `$015` | Plane-0 VRAM output | — | `15362 + 140*rows + 134*pairs + 18*(bytes-pairs) + penalties` | No |
+| [`$F01E`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#caller-supplied-two-plane-graphics-service-f01e) | Draw two-plane tile-literal stream | Stream pointer `$000-$001`; plane bases `$006-$009`; `$015` | Two-plane VRAM output | — | `144 + 260*rows + 392*selectors + data/penalty terms` | No |
+| [`$F021`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#plane-0-row-literal-stream-service-f021) | Draw plane-0 literal-row stream | Stream pointer `$000-$001`; `$015` | Plane-0 VRAM output | — | `15362 + 140*rows + 66*bytes + penalties` | No |
+| [`$F024`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#strided-ram-initializer-f024) | Initialize two fields in 16 records | D must be clear | 32 RAM bytes become `$FF`; A/Y=`$80`, X=`$00` | — | 824 clocks | No |
+| [`$F027`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#sprite-and-background-compositor-f027) | Redraw backgrounds and composite objects | Records `$021-$0A0`, graphics bases `$006-$009`, `$015` | VRAM plus scratch buffers | — | `6,326 + operation costs` | No |
+| [`$F02A`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#plane-0-rectangle-fill-f02a) | Fill plane-0 rectangle | A/X/Y, `$01C-$01D` | Rectangle filled with A | — | `126 + 58*columns + 18*columns*rows` | No |
+| [`$F02D`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#plane-1-rectangle-fill-f02d) | Fill plane-1 rectangle | A/X/Y, `$015`, `$01C-$01D` | Rectangle filled with A | — | `120 + 58*columns + 18*columns*rows` | No |
+| [`$F030`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#pseudorandom-state-transition-f030) | Advance 16-bit pseudorandom state | RAM `$012-$013` | A and `$012-$013` become next state; `$014` scratch | — | 174 clocks; 188 for zero input | No |
+| [`$F033`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#packed-digit-formatter-f033) | Format six packed nibbles | A/X/Y | `$0A1-$0A7`; A=`$06`, Y=first digit | — | `222 + 44*first`, with special cases in the linked contract | No |
 
 The labels describe measured effects rather than original firmware names. A replacement should
 implement the linked contract, not infer behavior from the short label alone.

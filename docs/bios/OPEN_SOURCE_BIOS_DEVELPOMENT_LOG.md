@@ -4040,7 +4040,7 @@ results throughout the matrix.
 | Property | Controlled contract |
 | --- | --- |
 | Input RAM | `$015` is the only non-stack RAM location read before it is written. It is the cached raw LCD-control value. |
-| Return | A/X/Y become `$38/$40/$20`; S is restored; status becomes `$22` for tested entry states. |
+| Return | A/X/Y become `$38/$40/$20`; S is restored; C/N/V clear and Z sets. The catalog calls preserve I and enter and return with D clear. P is `$22` or `$26` in those calls. |
 | Timing | 3,278 master clocks (1,639 CPU cycles), with no interrupt included. |
 | VRAM | 64 writes to 64 unique addresses; final address `$128B`. With a common initial fill, the final full-VRAM hash and changed-address extent were identical across all tested inputs and both BIOSes. |
 | LCD state | Writes cached control from `$015` while forcing row increment; the service's drawing sequence determines the final plane. Other cached mode bits remain effective. |
@@ -4053,6 +4053,47 @@ clean-room replacement must not copy that firmware-resident asset: it can use an
 authored image, or omit the drawing only after compatibility testing demonstrates that callers do not
 depend on the pixels. The observed `$015` dependency and LCD/VRAM side effects remain part of the ABI
 even if the replacement artwork differs.
+
+#### Catalog audit of `$F000` outputs
+
+The local user-supplied UMC/NCR and Bit Corporation BIOSes and all 62 cartridge images were run in
+Superwhizkid for 2,000 post-entry frames per pair. The comparator's `controller_cycle` schedule
+repeated in frames 1–1,000 and 1,001–2,000. All 124 pairs finished and registered controller reads
+with input pressed. Ten cartridge images called `$F000` under each BIOS. Both BIOSes completed 16
+calls each, of which 14 ran uninterrupted and two spanned a periodic IRQ. There was no link traffic.
+
+A temporary diagnostic paired the service entry and return by PC and stack depth. After each
+return it recorded the first instruction read or overwrite of A/X/Y and the individual CPU flags,
+tracked RAM and VRAM accesses by physical byte, and recorded LCD scanout and data-port state
+consumption. IRQ status pushes and dummy bus reads were identified separately. Reads by later
+services and interrupt handlers counted as well as reads by cartridge code. Each run continued
+through frame 2,000. Authentic firmware was executed as a black box. Only addresses, access counts,
+register summaries, and comparison digests were retained in temporary storage.
+
+| Output | Read before overwrite across 32 returns | Replacement contract |
+| --- | --- | --- |
+| 64 bitmap bytes | LCD scanout sampled all 64 on every return before any was overwritten. There were no CPU data reads of the bytes. | Keep the two-plane bitmap write and use independent artwork. |
+| LCD display modes from `$015` | The LCD consumed the returned blank, window, plane swap, and refresh stop settings on every return. | Keep the display modes and the LCD setup needed to draw the bitmap. |
+| Final VRAM address, plane selection, and increment mode | All 32 returns had these fields overwritten before the next use of the LCD data port. | Track the authentic final state as secondary. Row increment still matters during the blit. |
+| A, X, C, Z, N | Overwritten before a read on all 32 returns. | Secondary. |
+| Y | First read on four returns by the IRQ wrapper's register save in Mighty Tank and Vindicators, once per title under each BIOS. The other 28 overwrote it before a read. | Secondary based on the context saves and the Y perturbation below. |
+| V | First read on 14 returns by a status push in the IRQ wrapper. The other 18 overwrote it before a read. | Secondary based on the status saves and the V perturbation below. |
+| D and I | Subsequent CPU execution consumed both flags on all 32 returns. D was always clear. I matched its entry state and controlled IRQ delivery. | Preserve D and I. The sweep exercises D clear. |
+| RAM and stack residue | The 28 uninterrupted calls each wrote `$000-$003`, `$018-$019`, `$01C-$01F`, and five stack bytes. No read of those results was observed before overwrite or the end of the run. The four IRQ-spanning calls also left consumed IRQ and callback state at `$00B`, `$011`, and `$0B7`. | Balance the stack and retain live IRQ and callback effects. Treat the service's final scratch and stack contents as secondary. |
+
+In the 20 BIOS/cartridge pairs that reached the slot, follow-up replays inverted Y or V separately
+after every return. A third replay inverted A/X, C/Z/N, the final VRAM address, plane, and increment
+mode together. All three variants matched their corresponding baselines in the executed PC
+sequence, frame clocks, video, VRAM, non-stack RAM, AY registers, and audio through frame 2,000.
+The comparison excludes the stack page, including the bytes used to save Y or status. A fourth
+replay inverted all these outputs together with the ten service scratch bytes. All 20 pairs still
+matched when the comparison excluded those ten RAM bytes between the perturbation and the next
+write to each byte. Keeping those bytes in the comparison exposed the deliberate mutations while
+they remained in RAM.
+
+This classifies post-return outputs for the exercised paths. It leaves LCD write timing, in-call
+scratch and interrupt visibility, decimal-mode calls, and future callers outside the conclusion.
+The 3,278-master-clock uninterrupted baseline still applies.
 
 ### Packed-digit formatter: `$F033`
 
