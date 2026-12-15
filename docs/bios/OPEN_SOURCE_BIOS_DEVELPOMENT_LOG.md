@@ -6251,9 +6251,9 @@ current per-title comparison is in the
 
 ### IRQ-gated counter wait: `$F003`
 
-The validated report contains 7,424 `$F003` calls. Its 62 uninterrupted calls are evenly split
-between the two BIOS revisions and span 19 titles. Every uninterrupted call takes 42 master clocks
-and has the same register, RAM-write, status, and hardware-effect shape.
+The original 1,000-frame report contains 7,424 `$F003` calls. Its 62 uninterrupted calls are evenly
+split between the two BIOS revisions and span 19 titles. Every uninterrupted call takes 42 master
+clocks and has the same register, RAM-write, status, and hardware-effect shape.
 
 | Observable | Contract |
 | --- | --- |
@@ -6277,6 +6277,42 @@ context. Later call contexts were not individually perturbed. Wait-path timing v
 title-specific IRQ callback work; RAM and peripheral changes during IRQ-spanning calls must not be
 attributed to `$F003` without separating callback effects. The callback's intermediate counter
 updates were not traced directly.
+
+#### Catalog audit of `$F003` outputs
+
+The local user-supplied UMC/NCR and Bit Corporation BIOSes and all 62 cartridge images were run
+in Superwhizkid for 2,000 post-entry frames per pair. The comparator's `controller_cycle` schedule
+repeated in frames 1–1,000 and 1,001–2,000. All 124 runs passed with reads of pressed controller
+inputs. Under each BIOS, 37 cartridge images entered `$F003` 5,725 times. Of these calls, 5,718
+returned within the window, 606 took the 42-clock ready path, and seven were in progress at the
+cutoff. Bomb Blaster's alternate dump also had one call per BIOS whose entry counter already met
+the threshold and which took an IRQ before returning. No link traffic was supplied.
+
+The temporary tracer paired calls by return address and stack depth and followed the returned
+registers, individual flags, and physical RAM `$00B` through subsequent code. CPU operand reads,
+stack saves, and writes were recorded separately. Only derived addresses, counts, register
+summaries, and comparison digests were retained in temporary storage. Both BIOSes were executed as
+black boxes.
+
+| Output | First-use evidence across 11,436 returns | Replacement contract |
+| --- | --- | --- |
+| `$00B=0` | Read before rewrite on 11,432 returns. First readers were later BIOS waits, the IRQ counter update, and cartridge code in Dino Ball and Volcano Panic. Only four returns had a write first. | Primary. Clear the counter before returning. |
+| Z=1 | Tennis branched on Z immediately at `$891D` in 229 returns per BIOS. | Primary. Set Z before returning. |
+| A=`$00`, C=1, N=0 | The first A read was a BIOS stack save on 32 returns. The first C read was an IRQ-wrapper status save on four returns. N was overwritten before a read on every return. | Secondary, based on the separate A/C/N replay below. |
+| V preserved | The first V read was an IRQ-wrapper status save on 5,230 returns. | Secondary, based on the V replay below. |
+| X/Y, D/I, and S preserved | X/Y were subsequently used in both BIOS and cartridge code. Later arithmetic used D, IRQ delivery used I, and the paired returns restored S in every call. | Preserve X/Y and D/I and balance the stack. The catalog exercised D clear. |
+
+The first Tennis read occurred on the frame-722 ready return. Clearing only Z on that return
+changed the next PC from `$8932` to `$891F` under both BIOSes. In Dino Ball, changing only `$00B`
+from zero to eight on the frame-347 return changed execution in that frame under both BIOSes.
+
+All 74 BIOS/cartridge pairs that reached `$F003` were replayed through frame 2,000. Inverting A/C/N
+together after every return matched all 74 baselines. Inverting V alone also matched all 74.
+Adding Z to the A/C/N mutation changed only the two Tennis runs. The comparisons covered the
+executed PC sequence, frame clocks, video, VRAM, non-stack RAM, AY registers, and audio. The
+stack page was excluded from the digests because interrupt and service saves can leave copies
+of the changed values there. The classifications apply to the exercised post-return paths.
+The wait still has to allow IRQ and callback progress and preserve the timing of the ready path.
 
 ### IRQ-gated counter wait: `$F006`
 
