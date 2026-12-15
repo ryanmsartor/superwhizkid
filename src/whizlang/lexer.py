@@ -6,8 +6,10 @@
 
 from __future__ import annotations
 
+import argparse
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import Iterator
 
 
@@ -481,3 +483,28 @@ def tokenize(source: str) -> list[Token]:
 
 def scan(source: str) -> list[Token]:
 	return lex(source)
+
+
+def main() -> int:
+	parser = argparse.ArgumentParser(description="Print tokens from a WhizLang source file.")
+	parser.add_argument("source", type=Path, help="WhizLang source file")
+	args = parser.parse_args()
+
+	try:
+		with args.source.open(encoding="ascii", newline="") as source_file:
+			source = source_file.read()
+	except (OSError, UnicodeError) as error:
+		parser.exit(2, f"{parser.prog}: {error}\n")
+
+	invalid = False
+	for token in Lexer(source):
+		print(
+			f"{token.line}:{token.column} "
+			f"{token.kind.value:<12} {token.text!r} value={token.value!r}"
+		)
+		invalid |= token.kind is TokenType.INVALID
+	return 1 if invalid else 0
+
+
+if __name__ == "__main__":
+	raise SystemExit(main())

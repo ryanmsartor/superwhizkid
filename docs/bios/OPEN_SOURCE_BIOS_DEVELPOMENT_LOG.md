@@ -4258,6 +4258,32 @@ yet established, so the narrower name **strided RAM initializer** is retained. S
 loop arithmetic and result; no observed commercial call enters that mode, and D-set behavior is not
 part of the replacement contract.
 
+#### Catalog audit of `$F024` outputs
+
+Both local Bit and UMC BIOSes ran all 62 cartridge images for 2,000 post-entry frames each. The
+controller-cycle schedule repeated in the second 1,000 frames. All 124 baseline runs passed and
+registered pressed controller reads. The tracer observed 264 completed calls across 86
+BIOS/cartridge pairs, including ten calls spanning an IRQ. No calls remained open at the cutoff,
+and no link traffic was supplied.
+
+Every one of the 32 initialized record fields was read before rewrite after at least one return.
+Temporary post-return replays inverted the initialized fields together. Execution or output changed
+in 80 of the 86 caller pairs. One deliberately mutated UMC Fist of Thunder run reached unsupported
+opcodes; its unmodified run passed. Separate Bit and UMC replays in the 4-in-1 and Baseball found
+that changing either strided field group affected the run.
+
+Replays that inverted A/C/Z/N/V together matched all 86 baselines. Inverting X/Y together changed
+only Magic Jigsaw under both BIOSes. Separate Bit and UMC replays isolated Y as the dependency;
+inverting X alone matched. The service does not write LCD state. As a preservation control,
+inverting the inherited LCD address, plane and increment after return changed Myth of Asamia under
+both BIOSes; this does not attribute an LCD write to `$F024`.
+
+The replays compared executed PCs, frame clocks, video, VRAM, non-stack RAM, AY registers and audio
+through frame 2,000. Stack history was excluded and mutated record bytes were normalized until
+rewritten. Both authentic BIOSes were executed as black boxes. This classifies outputs for the
+exercised paths. D-set entry, link traffic and in-flight interrupt effects remain outside the
+return-value conclusion.
+
 ### Fixed plane-0 rectangle clear: `$F00F`
 
 `$F00F` is a fixed plane-0 VRAM rectangle clear. Logical plane/address coverage from the controlled
@@ -4376,6 +4402,28 @@ more general compression scheme; the earlier generic “decompressor” label is
 The operation is not fixed-size across software. First authentic calls from six representative titles
 range from 640 to 5,120 VRAM writes and 40,716 to 236,184 master clocks. The caller comparison below
 tests whether its parameter-block roles remain consistent across that variation.
+
+#### Catalog audit of `$F018` outputs
+
+Both local Bit and UMC BIOSes ran all 62 cartridge images for 2,000 post-entry frames, using the
+controller-cycle input schedule twice. All 124 runs passed. There were 220 completed calls across
+50 BIOS/cartridge pairs. The CPU read generated VRAM after 32 calls, while the LCD sampled it
+after 186 calls. Interrupt callbacks and display events can occur during the service.
+
+After every return, temporary replays inverted A/C/Z/N/V together or X/Y together. Both mutations
+matched their respective baselines across all 50 caller pairs through frame 2,000. The comparison
+covered executed PCs, frame clocks, video, VRAM, non-stack RAM, AY registers and audio. The stack
+page was excluded. A combined mutation of written pointer/scratch bytes and final LCD address,
+plane and increment differed in Mighty Tank and Vindicators under both BIOSes. Individual Bit
+replays attribute these differences to the RAM mutation. The trace records post-return reads of
+`$000-$001` in both games. The remaining scratch bytes had no observed post-return first reads
+before rewrite in the catalog. Retain the caller-visible stream pointer. Classify A/X/Y, C/Z/N/V,
+other scratch and final LCD address fields as secondary for replacement compatibility. This
+2,000-frame audit supersedes the earlier 60-frame audit's X/Y/V compatibility classification.
+
+Both authentic BIOSes were executed as black boxes. Input schedules, link traffic and paths outside
+the observation window remain untested. Exact in-flight state and timing remain separate service
+requirements.
 
 #### Caller parameter-word comparison
 
@@ -5341,6 +5389,31 @@ resolved from emulator observation. It reproduces all 36,518 uninterrupted authe
 found in cartridge read addresses, VRAM write addresses and planes, VRAM output, registers, status
 flags, or exact master-clock duration.
 
+#### Catalog audit of `$F012` outputs
+
+Both local Bit and UMC BIOSes ran all 62 cartridge images for 2,000 post-entry frames each, with
+the controller-cycle schedule repeated in the second half. All 124 pairs passed. No link traffic
+was supplied. Temporary replays compared the executed PC sequence, frame clocks, video, VRAM,
+non-stack RAM, AY registers and audio against each BIOS/cartridge baseline. Stack history was
+excluded, and perturbed scratch bytes were normalized until rewritten.
+
+The 2,000-frame campaign reached 60,260 completed calls. The display sampled written VRAM after
+25,608 calls, while the CPU read it after 1,178. Inverting A/C/Z/N/V together after every return
+matched all 96 BIOS/cartridge caller pairs through the end of the run. Inverting X/Y together
+changed six pairs, covering Baseball, Famous 7 and Kiki Inland under both BIOSes. Separate Bit
+replays attributed the Baseball change to X and the Famous 7 change to Y. Inverting written
+scratch and final LCD address/plane/increment together changed ten pairs. Isolated Bit replays
+showed increment-mode dependencies in Boom, Devil Castle, Fortress of Fierceness, Kiki Inland and
+Pipemania. No post-return first reads of the tracked scratch bytes were observed.
+
+Keep X and Y primary. Track A/C/Z/N/V and the scratch residue as secondary. This 2,000-frame
+audit supersedes the earlier 60-frame audit's V compatibility classification. Keep the LCD state
+in the contract while the remaining group differences are resolved.
+
+The classifications describe the exercised paths. In-flight scratch, callback
+interference, and event timing retain the separate requirements in the detailed contract. Both
+BIOSes were executed as black boxes.
+
 #### Calling convention
 
 | Input | Meaning |
@@ -5657,6 +5730,33 @@ source byte or inline argument.
 copy shape, baseline timing, bounded page-cross penalties, registers, status, stack convention, and
 unrelated hardware effects. It reports zero mismatches across all 38,790 available non-interrupted
 calls.
+
+#### Catalog audit of `$F015` outputs
+
+Both local Bit and UMC BIOSes ran all 62 cartridge images for 2,000 post-entry frames each, with
+the controller-cycle schedule repeated in the second half. All 124 pairs passed. No link traffic
+was supplied. Temporary replays compared the executed PC sequence, frame clocks, video, VRAM,
+non-stack RAM, AY registers and audio against each BIOS/cartridge baseline. Stack history was
+excluded, and perturbed scratch bytes were normalized until rewritten.
+
+The 2,000-frame campaign reached 77,616 completed calls. The display sampled written VRAM after
+67,889 calls, while the CPU read it after 1,104. Inverting A/C/Z/N/V together after every return
+matched all 98 BIOS/cartridge caller pairs through the end of the run. Inverting X/Y together
+changed four pairs, covering Fortress of Fierceness and One Million Whys under both BIOSes.
+Separate Bit replays attributed the Fortress change to Y and the One Million Whys change to both X
+and Y. Inverting written pointer/scratch and final LCD address/plane/increment together changed
+20 pairs. Separate Bit replays found a RAM mutation dependency in both Bomb Blaster images and
+increment-mode dependencies in several titles. The trace recorded reads of `$000-$001` after
+returns in both Bomb Blaster images and a read of `$000` in Famous 7 and One Million Whys.
+
+Keep X/Y, the returned pointer and the dimension inputs primary. Track A/C/Z/N/V and the non-input
+scratch residue as secondary. This 2,000-frame audit supersedes the earlier 60-frame audit's V
+compatibility classification. Keep the LCD state in the contract while the remaining group
+differences are resolved.
+
+The classifications describe the exercised paths. In-flight scratch, callback
+interference, and event timing retain the separate requirements in the detailed contract. Both
+BIOSes were executed as black boxes.
 
 #### Caller-required outputs and LDK follow-up
 
@@ -6109,6 +6209,34 @@ This is bounded execution evidence, not a universal caller-clobber guarantee. In
 and code outside the cartridge window are not independently covered as consumers; the recorded
 write set may include interrupt-handler writes; a window ends at the next `$F027` entry; and
 interrupt-context attribution is diagnostic rather than a proof about nested interrupts.
+
+#### Catalog audit of `$F027` outputs
+
+Both local Bit and UMC BIOSes ran all 62 cartridge images for 2,000 post-entry frames each, with
+the controller-cycle schedule repeated in the second half. All 124 baseline runs passed and
+registered pressed controller reads. The tracer recorded 13,324 completed calls across 66
+BIOS/cartridge pairs. Of these, 9,894 spanned an IRQ; eight additional calls remained open at the
+cutoff. No link traffic was supplied. The LCD sampled written VRAM after 10,974 returns, and the
+CPU read written VRAM after 8,518 returns.
+
+Replays inverted A/C/Z/N/V together after every return and matched all 66 baselines. Inverting X/Y
+together changed Box Forum and Nightmare of Santa Claus under both BIOSes. Separate Bit and UMC
+replays isolated Y for Box Forum and X for Nightmare. Inverting final LCD address, plane and
+increment together changed only Mars Voyage under both BIOSes. Separate replays found the final
+increment mode responsible; address and plane mutations matched.
+
+The post-return RAM trace recorded first reads before rewrite at `$39C-$3A3` in Tough Guy under
+both BIOSes. Inverting the tracked RAM writes together changed only that title under both BIOSes.
+Separating low scratch, the copied record at `$300-$307`, and the remaining compositor buffer
+located the effect in the buffer. Each of `$39C-$3A3` independently changed the Tough Guy replay
+under both BIOSes. No other tracked scratch address was read before rewrite in this campaign.
+These observations refine post-return output requirements; they do not remove in-flight scratch,
+LCD-write order, timing or interrupt requirements.
+
+The replays compared executed PCs, frame clocks, video, VRAM, non-stack RAM, AY registers and audio
+through frame 2,000. Stack history was excluded and mutated scratch bytes were normalized until
+rewritten. Both authentic BIOSes were executed as black boxes. Other input paths, link activity,
+and callbacks outside this campaign remain untested.
 
 #### Partial event timing
 
