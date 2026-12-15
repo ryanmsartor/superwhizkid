@@ -4286,6 +4286,28 @@ Both BIOS revisions produced identical register, RAM, VRAM, timing, and hardware
 rectangle's later software purpose is not yet established, so the contract names the measured VRAM
 operation without labeling it as a screen, font, sprite, or workspace clear.
 
+#### Catalog audit of `$F00F` outputs
+
+The local Bit and UMC BIOSes ran all 62 cartridge images for 2,000 post-entry frames each,
+with the controller-cycle schedule repeated in the second 1,000 frames. All 124 runs passed.
+Temporary diagnostic replays inverted returned fields after each completed call and compared
+executed PCs, frame clocks, video, VRAM, non-stack RAM, AY registers, and audio to the
+corresponding baseline through frame 2,000. The stack page was excluded, and mutated scratch
+was normalized until overwritten. Authentic firmware was executed as a black box. No link
+traffic was supplied.
+
+The 2,000-frame catalog audit observed 380 completed calls across 108 BIOS/cartridge pairs.
+The clear's bytes were read by the CPU after 80 calls. LCD scanout did not sample the cleared
+bytes before overwrite in this schedule. Baseball consumed returned A. A targeted Bit replay
+changed when A alone was inverted, while a combined C/Z/N/V mutation matched. Across all 108
+pairs, changing X/Y together matched the baseline. The BIOS and cartridge subsequently read
+`$018`, `$019`, and `$01C` in Riddle of the Ancient Tomb and `$0A8` in Fantasy Travel.
+Individual Bit replays changed when those values were inverted. QuizFighter and Tough Guy also
+changed when `$0A8` was inverted. The trace recorded no first read of `$01A` or `$01D`.
+Changing the final LCD increment mode alone changed Boom and Myth of Asamia in Bit replays. The combined scratch and LCD-address mutation changed 12 BIOS/cartridge pairs. Separately
+inverting the final address or plane matched all 12 baselines. Scratch mutations changed eight
+pairs, and increment-mode mutations changed four.
+
 ### Command-stream tile-row blitter: `$F018`
 
 Directly invoking `$F018` from cartridge-entry state does not supply the RAM parameter block it
@@ -6501,6 +6523,26 @@ follow-up below localizes the differences to pre-existing, unchanged stack bytes
 analysis explains the bit-6 stride in the emulator; physical-hardware validation remains open.
 Controlled calls mask IRQs to isolate the service; this does not imply that a replacement should
 suppress the IRQs that occur during authentic calls.
+
+#### Catalog audit of `$F00C` outputs
+
+The local Bit and UMC BIOSes ran all 62 cartridge images for 2,000 post-entry frames each,
+with the controller-cycle schedule repeated in the second 1,000 frames. All 124 runs passed.
+Temporary diagnostic replays inverted returned fields after each completed call and compared
+executed PCs, frame clocks, video, VRAM, non-stack RAM, AY registers, and audio to the
+corresponding baseline through frame 2,000. The stack page was excluded, and mutated scratch
+was normalized until overwritten. Authentic firmware was executed as a black box. No link
+traffic was supplied.
+
+The 2,000-frame catalog audit observed 604 completed calls across 122 BIOS/cartridge pairs.
+The CPU read cleared bytes after 176 calls, and the LCD sampled cleared bytes after 591 calls.
+Across all 122 pairs, changing A and C/Z/N/V together after each return matched the baseline.
+Changing X/Y together changed Famous 7 and One Million Whys under both BIOSes. Individual Bit
+replays showed that Famous 7 depends on Y and One Million Whys depends on both X and Y.
+No post-return read of the tracked `$01E` residue was observed. Changing the final LCD increment
+mode alone changed Bao Qing Tian and Boom in Bit replays. The combined scratch and LCD-address
+mutation changed four BIOS/cartridge pairs. Separately inverting the final address, plane or
+`$01E` matched all four baselines, while changing increment mode changed all four.
 
 #### `$F00C` executable contract
 
