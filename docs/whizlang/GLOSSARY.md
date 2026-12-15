@@ -6,6 +6,8 @@ This table collects the keywords and operators mentioned in [`WHIZLANG.md`](WHIZ
 |---------------------|----------|---------|------------------------|
 | `%` | Literal prefix | Prefixes a binary bitfield literal, as in `%00000000`. | [f8 Type](WHIZLANG.md#f8-type) |
 | `%=` | Assignment shortcut operator | Modulo assignment. | [Assignment Shortcut Operators](WHIZLANG.md#assignment-shortcut-operators) |
+| `$` | Numeric prefix | Starts a hexadecimal literal, as in `$FF0A`. | [Character and Number Encodings](WHIZLANG.md#character-and-number-encodings) |
+| `_` | Identifier and numeric separator | `_` may begin or occur within an identifier and may separate digits in a numeric literal. | [Underscore use](WHIZLANG.md#underscore-use) |
 | `&&` | Logical operator | Combines conditions with logical AND. | [Conditional Statements](WHIZLANG.md#conditional-statements), [if Statement](WHIZLANG.md#if-statement) |
 | `()` | Grouping syntax | Groups subexpressions to control evaluation order. | [Conditional Statements](WHIZLANG.md#conditional-statements), [if Statement](WHIZLANG.md#if-statement) |
 | `*` | Arithmetic operator | Multiplies values. | [Arithmetic Operators](WHIZLANG.md#arithmetic-operators) |
@@ -18,10 +20,12 @@ This table collects the keywords and operators mentioned in [`WHIZLANG.md`](WHIZ
 | `--` | Decrement operator | Decreases a byte value by 1. | [Increment and Decrement Operators](WHIZLANG.md#increment-and-decrement-operators) |
 | `-=` | Assignment shortcut operator | Subtraction assignment. | [Assignment Shortcut Operators](WHIZLANG.md#assignment-shortcut-operators) |
 | `..` | Range operator | Expresses a numeric range in a `for` loop; the upper bound is excluded. | [for Loop](WHIZLANG.md#for-loop) |
+| `.` | Fixed-point separator | Separates the whole and fractional parts of a fixed-point decimal literal, as in `10.5`. | [p8 and p16 Types](WHIZLANG.md#p8-and-p16-types) |
 | `/` | Arithmetic operator | Divides values. | [Arithmetic Operators](WHIZLANG.md#arithmetic-operators) |
 | `/=` | Assignment shortcut operator | Division assignment. | [Assignment Shortcut Operators](WHIZLANG.md#assignment-shortcut-operators) |
 | `:` | Block syntax | Terminates a control-flow block header. | [if Statement](WHIZLANG.md#if-statement), [while Loop](WHIZLANG.md#while-loop), [for Loop](WHIZLANG.md#for-loop) |
 | `;` | Comment syntax | Starts a comment that continues to the end of the line. | [Comments](WHIZLANG.md#comments) |
+| `;( ... )` | Block-comment syntax | Starts a multi-line comment and ends at the first closing parenthesis. | [Comments](WHIZLANG.md#comments) |
 | `<` | Comparison operator | Tests whether the left value is less than the right value. | [if Statement](WHIZLANG.md#if-statement) |
 | `<=` | Comparison operator | Tests whether the left value is less than or equal to the right value. | [if Statement](WHIZLANG.md#if-statement) |
 | `<>` | Alternative operator | Alternative for `!=`. | [if Statement](WHIZLANG.md#if-statement) |
@@ -33,8 +37,13 @@ This table collects the keywords and operators mentioned in [`WHIZLANG.md`](WHIZ
 | `[]` | Collection and index syntax | Creates or indexes a collection. | [Compound Types](WHIZLANG.md#compound-types), [arr Type](WHIZLANG.md#arr-type), [str Type](WHIZLANG.md#str-type) |
 | `'...'` | Character literal syntax | Delimits an ASCII character literal, as in `'A'`. | [Primitive Types](WHIZLANG.md#primitive-types), [Assignment Statements](WHIZLANG.md#assignment-statements) |
 | `"..."` | String literal syntax | Delimits a string literal, as in `"Hello"`. | [str Type](WHIZLANG.md#str-type) |
+| `\\` | Escape sequence | Represents a literal backslash in a character or string literal. | [Escape Sequences](WHIZLANG.md#escape-sequences) |
+| `\'` | Escape sequence | Represents a literal single quote in a character or string literal. | [Escape Sequences](WHIZLANG.md#escape-sequences) |
+| `\"` | Escape sequence | Represents a literal double quote in a character or string literal. | [Escape Sequences](WHIZLANG.md#escape-sequences) |
+| `\n` | Escape sequence | Represents a newline character in a character or string literal. | [Escape Sequences](WHIZLANG.md#escape-sequences) |
+| `\t` | Escape sequence | Represents a horizontal tab in a character or string literal. | [Escape Sequences](WHIZLANG.md#escape-sequences) |
 | `\|\|` | Logical operator | Combines conditions with logical OR. | [Conditional Statements](WHIZLANG.md#conditional-statements), [if Statement](WHIZLANG.md#if-statement) |
-| `\n` | Whitespace syntax | Represents a semantic line break in WhizLang source. | [Whitespace](WHIZLANG.md#whitespace) |
+| `0x` | Numeric prefix | Starts a hexadecimal literal, as in `0xFF0A`. | [Character and Number Encodings](WHIZLANG.md#character-and-number-encodings) |
 | `a` | Type alias | Alternative for `arr`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `arr` | Compound type | Fixed-size sequence of elements with the same type. | [Compound Types](WHIZLANG.md#compound-types), [arr Type](WHIZLANG.md#arr-type) |
 | `array` | Type alias | Alternative for `arr`. | [Compound Types](WHIZLANG.md#compound-types) |

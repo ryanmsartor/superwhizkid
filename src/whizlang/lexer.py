@@ -1,0 +1,483 @@
+# Copyright (c) 2026 Ry
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+"""A first-pass lexer for WhizLang source text."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+from typing import Iterator
+
+
+class LexicalError(ValueError):
+	"""Raised when the source contains an unterminated quoted literal."""
+
+	def __init__(self, message: str, line: int, column: int, offset: int) -> None:
+		super().__init__(f"{message} at line {line}, column {column}")
+		self.line = line
+		self.column = column
+		self.offset = offset
+
+
+class TokenType(str, Enum):
+	IDENTIFIER = "IDENTIFIER"
+	KEYWORD = "KEYWORD"
+	INTEGER = "INTEGER"
+	FIXED_POINT = "FIXED_POINT"
+	HEX_INTEGER = "HEX_INTEGER"
+	BINARY_INTEGER = "BINARY_INTEGER"
+	CHARACTER = "CHARACTER"
+	STRING = "STRING"
+	OPERATOR = "OPERATOR"
+	PUNCTUATION = "PUNCTUATION"
+	NEWLINE = "NEWLINE"
+	EOF = "EOF"
+	INVALID = "INVALID"
+
+
+@dataclass(frozen=True)
+class Token:
+	kind: TokenType
+	text: str
+	line: int
+	column: int
+	offset: int
+	value: object | None = None
+
+	@property
+	def lexeme(self) -> str:
+		return self.text
+
+	@property
+	def literal(self) -> object | None:
+		return self.value
+
+
+KEYWORDS = frozenset({
+	"a",
+	"arr",
+	"array",
+	"b1",
+	"b8",
+	"bool",
+	"byte",
+	"c8",
+	"char",
+	"const",
+	"d",
+	"dict",
+	"done",
+	"elif",
+	"else",
+	"f",
+	"f8",
+	"false",
+	"field",
+	"fixed",
+	"fixed8",
+	"for",
+	"fp",
+	"fp8",
+	"func",
+	"if",
+	"in",
+	"long",
+	"p8",
+	"p16",
+	"point",
+	"point8",
+	"return",
+	"s",
+	"s8",
+	"s16",
+	"sbyte",
+	"sint",
+	"slong",
+	"str",
+	"string",
+	"struct",
+	"sword",
+	"true",
+	"u8",
+	"u16",
+	"uint",
+	"void",
+	"while",
+	"word",
+})
+
+OPERATORS = frozenset({
+	"+=", "-=", "*=", "/=", "%=", "++", "--", "==", "!=", "<>", "<=", ">=",
+	"&&", "||", "..", "=",
+	"+", "-", "*", "/", "%", "<", ">",
+})
+
+PUNCTUATION = frozenset({
+	"(", ")", "[", "]", ",", ":", ";",
+})
+
+
+class Lexer:
+	"""Scan WhizLang source into tokens."""
+
+	def __init__(self, source: str, raise_errors: bool = False) -> None:
+		self.source = source
+		self.length = len(source)
+		self.position = 0
+		self.line = 1
+		self.column = 1
+		self.raise_errors = raise_errors
+
+	def lex(self) -> list[Token]:
+		return list(self)
+
+	def tokenize(self) -> list[Token]:
+		return self.lex()
+
+	def tokens(self) -> list[Token]:
+		return self.lex()
+
+	def __iter__(self) -> Iterator[Token]:
+		while True:
+			token = self.next_token()
+			yield token
+			if token.kind is TokenType.EOF:
+				break
+
+	def next_token(self) -> Token:
+		while self.position < self.length:
+			char = self.source[self.position]
+
+			if char in " \t\f\v":
+				self._advance()
+				continue
+
+			if char == "\r":
+				return self._newline()
+
+			if char == "\n":
+				return self._newline()
+
+			if char == ";":
+				if self._peek(1) == "(":
+					self._skip_block_comment()
+					continue
+				self._skip_line_comment()
+				continue
+
+			if char == "'":
+				return self._quoted_literal(TokenType.CHARACTER)
+
+			if char == '"':
+				return self._quoted_literal(TokenType.STRING)
+
+			if char == "$":
+				return self._hex_literal()
+
+			if char == "%" and self._peek(1) is not None and (
+				self._peek(1).isdigit() or self._peek(1) == "_"
+			):
+				return self._binary_literal()
+
+			if char.isascii() and char.isdigit():
+				if char == "0" and self._peek(1) in ("x", "X"):
+					return self._prefixed_hex_literal()
+				return self._number_literal()
+
+			if char.isascii() and (char.isalpha() or char == "_"):
+				return self._identifier()
+
+			return self._symbol()
+
+		return Token(
+			TokenType.EOF,
+			"",
+			self.line,
+			self.column,
+			self.position,
+			None,
+		)
+
+	def _advance(self, count: int = 1) -> str:
+		text = self.source[self.position:self.position + count]
+		for char in text:
+			self.position += 1
+			if char == "\n":
+				self.line += 1
+				self.column = 1
+			elif char == "\r":
+				pass
+			else:
+				self.column += 1
+		return text
+
+	def _peek(self, distance: int = 0) -> str | None:
+		position = self.position + distance
+		if position >= self.length:
+			return None
+		return self.source[position]
+
+	def _newline(self) -> Token:
+		line = self.line
+		column = self.column
+		offset = self.position
+		if self.source[self.position] == "\r":
+			if self._peek(1) == "\n":
+				text = "\r\n"
+				self._advance(2)
+			else:
+				text = self._advance()
+				self.line += 1
+				self.column = 1
+		else:
+			text = self._advance()
+		return Token(TokenType.NEWLINE, text, line, column, offset, text)
+
+	def _identifier(self) -> Token:
+		line = self.line
+		column = self.column
+		offset = self.position
+		start = self.position
+
+		while self.position < self.length:
+			char = self.source[self.position]
+			if char.isalnum() or char == "_":
+				self._advance()
+			else:
+				break
+
+		text = self.source[start:self.position]
+		if any(not char.isascii() for char in text):
+			return Token(TokenType.INVALID, text, line, column, offset, text)
+		normalized = text.lower()
+		if normalized in KEYWORDS:
+			return Token(TokenType.KEYWORD, text, line, column, offset, normalized)
+		if any(char.isdigit() for char in text):
+			return Token(TokenType.INVALID, text, line, column, offset, text)
+		return Token(TokenType.IDENTIFIER, text, line, column, offset, text)
+
+	def _number_literal(self) -> Token:
+		line = self.line
+		column = self.column
+		offset = self.position
+		start = self.position
+
+		while self.position < self.length:
+			char = self.source[self.position]
+			if char.isdigit() or char == "_":
+				self._advance()
+			else:
+				break
+
+		integer_text = self.source[start:self.position]
+		if self._peek() == ".":
+			self._advance()
+			while self.position < self.length:
+				char = self.source[self.position]
+				if char.isdigit() or char == "_":
+					self._advance()
+				else:
+					break
+			text = self.source[start:self.position]
+			fixed_text = text.replace("_", "")
+			return Token(TokenType.FIXED_POINT, text, line, column, offset, fixed_text)
+
+		text = integer_text
+		decimal_text = text.replace("_", "")
+		try:
+			value: int | str = int(decimal_text, 10)
+		except ValueError:
+			value = decimal_text
+		return Token(TokenType.INTEGER, text, line, column, offset, value)
+
+	def _hex_literal(self) -> Token:
+		line = self.line
+		column = self.column
+		offset = self.position
+		start = self.position
+		self._advance()
+
+		while self.position < self.length:
+			char = self.source[self.position]
+			if char in "0123456789abcdefABCDEF_" :
+				self._advance()
+			else:
+				break
+
+		text = self.source[start:self.position]
+		digits = text[1:].replace("_", "")
+		try:
+			value: int | str = int(digits, 16) if digits else text
+		except ValueError:
+			value = text
+		return Token(
+			TokenType.HEX_INTEGER if digits else TokenType.INVALID,
+			text,
+			line,
+			column,
+			offset,
+			value,
+		)
+
+	def _prefixed_hex_literal(self) -> Token:
+		line = self.line
+		column = self.column
+		offset = self.position
+		start = self.position
+		self._advance(2)
+
+		while self.position < self.length:
+			char = self.source[self.position]
+			if char in "0123456789abcdefABCDEF_" :
+				self._advance()
+			else:
+				break
+
+		text = self.source[start:self.position]
+		digits = text[2:].replace("_", "")
+		try:
+			value: int | str = int(digits, 16) if digits else text
+		except ValueError:
+			value = text
+		return Token(
+			TokenType.HEX_INTEGER if digits else TokenType.INVALID,
+			text,
+			line,
+			column,
+			offset,
+			value,
+		)
+
+	def _binary_literal(self) -> Token:
+		line = self.line
+		column = self.column
+		offset = self.position
+		start = self.position
+		self._advance()
+
+		while self.position < self.length:
+			char = self.source[self.position]
+			if char in "01_":
+				self._advance()
+			else:
+				break
+
+		text = self.source[start:self.position]
+		digits = text[1:].replace("_", "")
+		try:
+			value: int | str = int(digits, 2) if digits else text
+		except ValueError:
+			value = text
+		return Token(
+			TokenType.BINARY_INTEGER if digits else TokenType.INVALID,
+			text,
+			line,
+			column,
+			offset,
+			value,
+		)
+
+	def _quoted_literal(self, kind: TokenType) -> Token:
+		line = self.line
+		column = self.column
+		offset = self.position
+		start = self.position
+		quote = self._advance()
+		parts: list[str] = []
+
+		while self.position < self.length:
+			char = self.source[self.position]
+			if char == quote:
+				self._advance()
+				text = self.source[start:self.position]
+				return Token(kind, text, line, column, offset, "".join(parts))
+
+			if char == "\\":
+				self._advance()
+				if self.position >= self.length:
+					parts.append("\\")
+					break
+				escaped = self._advance()
+				escapes = {
+					"\\": "\\",
+					"'": "'",
+					'"': '"',
+					"n": "\n",
+					"t": "\t",
+				}
+				if escaped in escapes:
+					parts.append(escapes[escaped])
+				else:
+					parts.append("\\")
+					parts.append(escaped)
+				continue
+
+			if ord(char) > 127:
+				parts.append(char)
+				self._advance()
+				continue
+
+			parts.append(char)
+			self._advance()
+
+		text = self.source[start:self.position]
+		if self.raise_errors:
+			raise LexicalError(
+				f"unterminated {kind.value.lower()} literal",
+				line,
+				column,
+				offset,
+			)
+		return Token(TokenType.INVALID, text, line, column, offset, "".join(parts))
+
+	def _skip_line_comment(self) -> None:
+		self._advance()
+		while self.position < self.length:
+			char = self.source[self.position]
+			if char in "\r\n":
+				break
+			self._advance()
+
+	def _skip_block_comment(self) -> None:
+		self._advance(2)
+		while self.position < self.length:
+			if self.source[self.position] == ")":
+				self._advance()
+				break
+			self._advance()
+
+	def _symbol(self) -> Token:
+		line = self.line
+		column = self.column
+		offset = self.position
+
+		for length in (2, 1):
+			text = self.source[self.position:self.position + length]
+			if length == 2 and text in OPERATORS:
+				self._advance(2)
+				return Token(TokenType.OPERATOR, text, line, column, offset, text)
+			if length == 1 and text in OPERATORS:
+				self._advance()
+				return Token(TokenType.OPERATOR, text, line, column, offset, text)
+
+		char = self.source[self.position]
+		text = char
+		self._advance()
+		if char in PUNCTUATION:
+			return Token(TokenType.PUNCTUATION, text, line, column, offset, text)
+
+		return Token(TokenType.INVALID, text, line, column, offset, text)
+
+
+def lex(source: str) -> list[Token]:
+	return Lexer(source).lex()
+
+
+def tokenize(source: str) -> list[Token]:
+	return lex(source)
+
+
+def scan(source: str) -> list[Token]:
+	return lex(source)

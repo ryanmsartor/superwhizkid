@@ -3,9 +3,82 @@
 WhizLang (WL) is a high-level programming language designed specifically for creating games and other applications for the Bit Corporation Gamate.
 
 
+# Character and Number Encodings
+
+All WL source is assumed to be written in ASCII encoding.
+
+Numeric literals can be expressed in decimal, hexadecimal (prefixed with `$` or `0x`), or binary (prefixed with `%`) formats. Such representations must form complete bytes or words, e.g. `0xFF0A` or `%10101010`.
+
+WL keywords and identifiers are case-insensitive and must be separated by whitespace or other delimiters to be recognized correctly. The contents of character literals and string literals are treated as raw sequences of characters and **are** case-sensitive.
+
+## Whitespace
+
+Whitespace in WhizLang is used to separate tokens, but only the line break character (`\n`) is considered semantic. Indentation is not significant, and multiple spaces or tabs are treated as a single separator.
+
+```whizlang
+        arr u8 numbers = [1, 2, 3, 4, 5]
+    if numbers[0] == 1:
+numbers[1] += numbers[0]
+    else:
+            numbers[1] -= numbers[0]
+                        fi
+```
+above: valid WhizLang code despite being completely unhinged.
+
+
+Certain constructs - those terminated by a colon (such as `if` and `while` blocks) or any expression inside parentheses, can span multiple lines for better readability. The line breaks within these constructs are considered normal whitespace rather than statement delimiters.
+
+Alphanumeric characters across two different tokens must be separated by either whitespace or other characters (`()[],;:+-*/%&|!<>=`) to be recognized correctly.
+
+## Escape Sequences
+
+WL supports the following escape sequences within character and string literals. These sequences allow you to represent special characters that cannot be typed directly.
+
+| Escape | Description |
+|--------|-------------|
+| `\\`   | Backslash |
+| `\'`   | Single quote |
+| `\"`   | Double quote |
+| `\n`   | Newline |
+| `\t`   | Horizontal tab |
+
+## Underscore use
+
+In WL, underscores can be used within identifiers. For example, `my_variable` is a valid identifier. So is _myVariable.
+
+Underscores can also be used in numeric literals to improve readability. For example:
+
+```whizlang
+u16 big_num = 20_499
+```
+
+# Comments
+
+Comments in WL are denoted by a semicolon (`;`). Everything following the semicolon on the same line is considered a comment and is ignored by the compiler.
+
+EXAMPLE:
+```whizlang
+; this is a comment
+
+arr u8 numbers = [1, 2, 3]  ; this is also a comment
+
+; this is
+; a multi-line
+; comment
+
+;( this is
+   also a 
+   multi-line comment )
+```
+
+Multi-line comments can be created using the `;( ... )` syntax, as shown above. New code after the closing parenthesis will be treated as normal code, but best practice is to put it on a new line.
+
+
 # Variables and Constants
 
 In WL, variables are named storage locations in RAM, and as such can change during program execution.
+
+All variables' lengths must be known at compile time, as the compiler needs to allocate the appropriate amount of memory for them in RAM. The Gamate itself cannot dynamically allocate memory during program execution. All variables are global in scope except for the control variable of a `for` loop.
 
 Constants are similar, but in ROM, meaning their values must be known at compile time and cannot be changed during program execution. In the case of 1-byte constants, the compiler inlines their values rather than reading from a fixed ROM location.
 
@@ -14,6 +87,8 @@ Variable and constant names are identifiers that must begin with, and can only c
 Both must be declared with a type keyword before or at the time of their first use.
 
 Constants are declared using the `const` keyword followed by the type, while variables are declared using only the type.
+
+
 
 ## Types
 
@@ -102,13 +177,13 @@ f8 playerAbilities = [
 accessing individual bits (dict-style):
 ```whizlang
 if playerAbilities[jump]:
-    // do something
+    ; do something
 fi
 ```
 is equivalent to (array-style):
 ```whizlang
 if (playerAbilities[0]):
-    // do something
+    ; do something
 fi
 ```
 
@@ -129,6 +204,19 @@ playerAbilities[swim] = 1
 
 These types represent Boolean values. They hold literal 0 or 1, but can also be used with keywords `false` and `true`.
 
+#### `p8` and `p16` Types
+
+The `p8` and `p16` types represent fixed-point numbers with 8-bit and 16-bit precision, respectively. These types are useful for representing fractional numbers wherever those make more sense to the human reader. 
+
+EXAMPLE:
+
+declaration and assignment:
+```whizlang
+p8 smallNumber = 10.5
+p16 largeNumber = 1000.25
+```
+
+When assigning literal values to `p8` or `p16` variables, the compiler will automatically convert the literal to the appropriate fixed-point representation based on the type's precision, rounding as necessary.
 
 ## Assignment Statements
 
@@ -149,20 +237,6 @@ playerInitial = 'B'  ; playerInitial now holds 'B'
 
 An expression can be any valid combination of literals, variables, operators, and function calls that evaluates to a value compatible with the type of the variable on the left-hand side of the assignment.
 
-
-# Comments
-
-Comments in WL are denoted by a semicolon (`;`). Everything following the semicolon on the same line is considered a comment and is ignored by the compiler.
-
-EXAMPLE:
-```whizlang
-; this is a comment
-
-arr u8 numbers = [1, 2, 3]  ; this is also a comment
-
-; this is
-; a multi-line comment
-```
 
 # Arithmetic Operators
 
@@ -347,22 +421,6 @@ for num in numbers:
 done
 ```
 
-# Whitespace
-
-Whitespace in WhizLang is used to separate tokens, but only the line break character (`\n`) is considered semantic. Indentation is not significant, and multiple spaces or tabs are treated as a single separator.
-
-```whizlang
-        arr u8 numbers = [1, 2, 3, 4, 5]
-    if numbers[0] == 1:
-numbers[1] += numbers[0]
-    else:
-            numbers[1] -= numbers[0]
-                        fi
-```
-above: valid WhizLang code despite being completely unhinged.
-
-
-Certain constructs, such as the condition in an `if` statement or any expression inside parentheses, can span multiple lines for better readability. The line breaks within these constructs are considered normal whitespace rather than statement delimiters.
 
 # Functions
 
