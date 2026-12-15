@@ -5,7 +5,9 @@ WhizLang (WL) is a high-level programming language designed specifically for cre
 
 # Variables and Constants
 
-In WL, variables are named storage locations in RAM, and as such can change during program execution. Constants are similar, but in ROM, meaning their values must be known at compile time and cannot be changed during program execution.
+In WL, variables are named storage locations in RAM, and as such can change during program execution.
+
+Constants are similar, but in ROM, meaning their values must be known at compile time and cannot be changed during program execution. In the case of 1-byte constants, the compiler inlines their values rather than reading from a fixed ROM location.
 
 Variable and constant names are identifiers that must begin with, and can only contain, letters and underscores. They are not case-sensitive.
 
@@ -42,9 +44,9 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 
 | Type | Aliases | Description | Example |
 |------|---------|-------------|---------|
-| `arr`  | `array` | Sequence of elements of the same type | `arr u8 numbers = [1, 2, 3]` |
-| `str`  | `string` | Sequence of characters | `str name = "Hello"` |
-| `dict`  | `struct` | Sequence of elements of arbitrary type, indexed by keys | `dict playerStats = [u8 health = 100, p16 speed = 50.5, str name = "Alice"]` |
+| `arr`  | `a`, `array` | Sequence of elements of the same type | `arr u8 numbers = [1, 2, 3]` |
+| `str`  | `s`, `string` | Sequence of characters | `str name = "Hello"` |
+| `dict`  | `d`, `struct` | Sequence of elements of arbitrary type, indexed by keys | `dict playerStats = [u8 health = 100, p16 speed = 50.5, str name = "Alice"]` |
 
 ### Special Characteristics of Types
 
@@ -99,7 +101,7 @@ f8 playerAbilities = [
 
 accessing individual bits (dict-style):
 ```whizlang
-if (playerAbilities[jump]):
+if playerAbilities[jump]:
     // do something
 fi
 ```
@@ -123,3 +125,270 @@ to add a new bit to a field that hasn't yet had 8 bits defined:
 playerAbilities[swim] = 1
 ```
 
+#### `b8` and `b1` Types
+
+These types represent Boolean values. They hold literal 0 or 1, but can also be used with keywords `false` and `true`.
+
+
+## Assignment Statements
+
+Assignment statements in WhizLang are used to assign values to variables. The general syntax is:
+
+```whizlang
+variable = expression
+```
+
+The expression on the right-hand side is evaluated, and the result is stored in the variable on the left-hand side.
+
+EXAMPLE:
+
+```whizlang
+c8 playerInitial = 'A'
+playerInitial = 'B'  ; playerInitial now holds 'B'
+```
+
+An expression can be any valid combination of literals, variables, operators, and function calls that evaluates to a value compatible with the type of the variable on the left-hand side of the assignment.
+
+
+# Comments
+
+Comments in WL are denoted by a semicolon (`;`). Everything following the semicolon on the same line is considered a comment and is ignored by the compiler.
+
+EXAMPLE:
+```whizlang
+; this is a comment
+
+arr u8 numbers = [1, 2, 3]  ; this is also a comment
+
+; this is
+; a multi-line comment
+```
+
+# Arithmetic Operators
+
+WhizLang supports standard arithmetic operators for performing mathematical calculations. The primary arithmetic operators include:
+
+- `+` : addition
+- `-` : subtraction
+- `*` : multiplication
+- `/` : division
+- `%` : modulo (remainder after division)
+
+EXAMPLE:
+
+```whizlang
+u8 a = 10
+u8 b = 3
+u8 sum = a + b       ; sum is 13
+u8 difference = a - b ; difference is 7
+u8 product = a * b    ; product is 30
+u8 quotient = a / b   ; quotient is 3
+u8 remainder = a % b  ; remainder is 1
+```
+
+At present, WhizLang only supports arithmetic operations involving two or more variables if all the variables are of compatible types.
+
+## Shortcut Operators
+
+WhizLang supports shortcut operators for common arithmetic operations. These operators combine an arithmetic operation with assignment, allowing you to update the value of a variable more concisely.
+
+### Assignment Shortcut Operators
+
+The assignment shortcut operators include:
+
+- `+=` : addition assignment
+- `-=` : subtraction assignment
+- `*=` : multiplication assignment
+- `/=` : division assignment
+- `%=` : modulo assignment
+
+EXAMPLE:
+
+```whizlang
+u8 myNumber = 10
+myNumber += 5   ; myNumber is now 15
+myNumber -= 3   ; myNumber is now 12
+myNumber *= 2   ; myNumber is now 24
+myNumber /= 4   ; myNumber is now 6
+myNumber %= 4   ; myNumber is now 2
+```
+
+### Increment and Decrement Operators
+
+WhizLang also supports the increment (`++`) and decrement (`--`) operators, which increase or decrease the byte value of a variable by 1, respectively.
+
+EXAMPLE:
+
+```whizlang
+u8 myNumber = 10
+myNumber++   ; myNumber is now 11
+myNumber--   ; myNumber is now 10
+```
+
+```whizlang
+p8 myOtherNumber = 10.5
+myOtherNumber++   ; myOtherNumber is now 10.625
+```
+
+```whizlang
+c8 myChar = 'A'
+myChar++   ; myChar is now 'B'
+```
+
+
+# Conditional Statements
+
+## `if` Statement
+
+Conditional statements in WhizLang allow you to execute code based on certain conditions. The primary conditional statement is the `if` statement, which can be optionally followed by `else` for alternative execution paths.
+
+EXAMPLE:
+
+```whizlang
+c8 playerInitial = 'A'
+
+if playerInitial == 'A':
+    ; do something if the condition is true
+else:
+    ; do something if the condition is false
+fi
+```
+
+Multiple `if` - `else` statements can be chained using `elif` for additional conditions.
+
+EXAMPLE:
+
+```whizlang
+c8 playerInitial = 'A'
+
+if playerInitial == 'A':
+    ; do something if the condition is true
+elif playerInitial == 'B':
+    ; do something if the condition is true for 'B'
+else:
+    ; do something if none of the above conditions are true
+fi
+```
+
+Note that the condition being checked is not required to be enclosed in parentheses, but must be followed by a colon(`:`). It can be a `b8`, `b1`, or any expression that evaluates to a Boolean value.
+
+Comparison expressions may use the following operators:
+
+- `==` : equal to
+- `!=` or `<>` : not equal to
+- `<`  : less than
+- `>`  : greater than
+- `<=` : less than or equal to
+- `>=` : greater than or equal to
+
+Complex conditions can be created using the logical operators `&&` (and), `||` (or), and parentheses `()` to group expressions. These operators allow you to combine multiple Boolean expressions to form more sophisticated conditional checks.
+
+EXAMPLE:
+
+```whizlang
+const u8 min = 0
+const u8 xmax = 160
+const u8 ymax = 150
+arr u8 player_xy = [0, 0]
+arr u8 enemy_xy = [0, 0]
+
+if player_xy[0] == enemy_xy[0] && player_xy[1] == enemy_xy[1]:
+    ; do something if the player and enemy are at the same position
+elif player_xy[0] >= xmax || player_xy[0] <= min:
+    ; do something if the player's x-coordinate is greater than or equal to 160 or less than or equal to 0
+elif (player_xy[1] >= ymax || player_xy[1] <= min)
+         && (enemy_xy[1] >= ymax || enemy_xy[1] <= min):   
+    ; do something if the player's y-coordinate is greater than or equal to 150 or less than or equal to 0 and the enemy's y-coordinate is also out of bounds
+fi
+```
+
+Note that long conditional expressions can be split across multiple lines for better readability. The entire text between the conditional keyword (`if`, `elif`, `else`) and the colon (`:`) is considered part of the condition, so you can use line breaks and indentation as needed.
+
+## `while` Loop
+
+The `while` loop in WhizLang allows you to repeatedly execute a block of code as long as a specified condition evaluates to `true`. The condition is checked before each iteration, and the loop continues until the condition becomes `false`.
+
+EXAMPLE:
+
+```whizlang
+u8 counter = 0
+
+while counter < 5:
+    ; do something while the condition is true
+    counter = counter + 1
+done
+```
+
+Because the counter variable in the above example is treated as a first-class variable that is allocated by the compiler and never freed, it is preferable to use the `for` loop when the number of iterations is known in advance.
+
+## `for` Loop
+
+The `for` loop in WhizLang is used to iterate over a range of values or elements in a collection. It is particularly useful when the number of iterations is known in advance.
+
+Temporary variables used as loop counters or iterators are automatically managed by the compiler and do not require explicit allocation or deallocation. They are assumed to be `u8`.
+
+EXAMPLE:
+
+```whizlang
+for i in 0..5:
+    ; do something for each value of i from 0 to 4
+done
+```
+
+You can also iterate over elements in a collection, such as arrays or lists, using the `for` loop.
+
+EXAMPLE:
+
+```whizlang
+arr u8 numbers = [1, 2, 3, 4, 5]
+
+for num in numbers:
+    ; do something with each element in the array
+done
+```
+
+# Whitespace
+
+Whitespace in WhizLang is used to separate tokens, but only the line break character (`\n`) is considered semantic. Indentation is not significant, and multiple spaces or tabs are treated as a single separator.
+
+```whizlang
+        arr u8 numbers = [1, 2, 3, 4, 5]
+    if numbers[0] == 1:
+numbers[1] += numbers[0]
+    else:
+            numbers[1] -= numbers[0]
+                        fi
+```
+above: valid WhizLang code despite being completely unhinged.
+
+
+Certain constructs, such as the condition in an `if` statement or any expression inside parentheses, can span multiple lines for better readability. The line breaks within these constructs are considered normal whitespace rather than statement delimiters.
+
+# Functions
+
+Functions in WhizLang allow you to encapsulate a block of code and reuse it multiple times. Functions can take parameters and return values.
+
+Functions are declared using the `func` or `f` keyword, followed by the return type (if any), the function name, and the parameter list in parentheses, followed by a colon. The function body is then defined, and the function is closed with `done`.
+
+EXAMPLE:
+
+```whizlang
+func u8 add(u8 num_a, u8 num_b):
+    return num_a + num_b
+done
+
+u8 result = add(5, 3)   ; result is now 8
+```
+
+If a function is declared without a return type, it is assumed to return `void`. Returning a value from such a function is not allowed, and using such a function in an expression that expects a value is also not allowed.
+
+EXAMPLE:
+
+```whizlang
+f print_message():
+    ; print a message to the screen
+    ; no return value
+done
+
+print_message()
+```
