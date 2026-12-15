@@ -16,14 +16,14 @@ from whizlang.lexer import Lexer, TokenType, lex
 
 class WhizLangLexerTests(unittest.TestCase):
 	def test_keywords_aliases_and_case(self):
-		tokens = lex("CONST u8 U16 func F return void")
+		tokens = lex("CONST u8 U16 func F return void ENDFUNC ENDF")
 		self.assertEqual(
 			[token.kind for token in tokens[:-1]],
-			[TokenType.KEYWORD] * 7,
+			[TokenType.KEYWORD] * 9,
 		)
 		self.assertEqual(
 			[token.value for token in tokens[:-1]],
-			["const", "u8", "u16", "func", "f", "return", "void"],
+			["const", "u8", "u16", "func", "f", "return", "void", "endfunc", "endf"],
 		)
 
 	def test_numeric_literals(self):

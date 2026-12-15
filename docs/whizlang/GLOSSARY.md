@@ -59,6 +59,8 @@ This table collects the keywords and operators mentioned in [`WHIZLANG.md`](WHIZ
 | `done` | Control-flow keyword | Ends a `while` or `for` loop. | [while Loop](WHIZLANG.md#while-loop), [for Loop](WHIZLANG.md#for-loop) |
 | `elif` | Control-flow keyword | Begins an additional condition after `if` or a previous `elif`. | [if Statement](WHIZLANG.md#if-statement) |
 | `else` | Control-flow keyword | Begins the alternative block when preceding conditions are false. | [if Statement](WHIZLANG.md#if-statement) |
+| `endf` | Keyword alias | Alternative for `endfunc`; closes an `f` function. | [Functions](WHIZLANG.md#functions) |
+| `endfunc` | Control-flow keyword | Closes a `func` function. | [Functions](WHIZLANG.md#functions) |
 | `f` | Keyword alias | Alternative for `func`. | [Functions](WHIZLANG.md#functions) |
 | `f8` | Primitive type | Bitfield containing eight Boolean values. | [Primitive Types](WHIZLANG.md#primitive-types), [f8 Type](WHIZLANG.md#f8-type) |
 | `false` | Boolean keyword | Boolean false, represented by 0. | [b8 and b1 Types](WHIZLANG.md#b8-and-b1-types), [if Statement](WHIZLANG.md#if-statement), [while Loop](WHIZLANG.md#while-loop) |

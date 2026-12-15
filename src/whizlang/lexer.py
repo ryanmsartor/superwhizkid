@@ -73,6 +73,8 @@ KEYWORDS = frozenset({
 	"done",
 	"elif",
 	"else",
+	"endf",
+	"endfunc",
 	"f",
 	"f8",
 	"false",

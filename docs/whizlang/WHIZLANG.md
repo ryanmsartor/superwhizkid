@@ -426,14 +426,14 @@ done
 
 Functions in WhizLang allow you to encapsulate a block of code and reuse it multiple times. Functions can take parameters and return values.
 
-Functions are declared using the `func` or `f` keyword, followed by the return type (if any), the function name, and the parameter list in parentheses, followed by a colon. The function body is then defined, and the function is closed with `done`.
+Functions are declared using the `func` or `f` keyword, followed by the return type (if any), the function name, and the parameter list in parentheses, followed by a colon. The function body is then defined, and the function is closed with `endfunc` or `endf`.
 
 EXAMPLE:
 
 ```whizlang
 func u8 add(u8 num_a, u8 num_b):
     return num_a + num_b
-done
+endfunc
 
 u8 result = add(5, 3)   ; result is now 8
 ```
@@ -446,7 +446,7 @@ EXAMPLE:
 f print_message():
     ; print a message to the screen
     ; no return value
-done
+endf
 
 print_message()
 ```
