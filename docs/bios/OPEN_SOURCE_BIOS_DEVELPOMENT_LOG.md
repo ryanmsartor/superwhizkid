@@ -5872,6 +5872,38 @@ Excluding 394 interrupt-spanning calls leaves 9,020 uninterrupted calls. An adde
 reports zero mismatches for timing, register/status behavior, and unrelated AY/bank/UART activity.
 The only measured ROM read is the stacked cartridge `RTS` dummy address, not a semantic data read.
 
+#### Catalog audit of `$F02A` outputs
+
+Both local Bit and UMC BIOSes ran all 62 cartridge images for 2,000 post-entry frames each, with the
+controller-cycle input schedule repeated during frames 1,001–2,000. All 124 corrected baseline runs
+completed without unsupported opcodes and registered pressed controller reads. The trace observed
+13,953 completed calls across 74 BIOS/cartridge pairs; five calls were still open at frame 2,000 and
+are excluded from returned-output classification. The earlier pass without access-diagnostics hooks
+is discarded.
+
+The output boundary consists of the rectangle's VRAM writes, returned registers and status, the
+service-written scratch bytes `$018-$01A` and `$0A8`, and the final LCD address/plane/increment state.
+The tracer records the first caller read or overwrite after return. It recorded first reads of X in
+464 calls and Y in 524 calls, while a pairwise mutation of X/Y changed the full-window replay in the
+One Million Whys caller under both BIOSes. Mutating X alone and Y alone each reproduced that change.
+X=Y=0 are primary outputs.
+
+The `$0A8` plane selector was read before rewrite once per BIOS, in Fantasy Travel. Inverting `$0A8`
+alone changed that replay under both BIOSes; inverting `$018-$01A` alone did not. Keep `$0A8`
+primary. `$018-$01A` had no first read before rewrite. Inverting the final LCD address, plane and
+increment together changed none of the 74 caller-pair replays. Those LCD residue values and
+`$018-$01A` are secondary.
+
+Inverting A together with C/Z/N/V after each return matched all 74 caller-pair baselines. These
+returned values are secondary for the exercised paths. D/I preservation and stack balance remain
+primary service requirements. The rectangle's VRAM writes are the central primary effect; the trace
+recorded 2,695,928 writes, with 68,386 first CPU reads and 858,750 first LCD scan reads before the
+corresponding bytes were overwritten.
+
+The paired replays covered 2,000 frames and compared executed PCs, frame clocks, video, VRAM, non-stack
+RAM, AY registers and audio. No link traffic was supplied. This output classification describes the
+catalog and input schedule above; it does not claim every caller shape or callback boundary.
+
 ### Sprite and background compositor: `$F027`
 
 The validated completed-call report contains 7,026 `$F027` calls, evenly split between BIOS revisions.
@@ -6832,6 +6864,36 @@ the CPU, not a semantic cartridge parameter. `$F02D` therefore has no observed c
 reports. It derives dimensions independently from LCD/VRAM write counts, checks the timing equation,
 register/status behavior, and unrelated hardware effects, and emits no memory or firmware contents.
 It reports zero mismatches across all 207,504 currently available non-interrupted calls.
+
+#### Catalog audit of `$F02D` outputs
+
+Both local Bit and UMC BIOSes ran all 62 cartridge images for 2,000 post-entry frames each, with the
+controller-cycle input schedule repeated during frames 1,001–2,000. All 124 corrected baseline runs
+completed without unsupported opcodes and registered pressed controller reads. The trace observed
+155,082 completed calls across 66 BIOS/cartridge pairs, with none open at frame 2,000. The earlier
+pass without access-diagnostics hooks is discarded.
+
+The tracer records the first caller read or overwrite after return. It recorded first reads of X in
+627 calls and Y in 2,905 calls. Pairwise X/Y perturbation changed six full-window caller-pair replays:
+Baseball, Fortress of Fierceness, and Kiki Inland under both BIOSes. Individual perturbations show
+that X changes all six; Y changes only Fortress of Fierceness under both BIOSes. X=Y=0 remain primary
+outputs because each is required by at least one exercised caller.
+
+The `$0A8` plane selector was read before rewrite once per BIOS, in Fantasy Travel. Inverting `$0A8`
+alone changed that replay under both BIOSes; inverting `$018-$01A` alone did not. Keep `$0A8`
+primary. `$018-$01A` had no first read before rewrite and are secondary. Inverting the final LCD
+address, plane and increment together changed 14 of 66 caller-pair replays; retain those LCD outputs
+as primary.
+
+Inverting A together with C/Z/N/V after each return matched all 66 caller-pair baselines. These
+returned values are secondary for the exercised paths. D/I preservation and stack balance remain
+primary service requirements. The rectangle's VRAM writes are the central primary effect; the trace
+recorded 3,022,868 writes, with 341,214 first CPU reads and 1,097,007 first LCD scan reads before the
+corresponding bytes were overwritten.
+
+The paired replays covered 2,000 frames and compared executed PCs, frame clocks, video, VRAM, non-stack
+RAM, AY registers and audio. No link traffic was supplied. This output classification describes the
+catalog and input schedule above; it does not claim every caller shape or callback boundary.
 
 ### Remaining analysis
 
