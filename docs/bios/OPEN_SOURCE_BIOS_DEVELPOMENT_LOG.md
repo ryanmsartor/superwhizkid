@@ -4807,6 +4807,25 @@ service input.
 - The fixed-window campaigns do not prove that other titles never call `$F01B`.
 - Synthetic ROM streams were written only into the checker's private in-memory copy.
 
+#### Catalog audit of `$F01B` outputs
+
+Both local Bit and UMC BIOSes ran all 62 cartridge images for 2,000 post-entry frames each, with the
+controller-cycle schedule repeated during frames 1,001–2,000. All 124 baseline runs completed
+without unsupported opcodes and registered pressed controller reads. The trace observed 100
+completed calls across 50 BIOS/cartridge pairs, with none open at the cutoff.
+
+The primary service effect is its plane-0 clear and row/run VRAM output. The tracer recorded 80,040
+VRAM writes and 20,894 first CPU reads of those bytes before overwrite; no LCD scan read occurred
+before overwrite in this campaign. Returned A was never first-read before rewrite; X and Y were
+first-read in 14 and 18 calls, C in 2, and V in 32. Inverting A/C/Z/N/V together, X/Y together, the
+service-written `$001/$01A` bytes, or the final LCD address/plane/increment state changed none of the
+50 caller-pair replays. Those return values, pointer/scratch residue and final LCD state are secondary
+for this campaign. D/I preservation and stack balance remain primary service requirements.
+
+The perturbed replays covered 2,000 frames and compared executed PCs, frame clocks, video, VRAM,
+non-stack RAM, AY registers and audio. No link traffic was supplied. This classification is bounded
+to the observed catalog and controller-cycle schedule.
+
 ### Caller-supplied two-plane graphics service: `$F01E`
 
 The historical observations in this section are extended by the executable contract below.
@@ -5307,6 +5326,41 @@ caller-RAM scratch byte.
   other two titles unchanged. These exclude audio samples, AY phase and absolute master-clock
   equality and do not establish full gameplay or hardware equivalence.
 
+#### Catalog audit of `$F01E` outputs
+
+Both local Bit and UMC BIOSes ran all 62 cartridge images for 2,000 post-entry frames each, with the
+controller-cycle schedule repeated during frames 1,001–2,000. All 124 baseline runs completed
+without unsupported opcodes and registered pressed controller reads. The trace observed 240
+completed calls across 50 BIOS/cartridge pairs, with none open at the cutoff. Each call wrote the
+eight candidate output bytes `$000-$003` and `$018-$01B`.
+
+The two-plane VRAM stream is the primary service effect. The trace recorded 663,808 VRAM writes,
+23,796 first CPU reads, and 593,547 first LCD scan reads before overwrite. Post-return first reads
+occurred for A in 46 calls, X in 102, Y in 98, C in 46, and V in 132; N and Z were not first-read.
+The full-catalog mutation runs showed that X alone changes the One Million Whys replay under both
+BIOSes. Y alone changed none of the 50 caller pairs in this campaign. Flipping A/C/Z/N/V together,
+or each of those five fields individually, changed no caller-pair replay.
+
+The eight-byte RAM mutation changed Riddle of the Ancient Tomb under both BIOSes. The tracer found
+one first read of `$01B` per BIOS, and byte-isolated mutation confirmed `$01B` alone caused both
+changes; the other seven bytes had no first read before rewrite and their isolated mutations changed
+neither replay. Keep `$01B` primary; the remaining `$000-$003/$018-$01A` residue is secondary.
+
+Changing final LCD address, plane and increment together changed eight caller pairs: Famous 7,
+Hot Hero, One Million Whys, and QuizFighter under both BIOSes. Isolated mutations attribute all eight
+changes to the final increment-by-row mode. Changing final address or plane alone changed none.
+Keep the final LCD increment mode primary and address/plane residue secondary.
+
+The earlier 60-frame post-return sample reported Y and V effects in selected callers. The new
+2,000-frame controller-cycle replay did not reproduce those effects under independent Y or V
+mutation, while it confirmed X. This section records the newer campaign's classification for its
+tested schedule; the shorter sample remains historical evidence and does not establish behavior
+under this full-window run. D/I preservation and stack balance remain primary service requirements.
+
+All perturbation replays compared executed PCs, frame clocks, video, VRAM, non-stack RAM, AY registers
+and audio through frame 2,000. No link traffic was supplied. Other input schedules and callback
+programs remain outside this catalog classification.
+
 ### Plane-0 row-literal stream service: `$F021`
 
 `$F021` is fully defined for every observed calling context and for the synthetic edge classes
@@ -5434,6 +5488,25 @@ Interrupts:
 - D-set behavior lies outside all authentic calls and inherits the emulator's decimal arithmetic.
 - Non-terminating streams are not part of the contract.
 - The fixed campaigns do not prove that other titles never call `$F021`.
+
+#### Catalog audit of `$F021` outputs
+
+Both local Bit and UMC BIOSes ran all 62 cartridge images for 2,000 post-entry frames each, with the
+controller-cycle schedule repeated during frames 1,001–2,000. All 124 baseline runs completed
+without unsupported opcodes and registered pressed controller reads. The trace observed 128
+completed calls across 38 BIOS/cartridge pairs, with none open at the cutoff.
+
+The primary service effect is the plane-0 clear and literal-row VRAM output. The tracer recorded
+102,400 VRAM writes and 11,338 first CPU reads of those bytes before overwrite; no LCD scan read
+occurred before overwrite in this campaign. X and Y were first-read in 12 and 10 calls, and V in 70.
+Inverting A/C/Z/N/V together, X/Y together, the written `$001` pointer byte, or the final LCD
+address/plane/increment state changed none of the 38 caller-pair replays. These register, pointer and
+LCD-state return values are secondary for this campaign. D/I preservation and stack balance remain
+primary service requirements.
+
+The perturbation replays covered the full 2,000-frame schedule and compared executed PCs, frame
+clocks, video, VRAM, non-stack RAM, AY registers and audio. No link traffic was supplied. The
+classification is limited to this catalog and controller-cycle schedule.
 
 ### Fixed-height tile-run contract: `$F012`
 
