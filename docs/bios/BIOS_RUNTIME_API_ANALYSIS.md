@@ -93,7 +93,7 @@ each audit.
 | [`$F02A`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#plane-0-rectangle-fill-f02a) | Fill plane-0 rectangle | A/X/Y, `$01C-$01D` | Rectangle filled with A | — | `126 + 58*columns + 18*columns*rows` | No |
 | [`$F02D`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#plane-1-rectangle-fill-f02d) | Fill plane-1 rectangle | A/X/Y, `$015`, `$01C-$01D` | Rectangle filled with A | — | `120 + 58*columns + 18*columns*rows` | No |
 | [`$F030`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#pseudorandom-state-transition-f030) | Advance 16-bit pseudorandom state | RAM `$012-$013` | A and `$012-$013` become next state; `$014` scratch | — | 174 clocks; 188 for zero input | No |
-| [`$F033`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#packed-digit-formatter-f033) | Format six packed nibbles | A/X/Y | `$0A1-$0A7`; A=`$06`, Y=first digit | — | `222 + 44*first`, with special cases in the linked contract | No |
+| [`$F033`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#packed-digit-formatter-f033) | Format six packed nibbles | A/X/Y | `$0A1=$06`, six formatted characters in `$0A2-$0A7`; preserve D/I and balance stack | A=`$06`, X preserved, Y=first digit index; C/Z/N/V | `222 + 44*first`, with special cases in the linked contract | Yes |
 
 The labels describe measured effects rather than original firmware names. A replacement should
 implement the linked contract, not infer behavior from the short label alone.

@@ -4235,6 +4235,31 @@ Y-derived characters with the callback's Y digits, whereas an IRQ restored the o
 All 384 tests across both callback-Y values, three boundaries, both interrupt types, and all 32
 contexts matched. These are selected timing examples, not an exhaustive model of register clobber.
 
+#### Catalog audit of `$F033` outputs
+
+Both local Bit and UMC BIOSes ran all 62 cartridge images for 2,000 post-entry frames each, with
+the controller-cycle input schedule repeated in the second 1,000 frames. All 124 baseline runs
+passed and registered pressed controller reads. The tracer observed 2,902 completed calls across
+40 BIOS/cartridge pairs, including 26 calls spanning an IRQ. No calls remained open at the cutoff,
+and no link traffic was supplied.
+
+All seven output bytes `$0A1-$0A7` were read before rewrite in the catalog. In Boom, each byte
+was individually inverted after every return. Each of the seven mutations changed its 2,000-frame
+replay under both BIOSes. The seven-byte formatted result remains primary.
+
+Replays that inverted A/C/Z/N/V together or X/Y together after every return matched all 40
+BIOS/cartridge baselines. The trace observed no read of returned A, Z or N before overwrite. X was
+read after one Marauder return per BIOS; Y was saved by its IRQ wrapper. C and V were also first
+read in IRQ-wrapper status saves. The mutations provide evidence that these register and status
+results can be secondary for the exercised callers. I and D remain preserved and stack balance
+remains required.
+
+The replays compared executed PCs, frame clocks, video, VRAM, non-stack RAM, AY registers and audio
+through frame 2,000. Stack history was excluded and deliberately mutated output bytes were
+normalized until rewritten. Both authentic BIOSes were executed as black boxes. The classification
+covers the exercised paths; in-flight callback interference, other input schedules and link
+activity remain outside this post-return conclusion.
+
 ### Strided RAM initializer: `$F024`
 
 `$F024` is a fixed strided-RAM initializer when entered under the commercial calling convention with
