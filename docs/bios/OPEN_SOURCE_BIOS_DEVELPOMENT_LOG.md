@@ -4025,6 +4025,35 @@ synthetic states, every outer instruction boundary, entry P=`$20`, IRQ and NMI, 
 contexts, and both BIOSes, all 27,108 cases matched A, X, Y, S, P, and `$012-$014`. This covers
 one level of service reentry, not arbitrary asynchronous interrupt nesting.
 
+#### Catalog audit of `$F030` outputs
+
+Both local Bit and UMC BIOSes ran all 62 cartridge images for 2,000 post-entry frames each, with the
+controller-cycle schedule repeated during frames 1,001–2,000. All 124 baseline runs completed without
+unsupported opcodes and registered pressed controller reads. The trace observed 12,274 completed
+calls across 58 BIOS/cartridge pairs, with none open at the cutoff.
+
+The state bytes are caller-facing outputs: `$012` was first-read before rewrite in 12,236 calls and
+`$013` in 11,904. Inverting each byte separately after each return changed the full-window replay in
+54 and 48 caller pairs respectively; inverting both changed 54. A and carry are also primary: A was
+first-read in 9,444 calls and flipping it changed 40 pairs; C was first-read in 8,414 and flipping it
+changed 16. X and Y are preserved outputs used by some callers: their first reads occurred in 7,542
+and 8,038 calls, and independent X/Y mutations changed 10 and 16 pairs. Keep A, C, X, Y and the
+`$012-$013` next state primary, along with D/I preservation and stack balance.
+
+N and Z were first-read in six calls each, but inverting either flag alone changed none of the 58
+caller-pair replays, so both are secondary for this catalog. V was first-read in 24 calls and is
+preserved by the service, but inverting it alone also changed none of the 58 replays; retain its
+measured preservation in the contract while treating it as secondary output evidence. `$014` is
+written to the documented scratch value, but the trace found no first caller read before rewrite;
+inverting `$014` alone changed none of the 58 replays. `$014` is secondary. The transition still
+reads `$014` internally during the call as specified above; this classification concerns its
+returned value after service exit.
+
+Each perturbation replay covered the complete 2,000-frame input schedule and compared executed PCs,
+frame clocks, video, VRAM, non-stack RAM, AY registers and audio. No link traffic was supplied. This
+primary/secondary split reflects these observed paths and does not prove that every possible future
+caller ignores N/Z or `$014`.
+
 ### Fixed bitmap writer: `$F000`
 
 `gamatebiosprobe` boots an authentic BIOS and cartridge to the normal `$6020` entry boundary, changes
