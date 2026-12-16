@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Parse the initial WhizLang subset used by example1.wl into a JSON-friendly AST."""
+"""Parse a WhizLang subset into a JSON-friendly AST."""
 
 import argparse
 import json
@@ -70,7 +70,7 @@ class Parser:
 			body.append(self.statement())
 		return {'kind': 'program', 'body': body}
 
-	def declaration(self):
+	def declaration(self, parameter=False):
 		modifiers = []
 		while self.token.kind == TokenType.KEYWORD and self.token.text.lower() in MODIFIERS:
 			modifier = MODIFIERS[self.token.text.lower()]
@@ -82,10 +82,16 @@ class Parser:
 			self.error('expected data type in declaration')
 		type_name = self.token.text.lower()
 		self.pos += 1
+		element_type = None
+		if type_name in ('arr', 'array', 'a'):
+			if self.token.kind != TokenType.KEYWORD or self.token.text.lower() not in TYPES or self.token.text.lower() == 'void':
+				self.error('expected array element type')
+			element_type = self.token.text.lower()
+			self.pos += 1
 		name = self.name()
-		value = self.expression() if self.accept('=') else None
+		value = self.expression() if not parameter and self.accept('=') else None
 		return {'kind': 'declaration', 'name': name, 'type': type_name,
-			'constant': 'const' in modifiers, 'modifiers': modifiers, 'value': value}
+			'element_type': element_type, 'constant': 'const' in modifiers, 'modifiers': modifiers, 'value': value}
 
 	def statement(self):
 		word = self.token.text.lower()
@@ -97,13 +103,40 @@ class Parser:
 				self.pos += 1
 			name = self.name()
 			self.expect('(')
-			self.expect(')')
+			self.newlines()
+			parameters = []
+			if not self.accept(')'):
+				while True:
+					parameters.append(self.declaration(parameter=True))
+					self.newlines()
+					if self.accept(')'):
+						break
+					self.expect(',')
+					self.newlines()
 			self.expect(':')
 			self.line_end()
 			body = self.block(('endf', 'endfunc'))
 			self.pos += 1
 			self.line_end()
-			return {'kind': 'function', 'name': name, 'return_type': return_type, 'body': body}
+			return {'kind': 'function', 'name': name, 'return_type': return_type, 'parameters': parameters, 'body': body}
+		if word == 'if':
+			branches = []
+			while True:
+				self.pos += 1
+				condition = self.expression()
+				self.expect(':')
+				self.line_end()
+				branches.append({'condition': condition, 'body': self.block(('elif', 'else', 'fi'))})
+				if self.token.text.lower() != 'elif':
+					break
+			otherwise = None
+			if self.accept('else'):
+				self.expect(':')
+				self.line_end()
+				otherwise = self.block(('fi',))
+			self.expect('fi')
+			self.line_end()
+			return {'kind': 'if', 'branches': branches, 'else': otherwise}
 		if word == 'while':
 			self.pos += 1
 			condition = self.expression()
@@ -113,7 +146,14 @@ class Parser:
 			self.pos += 1
 			self.line_end()
 			return {'kind': 'while', 'condition': condition, 'body': body}
-		if word in MODIFIERS or word in TYPES:
+		if self.token.kind == TokenType.ASM_BLOCK:
+			result = {'kind': 'asm', 'body': self.token.value}
+			self.pos += 1
+		elif word == 'return':
+			self.pos += 1
+			value = None if self.token.kind in (TokenType.NEWLINE, TokenType.EOF) else self.expression()
+			result = {'kind': 'return', 'value': value}
+		elif word in MODIFIERS or word in TYPES:
 			result = self.declaration()
 		else:
 			target = self.expression()

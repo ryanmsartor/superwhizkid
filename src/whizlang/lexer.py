@@ -83,6 +83,7 @@ KEYWORDS = frozenset({
 	"f",
 	"f8",
 	"false",
+	"fi",
 	"field",
 	"fixed",
 	"fixed8",
