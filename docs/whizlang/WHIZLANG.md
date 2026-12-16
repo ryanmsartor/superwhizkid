@@ -648,7 +648,8 @@ recursive cycles involving overloaded functions. The compiler checks calls after
 overload; calls hidden inside inline assembly are not visible to that check.
 
 WhizLang functions do not promise to preserve CPU registers across calls. The compiler is
-responsible for keeping live WhizLang values available across a call. BIOS wrappers supply each
+responsible for keeping live WhizLang values available across a call. Generated functions return
+8-bit scalar values in A, and 16-bit scalar values with the low byte in A and the high byte in X. BIOS wrappers supply each
 service's required register and RAM inputs explicitly. Interrupt callbacks follow the separate
 [interrupt convention](MEMORY_ALLOCATION.md#interrupt-convention).
 

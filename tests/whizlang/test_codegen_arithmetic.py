@@ -60,6 +60,23 @@ class CompoundArithmeticTests(unittest.TestCase):
 					actual = values[0] | (values[1] << 8 if len(values) > 1 else 0)
 					self.assertEqual(actual, expected)
 			additional = [
+				('func u16 get():\n return 4660\nendfunc\nu16 value = get()\n', 'value', 2, 4660),
+				('func s16 get():\n return -300\nendfunc\ns16 value = get()\n', 'value', 2, 65236),
+				('func p16 get():\n return 1.5\nendfunc\np16 value = get()\n', 'value', 2, 384),
+				('func u16 get():\n return 300\nendfunc\nfunc u16 outer():\n return get() + 50\nendfunc\nu16 value = outer()\n', 'value', 2, 350),
+				('func u16 get():\n return 300\nendfunc\nfunc u16 twice(u16 number):\n return number * 2\nendfunc\nu16 value = twice(get())\n', 'value', 2, 600),
+				('u8 calls = 0\nfunc u16 get():\n calls++\n return 4660\nendfunc\nu16 value = get()\n', 'calls', 1, 1),
+				('u8 calls = 0\nfunc u16 get():\n calls++\n return 300\nendfunc\nu16 value = get() + get()\n', 'value', 2, 600),
+				('u8 calls = 0\nfunc u16 get():\n calls++\n return 300\nendfunc\nu16 value = get() + get()\n', 'calls', 1, 2),
+				('func u16 get():\n return 1234\nendfunc\narr u16 values = [0, 0]\nu8 idx = 1\nvalues[idx] = get()\nu16 value = values[idx]\n', 'value', 2, 1234),
+				('func u16 get():\n return 300\nendfunc\nu8 value = get() > 255\n', 'value', 1, 1),
+				('u8 calls = 0\nfunc u16 get():\n calls++\n return 4660\nendfunc\nu8 value = high_byte(get())\n', 'calls', 1, 1),
+				('u8 calls = 0\nfunc u8 get():\n calls++\n return 12\nendfunc\nu8 value = high_byte(get())\n', 'calls', 1, 1),
+				('func u16 get():\n return 4660\nendfunc\nu8 value = high_byte(get())\n', 'value', 1, 18),
+				('func u16 get():\n return 4660\nendfunc\nu8 value = low_byte(get())\n', 'value', 1, 52),
+				('u8 storage = 0\nfunc u16 address():\n return @storage\nendfunc\nu8 value = address() == @storage\n', 'value', 1, 1),
+				('func u16 get():\n return 256\nendfunc\nu8 value = 0\nif get():\n value = 1\nfi\n', 'value', 1, 1),
+				('func u8 get():\n return 255\nendfunc\nfunc u16 wide():\n return get()\nendfunc\nu16 value = wide()\n', 'value', 2, 255),
 				('u8 value = 0\nfor idx in 0..5:\n value += idx\nendfor\n', 'value', 1, 10),
 				('u8 value = 0\nfor idx in 5..2:\n value++\nendfor\n', 'value', 1, 0),
 				('u8 value = 0\nfor idx in 254..256:\n value++\nendfor\n', 'value', 1, 2),

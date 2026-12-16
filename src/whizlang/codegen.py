@@ -174,6 +174,7 @@ class Generator:
 			if name not in ('low_byte', 'high_byte') or byte: self.fail(node, 'unsupported built-in')
 			argument = node['arguments'][0]
 			if name == 'high_byte' and argument.get('inferred_type') in ('u8', 's8', 'p8', 'c8', 'b8', 'b1', 'f8'):
+				self.load(argument)
 				self.emit('\tlda #$00')
 			else: self.load(argument, 0 if name == 'low_byte' else 1)
 		elif kind == 'index':
@@ -185,8 +186,12 @@ class Generator:
 				if byte: self.emit('\ttxa')
 			elif byte == 0: self.binary(node)
 			else: self.fail(node, '8-bit expression has no high byte')
-		elif kind == 'call' and byte == 0:
+		elif kind == 'call':
 			self.call(node)
+			if byte:
+				if node.get('inferred_type') not in ('u16', 's16', 'p16'):
+					self.fail(node, '8-bit function result has no high byte')
+				self.emit('\ttxa')
 		else:
 			self.fail(node, f'unsupported {kind} expression')
 
@@ -480,6 +485,9 @@ class Generator:
 	def load_word(self, value, target_type):
 		"""Evaluate a word once, returning its low byte in A and high byte in X."""
 		type_name = value.get('inferred_type')
+		if value['kind'] == 'call' and type_name in ('u16', 's16', 'p16'):
+			self.call(value)
+			return
 		if value['kind'] == 'index' and type_name in ('u16', 's16', 'p16'):
 			self.index_pointer(value)
 			self.emit('\tldy #$00', f'\tlda (${self.scratch:02X}),y', '\tpha',
@@ -755,9 +763,11 @@ class Generator:
 		elif kind == 'asm': self.assembly(node)
 		elif kind == 'return':
 			if self.return_label is None: self.fail(node, 'return outside function')
-			if self.return_type not in ('void', 'u8', 's8', 'p8', 'c8', 'b8', 'f8'):
-				self.fail(node, 'only 8-bit return values are supported yet')
-			if node['value'] is not None: self.arithmetic_load(node['value'], 0, self.return_type)
+			if self.return_type not in ('void', 'u8', 's8', 'p8', 'c8', 'b8', 'f8', 'u16', 's16', 'p16'):
+				self.fail(node, 'only scalar return values are supported yet')
+			if node['value'] is not None:
+				if self.return_type in ('u16', 's16', 'p16'): self.load_word(node['value'], self.return_type)
+				else: self.arithmetic_load(node['value'], 0, self.return_type)
 			self.emit(f'\tjmp {self.return_label}')
 		elif kind == 'if':
 			end = self.label('if_end')
