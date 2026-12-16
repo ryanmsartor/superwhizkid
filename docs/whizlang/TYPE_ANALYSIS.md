@@ -13,14 +13,16 @@ same-arity overload; equal-ranked candidates produce an ambiguity error. String 
 literals select `str` and `c8` overloads respectively.
 
 The language reference does not yet define a complete conversion and overload ranking policy.
-For this initial pass, exact types rank ahead of numeric conversions; integer literals may match
-any numeric type in range, and incompatible compound types are errors. Conversions between
-numeric types and arithmetic combining different numeric types generate warnings. Integer
-literals matching multiple overloads equally are ambiguous. These are provisional compiler
-policies, not a complete specification of WhizLang's conversion rules.
+For this initial pass, exact types rank ahead of numeric conversions; numeric literals prefer the
+smallest matching type that represents them, and incompatible compound types are errors. Matching
+types of equal size can still be ambiguous. An 8-bit numeric value assigned to a 16-bit numeric
+destination produces a warning and zero-extends the high byte, including for signed sources; the
+syntax tree records this conversion. Assigning a 16-bit numeric value to an 8-bit destination is
+an error. Same-width conversions such as `c8` to `u8`, and arithmetic combining different numeric
+types, generate warnings. These are not a complete specification of conversion rules.
 
-This pass does not prove that every control path returns a value, validate fixed-point literal
-ranges, perform constant folding, validate all operators and conditions, enforce constant
+This pass does not prove that every control path returns a value, perform constant folding,
+validate all operators and conditions, enforce constant
 immutability, check selector encoding or string capacities, or generate code. Assembly remains
 opaque. The BIOS library currently produces a numeric conversion warning when assigning a `c8`
 selector to the `u8` descriptor array.

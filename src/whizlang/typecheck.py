@@ -5,6 +5,7 @@
 import argparse
 import json
 import sys
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 try:
@@ -17,6 +18,9 @@ except ImportError:
 NUMERIC = {'u8', 's8', 'u16', 's16', 'p8', 'p16', 'c8', 'b8', 'b1', 'f8'}
 RANGES = {'u8': (0, 255), 's8': (-128, 127), 'u16': (0, 65535),
 	's16': (-32768, 32767), 'c8': (0, 255), 'b8': (0, 1), 'b1': (0, 1), 'f8': (0, 255)}
+WIDTH = {name: (16 if name in ('u16', 's16', 'p16') else 8) for name in NUMERIC}
+FIXED_RANGES = {'p8': (Decimal('0'), Decimal('15.9375')),
+	'p16': (Decimal('0'), Decimal('255.99609375'))}
 
 
 class TypeChecker:
@@ -57,9 +61,24 @@ class TypeChecker:
 				value = node['operand'].get('value')
 				if isinstance(value, int) and node['operator'] == '-': value = -value
 			return not isinstance(value, int) or target[0] not in RANGES or RANGES[target[0]][0] <= value <= RANGES[target[0]][1]
-		if source[0] == 'fixed_literal' and target[0] in ('p8', 'p16'): return True
+		if source[0] == 'fixed_literal' and target[0] in FIXED_RANGES:
+			literal = node
+			sign = 1
+			if node.get('kind') == 'unary':
+				literal = node['operand']
+				if node['operator'] == '-': sign = -1
+			try:
+				value = Decimal(str(literal['value'])) * sign
+				return FIXED_RANGES[target[0]][0] <= value <= FIXED_RANGES[target[0]][1]
+			except (KeyError, InvalidOperation):
+				return True
 		if target[0] in NUMERIC and source[0] in NUMERIC:
-			if warn: self.warn(node, f"conversion from {source[0]} to {target[0]} may be unsafe")
+			if WIDTH[source[0]] > WIDTH[target[0]]: return False
+			if warn:
+				if WIDTH[source[0]] < WIDTH[target[0]]:
+					self.warn(node, f"conversion from {source[0]} to {target[0]} zero-extends the high byte")
+					node['conversion'] = {'kind': 'zero_extend', 'target_type': target[0]}
+				else: self.warn(node, f"conversion from {source[0]} to {target[0]} may be unsafe")
 			return True
 		return False
 
@@ -101,7 +120,11 @@ class TypeChecker:
 				self.fail(node, 'operator requires numeric operands')
 			if left[0] in NUMERIC and right[0] in NUMERIC and left != right:
 				self.warn(node, f"operation combines {left[0]} and {right[0]}")
-			result = ('b8', None) if node['operator'] in ('==', '!=', '<>', '<', '>', '<=', '>=', '&&', '||') else (right if left[0] in ('integer', 'fixed_literal') else left)
+			if left[0] in NUMERIC and right[0] in NUMERIC and WIDTH[right[0]] > WIDTH[left[0]]:
+				arithmetic_type = right
+			else:
+				arithmetic_type = right if left[0] in ('integer', 'fixed_literal') else left
+			result = ('b8', None) if node['operator'] in ('==', '!=', '<>', '<', '>', '<=', '>=', '&&', '||') else arithmetic_type
 		elif kind == 'call':
 			callee = node['callee']
 			args = node['arguments']
@@ -117,7 +140,8 @@ class TypeChecker:
 					func = self.symbols[symbol]
 					params = [self.decl_type(p) for p in func['parameters']]
 					if all(self.compatible(p, a, n, warn=False) for p, a, n in zip(params, argtypes, args)):
-						score = sum(p != a and a[0] not in ('integer', 'fixed_literal') for p, a in zip(params, argtypes))
+						score = sum((WIDTH[p[0]] if a[0] in ('integer', 'fixed_literal') and p[0] in WIDTH else
+							0 if p == a else 32) for p, a in zip(params, argtypes))
 						matches.append((score, symbol, func))
 				if not matches: self.fail(node, f"no matching overload for '{callee['name']}'")
 				matches.sort(key=lambda match: match[0])

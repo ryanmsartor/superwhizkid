@@ -169,7 +169,7 @@ Both must be declared with a type keyword before or at the time of their first u
 
 Constants are declared using the `const` keyword followed by the type, while variables are declared using only the type.
 
-Declarations using `const`, `zp`/`zeropage`, or `temp`/`t`/`local`/`scratch` must specify a data type after the modifiers. Omitting the type is a syntax error.
+Declarations using `const`, `zp`/`zeropage`, or `temp`/`t`/`local` must specify a data type after the modifiers. Omitting the type is a syntax error.
 
 
 ## Types
@@ -177,6 +177,13 @@ Declarations using `const`, `zp`/`zeropage`, or `temp`/`t`/`local`/`scratch` mus
 There are two broad categories of data types in WL: primitives (always 1 or 2 bytes long) and compound types (combinations of primitives, of arbitrary size).
 
 Types are not strictly enforced by the compiler, as long as the operations performed on them are valid for the underlying byte representation - however, an warning will be issued at compile timeif an operation is potentially unsafe or inconsistent with the declared type. For example, adding a `u8` to a `p8` would trigger a warning, even though the underlying bytes can be added without issue, whereas adding a `u8` to an `s` would throw an error, as an `s` is assumed to 
+
+Assigning an 8-bit value to a 16-bit numeric variable produces a warning and fills the high byte
+with zeroes, including when the source is signed. Assigning a 16-bit value to an 8-bit numeric
+variable is an error. Converting `c8` to `u8` continues to produce a warning.
+
+For function overloads, numeric literals prefer the smallest matching type that can represent the
+literal. Equally ranked matching types of the same size remain ambiguous.
 
 ### Primitive Types
 

@@ -30,9 +30,32 @@ class TypeAnalysisTests(unittest.TestCase):
 		_, warnings = analyze('u8 score = 1\np8 amount = 1.5\nu8 result = score + amount\n')
 		self.assertTrue(any('combines u8 and p8' in warning for warning in warnings))
 
-	def test_ambiguous_numeric_overloads(self):
+	def test_numeric_literal_prefers_smaller_overload(self):
 		source = 'func void show(u8 value):\nendfunc\nfunc void show(u16 value):\nendfunc\nshow(1)\n'
+		tree, _ = analyze(source)
+		self.assertEqual(tree['body'][2]['expression']['callee']['symbol'], tree['body'][0]['symbol'])
+		tree, _ = analyze(source.replace('show(1)', 'show(256)'))
+		self.assertEqual(tree['body'][2]['expression']['callee']['symbol'], tree['body'][1]['symbol'])
+
+	def test_width_conversion(self):
+		tree, warnings = analyze('s8 small = -1\nu16 wide = small\n')
+		self.assertTrue(any('zero-extends' in warning for warning in warnings))
+		self.assertEqual(tree['body'][1]['value']['conversion']['kind'], 'zero_extend')
+		for source in ('u16 wide = 1\nu8 small = wide\n',
+			'u16 wide = 1\nu8 small = 1\nsmall = wide\n',
+			'func u8 get():\nu16 wide = 1\nreturn wide\nendfunc\n'):
+			with self.subTest(source=source), self.assertRaises(SemanticError): analyze(source)
+
+	def test_same_width_literal_overloads_remain_ambiguous(self):
+		source = 'func void show(u8 value):\nendfunc\nfunc void show(s8 value):\nendfunc\nshow(1)\n'
 		with self.assertRaisesRegex(SemanticError, 'ambiguous overload'): analyze(source)
+
+	def test_fixed_literals_and_character_warning(self):
+		source = 'func void show(p8 value):\nendfunc\nfunc void show(p16 value):\nendfunc\nshow(20.0)\n'
+		tree, _ = analyze(source)
+		self.assertEqual(tree['body'][2]['expression']['callee']['symbol'], tree['body'][1]['symbol'])
+		_, warnings = analyze("c8 letter = 'A'\nu8 value = letter\n")
+		self.assertTrue(any('c8 to u8' in warning for warning in warnings))
 
 
 if __name__ == '__main__': unittest.main()
