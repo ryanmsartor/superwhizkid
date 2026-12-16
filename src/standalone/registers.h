@@ -8,10 +8,11 @@
 
 #include <SDL.h>
 
-enum {
-	STANDALONE_REGISTERS_PANEL_HEIGHT = 166,
-	STANDALONE_REGISTERS_MIN_WIDTH = 360
-};
+/* Default 8x16 layout values; use the runtime sizing functions below. */
+enum { STANDALONE_REGISTERS_PANEL_HEIGHT = 166, STANDALONE_REGISTERS_MIN_WIDTH = 360 };
+
+int standaloneRegistersPanelHeight(void);
+int standaloneRegistersMinimumWidth(void);
 
 void standaloneRegistersDrawSystem(SDL_Renderer* renderer, const struct Gamate* gamate,
 	SDL_Rect panel);

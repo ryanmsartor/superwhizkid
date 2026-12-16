@@ -9,6 +9,20 @@
 
 enum { REGISTER_ROWS = 8, REGISTER_FIELDS_PER_ROW = 4, REGISTER_VALUE_SIZE = 48 };
 
+static int registerHeaderHeight(void) {
+	return standaloneTerminusFontHeight() + 6;
+}
+
+int standaloneRegistersPanelHeight(void) {
+	int fontHeight = standaloneTerminusFontHeight();
+	return fontHeight + 9 + (REGISTER_ROWS - 1) * (fontHeight + 1) + fontHeight + 6;
+}
+
+int standaloneRegistersMinimumWidth(void) {
+	int width = 40 * standaloneTerminusFontWidth() + 32;
+	return width < 360 ? 360 : width;
+}
+
 struct RegisterField {
 	const char* label;
 	char value[REGISTER_VALUE_SIZE];
@@ -31,12 +45,12 @@ static void drawPanel(SDL_Renderer* renderer, SDL_Rect panel, const char* title)
 	SDL_RenderFillRect(renderer, &panel);
 	setColor(renderer, 87, 99, 116);
 	SDL_RenderDrawRect(renderer, &panel);
-	SDL_Rect heading = { panel.x + 1, panel.y + 1, panel.w - 2, 21 };
+	SDL_Rect heading = { panel.x + 1, panel.y + 1, panel.w - 2, registerHeaderHeight() - 1 };
 	setColor(renderer, 31, 37, 48);
 	SDL_RenderFillRect(renderer, &heading);
 	standaloneTerminusFontDrawText(renderer, title, panel.x + 8, panel.y + 3,
 		true, 241, 244, 249);
-	SDL_Rect divider = { panel.x + 1, panel.y + 22, panel.w - 2, 1 };
+	SDL_Rect divider = { panel.x + 1, panel.y + registerHeaderHeight(), panel.w - 2, 1 };
 	setColor(renderer, 87, 99, 116);
 	SDL_RenderFillRect(renderer, &divider);
 }
@@ -53,15 +67,17 @@ static void setField(struct RegisterField* field, const char* label,
 static void drawFields(SDL_Renderer* renderer, SDL_Rect panel,
 	const struct RegisterField rows[REGISTER_ROWS][REGISTER_FIELDS_PER_ROW],
 	const unsigned fieldCounts[REGISTER_ROWS]) {
-	int y = panel.y + 25;
+	int y = panel.y + registerHeaderHeight() + 3;
 	for (unsigned row = 0; row < REGISTER_ROWS; ++row) {
 		int x = panel.x + 8;
 		for (unsigned column = 0; column < fieldCounts[row]; ++column) {
 			const struct RegisterField* field = &rows[row][column];
-			standaloneTerminusFontDrawText(renderer, field->label, x, y + (int) row * 17,
+			standaloneTerminusFontDrawText(renderer, field->label,
+				x, y + (int) row * (standaloneTerminusFontHeight() + 1),
 				true, 224, 230, 238);
 			x += standaloneTerminusFontTextWidth(field->label);
-			standaloneTerminusFontDrawText(renderer, field->value, x, y + (int) row * 17,
+			standaloneTerminusFontDrawText(renderer, field->value,
+				x, y + (int) row * (standaloneTerminusFontHeight() + 1),
 				false, 224, 230, 238);
 			x += standaloneTerminusFontTextWidth(field->value) + 4;
 		}
@@ -75,7 +91,7 @@ static void drawRegisterChip(SDL_Renderer* renderer, const char* label, unsigned
 	snprintf(valueText, sizeof(valueText), "%0*X", (int) digits, value);
 	int labelWidth = standaloneTerminusFontTextWidth(labelText);
 	int width = labelWidth + standaloneTerminusFontTextWidth(valueText);
-	SDL_Rect chip = { *x, y, width + 8, 16 };
+	SDL_Rect chip = { *x, y, width + 8, standaloneTerminusFontHeight() };
 	setColor(renderer, red, green, blue);
 	SDL_RenderFillRect(renderer, &chip);
 	standaloneTerminusFontDrawText(renderer, labelText, chip.x + 4, chip.y,
@@ -88,7 +104,7 @@ static void drawRegisterChip(SDL_Renderer* renderer, const char* label, unsigned
 static void drawCpuRegisters(SDL_Renderer* renderer, SDL_Rect panel,
 	const struct GamateCpu* cpu) {
 	int x = panel.x + 8;
-	int y = panel.y + 25;
+	int y = panel.y + registerHeaderHeight() + 3;
 	standaloneTerminusFontDrawText(renderer, "CPU", x, y, true, 224, 230, 238);
 	x += standaloneTerminusFontTextWidth("CPU") + 8;
 	drawRegisterChip(renderer, "PC", cpu->pc, 4, &x, y, 47, 100, 153);

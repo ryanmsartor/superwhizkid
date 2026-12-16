@@ -15,6 +15,7 @@
 #include "memorymap.h"
 #include "vrammap.h"
 #include "registers.h"
+#include "terminus-font.h"
 
 #include <SDL.h>
 #include <ctype.h>
@@ -40,6 +41,7 @@ struct FrontendPreferences {
 	char biosPath[PATH_MAX];
 	unsigned volume, windowScale;
 	bool muted, memoryMap, memoryMapCondensed, vramMap, systemState, lcdUartAy;
+	enum StandaloneTerminusFontSize fontSize;
 	struct StandaloneControls controls;
 };
 
@@ -99,8 +101,8 @@ static unsigned displayHeight(const struct Config* config) {
 
 static int minimumContentWidth(unsigned contentWidth, bool statePanelsEnabled) {
 	int minimum = (int) contentWidth;
-	if (statePanelsEnabled && minimum < STANDALONE_REGISTERS_MIN_WIDTH)
-		minimum = STANDALONE_REGISTERS_MIN_WIDTH;
+	if (statePanelsEnabled && minimum < standaloneRegistersMinimumWidth())
+		minimum = standaloneRegistersMinimumWidth();
 	return minimum;
 }
 
@@ -140,19 +142,19 @@ static SDL_Rect gameDestinationRect(int windowWidth, int windowHeight, bool rese
 }
 
 static int memoryMapPanelWidth(const struct StandaloneMemoryMap* memoryMap) {
-	return standaloneMemoryMapIsEnabled(memoryMap) ? STANDALONE_MEMORY_MAP_WIDTH : 0;
+	return standaloneMemoryMapIsEnabled(memoryMap) ? standaloneMemoryMapWidth() : 0;
 }
 
 static int vramMapPanelWidth(const struct StandaloneVramMap* vramMap) {
-	return standaloneVramMapIsEnabled(vramMap) ? STANDALONE_VRAM_MAP_WIDTH : 0;
+	return standaloneVramMapIsEnabled(vramMap) ? standaloneVramMapWidth() : 0;
 }
 
 static int systemStatePanelHeight(bool enabled) {
-	return enabled ? STANDALONE_REGISTERS_PANEL_HEIGHT : 0;
+	return enabled ? standaloneRegistersPanelHeight() : 0;
 }
 
 static int lcdUartAyPanelHeight(bool enabled) {
-	return enabled ? STANDALONE_REGISTERS_PANEL_HEIGHT : 0;
+	return enabled ? standaloneRegistersPanelHeight() : 0;
 }
 
 static int minimumWindowWidth(const struct Config* config,
@@ -166,13 +168,18 @@ static int minimumWindowWidth(const struct Config* config,
 	return minimumWidth < gameMinimumWidth ? gameMinimumWidth : minimumWidth;
 }
 
+static int minimumWindowHeight(const struct Config* config, bool systemStateEnabled,
+	bool lcdUartAyEnabled) {
+	return (int) displayHeight(config) + MENUBAR_HEIGHT +
+		systemStatePanelHeight(systemStateEnabled) + lcdUartAyPanelHeight(lcdUartAyEnabled);
+}
+
 static void updateWindowMinimumSize(SDL_Window* window, const struct Config* config,
 	const struct StandaloneMemoryMap* memoryMap, const struct StandaloneVramMap* vramMap,
 	bool systemStateEnabled, bool lcdUartAyEnabled) {
 	SDL_SetWindowMinimumSize(window,
 		minimumWindowWidth(config, memoryMap, vramMap, systemStateEnabled, lcdUartAyEnabled),
-		(int) displayHeight(config) + MENUBAR_HEIGHT +
-		systemStatePanelHeight(systemStateEnabled) + lcdUartAyPanelHeight(lcdUartAyEnabled));
+		minimumWindowHeight(config, systemStateEnabled, lcdUartAyEnabled));
 }
 
 static int windowWidthForMapPanels(int windowWidth, int windowHeight, bool reserveMenuBar,
@@ -321,7 +328,8 @@ static void updateMenubarSelection(struct Menubar* menubar, const struct Config*
 	menubarSetDebugSelection(menubar, config->fullFramebuffer,
 		standaloneMemoryMapIsEnabled(memoryMap),
 		standaloneMemoryMapIsCondensed(memoryMap),
-		standaloneVramMapIsEnabled(vramMap), systemStateEnabled, lcdUartAyEnabled);
+		standaloneVramMapIsEnabled(vramMap), systemStateEnabled, lcdUartAyEnabled,
+		(int) preferences->fontSize);
 }
 
 static bool createDefaultConfigFile(const char* path, const char* defaults) {
@@ -383,6 +391,7 @@ static bool createPreferencesFile(const char* path) {
 		"memory_map = off\n"
 		"memory_map_condensed = off\n"
 		"vram_map = off\n"
+		"font_size = 8x16\n"
 		"system_state = off\n"
 		"lcd_uart_ay = off\n"
 		"keyboard_up = Up\n"
@@ -408,6 +417,21 @@ static char* trim(char* text) {
 
 static bool preferenceEnabled(const char* value) {
 	return !strcmp(value, "on") || !strcmp(value, "true") || !strcmp(value, "1");
+}
+
+static enum StandaloneTerminusFontSize fontSizeFromName(const char* value) {
+	if (!strcasecmp(value, "6x12")) return STANDALONE_TERMINUS_FONT_6X12;
+	if (!strcasecmp(value, "8x14")) return STANDALONE_TERMINUS_FONT_8X14;
+	if (!strcasecmp(value, "10x18")) return STANDALONE_TERMINUS_FONT_10X18;
+	if (!strcasecmp(value, "10x20")) return STANDALONE_TERMINUS_FONT_10X20;
+	return STANDALONE_TERMINUS_FONT_8X16;
+}
+
+static const char* fontSizeName(enum StandaloneTerminusFontSize size) {
+	static const char* const names[STANDALONE_TERMINUS_FONT_COUNT] = {
+		"6x12", "8x14", "8x16", "10x18", "10x20"
+	};
+	return size >= 0 && size < STANDALONE_TERMINUS_FONT_COUNT ? names[size] : "8x16";
 }
 
 static bool loadConfig(const char* path, struct Config* config) {
@@ -523,6 +547,8 @@ static bool loadPreferences(const char* path, struct FrontendPreferences* prefer
 			preferences->memoryMapCondensed = preferenceEnabled(value);
 		} else if (!strcmp(key, "vram_map")) {
 			preferences->vramMap = preferenceEnabled(value);
+		} else if (!strcmp(key, "font_size")) {
+			preferences->fontSize = fontSizeFromName(value);
 		} else if (!strcmp(key, "system_state")) {
 			preferences->systemState = preferenceEnabled(value);
 		} else if (!strcmp(key, "lcd_uart_ay")) {
@@ -568,6 +594,7 @@ static bool savePreferences(const char* path, const struct FrontendPreferences* 
 		"memory_map = %s\n"
 		"memory_map_condensed = %s\n"
 		"vram_map = %s\n"
+		"font_size = %s\n"
 		"system_state = %s\n"
 		"lcd_uart_ay = %s\n",
 		preferences->lastRomDirectory, preferences->biosPath, preferences->volume,
@@ -575,6 +602,7 @@ static bool savePreferences(const char* path, const struct FrontendPreferences* 
 		preferences->memoryMap ? "on" : "off",
 		preferences->memoryMapCondensed ? "on" : "off",
 		preferences->vramMap ? "on" : "off",
+		fontSizeName(preferences->fontSize),
 		preferences->systemState ? "on" : "off",
 		preferences->lcdUartAy ? "on" : "off") >= 0;
 	for (int action = 0; ok && action < SWK_CONTROL_COUNT; ++action) {
@@ -1040,12 +1068,14 @@ int main(int argc, char** argv) {
 	if (!optPath) optPath = defaultOptPath;
 	struct Config config = { .contrast = 8, .custom = {
 		{31, 63, 31}, {21, 42, 21}, {10, 21, 10}, {0, 0, 0}, {0, 0, 0} } };
-	struct FrontendPreferences preferences = { .volume = 100, .windowScale = 4 };
+	struct FrontendPreferences preferences = { .volume = 100, .windowScale = 4,
+		.fontSize = STANDALONE_TERMINUS_FONT_8X16 };
 	snprintf(preferences.biosPath, sizeof(preferences.biosPath), "builtin");
 	standaloneControlsInit(&preferences.controls);
 	bool configOk = createOptionFile(optPath) && loadConfig(optPath, &config) &&
 		createPreferencesFile(confPath) && loadPreferences(confPath, &preferences);
 	if (!configOk) return 1;
+	standaloneTerminusFontSetSize(preferences.fontSize);
 	bool systemStateEnabled = hasSystemStateArg ? true : preferences.systemState;
 	bool lcdUartAyEnabled = hasLcdUartAyArg ? true : preferences.lcdUartAy;
 	standaloneControlsSetTapLatch(&preferences.controls, config.tapLatch);
@@ -1395,7 +1425,7 @@ int main(int argc, char** argv) {
 				SDL_GetMouseState(&mouseX, &mouseY);
 				int panelTop = !fullscreen || menubarIsOpen(&menubar) || mouseY < MENUBAR_HEIGHT ?
 					MENUBAR_HEIGHT : 0;
-				SDL_Rect mapRect = { 0, panelTop, STANDALONE_MEMORY_MAP_WIDTH,
+				SDL_Rect mapRect = { 0, panelTop, memoryMapPanelWidth(&memoryMap),
 					windowHeight - panelTop };
 				if (standaloneMemoryMapHandleEvent(&memoryMap, &event, mapRect, mouseX, mouseY))
 					continue;
@@ -1508,7 +1538,7 @@ int main(int argc, char** argv) {
 				} else if (action == MENUBAR_ACTION_DEBUG_MEMORY_MAP) {
 					bool wasEnabled = standaloneMemoryMapIsEnabled(&memoryMap);
 					int oldLeftWidth = memoryMapPanelWidth(&memoryMap);
-					int newLeftWidth = wasEnabled ? 0 : STANDALONE_MEMORY_MAP_WIDTH;
+					int newLeftWidth = wasEnabled ? 0 : standaloneMemoryMapWidth();
 					int rightWidth = vramMapPanelWidth(&vramMap);
 					if (fullscreen) {
 						windowedWidth = windowWidthForMapPanels(windowedWidth, windowedHeight,
@@ -1540,7 +1570,7 @@ int main(int argc, char** argv) {
 					bool wasEnabled = standaloneVramMapIsEnabled(&vramMap);
 					int leftWidth = memoryMapPanelWidth(&memoryMap);
 					int oldRightWidth = vramMapPanelWidth(&vramMap);
-					int newRightWidth = wasEnabled ? 0 : STANDALONE_VRAM_MAP_WIDTH;
+					int newRightWidth = wasEnabled ? 0 : standaloneVramMapWidth();
 					if (fullscreen) {
 						windowedWidth = windowWidthForMapPanels(windowedWidth, windowedHeight,
 							true, leftWidth, leftWidth, oldRightWidth, newRightWidth,
@@ -1605,6 +1635,29 @@ int main(int argc, char** argv) {
 				} else if (action >= MENUBAR_ACTION_MAX_FF_SPEED_BASE &&
 					action < MENUBAR_ACTION_MAX_FF_SPEED_BASE + 6) {
 					config.maxFastForwardSpeed = (unsigned) (action - MENUBAR_ACTION_MAX_FF_SPEED_BASE);
+				} else if (action >= MENUBAR_ACTION_FONT_BASE &&
+					action < MENUBAR_ACTION_FONT_BASE + STANDALONE_TERMINUS_FONT_COUNT) {
+					int oldTopHeight = systemStatePanelHeight(systemStateEnabled);
+					int oldBottomHeight = lcdUartAyPanelHeight(lcdUartAyEnabled);
+					preferences.fontSize = (enum StandaloneTerminusFontSize)
+						(action - MENUBAR_ACTION_FONT_BASE);
+					standaloneTerminusFontSetSize(preferences.fontSize);
+					int newTopHeight = systemStatePanelHeight(systemStateEnabled);
+					int newBottomHeight = lcdUartAyPanelHeight(lcdUartAyEnabled);
+					if (!fullscreen) SDL_GetWindowSize(window, &windowWidth, &windowHeight);
+					if (!fullscreen) windowedWidth = windowWidth;
+					windowedHeight = (fullscreen ? windowedHeight : windowHeight) +
+						newTopHeight + newBottomHeight - oldTopHeight - oldBottomHeight;
+					updateWindowMinimumSize(window, &config, &memoryMap, &vramMap,
+						systemStateEnabled, lcdUartAyEnabled);
+					int minimumWidth = minimumWindowWidth(&config, &memoryMap, &vramMap,
+						systemStateEnabled, lcdUartAyEnabled);
+					if (windowedWidth < minimumWidth) windowedWidth = minimumWidth;
+					int minimumHeight = minimumWindowHeight(&config, systemStateEnabled,
+						lcdUartAyEnabled);
+					if (windowedHeight < minimumHeight) windowedHeight = minimumHeight;
+					savePreferences(confPath, &preferences);
+					if (!fullscreen) SDL_SetWindowSize(window, windowedWidth, windowedHeight);
 				} else if (action == MENUBAR_ACTION_CONTROLS) {
 					controlsWasPaused = pausedBeforeMenu;
 					paused = true;

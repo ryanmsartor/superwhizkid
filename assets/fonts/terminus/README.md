@@ -1,7 +1,9 @@
-# Terminus 8×16 bitmap fonts
+# Terminus bitmap fonts
 
-These are the unmodified 8×16 regular (`ter-u16n.bdf`) and bold (`ter-u16b.bdf`)
-bitmap font files from Terminus Font 4.49.1.
+These are unmodified BDF bitmap fonts from Terminus Font 4.49.1. Included base sizes are
+6×12 (`ter-u12n.bdf`), 8×14 (`ter-u14n.bdf`, `ter-u14b.bdf`), 8×16
+(`ter-u16n.bdf`, `ter-u16b.bdf`), 10×18 (`ter-u18n.bdf`, `ter-u18b.bdf`), and
+10×20 (`ter-u20n.bdf`, `ter-u20b.bdf`). The standalone currently renders 6×12 without bold.
 
 - Project: Terminus Font by Dimitar Toshkov Zhekov
 - Upstream: <https://terminus-font.sourceforge.net/>

@@ -94,14 +94,30 @@ if(SUPERWHIZKID_STANDALONE)
 			INTERFACE_INCLUDE_DIRECTORIES "${SDL2_INCLUDE_DIRS}"
 			INTERFACE_LINK_LIBRARIES "${SDL2_LIBRARIES}")
 	endif()
+	set(TERMINUS_FONT_FILES
+		assets/fonts/terminus/ter-u12n.bdf
+		assets/fonts/terminus/ter-u14n.bdf
+		assets/fonts/terminus/ter-u14b.bdf
+		assets/fonts/terminus/ter-u16n.bdf
+		assets/fonts/terminus/ter-u16b.bdf
+		assets/fonts/terminus/ter-u18n.bdf
+		assets/fonts/terminus/ter-u18b.bdf
+		assets/fonts/terminus/ter-u20n.bdf
+		assets/fonts/terminus/ter-u20b.bdf)
 	set(TERMINUS_BDF_EMBEDDED "${CMAKE_CURRENT_BINARY_DIR}/terminus-bdf-data.c")
 	add_custom_command(OUTPUT "${TERMINUS_BDF_EMBEDDED}"
 		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed-terminus-bdf.py"
+			"${TERMINUS_BDF_EMBEDDED}"
+			"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/terminus/ter-u12n.bdf"
+			"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/terminus/ter-u14n.bdf"
+			"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/terminus/ter-u14b.bdf"
 			"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/terminus/ter-u16n.bdf"
 			"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/terminus/ter-u16b.bdf"
-			"${TERMINUS_BDF_EMBEDDED}"
-		DEPENDS tools/embed-terminus-bdf.py
-			assets/fonts/terminus/ter-u16n.bdf assets/fonts/terminus/ter-u16b.bdf
+			"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/terminus/ter-u18n.bdf"
+			"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/terminus/ter-u18b.bdf"
+			"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/terminus/ter-u20n.bdf"
+			"${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/terminus/ter-u20b.bdf"
+		DEPENDS tools/embed-terminus-bdf.py ${TERMINUS_FONT_FILES}
 		VERBATIM)
 	add_executable(superwhizkid-standalone
 		src/standalone/main.c

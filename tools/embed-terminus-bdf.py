@@ -6,6 +6,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 import pathlib
+import re
 import sys
 
 
@@ -19,20 +20,26 @@ def emit_array(name: str, data: bytes) -> str:
 
 
 def main() -> int:
-	if len(sys.argv) != 4:
-		print("usage: embed-terminus-bdf.py REGULAR_BDF BOLD_BDF OUTPUT_C", file=sys.stderr)
+	if len(sys.argv) < 4:
+		print("usage: embed-terminus-bdf.py OUTPUT_C FONT_BDF...", file=sys.stderr)
 		return 2
-	regular = pathlib.Path(sys.argv[1]).read_bytes()
-	bold = pathlib.Path(sys.argv[2]).read_bytes()
-	output = pathlib.Path(sys.argv[3])
+	output = pathlib.Path(sys.argv[1])
+	fonts = []
+	for font_path in map(pathlib.Path, sys.argv[2:]):
+		match = re.fullmatch(r"ter-u(\d+)([nb])", font_path.stem)
+		if not match:
+			print(f"unrecognized Terminus BDF filename: {font_path.name}", file=sys.stderr)
+			return 2
+		size, weight = match.groups()
+		name = f"terminusU{size}{weight}Bdf"
+		fonts.append(emit_array(name, font_path.read_bytes()))
 	contents = "\n".join([
 		"/* Generated from the unmodified Terminus Font 4.49.1 BDF assets.",
 		" * Copyright (C) 2020 Dimitar Toshkov Zhekov.",
 		" * Font data licensed under SIL Open Font License 1.1; see assets/fonts/terminus/OFL.TXT.",
 		" * Reserved Font Name: Terminus Font. */",
 		"#include <stddef.h>",
-		emit_array("terminusRegularBdf", regular),
-		emit_array("terminusBoldBdf", bold),
+		*fonts,
 		"",
 	])
 	output.write_text(contents, encoding="ascii")

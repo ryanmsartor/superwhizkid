@@ -7,7 +7,7 @@
 enum { MENU_GAME, MENU_VIDEO, MENU_AUDIO, MENU_CONTROLS, MENU_DEBUG, MENU_COUNT };
 enum { SUBMENU_NONE = -1, SUBMENU_SCALE, SUBMENU_PALETTE, SUBMENU_CONTRAST,
 	SUBMENU_GHOSTING, SUBMENU_FLICKER, SUBMENU_VOLUME, SUBMENU_AUDIO_OUTPUT, SUBMENU_BIOS,
-	SUBMENU_MAX_FF_SPEED };
+	SUBMENU_MAX_FF_SPEED, SUBMENU_FONT };
 enum { MENU_TILE_HEIGHT = 20, MENU_DROPDOWN_WIDTH = 120, MENU_TILE_GAP = 2,
 	MENU_LEFT_PADDING = 8 };
 enum { CONTRAST_COLUMNS = 4, CONTRAST_ROWS = 4, CONTRAST_CELL_WIDTH = 22,
@@ -22,7 +22,7 @@ static const char* const audioEntries[] = { "VOLUME", "UNMUTE", "OUTPUT" };
 static const char* const controlsEntries[] = { "KEYBOARD" };
 static const char* const debugEntries[] = {
 	"FULL FRAMEBUFFER", "MEMORY MAP", "CONDENSED MAP", "VRAM MAP",
-	"SYSTEM STATE", "LCD/UART/AY"
+	"SYSTEM STATE", "LCD/UART/AY", "FONT"
 };
 static const char* const* const menuEntries[MENU_COUNT] = {
 	gameEntries, videoEntries, audioEntries, controlsEntries, debugEntries
@@ -55,6 +55,7 @@ static const char* const volumeEntries[] = {
 static const char* const audioOutputEntries[] = { "STEREO", "MONO", "BUILT-IN SPEAKER" };
 static const char* const biosEntries[] = { "BUILT-IN", "BROWSE" };
 static const char* const fastForwardSpeedEntries[] = { "2X", "3X", "4X", "6X", "8X", "NO LIMIT" };
+static const char* const fontEntries[] = { "6X12", "8X14", "8X16", "10X18", "10X20" };
 
 struct SubmenuEntries {
 	const char* const* labels;
@@ -83,6 +84,8 @@ static struct SubmenuEntries submenuEntries(int submenu) {
 	case SUBMENU_MAX_FF_SPEED:
 		return (struct SubmenuEntries) { fastForwardSpeedEntries,
 			sizeof(fastForwardSpeedEntries) / sizeof(*fastForwardSpeedEntries) };
+	case SUBMENU_FONT:
+		return (struct SubmenuEntries) { fontEntries, sizeof(fontEntries) / sizeof(*fontEntries) };
 	default:
 		return (struct SubmenuEntries) { NULL, 0 };
 	}
@@ -123,6 +126,10 @@ static int audioSubmenuForEntry(int entry) {
 
 static int gameSubmenuForEntry(int entry) {
 	return entry == 3 ? SUBMENU_BIOS : entry == 4 ? SUBMENU_MAX_FF_SPEED : SUBMENU_NONE;
+}
+
+static int debugSubmenuForEntry(int entry) {
+	return entry == 6 ? SUBMENU_FONT : SUBMENU_NONE;
 }
 
 int menubarMinimumWidth(void) {
@@ -257,6 +264,12 @@ int menubarHandleClick(struct Menubar* menu, int x, int y, int windowWidth, bool
 			return MENUBAR_ACTION_CONTROLS;
 		}
 		if (menu->active == MENU_DEBUG) {
+			int submenu = debugSubmenuForEntry(entry);
+			if (submenu != SUBMENU_NONE) {
+				menu->hoveredEntry = entry;
+				menu->submenu = submenu;
+				return MENUBAR_ACTION_NONE;
+			}
 			closeMenu(menu);
 			return entry == 0 ? MENUBAR_ACTION_DEBUG_FULL_FRAMEBUFFER :
 				entry == 1 ? MENUBAR_ACTION_DEBUG_MEMORY_MAP :
@@ -269,7 +282,8 @@ int menubarHandleClick(struct Menubar* menu, int x, int y, int windowWidth, bool
 		return MENUBAR_ACTION_NONE;
 	}
 	if ((menu->active == MENU_VIDEO || menu->active == MENU_AUDIO ||
-		(menu->active == MENU_GAME && menu->submenu != SUBMENU_NONE)) &&
+		(menu->active == MENU_GAME && menu->submenu != SUBMENU_NONE) ||
+		(menu->active == MENU_DEBUG && menu->submenu != SUBMENU_NONE)) &&
 		menu->submenu != SUBMENU_NONE) {
 		struct SubmenuEntries entries = submenuEntries(menu->submenu);
 		SDL_Rect submenu = submenuRect(menu, windowWidth);
@@ -291,6 +305,7 @@ int menubarHandleClick(struct Menubar* menu, int x, int y, int windowWidth, bool
 				case SUBMENU_BIOS: action = entry == 0 ? MENUBAR_ACTION_BIOS_BUILTIN :
 					MENUBAR_ACTION_BIOS_BROWSE; break;
 				case SUBMENU_MAX_FF_SPEED: action = MENUBAR_ACTION_MAX_FF_SPEED_BASE + entry; break;
+				case SUBMENU_FONT: action = MENUBAR_ACTION_FONT_BASE + entry; break;
 				default: break;
 				}
 				closeMenu(menu);
@@ -312,11 +327,13 @@ void menubarHandleMotion(struct Menubar* menu, int x, int y, int windowWidth, bo
 		menu->hoveredSubentry = -1;
 		menu->submenu = menu->active == MENU_VIDEO ? videoSubmenuForEntry(menu->hoveredEntry) :
 			menu->active == MENU_AUDIO ? audioSubmenuForEntry(menu->hoveredEntry) :
-			menu->active == MENU_GAME ? gameSubmenuForEntry(menu->hoveredEntry) : SUBMENU_NONE;
+		menu->active == MENU_GAME ? gameSubmenuForEntry(menu->hoveredEntry) :
+			menu->active == MENU_DEBUG ? debugSubmenuForEntry(menu->hoveredEntry) : SUBMENU_NONE;
 		return;
 	}
 	if ((menu->active == MENU_VIDEO || menu->active == MENU_AUDIO ||
-		(menu->active == MENU_GAME && menu->submenu != SUBMENU_NONE)) &&
+		(menu->active == MENU_GAME && menu->submenu != SUBMENU_NONE) ||
+		(menu->active == MENU_DEBUG && menu->submenu != SUBMENU_NONE)) &&
 		menu->submenu != SUBMENU_NONE) {
 		struct SubmenuEntries entries = submenuEntries(menu->submenu);
 		SDL_Rect submenu = submenuRect(menu, windowWidth);
@@ -418,7 +435,8 @@ void menubarDraw(SDL_Renderer* renderer, const struct Menubar* menu, int windowW
 			menu->active == MENU_DEBUG && menu->lcdUartAy ? 5 : -1);
 	}
 	if ((menu->active == MENU_VIDEO || menu->active == MENU_AUDIO ||
-		(menu->active == MENU_GAME && menu->submenu != SUBMENU_NONE)) &&
+		(menu->active == MENU_GAME && menu->submenu != SUBMENU_NONE) ||
+		(menu->active == MENU_DEBUG && menu->submenu != SUBMENU_NONE)) &&
 		menu->submenu != SUBMENU_NONE) {
 		struct SubmenuEntries entries = submenuEntries(menu->submenu);
 		SDL_Rect submenu = submenuRect(menu, windowWidth);
@@ -433,7 +451,8 @@ void menubarDraw(SDL_Renderer* renderer, const struct Menubar* menu, int windowW
 				menu->submenu == SUBMENU_VOLUME ?
 					(menu->selectedVolume >= 0 ? menu->selectedVolume / 10 : -1) :
 				menu->submenu == SUBMENU_AUDIO_OUTPUT ? menu->selectedAudioOutput :
-				menu->submenu == SUBMENU_MAX_FF_SPEED ? menu->selectedFastForwardSpeed : -1;
+				menu->submenu == SUBMENU_MAX_FF_SPEED ? menu->selectedFastForwardSpeed :
+				menu->submenu == SUBMENU_FONT ? menu->selectedFont : -1;
 			drawDropdown(renderer, submenu, entries.labels, entries.count,
 				menu->hoveredSubentry, selected, -1, -1, -1, -1, -1);
 		}
@@ -447,6 +466,7 @@ void menubarInit(struct Menubar* menubar) {
 	menubar->selectedGhosting = menubar->selectedFlicker = -1;
 	menubar->selectedVolume = menubar->selectedAudioOutput = -1;
 	menubar->selectedFastForwardSpeed = -1;
+	menubar->selectedFont = -1;
 	menubar->muted = false;
 	menubar->fullFramebuffer = false;
 	menubar->memoryMap = false;
@@ -489,11 +509,12 @@ void menubarSetFastForwardSpeed(struct Menubar* menubar, int speed) {
 }
 
 void menubarSetDebugSelection(struct Menubar* menubar, bool fullFramebuffer, bool memoryMap,
-	bool condensedMemoryMap, bool vramMap, bool systemState, bool lcdUartAy) {
+	bool condensedMemoryMap, bool vramMap, bool systemState, bool lcdUartAy, int fontSize) {
 	menubar->fullFramebuffer = fullFramebuffer;
 	menubar->memoryMap = memoryMap;
 	menubar->condensedMemoryMap = condensedMemoryMap;
 	menubar->vramMap = vramMap;
 	menubar->systemState = systemState;
 	menubar->lcdUartAy = lcdUartAy;
+	menubar->selectedFont = fontSize;
 }

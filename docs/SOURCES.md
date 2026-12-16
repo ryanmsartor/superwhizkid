@@ -260,6 +260,26 @@ measurements take precedence where they conflict with an emulator.
   latency is necessarily added before a received frame of edges can be replayed, so game-level
   timeout behavior still needs interactive cross-device validation.
 
+## Frontend presentation assets
+
+### Terminus Font 4.49.1
+
+- Project: Dimitar Toshkov Zhekov, Terminus Font.
+- Upstream: <https://terminus-font.sourceforge.net/>.
+- Source archive: <https://sourceforge.net/projects/terminus-font/files/terminus-font-4.49/terminus-font-4.49.1.tar.gz/download>.
+- Source archive SHA-256: `d961c1b781627bf417f9b340693d64fc219e0113ad3a3af1a3424c7aa373ef79`.
+- Status: upstream BDF font assets, licensed under SIL Open Font License 1.1; the license and
+  reserved font name are retained in `assets/fonts/terminus/OFL.TXT` and the font files.
+- Used for: the standalone debugger's 6×12, 8×14, 8×16, 10×18, and 10×20 bitmap text. The
+  8×14, 8×16, 10×18, and 10×20 sizes include upstream regular and bold files. The standalone
+  renders the 6×12 size unbolded.
+- Implementation impact: the BDF files are embedded into the standalone executable at build time
+  and parsed into glyph bitmaps. The DEBUG menu selects the size; debug panel geometry follows the
+  selected glyph width and height. The renderer only displays printable ASCII (32–126), so the
+  remaining upstream character set is not currently exposed.
+- Limitations: the font assets are distributed under the OFL and remain separate from the project's
+  GPL-2.0-or-later code. No Terminus implementation code was copied.
+
 ## Build and release infrastructure references
 
 ### spruceUI Cores-spruce

@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Default 8x16 layout width; use standaloneVramMapWidth() at runtime. */
 enum { STANDALONE_VRAM_MAP_WIDTH = 264, STANDALONE_VRAM_SIZE = 0x4000 };
 enum StandaloneVramMapHighlight {
 	STANDALONE_VRAM_MAP_UNHIGHLIGHTED,
@@ -29,6 +30,7 @@ struct StandaloneVramMap {
 void standaloneVramMapInit(struct StandaloneVramMap* map);
 void standaloneVramMapSetEnabled(struct StandaloneVramMap* map, bool enabled);
 bool standaloneVramMapIsEnabled(const struct StandaloneVramMap* map);
+int standaloneVramMapWidth(void);
 bool standaloneVramMapHandleEvent(struct StandaloneVramMap* map, const SDL_Event* event,
 	SDL_Rect panel, int mouseX, int mouseY);
 size_t standaloneVramMapTotalRows(void);

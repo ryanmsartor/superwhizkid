@@ -8,8 +8,6 @@
 #include <string.h>
 
 enum {
-	MAP_TITLE_HEIGHT = 22,
-	MAP_ROW_HEIGHT = 18,
 	MAP_PADDING = 8,
 	MAP_BYTES_PER_ROW = 8,
 	MAP_SCROLLBAR_WIDTH = 8,
@@ -17,6 +15,9 @@ enum {
 	MAP_CONTENT_SCROLLBAR_GAP = 14,
 	MAP_SCROLLBAR_MIN_THUMB = 18
 };
+
+#define MAP_TITLE_HEIGHT (standaloneTerminusFontHeight() + 6)
+#define MAP_ROW_HEIGHT (standaloneTerminusFontHeight() + 2)
 
 static void setColor(SDL_Renderer* renderer, Uint8 red, Uint8 green, Uint8 blue) {
 	SDL_SetRenderDrawColor(renderer, red, green, blue, 255);
@@ -99,6 +100,11 @@ void standaloneVramMapSetEnabled(struct StandaloneVramMap* map, bool enabled) {
 
 bool standaloneVramMapIsEnabled(const struct StandaloneVramMap* map) {
 	return map->enabled;
+}
+
+int standaloneVramMapWidth(void) {
+	return 29 * standaloneTerminusFontWidth() + 2 * MAP_PADDING +
+		MAP_CONTENT_SCROLLBAR_GAP + 2;
 }
 
 static void scrollBy(struct StandaloneVramMap* map, int64_t amount, SDL_Rect panel) {
@@ -229,8 +235,8 @@ void standaloneVramMapDraw(SDL_Renderer* renderer, const struct StandaloneVramMa
 			y + 1, false, 229, 234, 240);
 		for (unsigned i = 0; i < MAP_BYTES_PER_ROW; ++i) {
 			unsigned byteAddress = address + i;
-			int x = panel.x + MAP_PADDING + 6 * TERMINUS_FONT_WIDTH +
-				(int) i * 3 * TERMINUS_FONT_WIDTH;
+			int x = panel.x + MAP_PADDING + 6 * standaloneTerminusFontWidth() +
+				(int) i * 3 * standaloneTerminusFontWidth();
 			Uint8 red = 0, green = 0, blue = 0;
 			if (highlights[byteAddress] == STANDALONE_VRAM_MAP_SCROLLABLE) {
 				red = 154; green = 34; blue = 40;
@@ -238,7 +244,7 @@ void standaloneVramMapDraw(SDL_Renderer* renderer, const struct StandaloneVramMa
 				red = 125; green = 95; blue = 0;
 			}
 			if (red || green || blue) {
-				SDL_Rect cell = { x, y, 2 * TERMINUS_FONT_WIDTH, MAP_ROW_HEIGHT };
+				SDL_Rect cell = { x, y, 2 * standaloneTerminusFontWidth(), MAP_ROW_HEIGHT };
 				setColor(renderer, red, green, blue);
 				SDL_RenderFillRect(renderer, &cell);
 			}

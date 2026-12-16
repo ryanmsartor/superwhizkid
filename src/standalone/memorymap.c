@@ -8,8 +8,6 @@
 #include <string.h>
 
 enum {
-	MAP_TITLE_HEIGHT = 22,
-	MAP_ROW_HEIGHT = 18,
 	MAP_PADDING = 8,
 	MAP_BYTES_PER_ROW = 8,
 	MAP_SCROLLBAR_WIDTH = 8,
@@ -17,6 +15,9 @@ enum {
 	MAP_CONTENT_SCROLLBAR_GAP = 14,
 	MAP_SCROLLBAR_MIN_THUMB = 18
 };
+
+#define MAP_TITLE_HEIGHT (standaloneTerminusFontHeight() + 6)
+#define MAP_ROW_HEIGHT (standaloneTerminusFontHeight() + 2)
 
 struct MemorySection {
 	uint32_t start, end, rowStride;
@@ -169,6 +170,11 @@ void standaloneMemoryMapSetCondensed(struct StandaloneMemoryMap* map, bool conde
 
 bool standaloneMemoryMapIsCondensed(const struct StandaloneMemoryMap* map) {
 	return map->condensed;
+}
+
+int standaloneMemoryMapWidth(void) {
+	return 29 * standaloneTerminusFontWidth() + 2 * MAP_PADDING +
+		MAP_CONTENT_SCROLLBAR_GAP + 2;
 }
 
 static void scrollBy(struct StandaloneMemoryMap* map, int64_t amount, SDL_Rect panel) {

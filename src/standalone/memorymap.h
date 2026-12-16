@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+/* Default 8x16 layout width; use standaloneMemoryMapWidth() at runtime. */
 enum { STANDALONE_MEMORY_MAP_WIDTH = 264 };
 
 struct StandaloneMemoryMap {
@@ -26,6 +27,7 @@ void standaloneMemoryMapSetEnabled(struct StandaloneMemoryMap* map, bool enabled
 bool standaloneMemoryMapIsEnabled(const struct StandaloneMemoryMap* map);
 void standaloneMemoryMapSetCondensed(struct StandaloneMemoryMap* map, bool condensed);
 bool standaloneMemoryMapIsCondensed(const struct StandaloneMemoryMap* map);
+int standaloneMemoryMapWidth(void);
 bool standaloneMemoryMapHandleEvent(struct StandaloneMemoryMap* map, const SDL_Event* event,
 	SDL_Rect panel, int mouseX, int mouseY);
 size_t standaloneMemoryMapTotalRows(const struct StandaloneMemoryMap* map);
