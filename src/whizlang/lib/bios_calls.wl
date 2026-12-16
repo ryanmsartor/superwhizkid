@@ -1,61 +1,79 @@
-; BIOS calls library for WhizLang
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;            BIOS calls library for WhizLang            ;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+const u8 MAX_TEXT_LENGTH = 32
+; Reserve $200-$220 for one descriptor width byte and 32 selector bytes.
+const u16 STRING_BUFFER_WIDTH_ADDR = $200
+const u16 STRING_BUFFER_START_ADDR = $201
 
-; $F012
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; $F012 - display_text()
 
 func void _draw_glyph_run( u16 descriptor_address,
-                           u8 destination_x_px,
-                           u8 first_row,
-                           u8 lcd_control
+                           u8 dest_x,
+                           u8 dest_y
                         ):
-    asm{
-        lda low_byte(descriptor_address)
+    u8 low = low_byte(descriptor_address)
+    u8 high = high_byte(descriptor_address)
+
+    asm(
+        lda low
         sta $000
-        lda high_byte(descriptor_address)
+        lda high
         sta $001
-        ldx destination_x_px
-        ldy first_row
-        lda lcd_control
-        sta $015
+        ldx dest_x
+        ldy dest_y
         jsr $F012
-    }
+    )
 endfunc
 
-func void draw_glyph_run( arr u8 glyph_selectors,
-                              u8 destination_x_px,
-                              u8 first_row,
-                              u8 lcd_control
-                        ):
-    alias u8 tile_count = length(glyph_selectors)
-    asm{
-        lda tile_count
-        sta $200
-        ldx #$00
-        :
-        lda glyph_selectors, x
-        sta $201, x
-        inx
-        cpx $200
-        bne :
-    }
-    _draw_glyph_run($200, destination_x_px, first_row, lcd_control)
-endfunc
+; string version
 
-func void draw_repeated_glyph(
-    u8 tile_count,
-    u8 glyph_selector,
-    u8 destination_x_px,
-    u8 first_row,
-    u8 lcd_control
-):
-    asm{
-        lda #$01
-        sta $200
-        lda glyph_selector
-        sta $201
-    }
-    for i in 0..tile_count:
-        new_dest_x_px = destination_x_px + (i * 8)
-        _draw_glyph_run($200, new_dest_x_px, first_row, lcd_control)
+func void display_text( str text,
+                         u8 dest_x,
+                         u8 dest_y
+                     ):
+    ; Copy the length-prefixed str into the reserved F012 descriptor buffer.
+    u8 len = length(text)
+    u8 dest_col = dest_x / 8
+
+    if len > MAX_TEXT_LENGTH:
+        return
+    elif len == 0:
+        return
+    elif dest_col + len > MAX_TEXT_LENGTH:
+        return
+    fi
+
+    asm(
+        lda len
+        sta STRING_BUFFER_WIDTH_ADDR
+    )
+    for i in 0..len:
+        c8 glyph = text[i]
+        asm(
+            lda glyph
+            ldx i
+            sta STRING_BUFFER_START_ADDR, x
+        )
     done
+    _draw_glyph_run(STRING_BUFFER_WIDTH_ADDR, dest_x, dest_y)
 endfunc
+
+; single character version
+
+func void display_text( c8 glyph,
+                        u8 dest_x,
+                        u8 dest_y
+                     ):
+    asm(
+        lda #$01
+        sta STRING_BUFFER_WIDTH_ADDR
+        lda glyph
+        sta STRING_BUFFER_START_ADDR
+    )
+    _draw_glyph_run(STRING_BUFFER_WIDTH_ADDR, dest_x, dest_y)
+endfunc
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

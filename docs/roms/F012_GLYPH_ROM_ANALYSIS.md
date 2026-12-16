@@ -82,8 +82,9 @@ Blaster dump is omitted because it is byte-for-byte identical to the standard du
 range: 69 glyphs and 552 bytes, with zero differences. Each X column also labels the lowest selector that addresses
 that glyph; `$6029` uses `$20` to keep that
 label sequence contiguous with the following columns. A `U#` label above each column gives the count
-of distinct eight-byte glyph patterns across the included rows. The rows are arranged roughly by
-glyph similarity, using their glyph bytes at `$6031` as a grouping guide. The final
+of distinct kept eight-byte glyph patterns across the included rows. Cells outside a game's kept
+range are solid black; their ROM bytes are not rendered or counted as glyphs. The rows are arranged
+roughly by glyph similarity, using their glyph bytes at `$6031` as a grouping guide. The final
 glyph starts at `$6249` and its eight bytes end at `$6250`. The matrix omits QuizFighter and The
 Golden Pyramid because neither showed a recognizable font in the examined range. It also omits the
 4-in-1: its lower banks 0, 2, 4, and 6 match Cube Up, Mini Golf, Brick Blaster, and Vindicators,
@@ -98,10 +99,76 @@ preserving the square grid cells. Each glyph bitmap is shifted up and left by on
 pixel from the cell's centered position; the address labels, ROM labels, and black grid remain
 anchored. The cell padding leaves the complete glyph and border visible.
 
+The following table defines the glyph-start address ranges retained for the current matrix. Both
+endpoints are inclusive, and each address identifies an eight-byte chunk. For every game listed with
+the full range, all matrix columns are retained.
+
+| Game | Glyph-start range to keep |
+| --- | --- |
+| Bao Qing Tian | `$6029–$6249` |
+| Baseball | `$6029–$6219` |
+| Basketball | `$6029–$6249` |
+| Bomb Blaster | `$6029–$6159` |
+| Boom | `$6029–$6149` |
+| Box Forum | `$6029–$6249` |
+| Brick Blaster | `$6029–$6159` |
+| Cosmic Fighter | `$6029–$6159` |
+| Cube Up | `$6029–$61B1` |
+| Devil Castle | `$6029–$61C9` |
+| Dino Ball | `$6029–$6149` |
+| Dino Bibo | `$6029–$6249` |
+| Dinosaur Park | `$6029–$6249` |
+| Enchanted Bricks | `$6029–$6151` |
+| Famous 7 | `$6029–$61C9` |
+| Fantasy Travel | `$6029–$61B1` |
+| Fist of Thunder | `$6029–$6249` |
+| Flipuzzle | `$6029–$6249` |
+| Flying Goblin | `$6029–$61D1` |
+| Fortress of Fierceness | `$6029–$6249` |
+| Fortune 'n Luck | `$6029–$6249` |
+| Further Adventures of Hannibal The Cat | `$6029–$6249` |
+| Galaxy Invaders | `$6029–$6169` |
+| GP Race | `$6029–$6249` |
+| Hot Hero | `$6029–$6249` |
+| Incantational Couple | `$6029–$6249` |
+| Insect War | `$6029–$6249` |
+| Jewelriss | `$6029–$6249` |
+| Kiki Inland | `$6029–$6249` |
+| Kill Shot | `$6029–$6249` |
+| Kung-Fu Fighter | `$6029–$6161` |
+| Legend of Dragon Knight | `$6029–$6149` |
+| Magic Jigsaw | `$6029–$6249` |
+| Marauder | `$6029–$6159` |
+| Mars Voyage | `$6029–$61C9` |
+| Mighty Boxer | `$6029–$6249` |
+| Mighty Tank | `$6029–$6149` |
+| Mini Golf | `$6029–$6159` |
+| Money Maze | `$6029–$6149` |
+| Monster Pitfall | `$6029–$6149` |
+| Myth of Asamia | `$6029–$6149` |
+| Nightmare of Santa Claus | `$6029–$6149` |
+| One Million Whys | `$6029–$6249` |
+| Pharaoh Revenger | `$6029–$6169` |
+| Pipemania | `$6029–$6249` |
+| Punk Boy | `$6029–$6249` |
+| Riddle of the Ancient Tomb | `$6029–$6249` |
+| Robin Hood | `$6029–$6249` |
+| Snowman Legend | `$6029–$6249` |
+| Tennis | `$6029–$6149` |
+| Time Warrior | `$6029–$6149` |
+| Tornado | `$6029–$6139` |
+| Tough Guy | `$6029–$6249` |
+| Treasure Hunter | `$6029–$6149` |
+| Vindicators | `$6029–$6149` |
+| Volcano Panic | `$6029–$61A9` |
+| Witty Apee | `$6029–$6149` |
+| World Cup Soccer | `$6029–$6151` |
+
 Each displayed glyph is rendered as if produced by a separate one-tile `$F012` call. In the default
 mode, cells follow selector order in a 16-by-16 grid. `--unique` sorts byte-distinct glyphs by their
 lowest source glyph address and packs them into a smaller grid, labeling each with its selectors and
-source addresses. A set glyph bit is LCD shade 2, matching a
+source addresses. The keep-range table applies to atlas modes as well: excluded selector cells are
+black in the regular atlas and omitted from unique-glyph grouping. A set glyph bit is LCD shade 2, matching a
 one-tile call's initial plane-1 destination with the other plane cleared; an unset bit is shade 0.
 This is an inspection layout, not a claim that one long 256-selector F012 call would leave all 256
 glyphs visible: the service wraps its 32-byte column address and overwrites earlier locations. The

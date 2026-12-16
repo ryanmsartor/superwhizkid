@@ -14,7 +14,7 @@ from typing import Iterator
 
 
 class LexicalError(ValueError):
-	"""Raised when the source contains an unterminated quoted literal."""
+	"""Raised when the source contains an unterminated quoted or assembly block."""
 
 	def __init__(self, message: str, line: int, column: int, offset: int) -> None:
 		super().__init__(f"{message} at line {line}, column {column}")
@@ -26,6 +26,7 @@ class LexicalError(ValueError):
 class TokenType(str, Enum):
 	IDENTIFIER = "IDENTIFIER"
 	KEYWORD = "KEYWORD"
+	ASM_BLOCK = "ASM_BLOCK"
 	INTEGER = "INTEGER"
 	FIXED_POINT = "FIXED_POINT"
 	HEX_INTEGER = "HEX_INTEGER"
@@ -59,6 +60,7 @@ class Token:
 
 KEYWORDS = frozenset({
 	"a",
+	"asm",
 	"arr",
 	"array",
 	"b1",
@@ -67,6 +69,7 @@ KEYWORDS = frozenset({
 	"byte",
 	"c8",
 	"char",
+	"char8",
 	"const",
 	"d",
 	"dict",
@@ -256,11 +259,86 @@ class Lexer:
 		if any(not char.isascii() for char in text):
 			return Token(TokenType.INVALID, text, line, column, offset, text)
 		normalized = text.lower()
+		if normalized == "asm":
+			asm_block = self._asm_block(start, line, column, offset)
+			if asm_block is not None:
+				return asm_block
 		if normalized in KEYWORDS:
 			return Token(TokenType.KEYWORD, text, line, column, offset, normalized)
 		if any(char.isdigit() for char in text):
 			return Token(TokenType.INVALID, text, line, column, offset, text)
 		return Token(TokenType.IDENTIFIER, text, line, column, offset, text)
+
+	def _asm_block(
+		self,
+		start: int,
+		line: int,
+		column: int,
+		offset: int,
+	) -> Token | None:
+		"""Consume asm(...) as one opaque token, preserving its raw body."""
+		opening = self.position
+		while opening < self.length and self.source[opening] in " \t\f\v\r\n":
+			opening += 1
+		if opening >= self.length or self.source[opening] != "(":
+			return None
+
+		self._advance(opening - self.position + 1)
+		body_start = self.position
+		depth = 1
+		quote: str | None = None
+		line_comment = False
+
+		while self.position < self.length:
+			char = self.source[self.position]
+
+			if line_comment:
+				if char in "\r\n":
+					line_comment = False
+					continue
+				self._advance()
+				continue
+
+			if quote is not None:
+				if char == "\\":
+					self._advance(2 if self._peek(1) is not None else 1)
+				elif char == quote:
+					quote = None
+					self._advance()
+				else:
+					self._advance()
+				continue
+
+			if char == ";":
+				line_comment = True
+				self._advance()
+			elif char in "\"'":
+				quote = char
+				self._advance()
+			elif char == "(":
+				depth += 1
+				self._advance()
+			elif char == ")":
+				depth -= 1
+				self._advance()
+				if depth == 0:
+					text = self.source[start:self.position]
+					body = self.source[body_start:self.position - 1]
+					return Token(TokenType.ASM_BLOCK, text, line, column, offset, body)
+			else:
+				self._advance()
+
+		text = self.source[start:self.position]
+		if self.raise_errors:
+			raise LexicalError("unterminated assembly block", line, column, offset)
+		return Token(
+			TokenType.INVALID,
+			text,
+			line,
+			column,
+			offset,
+			self.source[body_start:],
+		)
 
 	def _number_literal(self) -> Token:
 		line = self.line

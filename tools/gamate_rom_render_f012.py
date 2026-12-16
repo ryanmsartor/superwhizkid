@@ -37,6 +37,40 @@ RULE = (160, 160, 160)
 MATRIX_START_ADDRESS = 0x6029
 MATRIX_END_ADDRESS = 0x6249
 MATRIX_EXCLUDED_TITLE_PREFIXES = ("quizfighter", "the golden pyramid")
+MATRIX_KEEP_END_BY_TITLE = {
+	"baseball": 0x6219,
+	"bomb blaster": 0x6159,
+	"boom": 0x6149,
+	"brick blaster": 0x6159,
+	"cosmic fighter": 0x6159,
+	"cube up": 0x61B1,
+	"devil castle": 0x61C9,
+	"dino ball": 0x6149,
+	"enchanted bricks": 0x6151,
+	"famous 7": 0x61C9,
+	"fantasy travel": 0x61B1,
+	"flying goblin": 0x61D1,
+	"galaxy invaders": 0x6169,
+	"kung-fu fighter": 0x6161,
+	"legend of dragon knight": 0x6149,
+	"marauder": 0x6159,
+	"mars voyage": 0x61C9,
+	"money maze": 0x6149,
+	"mighty tank": 0x6149,
+	"mini golf": 0x6159,
+	"monster pitfall": 0x6149,
+	"myth of asamia": 0x6149,
+	"nightmare of santa claus": 0x6149,
+	"pharaoh revenger": 0x6169,
+	"tennis": 0x6149,
+	"time warrior": 0x6149,
+	"tornado": 0x6139,
+	"treasure hunter": 0x6149,
+	"vindicators": 0x6149,
+	"volcano panic": 0x61A9,
+	"witty apee": 0x6149,
+	"world cup soccer": 0x6151,
+}
 
 
 def is_cartridge(data):
@@ -109,6 +143,14 @@ def glyph_at_address(data, address, bank):
 		raise ValueError(
 			f"glyph at CPU ${address:04X} maps outside ROM (offset ${offset:X})")
 	return data[offset:offset + 8]
+
+
+def matrix_keeps_address(title, address):
+	key = title.casefold()
+	if key == "bomb blaster alternate dump":
+		key = "bomb blaster"
+	keep_end = MATRIX_KEEP_END_BY_TITLE.get(key, MATRIX_END_ADDRESS)
+	return MATRIX_START_ADDRESS <= address <= keep_end
 
 
 def selector_ranges(selectors):
@@ -197,7 +239,8 @@ def render_unique_atlas(data, title, mapper, bank, groups):
 	draw = ImageDraw.Draw(image)
 	mapping = "fixed $6000 window" if bank is None else (
 		f"4-in-1 lower bank {bank} ($6000-$9FFF)")
-	header = (f"{len(groups)} unique glyph bitmaps from 256 selectors | "
+	kept_selectors = sum(len(group["selectors"]) for group in groups)
+	header = (f"{len(groups)} unique glyph bitmaps from {kept_selectors} kept selectors | "
 		f"{mapper} | {mapping}")
 	draw.text((MARGIN, 6), title, fill=TEXT, font=FONT)
 	draw.text((MARGIN, 22), header, fill=TEXT, font=FONT)
@@ -219,10 +262,14 @@ def render_unique_atlas(data, title, mapper, bank, groups):
 
 
 def render_atlas(data, title, mapper, bank=None, unique=False):
+	policy_title = matrix_title(Path(title))
 	if unique:
 		groups_by_glyph = {}
 		for selector in range(256):
-			address, glyph = glyph_bytes(data, selector, bank)
+			address = f012_glyph_address(selector)
+			if not matrix_keeps_address(policy_title, address):
+				continue
+			_, glyph = glyph_bytes(data, selector, bank)
 			group = groups_by_glyph.setdefault(glyph, {
 				"glyph": glyph, "selectors": [], "addresses": set()})
 			group["selectors"].append(selector)
@@ -242,12 +289,17 @@ def render_atlas(data, title, mapper, bank=None, unique=False):
 	draw.text((MARGIN, 22), header, fill=TEXT, font=FONT)
 	draw.line((MARGIN, 40, width - MARGIN, 40), fill=RULE)
 	for selector in range(256):
-		address, glyph = glyph_bytes(data, selector, bank)
+		address = f012_glyph_address(selector)
 		col, row = selector % COLUMNS, selector // COLUMNS
 		cell_x = MARGIN + col * CELL_WIDTH
 		cell_y = GRID_TOP + row * CELL_HEIGHT
 		glyph_x = cell_x + (CELL_WIDTH - 8 * SCALE) // 2
-		draw_glyph(draw, glyph, glyph_x, cell_y)
+		if matrix_keeps_address(policy_title, address):
+			glyph = glyph_at_address(data, address, bank)
+			draw_glyph(draw, glyph, glyph_x, cell_y)
+		else:
+			draw.rectangle((glyph_x, cell_y, glyph_x + 8 * SCALE - 1,
+				cell_y + 8 * SCALE - 1), fill=(0, 0, 0))
 		selector_label = f"{selector:02X}"
 		address_label = f"${address:04X}"
 		draw.text((cell_x + (CELL_WIDTH - text_width(draw, selector_label)) // 2,
@@ -285,7 +337,8 @@ def render_address_matrix(rows, scale=3):
 	move_row_before(rows, "Punk Boy", "Mighty Boxer")
 	move_row_to_end(rows, "Robin Hood")
 	unique_counts = {
-		address: len({glyph_at_address(data, address, bank) for _, data, bank in rows})
+		address: len({glyph_at_address(data, address, bank)
+			for title, data, bank in rows if matrix_keeps_address(title, address)})
 		for address in addresses
 	}
 	tile_size = 8 * scale
@@ -308,7 +361,7 @@ def render_address_matrix(rows, scale=3):
 		fill=TEXT, font=FONT)
 	draw.text((MARGIN, 37),
 		f"$6029 through $6249, step $08; final glyph bytes end at $6250. "
-		"U labels count distinct 8-byte glyphs; ink is plane 1 over cleared plane 0.",
+		"Black tiles are excluded; U labels count kept glyphs.",
 		fill=TEXT, font=FONT)
 	draw.line((MARGIN, 54, width - MARGIN, 54), fill=RULE)
 	resampling = getattr(Image, "Resampling", Image).NEAREST
@@ -334,9 +387,14 @@ def render_address_matrix(rows, scale=3):
 		draw.text((label_x, y + (row_height - font_height) // 2), label,
 			fill=TEXT, font=FONT)
 		for column, address in enumerate(addresses):
-			glyph = glyph_at_address(data, address, bank)
 			glyph_x = grid_x + column * cell_size + padding - scale
-			draw_glyph(draw, glyph, glyph_x, y + padding - scale)
+			glyph_y = y + padding - scale
+			if matrix_keeps_address(label, address):
+				glyph = glyph_at_address(data, address, bank)
+				draw_glyph(draw, glyph, glyph_x, glyph_y)
+			else:
+				draw.rectangle((glyph_x, glyph_y, glyph_x + tile_size - 1,
+					glyph_y + tile_size - 1), fill=(0, 0, 0))
 
 	grid_right = grid_x + len(addresses) * cell_size
 	grid_bottom = grid_top + len(rows) * cell_size

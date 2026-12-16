@@ -11,6 +11,96 @@ Numeric literals can be expressed in decimal, hexadecimal (prefixed with `$` or 
 
 WL keywords and identifiers are case-insensitive and must be separated by whitespace or other delimiters to be recognized correctly. The contents of character literals and string literals are treated as raw sequences of characters and **are** case-sensitive.
 
+## F012-selector character encoding
+
+WhizLang `c8` values and `str` contents use the one-byte selector encoding below, patterned on a slightly modified
+version of the character repertoire observed in One Million Whys and the F012 glyph-address matrix in the
+[ROM analysis](../roms/F012_GLYPH_ROM_ANALYSIS.md). A source character is translated to its listed
+F012 selector byte at compile time. These are Gamate character codes, not ASCII byte values. A
+`c8` occupies one byte. A `str` is stored as a one-byte length prefix followed by its encoded
+character bytes.
+
+The rows follow the matrix's glyph-address order. “F012 selector” is the byte used to select the
+glyph, and “Glyph start” is the corresponding address observed in the matrix. `<space>` names the
+space character. Only the characters in this table are currently representable by `c8` and `str`.
+
+| Character | F012 selector | Glyph start |
+| --- | ---: | ---: |
+| `<space>` | `$20` | `$6029` |
+| `0` | `$30` | `$6031` |
+| `1` | `$31` | `$6039` |
+| `2` | `$32` | `$6041` |
+| `3` | `$33` | `$6049` |
+| `4` | `$34` | `$6051` |
+| `5` | `$35` | `$6059` |
+| `6` | `$36` | `$6061` |
+| `7` | `$37` | `$6069` |
+| `8` | `$38` | `$6071` |
+| `9` | `$39` | `$6079` |
+| `A` | `$3A` | `$6081` |
+| `B` | `$3B` | `$6089` |
+| `C` | `$3C` | `$6091` |
+| `D` | `$3D` | `$6099` |
+| `E` | `$3E` | `$60A1` |
+| `F` | `$3F` | `$60A9` |
+| `G` | `$40` | `$60B1` |
+| `H` | `$21` | `$60B9` |
+| `I` | `$22` | `$60C1` |
+| `J` | `$23` | `$60C9` |
+| `K` | `$24` | `$60D1` |
+| `L` | `$25` | `$60D9` |
+| `M` | `$26` | `$60E1` |
+| `N` | `$27` | `$60E9` |
+| `O` | `$28` | `$60F1` |
+| `P` | `$29` | `$60F9` |
+| `Q` | `$2A` | `$6101` |
+| `R` | `$2B` | `$6109` |
+| `S` | `$2C` | `$6111` |
+| `T` | `$2D` | `$6119` |
+| `U` | `$2E` | `$6121` |
+| `V` | `$56` | `$6129` |
+| `W` | `$57` | `$6131` |
+| `X` | `$58` | `$6139` |
+| `Y` | `$59` | `$6141` |
+| `Z` | `$5A` | `$6149` |
+| `a` | `$5B` | `$6151` |
+| `b` | `$5C` | `$6159` |
+| `c` | `$5D` | `$6161` |
+| `d` | `$5E` | `$6169` |
+| `e` | `$5F` | `$6171` |
+| `f` | `$60` | `$6179` |
+| `g` | `$67` | `$6181` |
+| `h` | `$68` | `$6189` |
+| `i` | `$69` | `$6191` |
+| `j` | `$6A` | `$6199` |
+| `k` | `$6B` | `$61A1` |
+| `l` | `$6C` | `$61A9` |
+| `m` | `$6D` | `$61B1` |
+| `n` | `$6E` | `$61B9` |
+| `o` | `$6F` | `$61C1` |
+| `p` | `$70` | `$61C9` |
+| `q` | `$71` | `$61D1` |
+| `r` | `$72` | `$61D9` |
+| `s` | `$73` | `$61E1` |
+| `t` | `$74` | `$61E9` |
+| `u` | `$75` | `$61F1` |
+| `v` | `$76` | `$61F9` |
+| `w` | `$77` | `$6201` |
+| `x` | `$78` | `$6209` |
+| `y` | `$79` | `$6211` |
+| `z` | `$7A` | `$6219` |
+| `@` | `$7B` | `$6221` |
+| `?` | `$7C` | `$6229` |
+| `:` | `$7D` | `$6231` |
+| `,` | `$7E` | `$6239` |
+| `.` | `$7F` | `$6241` |
+| `!` | `$80` | `$6249` |
+
+For example, `'A'` encodes to `$3A`, and the string `"Hi"` is stored as `$02, $21, $69`: a length
+of two followed by the selectors for `H` and `i`.
+
+This encoding was chosen in order to allow programmers to leverage the BIOS' built-in subroutine for printing opaque text on the screen.
+
 ## Whitespace
 
 Whitespace in WhizLang is used to separate tokens, but only the line break character (`\n`) is considered semantic. Indentation is not significant, and multiple spaces or tabs are treated as a single separator.
@@ -30,17 +120,6 @@ Certain constructs - those terminated by a colon (such as `if` and `while` block
 
 Alphanumeric characters across two different tokens must be separated by either whitespace or other characters (`()[],;:+-*/%&|!<>=`) to be recognized correctly.
 
-## Escape Sequences
-
-WL supports the following escape sequences within character and string literals. These sequences allow you to represent special characters that cannot be typed directly.
-
-| Escape | Description |
-|--------|-------------|
-| `\\`   | Backslash |
-| `\'`   | Single quote |
-| `\"`   | Double quote |
-| `\n`   | Newline |
-| `\t`   | Horizontal tab |
 
 ## Underscore use
 
@@ -106,7 +185,7 @@ These types are provided by the language as a convenient way for programmers to 
 | `u8` | `byte`, `uint` | 1 byte | Unsigned 8-bit integer | 0 to 255 | `u8 name = 35` |
 | `s8` | `sbyte`, `sint` | 1 byte | Signed 8-bit integer | -128 to 127 | `s8 name = -12` |
 | `p8` | `fp8`, `fixed8`, `point8` | 1 byte | 4:4-bit fixed point number | 0.00 to 15.9375 | `p8 value = 0.75` |
-| `c8` | `char` | 1 byte | ASCII-encoded character | 0 to 127 | `c8 letter = 'A'` |
+| `c8` | `char8`, `char` | 1 byte | Character encoded as an F012 selector byte | 69 mapped values; see the encoding table | `c8 letter = 'A'` |
 | `b8` | `bool` | 1 byte | Boolean value | 0 or 1; true or false | `b8 flag = true` |
 | `f8` | `field` | 1 byte | Bitfield of 8 Booleans | %00000000 to %11111111 | `f8 abilities = [jump = 1]` |
 | `u16` | `word`, `long` | 2 bytes | Unsigned 16-bit integer | 0 to 65535 | `u16 value = 500` |
@@ -120,7 +199,7 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 | Type | Aliases | Description | Example |
 |------|---------|-------------|---------|
 | `arr`  | `a`, `array` | Sequence of elements of the same type | `arr u8 numbers = [1, 2, 3]` |
-| `str`  | `s`, `string` | Sequence of characters | `str name = "Hello"` |
+| `str`  | `s`, `string` | Length-prefixed sequence of F012-selector-encoded `c8` values | `str name = "Hello"` |
 | `dict`  | `d`, `struct` | Sequence of elements of arbitrary type, indexed by keys | `dict playerStats = [u8 health = 100, p16 speed = 50.5, str name = "Alice"]` |
 | `tile`  | `t128` | A sequence of 16 bytes, which can be represented using eight eight-digit quartal numbers | `tile pattern_a = [ 30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123 ]` |
 
@@ -145,7 +224,20 @@ numbers[2] = numbers[0] + numbers[1] ; numbers now [10, 2, 12]
 
 #### `str` Type
 
-The `str` type represents a string, which is a sequence of characters. Strings in WhizLang have a fixed length determined at the time of declaration and cannot change dimensions afterward. Characters are accessed by their index, starting from 0.
+The `str` type is stored as `[length][selector 0][selector 1]...`. The first byte is the number of
+characters, excluding the prefix; each character then occupies one byte according to the
+F012-selector character-encoding table. `length(text)` reads this prefix directly, so the device
+does not need to scan for a terminator. Characters are accessed by index starting from 0; indexing
+skips the prefix. A string's storage size is fixed after declaration and is one prefix byte plus
+one byte per character. The one-byte length supports 0–255 characters.
+
+This layout matches the `$F012` descriptor format: a width byte followed by selector bytes. Code
+that has the string's address can use it as the descriptor directly. The current BIOS library copies
+the prefix and payload into a reserved work-RAM descriptor buffer before calling `$F012`.
+
+An empty string has a zero length prefix. `$F012` interprets a zero descriptor width as 256 tiles,
+so a wrapper must skip the BIOS call when the string is empty. The normal `str` representation
+reserves that zero value for the empty string.
 
 EXAMPLE:
 
@@ -153,6 +245,8 @@ declaration and assignment:
 ```whizlang
 str name = "Hello"
 ```
+
+This declaration stores six bytes: `$05, $21, $5F, $6C, $6C, $6F`.
 
 accessing characters:
 ```whizlang
@@ -291,6 +385,10 @@ myNumber %= 4   ; myNumber is now 2
 ### Increment and Decrement Operators
 
 WhizLang also supports the increment (`++`) and decrement (`--`) operators, which increase or decrease the byte value of a variable by 1, respectively.
+
+For `c8`, these operators change the selector byte numerically; they do not necessarily advance
+to the next character in the encoding table. Assign a character literal when a specific character
+is required.
 
 EXAMPLE:
 
@@ -450,4 +548,56 @@ f print_message():
 endf
 
 print_message()
+```
+
+Functions can be overloaded in WhizLang, meaning you can define multiple functions with the same name but different parameter lists. The compiler will determine which function to call based on the number and types of arguments provided.
+
+EXAMPLE:
+
+```whizlang
+func void display_text(str text, u8 dest_x, u8 dest_y):
+    ; display a string at the specified coordinates
+endfunc
+
+func void display_text(c8 glyph, u8 dest_x, u8 dest_y):
+    ; display a single character at the specified coordinates
+endfunc
+
+display_text("Hello", 10, 5)
+display_text('A', 10, 5)
+```
+
+## Built-in Functions and Libraries
+
+WhizLang includes a set of built-in functions associated with certain data types, as well as libraries that provide additional functionality for common tasks.
+
+EXAMPLE:
+
+```whizlang
+str hello = "Hello World!"
+u8 hello_length = length(hello) ; hello_length is now 12
+```
+
+```whizlang
+u16 value = $3456
+u8 hi = high_byte(value)   ; hi is now $34
+u8 lo = low_byte(value)    ; lo is now $56
+```
+
+
+# Assembly
+
+WhizLang allows embedding assembly code within the source code using `asm(...)`. The lexer preserves
+the complete block as one opaque `ASM_BLOCK` token and leaves its body unchanged for a later
+compiler/assembler stage. It does not tokenize or validate instruction mnemonics, addressing modes,
+or operands. Parentheses inside quoted strings and semicolon comments do not close the block; nested
+parentheses are balanced.
+
+EXAMPLE:
+
+```whizlang
+asm(
+    lda #$01
+    sta $200
+)
 ```

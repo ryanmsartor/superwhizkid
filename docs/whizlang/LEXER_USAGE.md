@@ -23,6 +23,11 @@ or other token-specific value. The command prints `text` and `value` with Python
 line breaks and escape characters remain visible. Comments and non-newline whitespace are
 skipped.
 
+An `asm(...)` block is returned as one `ASM_BLOCK` token. Its `text` contains the complete block;
+its `value` contains the raw body between the outer parentheses. The lexer preserves assembly
+mnemonics, operands, punctuation, comments, and line breaks without interpreting them. A later
+compiler or assembler stage is responsible for parsing and validating that body.
+
 ## Invalid input
 
 The default `lex` function returns an `INVALID` token for unrecognized input and unterminated

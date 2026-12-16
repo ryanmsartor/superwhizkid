@@ -1,6 +1,7 @@
 # WhizLang Keyword and Operator Reference
 
-This table collects the keywords and operators mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
+This reference collects the language tokens, types, operators, built-ins, and library symbols
+mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 
 | Keyword or operator | Category | Meaning | `WHIZLANG.md` sections |
 |---------------------|----------|---------|------------------------|
@@ -35,8 +36,8 @@ This table collects the keywords and operators mentioned in [`WHIZLANG.md`](WHIZ
 | `>` | Comparison operator | Tests whether the left value is greater than the right value. | [if Statement](WHIZLANG.md#if-statement) |
 | `>=` | Comparison operator | Tests whether the left value is greater than or equal to the right value. | [if Statement](WHIZLANG.md#if-statement) |
 | `[]` | Collection and index syntax | Creates or indexes a collection. | [Compound Types](WHIZLANG.md#compound-types), [arr Type](WHIZLANG.md#arr-type), [str Type](WHIZLANG.md#str-type) |
-| `'...'` | Character literal syntax | Delimits an ASCII character literal, as in `'A'`. | [Primitive Types](WHIZLANG.md#primitive-types), [Assignment Statements](WHIZLANG.md#assignment-statements) |
-| `"..."` | String literal syntax | Delimits a string literal, as in `"Hello"`. | [str Type](WHIZLANG.md#str-type) |
+| `'...'` | Character literal syntax | Delimits a character literal, as in `'A'`; `c8` and `str` literals use the F012 selector encoding. | [F012-selector character encoding](WHIZLANG.md#f012-selector-character-encoding), [Assignment Statements](WHIZLANG.md#assignment-statements) |
+| `"..."` | String literal syntax | Delimits a length-prefixed string literal, as in `"Hello"`. | [str Type](WHIZLANG.md#str-type) |
 | `\\` | Escape sequence | Represents a literal backslash in a character or string literal. | [Escape Sequences](WHIZLANG.md#escape-sequences) |
 | `\'` | Escape sequence | Represents a literal single quote in a character or string literal. | [Escape Sequences](WHIZLANG.md#escape-sequences) |
 | `\"` | Escape sequence | Represents a literal double quote in a character or string literal. | [Escape Sequences](WHIZLANG.md#escape-sequences) |
@@ -47,15 +48,18 @@ This table collects the keywords and operators mentioned in [`WHIZLANG.md`](WHIZ
 | `a` | Type alias | Alternative for `arr`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `arr` | Compound type | Fixed-size sequence of elements with the same type. | [Compound Types](WHIZLANG.md#compound-types), [arr Type](WHIZLANG.md#arr-type) |
 | `array` | Type alias | Alternative for `arr`. | [Compound Types](WHIZLANG.md#compound-types) |
+| `asm(...)` | Assembly block | Preserves the complete assembly block as one `ASM_BLOCK` lexer token for later compiler/assembler processing. | [Assembly](WHIZLANG.md#assembly) |
 | `b1` | Special type | Boolean type used implicitly for one bit of an `f8` field; it cannot be declared outside an `f8`. | [f8 Type](WHIZLANG.md#f8-type), [b8 and b1 Types](WHIZLANG.md#b8-and-b1-types) |
 | `b8` | Primitive type | Boolean value: 0 or 1. | [Primitive Types](WHIZLANG.md#primitive-types), [b8 and b1 Types](WHIZLANG.md#b8-and-b1-types), [if Statement](WHIZLANG.md#if-statement) |
 | `bool` | Type alias | Alternative for `b8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `byte` | Type alias | Alternative for `u8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
-| `c8` | Primitive type | ASCII-encoded character. | [Primitive Types](WHIZLANG.md#primitive-types) |
+| `c8` | Primitive type | One-byte character encoded as an F012 selector. | [F012-selector character encoding](WHIZLANG.md#f012-selector-character-encoding), [Primitive Types](WHIZLANG.md#primitive-types) |
 | `char` | Type alias | Alternative for `c8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
+| `char8` | Type alias | Alternative for `c8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `const` | Declaration keyword | Declares a compile-time constant. | [Variables and Constants](WHIZLANG.md#variables-and-constants) |
 | `d` | Type alias | Alternative for `dict`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `dict` | Compound type | Ordered sequence of elements of arbitrary types, indexed by keys. | [Compound Types](WHIZLANG.md#compound-types) |
+| `display_text` | BIOS library function | Overloaded F012 wrapper for a `str` or one `c8` glyph. | [F012 BIOS library symbols](#f012-bios-library-symbols) |
 | `done` | Control-flow keyword | Ends a `while` or `for` loop. | [while Loop](WHIZLANG.md#while-loop), [for Loop](WHIZLANG.md#for-loop) |
 | `elif` | Control-flow keyword | Begins an additional condition after `if` or a previous `elif`. | [if Statement](WHIZLANG.md#if-statement) |
 | `else` | Control-flow keyword | Begins the alternative block when preceding conditions are false. | [if Statement](WHIZLANG.md#if-statement) |
@@ -73,8 +77,11 @@ This table collects the keywords and operators mentioned in [`WHIZLANG.md`](WHIZ
 | `fp8` | Type alias | Alternative for `p8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `func` | Declaration keyword | Declares a function. | [Functions](WHIZLANG.md#functions) |
 | `if` | Control-flow keyword | Begins a conditional block. | [if Statement](WHIZLANG.md#if-statement) |
+| `high_byte` | Built-in function | Returns the high byte of a `u16` value. | [Built-in Functions and Libraries](WHIZLANG.md#built-in-functions-and-libraries) |
 | `in` | Control-flow keyword | Connects a loop counter or iterator to a range or collection. | [for Loop](WHIZLANG.md#for-loop) |
+| `length` | Built-in function | Returns a sequence's element count; for `str`, reads its length prefix. | [str Type](WHIZLANG.md#str-type) |
 | `long` | Type alias | Alternative for `u16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
+| `low_byte` | Built-in function | Returns the low byte of a `u16` value. | [Built-in Functions and Libraries](WHIZLANG.md#built-in-functions-and-libraries) |
 | `p16` | Primitive type | 8:8-bit fixed-point number. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `p8` | Primitive type | Unsigned 4:4-bit fixed-point number. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `point` | Type alias | Alternative for `p16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
@@ -86,7 +93,7 @@ This table collects the keywords and operators mentioned in [`WHIZLANG.md`](WHIZ
 | `sbyte` | Type alias | Alternative for `s8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `sint` | Type alias | Alternative for `s8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `slong` | Type alias | Alternative for `s16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
-| `str` | Compound type | Fixed-size sequence of characters. | [Compound Types](WHIZLANG.md#compound-types), [str Type](WHIZLANG.md#str-type) |
+| `str` | Compound type | Length-prefixed sequence of F012-selector-encoded `c8` values. | [Compound Types](WHIZLANG.md#compound-types), [str Type](WHIZLANG.md#str-type) |
 | `string` | Type alias | Alternative for `str`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `struct` | Type alias | Alternative for `dict`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `sword` | Type alias | Alternative for `s16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
@@ -97,3 +104,28 @@ This table collects the keywords and operators mentioned in [`WHIZLANG.md`](WHIZ
 | `void` | Special type | Indicates that a function returns no value. | [Functions](WHIZLANG.md#functions) |
 | `while` | Control-flow keyword | Begins a loop that repeats while its condition is true. | [while Loop](WHIZLANG.md#while-loop) |
 | `word` | Type alias | Alternative for `u16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
+
+## F012 BIOS library symbols
+
+The current `bios_calls.wl` library exposes the F012 text wrapper and its fixed descriptor buffer:
+
+| Symbol | Meaning |
+| --- | --- |
+| `display_text(str, dest_x, dest_y)` | Copies the length-prefixed string into the F012 descriptor buffer, then draws it. It skips empty strings and rejects strings that exceed the 32-column buffer or would wrap past the row. |
+| `display_text(c8, dest_x, dest_y)` | Builds a one-glyph descriptor and draws that glyph. |
+| `_draw_glyph_run(descriptor_address, dest_x, dest_y)` | Internal helper that passes a descriptor pointer to `$F012`. |
+| `MAX_TEXT_LENGTH` | Maximum number of selectors in the library's descriptor buffer: 32. |
+| `STRING_BUFFER_WIDTH_ADDR` | Descriptor length byte at `$0200`. |
+| `STRING_BUFFER_START_ADDR` | First selector byte at `$0201`. |
+| `STRING_BUFFER_END_ADDR` | Currently evaluates to `$0220`, the final address needed for 32 selectors. |
+
+## Standard NMOS 6502 instruction mnemonics
+
+The lexer treats `asm(...)` as an opaque block and does not validate these mnemonics. This list
+collects the documented NMOS 6502 instruction names for a later compiler/assembler stage; addressing
+modes and operands are outside the WhizLang lexer.
+
+`ADC`, `AND`, `ASL`, `BCC`, `BCS`, `BEQ`, `BIT`, `BMI`, `BNE`, `BPL`, `BRK`, `BVC`, `BVS`, `CLC`,
+`CLD`, `CLI`, `CLV`, `CMP`, `CPX`, `CPY`, `DEC`, `DEX`, `DEY`, `EOR`, `INC`, `INX`, `INY`, `JMP`,
+`JSR`, `LDA`, `LDX`, `LDY`, `LSR`, `NOP`, `ORA`, `PHA`, `PHP`, `PLA`, `PLP`, `ROL`, `ROR`, `RTI`,
+`RTS`, `SBC`, `SEC`, `SED`, `SEI`, `STA`, `STX`, `STY`, `TAX`, `TAY`, `TSX`, `TXA`, `TXS`, `TYA`.
