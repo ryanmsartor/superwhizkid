@@ -33,8 +33,8 @@ func void display_text( str text,
                          u8 dest_y
                      ):
     ; The length-prefixed str already has the F012 descriptor layout.
-    u8 len = length(text)
-    u8 dest_col = dest_x / 8
+    t u8 len = length(text)
+    t u8 dest_col = dest_x / 8
 
     if len == 0:
         return

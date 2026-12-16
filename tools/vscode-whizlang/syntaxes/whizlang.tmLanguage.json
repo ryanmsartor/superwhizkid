@@ -1,0 +1,25 @@
+{
+  "name": "WhizLang",
+  "scopeName": "source.whizlang",
+  "patterns": [
+    { "name": "comment.block.whizlang", "begin": ";\\(", "end": "\\)" },
+    { "name": "comment.line.semicolon.whizlang", "match": ";.*$" },
+    { "name": "string.quoted.double.whizlang", "begin": "\"", "end": "\"", "patterns": [{ "name": "constant.character.escape.whizlang", "match": "\\\\." }] },
+    { "name": "string.quoted.single.whizlang", "begin": "'", "end": "'", "patterns": [{ "name": "constant.character.escape.whizlang", "match": "\\\\." }] },
+    { "name": "meta.embedded.assembly.whizlang", "begin": "(?i)\\b(asm)\\s*(\\()", "beginCaptures": { "1": { "name": "keyword.control.whizlang" }, "2": { "name": "punctuation.section.block.begin.whizlang" } }, "end": "\\)", "patterns": [
+      { "name": "comment.line.semicolon.assembly", "match": ";.*$" },
+      { "name": "keyword.mnemonic.assembly", "match": "(?i)\\b(?:adc|and|asl|bcc|bcs|beq|bit|bmi|bne|bpl|brk|bvc|bvs|clc|cld|cli|clv|cmp|cpx|cpy|dec|dex|dey|eor|inc|inx|iny|jmp|jsr|lda|ldx|ldy|lsr|nop|ora|pha|php|pla|plp|rol|ror|rti|rts|sbc|sec|sed|sei|sta|stx|sty|tax|tay|tsx|txa|txs|tya)\\b" },
+      { "include": "#numbers" }
+    ] },
+    { "name": "storage.type.whizlang", "match": "(?i)\\b(?:a|arr|array|b1|b8|bool|byte|c8|char|char8|d|dict|f8|field|fixed|fixed8|fp|fp8|long|p8|p16|point|point8|s|s8|s16|sbyte|sint|slong|str|string|struct|sword|u8|u16|uint|void|word)\\b" },
+    { "name": "keyword.control.whizlang", "match": "(?i)\\b(?:const|done|elif|else|endf|endfor|endfunc|endwhile|f|for|func|if|in|local|return|scratch|t|temp|while|zeropage|zp|fi)\\b" },
+    { "name": "constant.language.boolean.whizlang", "match": "(?i)\\b(?:true|false)\\b" },
+    { "include": "#numbers" },
+    { "name": "keyword.operator.whizlang", "match": "\\+=|-=|\\*=|/=|%=|\\+\\+|--|==|!=|<>|<=|>=|&&|\\|\\||\\.\\.|[+*/%=@<>-]" }
+  ],
+  "repository": { "numbers": { "patterns": [
+    { "name": "constant.numeric.hex.whizlang", "match": "(?i)(?<![\\w])(?:\\$|0x)[0-9a-f_]+" },
+    { "name": "constant.numeric.binary.whizlang", "match": "(?<![\\w])%[01_]+" },
+    { "name": "constant.numeric.whizlang", "match": "\\b[0-9][0-9_]*(?:\\.[0-9_]+)?\\b" }
+  ] } }
+}

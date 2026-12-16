@@ -1,0 +1,14 @@
+{
+  "name": "whizlang",
+  "displayName": "WhizLang",
+  "description": "Syntax highlighting for WhizLang",
+  "version": "0.1.0",
+  "publisher": "superwhizkid",
+  "license": "GPL-2.0-or-later",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [{ "id": "whizlang", "aliases": ["WhizLang", "whizlang"], "extensions": [".wl"], "configuration": "./language-configuration.json" }],
+    "grammars": [{ "language": "whizlang", "scopeName": "source.whizlang", "path": "./syntaxes/whizlang.tmLanguage.json" }]
+  }
+}
