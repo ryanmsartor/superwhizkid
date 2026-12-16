@@ -5,6 +5,10 @@ must eventually transform their graphics into that representation, but the frame
 does not establish how source art is stored in ROM. It may be planar, row-interleaved, one-bit,
 masked, compressed, procedural, or use a format not yet recognized.
 
+The BIOS `$F012` glyph lookup is a measured, service-specific exception to this open-ended storage
+picture. Its cartridge addresses and corpus-wide contents are documented in
+[`F012_GLYPH_ROM_ANALYSIS.md`](F012_GLYPH_ROM_ANALYSIS.md).
+
 `tools/gamate_rom_render_graphics.py` renders every selected ROM byte under explicit, deliberately
 simple assumptions so visually coherent regions can be located and correlated with their ROM
 offsets. A recognizable image is evidence for a candidate storage convention, not proof that all

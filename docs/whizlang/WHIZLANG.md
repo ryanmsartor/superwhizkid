@@ -122,6 +122,7 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 | `arr`  | `a`, `array` | Sequence of elements of the same type | `arr u8 numbers = [1, 2, 3]` |
 | `str`  | `s`, `string` | Sequence of characters | `str name = "Hello"` |
 | `dict`  | `d`, `struct` | Sequence of elements of arbitrary type, indexed by keys | `dict playerStats = [u8 health = 100, p16 speed = 50.5, str name = "Alice"]` |
+| `tile`  | `t128` | A sequence of 16 bytes, which can be represented using eight eight-digit quartal numbers | `tile pattern_a = [ 30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123 ]` |
 
 ### Special Characteristics of Types
 
