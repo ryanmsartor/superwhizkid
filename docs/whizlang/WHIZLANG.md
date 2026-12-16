@@ -106,9 +106,11 @@ This encoding was chosen in order to allow programmers to leverage the BIOS' bui
 Whitespace in WhizLang is used to separate tokens, but only the line break character (`\n`) is considered semantic. Indentation is not significant, and multiple spaces or tabs are treated as a single separator.
 
 ```whizlang
-        arr u8 numbers = [1, 2, 3, 4, 5]
+        arr u8 numbers = [1,2, 3, 4,5  ]
     if numbers[0] == 1:
-numbers[1] += numbers[0]
+
+
+numbers[1] +=    numbers[0]
     else:
             numbers[1] -= numbers[0]
                         fi
@@ -157,7 +159,7 @@ Multi-line comments can be created using the `;( ... )` syntax, as shown above. 
 
 In WL, variables are named storage locations in RAM, and as such can change during program execution.
 
-All variables' lengths must be known at compile time, as the compiler needs to allocate the appropriate amount of memory for them in RAM. The Gamate itself cannot dynamically allocate memory during program execution. All variables are global in scope except for the control variable of a `for` loop.
+All variables' lengths must be known at compile time, as the compiler needs to allocate the appropriate amount of memory for them in RAM. The Gamate itself cannot dynamically allocate memory during program execution. All variables are global in scope except for the control variable of a `for` loop or those declared with the `temp` keyword or one of its aliases.
 
 Constants are similar, but in ROM, meaning their values must be known at compile time and cannot be changed during program execution. One-byte constants may be inlined unless their address is requested with `@`; an address-taken constant receives fixed ROM storage.
 
@@ -166,27 +168,6 @@ Variable and constant names are identifiers that must begin with, and can only c
 Both must be declared with a type keyword before or at the time of their first use.
 
 Constants are declared using the `const` keyword followed by the type, while variables are declared using only the type.
-
-### Address-of operator
-
-Prefix `@` to a variable or constant name to get the address of its storage. The result is a `u16`
-address: variables refer to RAM, and constants refer to ROM. For a compound value, the address is
-its first stored byte; for a `str`, this is the length-prefix byte. Applying `@` to a constant forces
-the compiler to materialize storage for it, including for one-byte constants that would otherwise
-be inlined.
-
-EXAMPLE:
-
-```whizlang
-u8 score = 12
-u16 score_address = @score
-
-const c8 initial = 'A'
-u16 initial_address = @initial
-```
-
-`@` applies to a named variable or constant, not to a literal or arbitrary expression.
-
 
 
 ## Types
@@ -353,6 +334,68 @@ playerInitial = 'B'  ; playerInitial now holds 'B'
 An expression can be any valid combination of literals, variables, operators, and function calls that evaluates to a value compatible with the type of the variable on the left-hand side of the assignment.
 
 
+## Explicit zeropage
+
+WhizLang allows you to explicitly place variables in the zeropage (the first 256 bytes of RAM) for faster access. This is done using the `zp` or `zeropage` keyword in the variable declaration.
+
+EXAMPLE:
+
+```whizlang
+zeropage u8 counter = 0
+zp u16 pointer = @some_address
+```
+
+Variables declared with `zeropage` are guaranteed to reside in the zeropage, enabling more efficient assembly code generation for certain operations.
+
+
+## Temporary Variables
+
+WhizLang allows you to declare temporary variables using the `temp` keyword or its aliases (`t` or `local`). These variables are are only guaranteed to persist for the duration of the block in which they are declared. Temp variables declared with the same name in different blocks share the same storage.
+
+Technically, they are part of the global scope and can be used outside the block, but doing so should be considered unsafe and may lead to undefined behavior. The compiler will reuse the the same storage for multiple temporary variables only if the the program is approaching the maximum allocatable RAM limit.
+
+EXAMPLE:
+
+```whizlang
+for i in 0..10:
+    temp u8 square = i * i
+    ; use square within this block
+endfor
+```
+
+The `temp` keyword (or its aliases) may be combined with the `zp` keyword (or _its_ aliases) to declare temporary variables that reside in the zeropage.
+
+EXAMPLE:
+
+```whizlang
+for i in 0..10:
+    t zp u8 square = i * i
+    ; use square within this block
+endfor
+```
+
+
+## Address-of operator
+
+Prefix `@` to a variable or constant name to get the address of its storage. The result is a `u16`
+address: variables refer to RAM, and constants refer to ROM. For a compound value, the address is
+its first stored byte; for a `str`, this is the length-prefix byte. Applying `@` to a constant forces
+the compiler to materialize storage for it, including for one-byte constants that would otherwise
+be inlined.
+
+EXAMPLE:
+
+```whizlang
+u8 score = 12
+u16 score_address = @score
+
+const c8 initial = 'A'
+u16 initial_address = @initial
+```
+
+`@` applies to a named variable or constant, not to a literal or arbitrary expression.
+
+
 # Arithmetic Operators
 
 WhizLang supports standard arithmetic operators for performing mathematical calculations. The primary arithmetic operators include:
@@ -499,7 +542,7 @@ Note that long conditional expressions can be split across multiple lines for be
 
 ## `while` Loop
 
-The `while` loop in WhizLang allows you to repeatedly execute a block of code as long as a specified condition evaluates to `true`. The condition is checked before each iteration, and the loop continues until the condition becomes `false`.
+The `while` loop in WhizLang allows you to repeatedly execute a block of code as long as a specified condition evaluates to `true`. The condition is checked before each iteration, and the loop continues until the condition becomes `false`. Close a `while` loop with `endwhile` or `done`.
 
 EXAMPLE:
 
@@ -509,14 +552,14 @@ u8 counter = 0
 while counter < 5:
     ; do something while the condition is true
     counter = counter + 1
-done
+endwhile
 ```
 
 Because the counter variable in the above example is treated as a first-class variable that is allocated by the compiler and never freed, it is preferable to use the `for` loop when the number of iterations is known in advance.
 
 ## `for` Loop
 
-The `for` loop in WhizLang is used to iterate over a range of values or elements in a collection. It is particularly useful when the number of iterations is known in advance.
+The `for` loop in WhizLang is used to iterate over a range of values or elements in a collection. It is particularly useful when the number of iterations is known in advance. Close a `for` loop with `endfor` or `done`.
 
 Temporary variables used as loop counters or iterators are automatically managed by the compiler and do not require explicit allocation or deallocation. They are assumed to be `u8`.
 
@@ -525,7 +568,7 @@ EXAMPLE:
 ```whizlang
 for i in 0..5:
     ; do something for each value of i from 0 to 4
-done
+endfor
 ```
 
 You can also iterate over elements in a collection, such as arrays or lists, using the `for` loop.
@@ -537,9 +580,10 @@ arr u8 numbers = [1, 2, 3, 4, 5]
 
 for num in numbers:
     ; do something with each element in the array
-done
+endfor
 ```
 
+The above two examples illustrate the only currently supported syntax for for loops.
 
 # Functions
 

@@ -77,7 +77,9 @@ KEYWORDS = frozenset({
 	"elif",
 	"else",
 	"endf",
+	"endfor",
 	"endfunc",
+	"endwhile",
 	"f",
 	"f8",
 	"false",
@@ -90,6 +92,7 @@ KEYWORDS = frozenset({
 	"func",
 	"if",
 	"in",
+	"local",
 	"long",
 	"p8",
 	"p16",
@@ -106,6 +109,8 @@ KEYWORDS = frozenset({
 	"string",
 	"struct",
 	"sword",
+	"t",
+	"temp",
 	"true",
 	"u8",
 	"u16",
@@ -113,6 +118,8 @@ KEYWORDS = frozenset({
 	"void",
 	"while",
 	"word",
+	"zeropage",
+	"zp",
 })
 
 OPERATORS = frozenset({

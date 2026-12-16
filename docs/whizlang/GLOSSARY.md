@@ -61,11 +61,13 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `d` | Type alias | Alternative spelling for `struct`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `dict` | Type alias | Alternative spelling for `struct`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `display_text` | BIOS library function | Overloaded F012 wrapper for a `str` or one `c8` glyph. | [F012 BIOS library symbols](#f012-bios-library-symbols) |
-| `done` | Control-flow keyword | Ends a `while` or `for` loop. | [while Loop](WHIZLANG.md#while-loop), [for Loop](WHIZLANG.md#for-loop) |
+| `done` | Control-flow keyword | Ends the active `while` or `for` loop. | [while Loop](WHIZLANG.md#while-loop), [for Loop](WHIZLANG.md#for-loop) |
 | `elif` | Control-flow keyword | Begins an additional condition after `if` or a previous `elif`. | [if Statement](WHIZLANG.md#if-statement) |
 | `else` | Control-flow keyword | Begins the alternative block when preceding conditions are false. | [if Statement](WHIZLANG.md#if-statement) |
 | `endf` | Keyword alias | Alternative for `endfunc`; closes an `f` function. | [Functions](WHIZLANG.md#functions) |
+| `endfor` | Control-flow keyword | Closes a `for` loop. | [for Loop](WHIZLANG.md#for-loop) |
 | `endfunc` | Control-flow keyword | Closes a `func` function. | [Functions](WHIZLANG.md#functions) |
+| `endwhile` | Control-flow keyword | Closes a `while` loop. | [while Loop](WHIZLANG.md#while-loop) |
 | `f` | Keyword alias | Alternative for `func`. | [Functions](WHIZLANG.md#functions) |
 | `f8` | Primitive type | Bitfield containing eight Boolean values. | [Primitive Types](WHIZLANG.md#primitive-types), [f8 Type](WHIZLANG.md#f8-type) |
 | `false` | Boolean keyword | Boolean false, represented by 0. | [b8 and b1 Types](WHIZLANG.md#b8-and-b1-types), [if Statement](WHIZLANG.md#if-statement), [while Loop](WHIZLANG.md#while-loop) |
@@ -81,6 +83,7 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `high_byte` | Built-in function | Returns the high byte of a `u16` value. | [Built-in Functions and Libraries](WHIZLANG.md#built-in-functions-and-libraries) |
 | `in` | Control-flow keyword | Connects a loop counter or iterator to a range or collection. | [for Loop](WHIZLANG.md#for-loop) |
 | `length` | Built-in function | Returns a sequence's element count; for `str`, reads its length prefix. | [str Type](WHIZLANG.md#str-type) |
+| `local` | Keyword alias | Alternative spelling for `temp`; declares a temporary variable. | [Temporary Variables](WHIZLANG.md#temporary-variables) |
 | `long` | Type alias | Alternative for `u16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `low_byte` | Built-in function | Returns the low byte of a `u16` value. | [Built-in Functions and Libraries](WHIZLANG.md#built-in-functions-and-libraries) |
 | `p16` | Primitive type | 8:8-bit fixed-point number. | [Primitive Types](WHIZLANG.md#primitive-types) |
@@ -98,6 +101,8 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `string` | Type alias | Alternative for `str`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `struct` | Compound type | Fixed record of named fields with compile-time-known types and offsets. | [Compound Types](WHIZLANG.md#compound-types) |
 | `sword` | Type alias | Alternative for `s16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
+| `t` | Keyword alias | Alternative spelling for `temp`; declares a temporary variable. | [Temporary Variables](WHIZLANG.md#temporary-variables) |
+| `temp` | Declaration keyword | Declares a variable intended for block-local use; same-named temporary variables in separate blocks share storage. | [Temporary Variables](WHIZLANG.md#temporary-variables) |
 | `true` | Boolean keyword | Boolean true, represented by 1. | [b8 and b1 Types](WHIZLANG.md#b8-and-b1-types), [if Statement](WHIZLANG.md#if-statement), [while Loop](WHIZLANG.md#while-loop) |
 | `u16` | Primitive type | Unsigned 16-bit integer: 0 to 65535. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `u8` | Primitive type | Unsigned 8-bit integer: 0 to 255. | [Primitive Types](WHIZLANG.md#primitive-types), [Assignment Statements](WHIZLANG.md#assignment-statements) |
@@ -105,6 +110,8 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `void` | Special type | Indicates that a function returns no value. | [Functions](WHIZLANG.md#functions) |
 | `while` | Control-flow keyword | Begins a loop that repeats while its condition is true. | [while Loop](WHIZLANG.md#while-loop) |
 | `word` | Type alias | Alternative for `u16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
+| `zeropage` | Variable-placement keyword | Places a variable in the first 256 bytes of RAM. | [Explicit zeropage](WHIZLANG.md#explicit-zeropage) |
+| `zp` | Keyword alias | Alternative spelling for `zeropage`. | [Explicit zeropage](WHIZLANG.md#explicit-zeropage) |
 
 ## F012 BIOS library symbols
 
