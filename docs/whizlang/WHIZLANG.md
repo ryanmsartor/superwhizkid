@@ -321,7 +321,13 @@ playerAbilities[jump] = 0
 playerAbilities[fly] = 1
 ```
 
-to add a new bit to a field that hasn't yet had 8 bits defined:
+Named bits occupy positions starting at bit 0 in declaration order. A numeric index or an 8-bit
+index variable can access any of the eight bit positions. A declared bit name takes precedence over
+a variable of the same name. Literal indexes outside 0–7 are errors; an out-of-range dynamic index
+reads as zero and leaves the bitfield unchanged on a write.
+
+The following intended syntax for adding a new named bit after the declaration is not yet
+implemented. For now, declare every named bit in the initializer:
 
 ```whizlang
 playerAbilities[swim] = 1

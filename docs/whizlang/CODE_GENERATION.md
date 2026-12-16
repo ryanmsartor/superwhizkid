@@ -40,7 +40,8 @@ convention; the scratch allocation is internal to the generator and is not shown
 allocator command.
 
 Other supported constructs are limited to those needed by this path: 8-bit and 16-bit scalar variables, scalar-array
-literal initialization, indexed reads and writes to scalar arrays and strings, literal integer and character values, selected
+literal initialization, indexed reads and writes to scalar arrays and strings, initialized structs
+and their fields, named and numeric bitfield access, literal integer and character values, selected
 8-bit and 16-bit arithmetic expressions and assignments, signed and unsigned comparisons,
 short-circuit logical expressions, conditionals, `while` and `for` loops, 8-bit and 16-bit compound
 arithmetic assignments,
@@ -54,8 +55,10 @@ Inline assembly is not
 validated or analyzed for register use, recursion, stack balance, or interrupt safety.
 
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
-particular, collection loops over multi-byte elements, indexing non-scalar array elements, signed/fixed-point mixed comparisons,
-and ROM placement for named numeric constants are not implemented.
+particular, collection loops over multi-byte elements, indexing non-scalar array elements,
+constant struct fields, adding bit names after declaration, signed/fixed-point mixed comparisons,
+and ROM placement for named numeric constants are not implemented. Struct parameters do not yet
+carry a field layout for field access.
 Literal indexes into locally declared collections are checked at compile time. Dynamic indexes and
 indexes through collection parameters have no runtime bounds check; callers must keep them within
 the allocated capacity. Do not write through a string parameter that refers to a ROM string literal

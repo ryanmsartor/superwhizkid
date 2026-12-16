@@ -101,8 +101,12 @@ class Resolver:
 			if base and canonical(base['type']) in ('struct', 'f8') and index['kind'] == 'name':
 				field = base.get('_fields', {}).get(index['name'].lower())
 				if field is None:
+					if canonical(base['type']) == 'f8' and self.lookup(index['name'], scopes) is not None:
+						self.expression(index, scopes)
+						return None
 					self.fail(index, f"unknown field '{index['name']}' in '{base['name']}'")
 				index['symbol'] = field['symbol']
+				node['access'] = 'field'
 				return field
 			self.expression(index, scopes)
 			return None

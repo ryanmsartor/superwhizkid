@@ -103,7 +103,7 @@ class TypeChecker:
 			if node.get('access') == 'length':
 				if base[0] not in ('str', 'arr'): self.fail(node, 'len requires a string or array')
 				result = ('u8', None)
-			elif index.get('symbol') and base[0] in ('struct', 'f8'):
+			elif node.get('access') == 'field':
 				result = self.decl_type(self.symbols[index['symbol']])
 			else:
 				it = self.expr(index)

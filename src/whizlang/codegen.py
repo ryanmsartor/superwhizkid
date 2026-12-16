@@ -34,6 +34,7 @@ class Generator:
 		allocator = Allocator()
 		entries = allocator.allocate(tree)
 		self.addresses = {e['symbol']: e['address'] for e in entries}
+		self.bits = {e['symbol']: e['field_index'] for e in entries if e['category'] == 'bit'}
 		self.loop_state = {}
 		def allocate_loops(value):
 			if isinstance(value, dict):
@@ -133,7 +134,11 @@ class Generator:
 				self.string_labels[id(node)] = label
 			self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
 			return
-		if node['kind'] != 'name': self.fail(node, 'expected a named compound value or string literal')
+		if node['kind'] == 'index' and node['base'].get('inferred_type') == 'struct':
+			addr = self.address(node['index'])
+			self.emit(f'\tlda #${(addr >> (8 * byte)) & 255:02X}')
+			return
+		if node['kind'] != 'name': self.fail(node, 'expected a named compound value, field, or string literal')
 		decl = self.symbols[node['symbol']]
 		if decl.get('constant') and canonical(decl['type']) == 'str':
 			if not decl.get('value') or decl['value']['kind'] != 'literal': self.fail(node, 'string constant requires a literal')
@@ -178,8 +183,10 @@ class Generator:
 				self.emit('\tlda #$00')
 			else: self.load(argument, 0 if name == 'low_byte' else 1)
 		elif kind == 'index':
-			self.index_pointer(node)
-			self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y')
+			if node['base'].get('inferred_type') == 'f8': self.load_bit(node)
+			else:
+				self.index_pointer(node)
+				self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y')
 		elif kind == 'binary':
 			if node.get('inferred_type') in ('u16', 's16', 'p16'):
 				self.load_word(node, node['inferred_type'])
@@ -328,8 +335,15 @@ class Generator:
 	def index_pointer(self, node, writing=False):
 		"""Evaluate a collection index once and put its effective address in scratch."""
 		base = node['base']
-		if base['kind'] != 'name': self.fail(node, 'indexing requires a named array or string')
-		decl = self.symbols[base['symbol']]
+		if base.get('inferred_type') == 'struct':
+			addr = self.address(node['index'])
+			self.emit(f'\tlda #${addr & 255:02X}', f'\tsta ${self.scratch:02X}',
+				f'\tlda #${addr >> 8:02X}', f'\tsta ${self.scratch + 1:02X}')
+			return
+		if base['kind'] == 'name': decl = self.symbols[base['symbol']]
+		elif base['kind'] == 'index' and base['base'].get('inferred_type') == 'struct':
+			decl = self.symbols[base['index']['symbol']]
+		else: self.fail(node, 'indexing requires a named array, string, or struct field')
 		kind = canonical(decl['type'])
 		if kind not in ('arr', 'str'): self.fail(node, 'only array and string indexing is supported')
 		if writing and decl.get('constant'): self.fail(node, 'cannot write to a constant collection')
@@ -361,6 +375,48 @@ class Generator:
 
 	def restore_index_pointer(self):
 		self.emit('\tpla', f'\tsta ${self.scratch + 1:02X}', '\tpla', f'\tsta ${self.scratch:02X}')
+
+	def bit_address(self, node):
+		base = node['base']
+		if base['kind'] == 'name': return self.address(base)
+		if base['kind'] == 'index' and base['base'].get('inferred_type') == 'struct':
+			return self.address(base['index'])
+		self.fail(node, 'bitfield must be a named value or struct field')
+
+	def bit_mask(self, node):
+		index = node['index']
+		if index.get('symbol') in self.bits:
+			self.emit(f'\tlda #${1 << self.bits[index["symbol"]]:02X}')
+		elif index['kind'] == 'literal':
+			bit = self.literal(index)
+			if not 0 <= bit < 8: self.fail(index, 'bit index must be between 0 and 7')
+			self.emit(f'\tlda #${1 << bit:02X}')
+		else:
+			if self.requires_word(index): self.fail(index, 'dynamic bit index must be an 8-bit value')
+			valid, loop, done = self.label('bit_valid'), self.label('bit_shift'), self.label('bit_mask_done')
+			self.load(index)
+			self.emit('\tcmp #$08', f'\tbcc {valid}', '\tlda #$00', f'\tjmp {done}', valid + ':',
+				'\ttax', '\tlda #$01', '\tcpx #$00', f'\tbeq {done}', loop + ':', '\tasl a',
+				'\tdex', f'\tbne {loop}', done + ':')
+
+	def load_bit(self, node):
+		addr = self.bit_address(node)
+		self.bit_mask(node)
+		zero, done = self.label('bit_zero'), self.label('bit_done')
+		self.emit(f'\tand ${addr:04X}', f'\tbeq {zero}', '\tlda #$01', f'\tjmp {done}',
+			zero + ':', '\tlda #$00', done + ':')
+
+	def store_bit(self, node, value):
+		addr = self.bit_address(node)
+		self.bit_mask(node)
+		self.emit('\tpha')
+		self.arithmetic_load(value, 0, 'b1')
+		self.emit(f'\tsta ${self.index_scratch:04X}', '\tpla', f'\tsta ${self.index_scratch + 1:04X}')
+		clear, done = self.label('bit_clear'), self.label('bit_store_done')
+		self.emit(f'\tlda ${self.index_scratch:04X}', f'\tbeq {clear}',
+			f'\tlda ${self.index_scratch + 1:04X}', f'\tora ${addr:04X}', f'\tjmp {done}',
+			clear + ':', f'\tlda ${self.index_scratch + 1:04X}', '\teor #$FF', f'\tand ${addr:04X}',
+			done + ':', f'\tsta ${addr:04X}')
 
 	def store(self, target):
 		self.emit(f'\tsta ${self.byte_target_address(target):04X}')
@@ -677,8 +733,11 @@ class Generator:
 					self.fail(iterable, 'for loop requires a range, array, string, or literal list')
 				if iterable['kind'] == 'name':
 					decl = self.symbols[iterable['symbol']]
-					if canonical(decl['type']) == 'arr' and SIZES.get(canonical(decl['element_type'])) != 1:
-						self.fail(iterable, 'for loop array elements must be one byte')
+				elif iterable['kind'] == 'index' and iterable['base'].get('inferred_type') == 'struct':
+					decl = self.symbols[iterable['index']['symbol']]
+				else: decl = None
+				if decl and canonical(decl['type']) == 'arr' and SIZES.get(canonical(decl['element_type'])) != 1:
+					self.fail(iterable, 'for loop array elements must be one byte')
 				self.load_address(iterable, 0)
 				self.emit('\tpha')
 				self.load_address(iterable, 1)
@@ -706,7 +765,18 @@ class Generator:
 			if node['constant'] or node['value'] is None: return
 			decl_type = canonical(node['type'])
 			value = node['value']
-			if decl_type == 'str' and value['kind'] == 'literal' and value['type'] == 'string':
+			if decl_type == 'struct' and value['kind'] == 'list':
+				for field in value['items']:
+					if field['constant']: self.fail(field, 'constant struct fields are not supported yet')
+					self.statement(field)
+			elif decl_type == 'f8' and value['kind'] == 'list':
+				self.emit('\tlda #$00', f'\tsta ${self.address(node):04X}')
+				for bit, field in enumerate(value['items']):
+					skip = self.label('bit_init_skip')
+					self.arithmetic_load(field['value'], 0, 'b1')
+					self.emit('\tcmp #$00', f'\tbeq {skip}', f'\tlda ${self.address(node):04X}',
+						f'\tora #${1 << bit:02X}', f'\tsta ${self.address(node):04X}', skip + ':')
+			elif decl_type == 'str' and value['kind'] == 'literal' and value['type'] == 'string':
 				data = [len(value['value'])] + [self.char(c, value) for c in value['value']]
 				for offset, item in enumerate(data):
 					self.emit(f'\tlda #${item:02X}', f'\tsta ${self.address(node) + offset:04X}')
@@ -735,7 +805,9 @@ class Generator:
 				self.compound(node)
 			else:
 				target_type = node['target'].get('inferred_type')
-				if node['target']['kind'] == 'index':
+				if node['target']['kind'] == 'index' and node['target']['base'].get('inferred_type') == 'f8':
+					self.store_bit(node['target'], node['value'])
+				elif node['target']['kind'] == 'index':
 					self.index_pointer(node['target'], writing=True)
 					self.save_index_pointer()
 					width = 2 if target_type in ('u16', 's16', 'p16') else 1
