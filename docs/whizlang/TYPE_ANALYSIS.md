@@ -24,10 +24,18 @@ syntax tree records this conversion. Assigning a 16-bit numeric value to an 8-bi
 an error. Same-width conversions such as `c8` to `u8`, and arithmetic combining different numeric
 types, generate warnings. These are not a complete specification of conversion rules.
 
-This pass does not prove that every control path returns a value, perform constant folding,
-validate all operators and conditions, enforce constant
-immutability, check selector encoding or string capacities, or generate code. Assembly remains
-opaque. The BIOS library currently produces a numeric conversion warning when assigning a `c8`
+The analyzer rejects direct assignments and updates to constants, including their fields and
+collection elements. It also tracks writes through collection parameters across WhizLang function
+calls and rejects passing a constant or string literal to a function that may write through that
+parameter. Calls hidden in assembly, numeric addresses, and other aliases are opaque to this check.
+
+A non-void function must not have a path that falls through its end. The analysis recognizes
+returns, exhaustive conditional branches, literal conditions, and `while true`; other loops are
+conservatively assumed to be capable of exiting. It does not generally prove conditions or loop
+iteration counts, so some valid programs may require an explicit return after a loop.
+
+This pass does not perform general constant folding, validate all operators and conditions, check
+selector encoding or string capacities, or generate code. Assembly remains opaque. The BIOS library currently produces a numeric conversion warning when assigning a `c8`
 selector to the `u8` descriptor array.
 
 Copyright (c) 2026 Ry. SPDX-License-Identifier: GPL-2.0-or-later.

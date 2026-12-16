@@ -186,7 +186,7 @@ Variable and constant names are identifiers that must begin with, and can only c
 
 Both must be declared with a type keyword before or at the time of their first use.
 
-Constants are declared using the `const` keyword followed by the type, while variables are declared using only the type.
+Constants are declared using the `const` keyword followed by the type, while variables are declared using only the type. Direct writes to constants and their fields or elements are errors. The compiler also rejects passing a constant collection or string literal to a WhizLang function known to write through that parameter; inline assembly and numeric pointers are not analyzed for such writes.
 
 Declarations using `const`, `zp`/`zeropage`, or `temp`/`t`/`local` must specify a data type after the modifiers. Omitting the type is a syntax error.
 
@@ -670,6 +670,8 @@ endfunc
 
 u8 result = add(5, 3)   ; result is now 8
 ```
+
+A non-void function must return a value on every path that can reach its end. The compiler conservatively assumes loops can exit, except for a `while` with a literal true condition.
 
 If a function is declared without a return type, it is assumed to return `void`. Returning a value from such a function is not allowed, and using such a function in an expression that expects a value is also not allowed.
 

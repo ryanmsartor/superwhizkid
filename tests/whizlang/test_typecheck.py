@@ -10,6 +10,47 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class TypeAnalysisTests(unittest.TestCase):
+	def test_constant_writes(self):
+		for source in (
+			'const u8 value = 1\nvalue = 2\n',
+			'const u8 value = 1\nvalue += 1\n',
+			'const u8 value = 1\nvalue++\n',
+			'const arr u8 values = [1]\nvalues[0] = 2\n',
+			'const str text = "AB"\ntext[len] = 0\n',
+			'const f8 flags = [jump = 1]\nflags[jump] = 0\n',
+			'struct player = [const u8 health = 1]\nplayer[health] = 2\n',
+			'const struct player = [arr u8 values = [1]]\nplayer[values][0] = 2\n',
+		):
+			with self.subTest(source=source), self.assertRaisesRegex(SemanticError, 'cannot modify constant'):
+				analyze(source)
+
+	def test_collection_mutation_propagates_through_calls(self):
+		library = ('func void write(str text):\n text[0] = \'A\'\nendfunc\n'
+			'func void forward(str text):\n write(text)\nendfunc\n')
+		for call in ('forward("AB")\n', 'const str message = "AB"\nforward(message)\n'):
+			with self.subTest(call=call), self.assertRaisesRegex(SemanticError, 'cannot (pass|modify)'):
+				analyze(library + call)
+		analyze(library + 'str message = "AB"\nforward(message)\n')
+		analyze('func c8 read(str text):\n return text[0]\nendfunc\nread("AB")\n')
+		selective = ('func void copy_first(str source, str destination):\n'
+			' destination[0] = source[0]\nendfunc\nstr message = "AB"\n')
+		analyze(selective + 'copy_first("AB", message)\n')
+		with self.assertRaisesRegex(SemanticError, 'cannot pass a string literal'):
+			analyze(selective + 'copy_first(message, "AB")\n')
+		with self.assertRaisesRegex(SemanticError, 'cannot modify constant'):
+			analyze('func void change(arr u8 data):\n data[0] = 1\nendfunc\n'
+				'const arr u8 values = [0]\nchange(values)\n')
+
+	def test_nonvoid_return_paths(self):
+		for body in ('', 'u8 condition = 1\nif condition:\n return 1\nfi\n',
+			'while false:\n return 1\ndone\n', 'for idx in 0..1:\n return 1\ndone\n',
+			'u8 condition = 1\nif condition:\n return 1\nelse:\n u8 value = 0\nfi\n'):
+			with self.subTest(body=body), self.assertRaisesRegex(SemanticError, 'can reach its end'):
+				analyze('func u8 get():\n' + body + 'endfunc\n')
+		for body in ('return 1\n', 'if true:\n return 1\nfi\n', 'if true:\n return 1\nelse:\n return 2\nfi\n',
+			'if true:\n return 1\nfi\nreturn 2\n', 'while true:\n done\n'):
+			with self.subTest(body=body): analyze('func u8 get():\n' + body + 'endfunc\n')
+
 	def test_existing_programs(self):
 		for name in ('src/whizlang/examples/example1.wl', 'src/whizlang/lib/bios_calls.wl'):
 			with self.subTest(name=name): analyze((ROOT / name).read_text())

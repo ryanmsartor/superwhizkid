@@ -61,8 +61,8 @@ and ROM placement for named numeric constants are not implemented. Struct parame
 carry a field layout for field access.
 Literal indexes into locally declared collections are checked at compile time. Dynamic indexes and
 indexes through collection parameters have no runtime bounds check; callers must keep them within
-the allocated capacity. Do not write through a string parameter that refers to a ROM string literal
-or constant.
+the allocated capacity. The analyzer rejects known writes through parameters that receive a ROM string literal or constant,
+but cannot inspect assembly or track writes through numeric pointers.
 A synthetic CPU integration test assembles the module and checks the `$F012` pointer and registers
 against a purpose-written BIOS stub. A local 120-frame boot of the generated `hello.wl` cartridge
 under both authentic BIOSes and the replacement BIOS reached cartridge entry and produced the

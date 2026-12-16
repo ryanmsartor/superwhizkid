@@ -184,9 +184,14 @@ class TypeChecker:
 		for node in body:
 			kind = node['kind']
 			if kind == 'declaration': self.initializer(node)
-			elif kind == 'function': self.block(node['body'], (canonical(node['return_type'] or 'void'), None))
+			elif kind == 'function':
+				function_type = canonical(node['return_type'] or 'void')
+				self.block(node['body'], (function_type, None))
+				if function_type != 'void' and not self.block_terminates(node['body']):
+					self.fail(node, f"function '{node['name']}' can reach its end without returning a value")
 			elif kind in ('assignment', 'update'):
 				target = self.expr(node['target'])
+				self.check_mutable(node['target'])
 				if kind == 'assignment':
 					value = self.expr(node['value'])
 					self.require(target, value, node['value'])
@@ -214,6 +219,86 @@ class TypeChecker:
 					self.expr(iteration['start']); self.expr(iteration['end'])
 				else: self.expr(iteration)
 				self.block(node['body'], return_type)
+
+	def check_mutable(self, target):
+		"""Reject direct writes through constant declarations and their fields."""
+		part = target
+		while part['kind'] == 'index':
+			if part.get('access') == 'field':
+				decl = self.symbols.get(part['index'].get('symbol'), {})
+				if decl.get('constant'): self.fail(target, f"cannot modify constant '{decl['name']}'")
+			part = part['base']
+		if part['kind'] == 'name':
+			decl = self.symbols.get(part.get('symbol'), {})
+			if decl.get('constant'): self.fail(target, f"cannot modify constant '{decl['name']}'")
+
+	def block_terminates(self, body):
+		def literal_truth(node):
+			if node['kind'] != 'literal': return None
+			if node['type'] == 'keyword': return node['value'] == 'true'
+			if isinstance(node.get('value'), int) and 0 <= node['value'] <= 65535: return node['value'] != 0
+			return None
+
+		for node in body:
+			if node['kind'] == 'return': return True
+			if node['kind'] == 'if':
+				all_terminate = True
+				for branch in node['branches']:
+					truth = literal_truth(branch['condition'])
+					if truth is False: continue
+					if not self.block_terminates(branch['body']): all_terminate = False
+					if truth is True: break
+				else:
+					all_terminate = all_terminate and node['else'] is not None and self.block_terminates(node['else'])
+				if all_terminate: return True
+			if node['kind'] == 'while':
+				if literal_truth(node['condition']) is True: return True
+		return False
+
+	def check_collection_writes(self, tree):
+		"""Track collection parameters written by WhizLang code, including forwarding calls."""
+		functions = {symbol: node for symbol, node in self.symbols.items() if node.get('kind') == 'function'}
+		effects = {symbol: set() for symbol in functions}
+
+		def walk(value):
+			if isinstance(value, dict):
+				yield value
+				for child in value.values(): yield from walk(child)
+			elif isinstance(value, list):
+				for child in value: yield from walk(child)
+
+		def root_symbol(value):
+			while value.get('kind') == 'index': value = value['base']
+			return value.get('symbol') if value.get('kind') == 'name' else None
+
+		for symbol, function in functions.items():
+			parameters = {p['symbol']: i for i, p in enumerate(function['parameters'])
+				if canonical(p['type']) in ('str', 'arr', 'struct')}
+			for item in walk(function['body']):
+				if item.get('kind') in ('assignment', 'update'):
+					root = root_symbol(item['target'])
+					if root in parameters: effects[symbol].add(parameters[root])
+
+		changed = True
+		while changed:
+			changed = False
+			for symbol, function in functions.items():
+				parameters = {p['symbol']: i for i, p in enumerate(function['parameters'])
+					if canonical(p['type']) in ('str', 'arr', 'struct')}
+				for item in walk(function['body']):
+					if item.get('kind') != 'call': continue
+					for index in effects.get(item['callee'].get('symbol'), ()):
+						root = root_symbol(item['arguments'][index])
+						if root in parameters and parameters[root] not in effects[symbol]:
+							effects[symbol].add(parameters[root]); changed = True
+
+		for item in walk(tree):
+			if item.get('kind') != 'call': continue
+			for index in effects.get(item['callee'].get('symbol'), ()):
+				arg = item['arguments'][index]
+				if arg['kind'] == 'literal' and arg.get('type') == 'string':
+					self.fail(arg, 'cannot pass a string literal to a function that writes it')
+				self.check_mutable(arg)
 
 	def check_recursion(self):
 		functions = {symbol: node for symbol, node in self.symbols.items()
@@ -261,6 +346,7 @@ def analyze_tree(tree):
 	checker = TypeChecker(tree)
 	checker.block(tree['body'])
 	checker.check_recursion()
+	checker.check_collection_writes(tree)
 	return tree, checker.warnings
 
 

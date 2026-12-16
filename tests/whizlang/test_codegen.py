@@ -9,6 +9,7 @@ from pathlib import Path
 
 from src.whizlang.codegen import CodegenError, generate
 from src.whizlang.parser import parse, parse_file
+from src.whizlang.semantic import SemanticError
 from src.whizlang.typecheck import analyze_tree
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -74,9 +75,8 @@ class CodegenTests(unittest.TestCase):
 				generate(tree)
 
 	def test_constant_collection_cannot_be_written(self):
-		tree, _ = analyze_tree(parse('const str text = "AB"\ntext[0] = \'C\'\n'))
-		with self.assertRaisesRegex(CodegenError, 'cannot write to a constant collection'):
-			generate(tree)
+		with self.assertRaisesRegex(SemanticError, 'cannot modify constant'):
+			analyze_tree(parse('const str text = "AB"\ntext[0] = \'C\'\n'))
 
 	def test_generate_same_tree_twice(self):
 		tree, _ = analyze_tree(parse_file(ROOT / 'src/whizlang/examples/hello.wl'))
