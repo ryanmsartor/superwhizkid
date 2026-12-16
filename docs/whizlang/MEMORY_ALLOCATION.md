@@ -78,9 +78,10 @@ language; those declarations must have equal sizes. Loop iterators receive one b
 
 As an initial calling convention, each scalar parameter has its own static slot, while `str`, `arr`,
 and `struct` parameters receive a two-byte address slot. The map is planning information: the
-compiler does not yet generate argument passing, initialize storage, allocate ROM constants, or
-enforce nonrecursive calls. Static parameter slots require a future call convention to prevent
-reentrant calls from overwriting active arguments. The allocator cannot yet size arrays of
+compiler does not yet generate argument passing, initialize storage, or allocate ROM constants.
+Type analysis rejects direct and indirect recursion through WhizLang calls. Calls hidden in inline
+assembly are not checked, and interrupt-driven reentry must also be prevented; static parameter
+slots can otherwise overwrite active arguments. The allocator cannot yet size arrays of
 variable-sized elements or strings and arrays without a size-defining initializer.
 
 Copyright (c) 2026 Ry. SPDX-License-Identifier: GPL-2.0-or-later.

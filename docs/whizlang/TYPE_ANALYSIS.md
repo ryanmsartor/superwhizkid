@@ -12,6 +12,9 @@ function argument types, indexing, and basic arithmetic. Function calls select t
 same-arity overload; equal-ranked candidates produce an ambiguity error. String and character
 literals select `str` and `c8` overloads respectively.
 
+After overload selection, the analyzer rejects direct and indirect recursive call cycles, even in
+unreachable code. Calls inside opaque assembly blocks cannot be checked by this pass.
+
 The language reference does not yet define a complete conversion and overload ranking policy.
 For this initial pass, exact types rank ahead of numeric conversions; numeric literals prefer the
 smallest matching type that represents them, and incompatible compound types are errors. Matching

@@ -215,6 +215,42 @@ class TypeChecker:
 				else: self.expr(iteration)
 				self.block(node['body'], return_type)
 
+	def check_recursion(self):
+		functions = {symbol: node for symbol, node in self.symbols.items()
+			if node.get('kind') == 'function'}
+		graph = {symbol: [] for symbol in functions}
+
+		def collect_calls(value, edges):
+			if isinstance(value, dict):
+				if value.get('kind') == 'function':
+					return
+				if value.get('kind') == 'call':
+					target = value['callee'].get('symbol')
+					if target in functions:
+						edges.append((target, value))
+				for child in value.values(): collect_calls(child, edges)
+			elif isinstance(value, list):
+				for child in value: collect_calls(child, edges)
+
+		for symbol, function in functions.items():
+			collect_calls(function['body'], graph[symbol])
+		state = {}
+		stack = []
+
+		def visit(symbol):
+			state[symbol] = 1
+			stack.append(symbol)
+			for target, call in graph[symbol]:
+				if state.get(target) == 1:
+					cycle = stack[stack.index(target):] + [target]
+					self.fail(call, 'recursive call cycle: ' + ' -> '.join(functions[item]['name'] for item in cycle))
+				if not state.get(target): visit(target)
+			stack.pop()
+			state[symbol] = 2
+
+		for symbol in functions:
+			if not state.get(symbol): visit(symbol)
+
 
 def analyze(source):
 	return analyze_tree(parse(source))
@@ -224,6 +260,7 @@ def analyze_tree(tree):
 	tree = resolve(tree)
 	checker = TypeChecker(tree)
 	checker.block(tree['body'])
+	checker.check_recursion()
 	return tree, checker.warnings
 
 

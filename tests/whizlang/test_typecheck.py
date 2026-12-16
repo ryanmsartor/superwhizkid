@@ -69,5 +69,21 @@ class TypeAnalysisTests(unittest.TestCase):
 		with self.assertRaises(SemanticError): analyze('u8 data = 1\nu8 count = data[len]\n')
 		with self.assertRaises(SemanticError): analyze('str text = "Hi"\nu8 count = length(text)\n')
 
+	def test_direct_and_indirect_recursion(self):
+		for source in ('func void one():\none()\nendfunc\n',
+			'func void one():\ntwo()\nendfunc\nfunc void two():\none()\nendfunc\n'):
+			with self.subTest(source=source), self.assertRaisesRegex(SemanticError, 'recursive call cycle'):
+				analyze(source)
+
+	def test_overload_selected_before_recursion_check(self):
+		source = ("func void show(u8 value):\nshow('A')\nendfunc\n"
+			"func void show(c8 value):\nendfunc\n")
+		analyze(source)
+		with self.assertRaisesRegex(SemanticError, 'recursive call cycle'):
+			analyze(source.replace('show(\'A\')', 'show(value)'))
+
+	def test_nonrecursive_calls(self):
+		analyze('func void first():\nsecond()\nendfunc\nfunc void second():\nendfunc\nfirst()\n')
+
 
 if __name__ == '__main__': unittest.main()

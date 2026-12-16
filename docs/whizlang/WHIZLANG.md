@@ -620,6 +620,15 @@ The above two examples illustrate the only currently supported syntax for for lo
 
 Functions in WhizLang allow you to encapsulate a block of code and reuse it multiple times. Functions can take parameters and return values.
 
+Functions may call other functions. Direct or indirect recursion is a compile-time error, including
+recursive cycles involving overloaded functions. The compiler checks calls after selecting the
+overload; calls hidden inside inline assembly are not visible to that check.
+
+WhizLang functions do not promise to preserve CPU registers across calls. The compiler is
+responsible for keeping live WhizLang values available across a call. BIOS wrappers supply each
+service's required register and RAM inputs explicitly. Interrupt callbacks follow the separate
+[interrupt convention](MEMORY_ALLOCATION.md#interrupt-convention).
+
 Functions are declared using the `func` or `f` keyword, followed by the return type (if any), the function name, and the parameter list in parentheses, followed by a colon. The function body is then defined, and the function is closed with `endfunc` or `endf`.
 
 EXAMPLE:
