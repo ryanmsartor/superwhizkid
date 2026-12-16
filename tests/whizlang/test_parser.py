@@ -12,13 +12,15 @@ ROOT = Path(__file__).resolve().parents[2]
 class ParserTests(unittest.TestCase):
 	def test_library(self):
 		program = parse((ROOT / 'src/whizlang/lib/bios_calls.wl').read_text())
-		array = program['body'][1]
+		array = next(node for node in program['body'] if node.get('name') == '_glyph_descriptor')
 		self.assertEqual((array['type'], array['element_type']), ('arr', 'u8'))
 		functions = [node for node in program['body'] if node['kind'] == 'function']
-		self.assertEqual([len(node['parameters']) for node in functions], [3, 3, 3])
-		assembly = next(node for node in functions[0]['body'] if node['kind'] == 'asm')
+		draw = next(node for node in functions if node['name'] == '_draw_glyph_run')
+		self.assertEqual(len(draw['parameters']), 3)
+		assembly = next(node for node in draw['body'] if node['kind'] == 'asm')
 		self.assertIn('jsr $F012', assembly['body'])
-		conditional = next(node for node in functions[1]['body'] if node['kind'] == 'if')
+		string_wrapper = next(node for node in functions if node['name'] == 'display_text' and node['parameters'][0]['type'] == 'str')
+		conditional = next(node for node in string_wrapper['body'] if node['kind'] == 'if')
 		self.assertEqual(len(conditional['branches']), 3)
 		self.assertEqual(conditional['branches'][0]['body'][0]['kind'], 'return')
 

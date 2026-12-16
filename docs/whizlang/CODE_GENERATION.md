@@ -39,13 +39,19 @@ allocator command.
 
 Other supported constructs are limited to those needed by this path: byte variables, byte-array
 literal initialization and constant-index writes, literal integer and character values, selected
-byte arithmetic and unsigned comparisons, conditionals, functions, returns, `low_byte` and
+byte arithmetic and unsigned comparisons, conditionals, `while` loops, byte `-=` assignments,
+functions, returns, `low_byte` and
 `high_byte`, and inline assembly. Inline assembly is emitted in ca65 syntax; in operands, names of
-visible WhizLang variables are replaced with their allocated RAM addresses. Inline assembly is not
+visible WhizLang variables are replaced with their allocated RAM addresses. Numeric and character
+constants are substituted as values: `#` in the assembly operand selects immediate addressing,
+while omitting it uses the value as an address or other assembler operand. Literal and integer
+arithmetic constant expressions are supported, with the result represented at the declared width.
+Inline assembly is not
 validated or analyzed for register use, recursion, stack balance, or interrupt safety.
 
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
-particular, loops, general indexing, compound assignment, 16-bit arithmetic, non-void 16-bit
+particular, `for` loops, general indexing, other compound assignments, fixed-point `-=`, 16-bit
+arithmetic, non-void 16-bit
 returns, ROM placement for named constants, and initialized mutable strings are not implemented.
 A synthetic CPU integration test assembles the module and checks the `$F012` pointer and registers
 against a purpose-written BIOS stub. A local 120-frame boot of the generated `hello.wl` cartridge

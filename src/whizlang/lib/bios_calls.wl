@@ -2,8 +2,46 @@
 ;;            BIOS calls library for WhizLang            ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+const u16 IRQ_COUNTER_ADDRESS = $00B
+
 const u8 MAX_TEXT_LENGTH = 32
 arr u8 _glyph_descriptor = [0]
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; $F003, $F006, $F009 - wait_n_irqs()
+
+; wait for (at least) n IRQs, between 0 and 255.
+func void wait_n_irqs( u8 count ):
+
+    if count == 0:  ; take the 42-clock ready path
+        asm(
+            lda #$FF
+            sta IRQ_COUNTER_ADDRESS
+            jsr $F009
+        )
+        return
+    fi
+
+    while count > 0:
+        if count > 24:
+            asm(
+                lda #$00
+                sta IRQ_COUNTER_ADDRESS
+                jsr $F009
+            )
+            count -= 24
+        else:
+            asm(
+                sec
+                lda #$18
+                sbc count
+                sta IRQ_COUNTER_ADDRESS
+                jsr $F009
+            )
+            count = 0
+        fi
+    done
+endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; $F012 - display_text()

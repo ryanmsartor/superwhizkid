@@ -34,6 +34,17 @@ class CodegenTests(unittest.TestCase):
 				('display_text("' + 'A' * 32 + '", 0, 0)',
 					'call x=0 y=0 length=32 data=' + '3A' * 32 + '\n'),
 				('display_text("' + 'A' * 33 + '", 0, 0)', ''),
+				('wait_n_irqs(0)', 'wait counter=255\n'),
+				('wait_n_irqs(1)', 'wait counter=23\n'),
+				('wait_n_irqs(23)', 'wait counter=1\n'),
+				('wait_n_irqs(24)', 'wait counter=0\n'),
+				('wait_n_irqs(25)', 'wait counter=0\nwait counter=23\n'),
+				('wait_n_irqs(48)', 'wait counter=0\nwait counter=0\n'),
+				('wait_n_irqs(255)', 'wait counter=0\n' * 10 + 'wait counter=9\n'),
+				('const u8 WAIT_VALUE = 5 + 6\nasm(\n lda #WAIT_VALUE\n sta IRQ_COUNTER_ADDRESS\n jsr $F009\n)',
+					'wait counter=11\n'),
+				('u8 remaining = 3\nwhile remaining > 0:\n remaining -= 1\ndone\n'
+					'asm(\n lda remaining\n sta IRQ_COUNTER_ADDRESS\n jsr $F009\n)', 'wait counter=0\n'),
 			]:
 				with self.subTest(source=source):
 					path = root / 'main.wl'
@@ -44,18 +55,33 @@ class CodegenTests(unittest.TestCase):
 					obj, rom = root / 'program.o', root / 'program.bin'
 					subprocess.run(['ca65', str(assembly), '-o', str(obj)], check=True)
 					subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
-					result = subprocess.run([str(runner), str(rom), '1' if expected else '0'],
+					result = subprocess.run([str(runner), str(rom), '1' if expected.startswith('call ') else '0'],
 						capture_output=True, text=True, check=True)
 					self.assertEqual(result.stdout, expected)
 
 	def test_unsupported_construct_reports_error(self):
-		tree, _ = analyze_tree(parse('while true:\nendwhile\n'))
-		with self.assertRaisesRegex(CodegenError, 'while statements are not supported'):
+		tree, _ = analyze_tree(parse('for idx in 0..2:\nendfor\n'))
+		with self.assertRaisesRegex(CodegenError, 'for statements are not supported'):
 			generate(tree)
 
 	def test_generate_same_tree_twice(self):
 		tree, _ = analyze_tree(parse_file(ROOT / 'src/whizlang/examples/hello.wl'))
 		self.assertEqual(generate(tree), generate(tree))
+
+	def test_inline_constants_and_byte_array_subtraction(self):
+		source = ('const u8 BASE = $0B\nconst u16 PORT = $5000 + 1\n'
+			'arr u8 values = [30]\nvalues[0] -= 24\n'
+			'asm(\n lda #BASE\n sta BASE\n sta PORT\n ; BASE remains a comment\n)\n')
+		tree, _ = analyze_tree(parse(source))
+		assembly = generate(tree)
+		self.assertIn('lda #$0B', assembly)
+		self.assertIn('sta $0B', assembly)
+		self.assertIn('sta $5001', assembly)
+		self.assertIn('; BASE remains a comment', assembly)
+		with tempfile.TemporaryDirectory() as directory:
+			path = Path(directory)
+			(path / 'program.s').write_text(assembly)
+			subprocess.run(['ca65', str(path / 'program.s'), '-o', str(path / 'program.o')], check=True)
 
 
 if __name__ == '__main__': unittest.main()

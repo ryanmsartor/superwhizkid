@@ -138,6 +138,8 @@ class Generator:
 					f'\tlda ${addr + 1:04X}', f'\tsta ${self.scratch + 1:02X}',
 					'\tldy #$00', f'\tlda (${self.scratch:02X}),y')
 			else: self.emit(f'\tlda ${addr:04X}')
+		elif kind == 'index' and byte == 0:
+			self.emit(f'\tlda ${self.byte_target_address(node):04X}')
 		elif kind == 'binary' and byte == 0:
 			self.binary(node)
 		elif kind == 'call' and byte == 0:
@@ -198,9 +200,9 @@ class Generator:
 				self.emit('\tpla', f'\tsta ${self.address(param) + byte:04X}')
 		self.emit(f"\tjsr wl_fn_{function['symbol']}")
 
-	def store(self, target):
+	def byte_target_address(self, target):
 		if target['kind'] == 'name':
-			self.emit(f'\tsta ${self.address(target):04X}')
+			return self.address(target)
 		elif target['kind'] == 'index' and target['base']['kind'] == 'name' and target['index']['kind'] == 'literal':
 			base = target['base']
 			decl = self.symbols[base['symbol']]
@@ -209,8 +211,53 @@ class Generator:
 			if decl in self.parameters: self.fail(target, 'indexed writes through array parameters are not supported yet')
 			index = self.literal(target['index'])
 			if index < 0 or index >= len(decl['value']['items']): self.fail(target, 'array index is out of bounds')
-			self.emit(f'\tsta ${self.address(base) + 1 + index:04X}')
+			return self.address(base) + 1 + index
 		else: self.fail(target, 'unsupported assignment target')
+
+	def store(self, target):
+		self.emit(f'\tsta ${self.byte_target_address(target):04X}')
+
+	def constant_number(self, decl, node, active=None):
+		active = set() if active is None else active
+		if decl['symbol'] in active:
+			self.fail(node, f"circular constant '{decl['name']}'")
+		active.add(decl['symbol'])
+
+		def evaluate(value):
+			if value is None: self.fail(node, f"constant '{decl['name']}' needs an initializer")
+			kind = value['kind']
+			if kind == 'literal': return self.literal(value)
+			if kind == 'name':
+				other = self.symbols[value['symbol']]
+				if not other.get('constant'): self.fail(node, 'constant expression requires constant values')
+				return self.constant_number(other, node, active)
+			if kind == 'unary' and value['operator'] in ('+', '-'):
+				result = evaluate(value['operand'])
+				return -result if value['operator'] == '-' else result
+			if kind == 'binary' and value['operator'] in ('+', '-', '*', '/', '%'):
+				left, right = evaluate(value['left']), evaluate(value['right'])
+				op = value['operator']
+				if op == '+': return left + right
+				if op == '-': return left - right
+				if op == '*': return left * right
+				if not right: self.fail(node, 'division by zero in constant expression')
+				quotient = (abs(left) // abs(right)) * (-1 if (left < 0) != (right < 0) else 1)
+				return quotient if op == '/' else left - quotient * right
+			self.fail(node, f"unsupported constant expression for '{decl['name']}'")
+
+		try:
+			return evaluate(decl.get('value'))
+		finally:
+			active.remove(decl['symbol'])
+
+	def assembly_constant(self, decl, node):
+		number = self.constant_number(decl, node)
+		type_name = canonical(decl['type'])
+		if type_name in ('u8', 's8', 'p8', 'c8', 'b8', 'f8'):
+			return f'${number & 0xFF:02X}'
+		if type_name in ('u16', 's16', 'p16'):
+			return f'${number & 0xFFFF:04X}'
+		self.fail(node, f"inline assembly constant '{decl['name']}' must be numeric or character")
 
 	def assembly(self, node):
 		for line in node['body'].splitlines():
@@ -244,7 +291,7 @@ class Generator:
 				decl = self.locals.get(name.lower())
 				if decl is None: return name
 				if decl.get('constant'):
-					self.fail(node, 'inline assembly constants are not supported yet')
+					return self.assembly_constant(decl, node)
 				return f'${self.address(decl):04X}'
 			code = instruction.group(1) + re.sub(
 				r'''"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<![\w$])[A-Za-z_][A-Za-z_0-9]*''',
@@ -273,9 +320,16 @@ class Generator:
 					self.emit(f'\tsta ${self.address(node) + byte:04X}')
 			else: self.fail(node, f'initialization of {decl_type} is not supported yet')
 		elif kind == 'assignment':
-			if node['operator'] != '=': self.fail(node, 'compound assignment is not supported yet')
 			if node['target'].get('inferred_type') in ('u16', 's16', 'p16'): self.fail(node, '16-bit assignment is not supported yet')
-			self.load(node['value'])
+			if node['operator'] == '-=':
+				if node['target'].get('inferred_type') == 'p8':
+					self.fail(node, 'fixed-point compound assignment is not supported yet')
+				self.load(node['target'])
+				self.emit('\tpha')
+				self.load(node['value'])
+				self.emit(f'\tsta ${self.scratch:02X}', '\tpla', '\tcld', '\tsec', f'\tsbc ${self.scratch:02X}')
+			elif node['operator'] == '=': self.load(node['value'])
+			else: self.fail(node, f"assignment operator {node['operator']} is not supported yet")
 			self.store(node['target'])
 		elif kind == 'expression_statement': self.call(node['expression'])
 		elif kind == 'asm': self.assembly(node)
@@ -296,6 +350,13 @@ class Generator:
 			if node['else'] is not None:
 				for child in node['else']: self.statement(child)
 			self.emit(end + ':')
+		elif kind == 'while':
+			start, body, end = self.label('while_start'), self.label('while_body'), self.label('while_end')
+			self.emit(start + ':')
+			self.load(node['condition'])
+			self.emit('\tcmp #$00', f'\tbne {body}', f'\tjmp {end}', body + ':')
+			for child in node['body']: self.statement(child)
+			self.emit(f'\tjmp {start}', end + ':')
 		else: self.fail(node, f'{kind} statements are not supported yet')
 
 	def generate(self):
