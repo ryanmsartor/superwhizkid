@@ -34,6 +34,18 @@ class Generator:
 		allocator = Allocator()
 		entries = allocator.allocate(tree)
 		self.addresses = {e['symbol']: e['address'] for e in entries}
+		self.loop_state = {}
+		def allocate_loops(value):
+			if isinstance(value, dict):
+				if value.get('kind') == 'for':
+					entry = {'name': 'loop state', 'symbol': 'loop_state_' + value['iterator_symbol'],
+						'modifiers': [], 'location': value['location']}
+					size = 2 if value['iterable']['kind'] == 'range' else 4
+					self.loop_state[value['iterator_symbol']] = allocator.place(entry, size, 'internal')['address']
+				for child in value.values(): allocate_loops(child)
+			elif isinstance(value, list):
+				for child in value: allocate_loops(child)
+		allocate_loops(tree)
 		self.symbols = {}
 		self.collect(tree)
 		scratch = {'name': 'compiler scratch', 'symbol': 'internal',
@@ -50,7 +62,7 @@ class Generator:
 			self.index_scratch = allocator.place(scratch, 2, 'internal')['address']
 		def needs_arithmetic(value):
 			if isinstance(value, dict):
-				return (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or (value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%')) or any(needs_arithmetic(v) for v in value.values())
+				return value.get('kind') == 'update' or (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or (value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%')) or any(needs_arithmetic(v) for v in value.values())
 			if isinstance(value, list): return any(needs_arithmetic(v) for v in value)
 			return False
 		self.arithmetic = None
@@ -68,6 +80,9 @@ class Generator:
 
 	def collect(self, value):
 		if isinstance(value, dict):
+			if value.get('iterator_symbol'):
+				self.symbols[value['iterator_symbol']] = {'kind': 'declaration', 'name': value['iterator'],
+					'symbol': value['iterator_symbol'], 'type': 'u8', 'element_type': None}
 			if value.get('kind') in ('declaration', 'function') and value.get('symbol'):
 				self.symbols[value['symbol']] = value
 			for child in value.values(): self.collect(child)
@@ -445,6 +460,9 @@ class Generator:
 			self.fail(node, 'invalid fixed-point literal')
 
 	def arithmetic_load(self, value, byte, target_type):
+		if value.get('raw_unit'):
+			self.emit(f'\tlda #${1 if byte == 0 else 0:02X}')
+			return
 		if value['kind'] == 'binary' and value['operator'] in ('+', '-', '*', '/', '%') and target_type in ('u8', 's8', 'p8', 'c8', 'b8', 'f8'):
 			type_name = value.get('inferred_type')
 			self.expression_arithmetic(value, type_name if type_name in ('u8', 's8', 'p8', 'c8', 'b8', 'f8') else target_type)
@@ -609,6 +627,71 @@ class Generator:
 		for i in range(width): self.emit(f'\tsta ${address + i:04X}')
 		self.emit(finish + ':')
 
+	def for_loop(self, node):
+		iterator = self.addresses[node['iterator_symbol']]
+		state = self.loop_state[node['iterator_symbol']]
+		iterable = node['iterable']
+		start, body, end = self.label('for_start'), self.label('for_body'), self.label('for_end')
+		if iterable['kind'] == 'range':
+			first, limit = iterable['start'], iterable['end']
+			for bound, is_limit in ((first, False), (limit, True)):
+				bound_type = bound.get('inferred_type')
+				if bound['kind'] == 'unary' and bound['operator'] == '-' and bound['operand']['kind'] == 'literal':
+					self.fail(bound, 'range bound is outside the supported u8 range')
+				if bound_type == 'integer' and bound['kind'] == 'literal':
+					if not 0 <= bound['value'] <= (256 if is_limit else 255):
+						self.fail(bound, 'range bound is outside the supported u8 range')
+				elif bound_type not in ('integer', 'u8', 'b8', 'c8', 'f8') or self.requires_word(bound):
+					self.fail(bound, 'range bound must be an 8-bit value or the literal 256 as an exclusive end')
+			self.load(first)
+			self.emit('\tpha')
+			is_256 = limit['kind'] == 'literal' and limit.get('value') == 256
+			if is_256: self.emit('\tlda #$00')
+			else: self.load(limit)
+			self.emit(f'\tsta ${state:04X}', f'\tlda #${int(is_256):02X}', f'\tsta ${state + 1:04X}',
+				'\tpla', f'\tsta ${iterator:04X}', start + ':', f'\tlda ${state + 1:04X}',
+				f'\tbne {body}', f'\tlda ${iterator:04X}', f'\tcmp ${state:04X}',
+				f'\tbcc {body}', f'\tjmp {end}', body + ':')
+		else:
+			if iterable['kind'] == 'list':
+				data = [len(iterable['items'])]
+				if data[0] > 255: self.fail(iterable, 'loop list exceeds 255 elements')
+				for item in iterable['items']:
+					if item['kind'] != 'literal': self.fail(item, 'loop list elements must be byte literals')
+					value = self.literal(item)
+					if not 0 <= value <= 255: self.fail(item, 'loop list element does not fit in a byte')
+					data.append(value)
+				label = self.label('for_list')
+				self.data.extend([label + ':', '\t.byte ' + ', '.join(f'${v:02X}' for v in data)])
+				self.emit(f'\tlda #<{label}', '\tpha', f'\tlda #>{label}')
+			else:
+				if iterable.get('inferred_type') not in ('arr', 'str'):
+					self.fail(iterable, 'for loop requires a range, array, string, or literal list')
+				if iterable['kind'] == 'name':
+					decl = self.symbols[iterable['symbol']]
+					if canonical(decl['type']) == 'arr' and SIZES.get(canonical(decl['element_type'])) != 1:
+						self.fail(iterable, 'for loop array elements must be one byte')
+				self.load_address(iterable, 0)
+				self.emit('\tpha')
+				self.load_address(iterable, 1)
+			self.emit(f'\tsta ${state + 1:04X}', '\tpla', f'\tsta ${state:04X}',
+				f'\tsta ${self.scratch:02X}', f'\tlda ${state + 1:04X}', f'\tsta ${self.scratch + 1:02X}',
+				'\tldy #$00', f'\tlda (${self.scratch:02X}),y', f'\tsta ${state + 2:04X}',
+				'\tlda #$00', f'\tsta ${state + 3:04X}', start + ':', f'\tlda ${state + 3:04X}',
+				f'\tcmp ${state + 2:04X}', f'\tbcc {body}', f'\tjmp {end}', body + ':',
+				f'\tlda ${state:04X}', f'\tsta ${self.scratch:02X}', f'\tlda ${state + 1:04X}',
+				f'\tsta ${self.scratch + 1:02X}', f'\tldy ${state + 3:04X}', '\tiny',
+				f'\tlda (${self.scratch:02X}),y', f'\tsta ${iterator:04X}', f'\tinc ${state + 3:04X}')
+		key = node['iterator'].lower()
+		previous = self.locals.get(key)
+		self.locals[key] = self.symbols[node['iterator_symbol']]
+		for child in node['body']: self.statement(child)
+		if previous is None: del self.locals[key]
+		else: self.locals[key] = previous
+		if iterable['kind'] == 'range':
+			self.emit(f'\tinc ${iterator:04X}', f'\tbne {start}_continue', f'\tjmp {end}', start + '_continue:')
+		self.emit(f'\tjmp {start}', end + ':')
+
 	def statement(self, node):
 		kind = node['kind']
 		if kind == 'declaration':
@@ -663,6 +746,11 @@ class Generator:
 				else:
 					self.arithmetic_load(node['value'], 0, target_type)
 					self.store(node['target'])
+		elif kind == 'update':
+			self.compound({'target': node['target'], 'operator': '+=' if node['operator'] == '++' else '-=',
+				'value': {'kind': 'literal', 'type': 'integer', 'value': 1, 'inferred_type': 'integer', 'raw_unit': True},
+				'location': node['location']})
+		elif kind == 'for': self.for_loop(node)
 		elif kind == 'expression_statement': self.call(node['expression'])
 		elif kind == 'asm': self.assembly(node)
 		elif kind == 'return':

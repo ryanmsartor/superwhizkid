@@ -60,9 +60,14 @@ class CodegenTests(unittest.TestCase):
 					self.assertEqual(result.stdout, expected)
 
 	def test_unsupported_construct_reports_error(self):
-		tree, _ = analyze_tree(parse('for idx in 0..2:\nendfor\n'))
-		with self.assertRaisesRegex(CodegenError, 'for statements are not supported'):
-			generate(tree)
+		for source, message in (
+			('for idx in 0..257:\nendfor\n', 'range bound is outside'),
+			('for idx in -1..2:\nendfor\n', 'range bound is outside'),
+			('arr u16 values = [1000]\nfor item in values:\nendfor\n', 'array elements must be one byte'),
+		):
+			with self.subTest(source=source), self.assertRaisesRegex(CodegenError, message):
+				tree, _ = analyze_tree(parse(source))
+				generate(tree)
 
 	def test_constant_collection_cannot_be_written(self):
 		tree, _ = analyze_tree(parse('const str text = "AB"\ntext[0] = \'C\'\n'))

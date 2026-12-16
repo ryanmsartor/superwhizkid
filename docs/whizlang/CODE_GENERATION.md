@@ -33,14 +33,15 @@ F012 selector bytes. The descriptor for a single character is initialized in all
 Function parameters use the allocator's static slots; string and array parameters receive pointers.
 Arguments are evaluated and temporarily pushed before being copied into those slots. The generator
 reserves an additional two-byte zero-page scratch area and uses the CPU stack for expression and
-argument evaluation. Programs with arithmetic expressions or compound assignments also reserve 13 bytes of arithmetic scratch; programs with indexing reserve two additional bytes. Callers must provision stack depth and follow the documented interrupt
+argument evaluation. Programs with arithmetic expressions or compound assignments also reserve 13 bytes of arithmetic scratch; programs with indexing reserve two additional bytes. Each range loop reserves two bytes and each
+collection loop four bytes of private loop state. Callers must provision stack depth and follow the documented interrupt
 convention; the scratch allocation is internal to the generator and is not shown by the standalone
 allocator command.
 
 Other supported constructs are limited to those needed by this path: 8-bit and 16-bit scalar variables, scalar-array
 literal initialization, indexed reads and writes to scalar arrays and strings, literal integer and character values, selected
 8-bit and 16-bit arithmetic expressions and assignments, signed and unsigned comparisons,
-short-circuit logical expressions, conditionals, `while` loops, 8-bit and 16-bit compound
+short-circuit logical expressions, conditionals, `while` and `for` loops, 8-bit and 16-bit compound
 arithmetic assignments,
 functions, returns, `low_byte` and
 `high_byte`, and inline assembly. Inline assembly is emitted in ca65 syntax; in operands, names of
@@ -52,7 +53,7 @@ Inline assembly is not
 validated or analyzed for register use, recursion, stack balance, or interrupt safety.
 
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
-particular, `for` loops, indexing non-scalar array elements, signed/fixed-point mixed comparisons,
+particular, collection loops over multi-byte elements, indexing non-scalar array elements, signed/fixed-point mixed comparisons,
 non-void 16-bit returns, and ROM placement for named numeric constants are not implemented.
 Literal indexes into locally declared collections are checked at compile time. Dynamic indexes and
 indexes through collection parameters have no runtime bounds check; callers must keep them within

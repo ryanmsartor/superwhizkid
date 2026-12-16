@@ -627,7 +627,17 @@ for num in numbers:
 endfor
 ```
 
-The above two examples illustrate the only currently supported syntax for for loops.
+Range starts are inclusive and ends are exclusive. Both bounds are evaluated once, from left to
+right, when the loop begins. Bounds are unsigned byte values; the literal `256` is also accepted as an
+exclusive end, allowing `0..256` to visit all 256 values. A start greater than or equal to the end
+produces no iterations. The iterator is a scoped `u8`; changing it inside a range loop changes its
+subsequent progress.
+
+Collection loops accept strings, arrays of one-byte elements, and literal lists of byte values.
+The collection address and length are captured when the loop begins; elements are read as each
+iteration starts. The iterator holds a copy, so assigning to it does not change the collection.
+The current compiler accepts only byte literals in a directly written list. Arrays with multi-byte
+elements cannot yet be used in collection loops.
 
 # Functions
 

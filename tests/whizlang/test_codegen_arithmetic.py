@@ -60,6 +60,22 @@ class CompoundArithmeticTests(unittest.TestCase):
 					actual = values[0] | (values[1] << 8 if len(values) > 1 else 0)
 					self.assertEqual(actual, expected)
 			additional = [
+				('u8 value = 0\nfor idx in 0..5:\n value += idx\nendfor\n', 'value', 1, 10),
+				('u8 value = 0\nfor idx in 5..2:\n value++\nendfor\n', 'value', 1, 0),
+				('u8 value = 0\nfor idx in 254..256:\n value++\nendfor\n', 'value', 1, 2),
+				('u16 value = 0\nfor idx in 0..256:\n value++\nendfor\n', 'value', 2, 256),
+				('u8 value = 0\nfor outer in 0..2:\n for inner in 0..3:\n  value++\n endfor\nendfor\n', 'value', 1, 6),
+				('u8 value = 0\narr u8 numbers = [2, 3, 4]\nfor item in numbers:\n value += item\nendfor\n', 'value', 1, 9),
+				('u8 value = 0\nfor item in [2, 3, 4]:\n value += item\nendfor\n', 'value', 1, 9),
+				('u8 value = 0\nfor item in "AB":\n value += item\nendfor\n', 'value', 1, 117),
+				('u8 value = 0\narr u8 numbers = [2, 3, 4]\nfor item in numbers:\n numbers[len] = 0\n value += item\nendfor\n', 'value', 1, 9),
+				('u8 limit = 3\nu8 value = 0\nfor idx in 0..limit:\n limit = 0\n value++\nendfor\n', 'value', 1, 3),
+				('u8 calls = 0\nfunc u8 limit():\n calls++\n return 3\nendfunc\nu8 value = 0\nfor idx in 0..limit():\n value++\nendfor\n', 'calls', 1, 1),
+				('u8 idx = 12\nu8 value = 0\nfor idx in 1..2:\n asm(\n lda idx\n sta value\n )\nendfor\n', 'value', 1, 1),
+				('arr u8 numbers = []\nu8 value = 0\nfor item in numbers:\n value++\nendfor\n', 'value', 1, 0),
+				('arr u8 numbers = [1, 2, 3]\nu8 value = 0\nfunc void sum(arr u8 data):\n for item in data:\n  value += item\n endfor\nendfunc\nsum(numbers)\n', 'value', 1, 6),
+				('u16 value = 255\nvalue++\n', 'value', 2, 256),
+				('p8 value = 1.0\nvalue++\n', 'value', 1, 17),
 				('arr u8 values = [10, 20, 30]\nu8 idx = 1\nu8 value = values[idx]\n', 'value', 1, 20),
 				('arr u8 values = [10, 20, 30]\nu8 idx = 1\nvalues[idx] = 77\nu8 value = values[1]\n', 'value', 1, 77),
 				('arr u16 values = [1000, 2000]\nu8 idx = 1\nu16 value = values[idx]\n', 'value', 2, 2000),
