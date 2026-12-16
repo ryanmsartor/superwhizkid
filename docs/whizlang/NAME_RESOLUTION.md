@@ -12,7 +12,8 @@ variables globally, associates parameters with their function, and restricts loo
 `temp` names to their blocks. Record and named bitfield members are resolved against their owner.
 It reports duplicate declarations, duplicate function signatures (including type aliases), unknown
 names and fields, and function calls with an unknown name or incompatible argument count.
-`length`, `low_byte`, and `high_byte` are recognized built-ins.
+`low_byte` and `high_byte` are recognized built-ins. In an array or string index, `len` denotes
+the prefix byte instead of a variable lookup; record fields named `len` retain their normal meaning.
 
 This pass collects global declarations before resolving uses, including forward references. It
 retains all overloads with the requested argument count; selecting an overload by argument type is

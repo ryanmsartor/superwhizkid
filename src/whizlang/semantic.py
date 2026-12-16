@@ -22,7 +22,7 @@ ALIASES = {'byte': 'u8', 'uint': 'u8', 'sbyte': 's8', 'sint': 's8',
 	'fixed8': 'p8', 'fp8': 'p8', 'point8': 'p8', 'fixed': 'p16',
 	'fp': 'p16', 'point': 'p16', 'a': 'arr', 'array': 'arr',
 	's': 'str', 'string': 'str', 'd': 'struct', 'dict': 'struct', 't128': 'tile'}
-BUILTINS = {'length': 1, 'low_byte': 1, 'high_byte': 1}
+BUILTINS = {'low_byte': 1, 'high_byte': 1}
 
 
 def canonical(name):
@@ -94,6 +94,9 @@ class Resolver:
 		if kind == 'index':
 			base = self.expression(node['base'], scopes)
 			index = node['index']
+			if (base is None or canonical(base['type']) in ('str', 'arr')) and index['kind'] == 'name' and index['name'].lower() == 'len':
+				node['access'] = 'length'
+				return {'type': 'u8'}
 			if base and canonical(base['type']) in ('struct', 'f8') and index['kind'] == 'name':
 				field = base.get('_fields', {}).get(index['name'].lower())
 				if field is None:

@@ -3,7 +3,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 const u8 MAX_TEXT_LENGTH = 32
-arr u8 _glyph_descriptor = [1, 0]
+arr u8 _glyph_descriptor = [0]
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; $F012 - display_text()
@@ -33,7 +33,7 @@ func void display_text( str text,
                          u8 dest_y
                      ):
     ; The length-prefixed str already has the F012 descriptor layout.
-    t u8 len = length(text)
+    t u8 len = text[len]
     t u8 dest_col = dest_x / 8
 
     if len == 0:
@@ -53,8 +53,7 @@ func void display_text( c8 glyph,
                         u8 dest_x,
                         u8 dest_y
                      ):
-    _glyph_descriptor[0] = 1
-    _glyph_descriptor[1] = glyph
+    _glyph_descriptor[0] = glyph
     _draw_glyph_run(@_glyph_descriptor, dest_x, dest_y)
 endfunc
 

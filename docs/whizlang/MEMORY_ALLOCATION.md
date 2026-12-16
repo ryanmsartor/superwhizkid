@@ -51,4 +51,33 @@ its normal buffer; the convention above avoids that observed register-clobber ca
 access union and the limits of service attribution are recorded in the
 [BIOS RAM access audit](../bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bios-runtime-physical-ram-access-audit-for-whizlang).
 
+## First allocator
+
+Run the current allocator with:
+
+```sh
+python3 src/whizlang/allocator.py src/whizlang/lib/bios_calls.wl
+```
+
+The command runs parsing, name resolution, and type analysis, then prints a JSON allocation map.
+Addresses are physical RAM offsets expressed as JSON integers. The map identifies each allocation
+by its resolved symbol; struct fields share the containing allocation and include its symbol as
+`parent`. Named bitfield entries have a logical `field_index`; physical bit order is not specified
+by the allocator. Constants are omitted until ROM placement is implemented.
+
+The allocator places `zp` declarations first, then uses general RAM before remaining zero page.
+Each object must fit contiguously within one candidate range. It sizes primitive values and tiles
+directly, arrays from their initializer plus one length byte, strings from their literal length plus the prefix,
+and structs by packing their fields in declaration order. It reports a source location when a
+size cannot be determined or a suitable contiguous block is unavailable. No temporary storage is
+reused except for same-named temporary declarations, which share storage as specified by the
+language; those declarations must have equal sizes. Loop iterators receive one byte each.
+
+As an initial calling convention, each scalar parameter has its own static slot, while `str`, `arr`,
+and `struct` parameters receive a two-byte address slot. The map is planning information: the
+compiler does not yet generate argument passing, initialize storage, allocate ROM constants, or
+enforce nonrecursive calls. Static parameter slots require a future call convention to prevent
+reentrant calls from overwriting active arguments. The allocator cannot yet size arrays of
+variable-sized elements or strings and arrays without a size-defining initializer.
+
 Copyright (c) 2026 Ry. SPDX-License-Identifier: GPL-2.0-or-later.

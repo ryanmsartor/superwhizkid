@@ -208,7 +208,7 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 
 | Type | Aliases | Description | Example |
 |------|---------|-------------|---------|
-| `arr`  | `a`, `array` | Sequence of elements of the same type | `arr u8 numbers = [1, 2, 3]` |
+| `arr`  | `a`, `array` | Length-prefixed sequence of elements of the same type | `arr u8 numbers = [1, 2, 3]` |
 | `str`  | `s`, `string` | Length-prefixed sequence of F012-selector-encoded `c8` values | `str name = "Hello"` |
 | `struct`  | `dict`, `d` | Fixed record of named fields with compile-time-known types and offsets | `struct playerStats = [u8 health = 100, p16 speed = 50.5, str name = "Alice"]` |
 | `tile`  | `t128` | A sequence of 16 bytes, which can be represented using eight eight-digit quartal numbers | `tile pattern_a = [ 30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123 ]` |
@@ -217,13 +217,16 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 
 #### `arr` Type
 
-The `arr` type represents an array, which is a sequence of elements of the same type. Arrays in WhizLang have a fixed size determined at the time of declaration and cannot change dimensions afterward. Elements are accessed by their index, starting from 0.
+The `arr` type represents a sequence of elements of the same type, stored as `[length][element 0][element 1]...`. The one-byte prefix contains the number of elements, not the number of payload bytes, and supports 0–255 elements. Arrays have fixed storage determined at declaration. `numbers[len]` accesses the prefix as a `u8`; numeric indexing starts at zero and skips the prefix. For multi-byte elements, the payload uses each element's full storage size. `@numbers` addresses the prefix byte.
+
+`len` is contextual: inside an array or string index it selects the prefix, even if a variable named `len` exists. A struct field named `len` retains its usual meaning. The prefix can be written directly; doing so does not resize the allocated storage, so the program must keep the value within the available capacity.
 
 EXAMPLE:
 
 declaration and assignment:
 ```whizlang
 arr u8 numbers = [1, 2, 3]
+u8 count = numbers[len]               ; count is 3
 ```
 
 accessing and changing elements:
@@ -236,7 +239,7 @@ numbers[2] = numbers[0] + numbers[1] ; numbers now [10, 2, 12]
 
 The `str` type is stored as `[length][selector 0][selector 1]...`. The first byte is the number of
 characters, excluding the prefix; each character then occupies one byte according to the
-F012-selector character-encoding table. `length(text)` reads this prefix directly, so the device
+F012-selector character-encoding table. `text[len]` accesses this prefix directly, so the device
 does not need to scan for a terminator. Characters are accessed by index starting from 0; indexing
 skips the prefix. A string's storage size is fixed after declaration and is one prefix byte plus
 one byte per character. The one-byte length supports 0–255 characters.
@@ -388,7 +391,7 @@ endfor
 
 Prefix `@` to a variable or constant name to get the address of its storage. The result is a `u16`
 address: variables refer to RAM, and constants refer to ROM. For a compound value, the address is
-its first stored byte; for a `str`, this is the length-prefix byte. Applying `@` to a constant forces
+its first stored byte; for an `arr` or `str`, this is the length-prefix byte. Applying `@` to a constant forces
 the compiler to materialize storage for it, including for one-byte constants that would otherwise
 be inlined.
 
@@ -648,7 +651,7 @@ EXAMPLE:
 
 ```whizlang
 str hello = "Hello World!"
-u8 hello_length = length(hello) ; hello_length is now 12
+u8 hello_length = hello[len] ; hello_length is now 12
 ```
 
 ```whizlang

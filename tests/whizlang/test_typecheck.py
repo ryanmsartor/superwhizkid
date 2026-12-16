@@ -57,5 +57,17 @@ class TypeAnalysisTests(unittest.TestCase):
 		_, warnings = analyze("c8 letter = 'A'\nu8 value = letter\n")
 		self.assertTrue(any('c8 to u8' in warning for warning in warnings))
 
+	def test_length_access(self):
+		tree, _ = analyze('arr u8 data = [1, 2]\nstr text = "Hi"\nu8 len = data[len]\nu8 count = text[len]\n')
+		self.assertEqual(tree['body'][2]['value']['access'], 'length')
+		self.assertEqual(tree['body'][3]['value']['inferred_type'], 'u8')
+		analyze('arr u8 data = [' + ','.join('0' for _ in range(255)) + ']\n')
+		with self.assertRaisesRegex(SemanticError, '255 elements'):
+			analyze('const arr u8 data = [' + ','.join('0' for _ in range(256)) + ']\n')
+		with self.assertRaisesRegex(SemanticError, '255 characters'):
+			analyze('const str text = "' + 'x' * 256 + '"\n')
+		with self.assertRaises(SemanticError): analyze('u8 data = 1\nu8 count = data[len]\n')
+		with self.assertRaises(SemanticError): analyze('str text = "Hi"\nu8 count = length(text)\n')
+
 
 if __name__ == '__main__': unittest.main()

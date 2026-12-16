@@ -47,7 +47,7 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `\|\|` | Logical operator | Combines conditions with logical OR. | [Conditional Statements](WHIZLANG.md#conditional-statements), [if Statement](WHIZLANG.md#if-statement) |
 | `0x` | Numeric prefix | Starts a hexadecimal literal, as in `0xFF0A`. | [Character and Number Encodings](WHIZLANG.md#character-and-number-encodings) |
 | `a` | Type alias | Alternative for `arr`. | [Compound Types](WHIZLANG.md#compound-types) |
-| `arr` | Compound type | Fixed-size sequence of elements with the same type. | [Compound Types](WHIZLANG.md#compound-types), [arr Type](WHIZLANG.md#arr-type) |
+| `arr` | Compound type | Length-prefixed, fixed-storage sequence of elements with the same type. | [Compound Types](WHIZLANG.md#compound-types), [arr Type](WHIZLANG.md#arr-type) |
 | `array` | Type alias | Alternative for `arr`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `asm(...)` | Assembly block | Preserves the complete assembly block as one `ASM_BLOCK` lexer token for later compiler/assembler processing. | [Assembly](WHIZLANG.md#assembly) |
 | `b1` | Special type | Boolean type used implicitly for one bit of an `f8` field; it cannot be declared outside an `f8`. | [f8 Type](WHIZLANG.md#f8-type), [b8 and b1 Types](WHIZLANG.md#b8-and-b1-types) |
@@ -82,7 +82,7 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `if` | Control-flow keyword | Begins a conditional block. | [if Statement](WHIZLANG.md#if-statement) |
 | `high_byte` | Built-in function | Returns the high byte of a `u16` value. | [Built-in Functions and Libraries](WHIZLANG.md#built-in-functions-and-libraries) |
 | `in` | Control-flow keyword | Connects a loop counter or iterator to a range or collection. | [for Loop](WHIZLANG.md#for-loop) |
-| `length` | Built-in function | Returns a sequence's element count; for `str`, reads its length prefix. | [str Type](WHIZLANG.md#str-type) |
+| `len` | Contextual index | `value[len]` accesses the one-byte length prefix of an array or string. | [arr Type](WHIZLANG.md#arr-type), [str Type](WHIZLANG.md#str-type) |
 | `local` | Keyword alias | Alternative spelling for `temp`; declares a temporary variable. | [Temporary Variables](WHIZLANG.md#temporary-variables) |
 | `long` | Type alias | Alternative for `u16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `low_byte` | Built-in function | Returns the low byte of a `u16` value. | [Built-in Functions and Libraries](WHIZLANG.md#built-in-functions-and-libraries) |
@@ -123,7 +123,7 @@ The current `bios_calls.wl` library exposes the F012 text wrapper and a compiler
 | `display_text(c8, dest_x, dest_y)` | Builds a one-glyph descriptor and draws that glyph. |
 | `_draw_glyph_run(descriptor_address, dest_x, dest_y)` | Internal helper that passes a descriptor pointer to `$F012`. |
 | `MAX_TEXT_LENGTH` | Maximum number of glyph columns in one text run: 32. |
-| `_glyph_descriptor` | Compiler-allocated two-byte array containing the single-glyph descriptor `[width, selector]`; `@` passes its address to `$F012`. |
+| `_glyph_descriptor` | Compiler-allocated one-element array stored as `[length, selector]`; `@` passes its prefix address to `$F012`. |
 
 ## Standard NMOS 6502 instruction mnemonics
 

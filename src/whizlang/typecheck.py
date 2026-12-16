@@ -89,6 +89,8 @@ class TypeChecker:
 	def expr(self, node):
 		kind = node['kind']
 		if kind == 'literal':
+			if node['type'] == 'string' and len(node['value']) > 255:
+				self.fail(node, 'string exceeds 255 characters')
 			type_name = {'integer': 'integer', 'hex_integer': 'integer', 'binary_integer': 'integer',
 				'fixed_point': 'fixed_literal', 'character': 'c8', 'string': 'str', 'keyword': 'b8'}[node['type']]
 			result = (type_name, None)
@@ -97,7 +99,10 @@ class TypeChecker:
 		elif kind == 'index':
 			base = self.expr(node['base'])
 			index = node['index']
-			if index.get('symbol') and base[0] in ('struct', 'f8'):
+			if node.get('access') == 'length':
+				if base[0] not in ('str', 'arr'): self.fail(node, 'len requires a string or array')
+				result = ('u8', None)
+			elif index.get('symbol') and base[0] in ('struct', 'f8'):
 				result = self.decl_type(self.symbols[index['symbol']])
 			else:
 				it = self.expr(index)
@@ -131,7 +136,6 @@ class TypeChecker:
 			argtypes = [self.expr(arg) for arg in args]
 			if callee.get('symbol', '').startswith('builtin:'):
 				name = callee['symbol'][8:]
-				if name == 'length' and argtypes[0][0] not in ('str', 'arr'): self.fail(node, 'length requires a string or array')
 				if name in ('low_byte', 'high_byte') and argtypes[0][0] not in NUMERIC | {'integer'}: self.fail(node, f'{name} requires a numeric value')
 				result = ('u8', None)
 			else:
@@ -162,6 +166,7 @@ class TypeChecker:
 		target = self.decl_type(decl)
 		if value['kind'] == 'list':
 			if target[0] == 'arr':
+				if len(value['items']) > 255: self.fail(value, 'array exceeds 255 elements')
 				for item in value['items']: self.require((target[1], None), self.expr(item), item)
 			elif target[0] == 'struct':
 				for item in value['items']:
