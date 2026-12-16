@@ -418,7 +418,8 @@ Prefix `@` to a variable or constant name to get the address of its storage. The
 address: variables refer to RAM, and constants refer to ROM. For a compound value, the address is
 its first stored byte; for an `arr` or `str`, this is the length-prefix byte. Applying `@` to a constant forces
 the compiler to materialize storage for it, including for one-byte constants that would otherwise
-be inlined.
+be inlined. The compiler emits one ROM copy per addressed scalar constant; 16-bit values use
+little-endian byte order.
 
 EXAMPLE:
 

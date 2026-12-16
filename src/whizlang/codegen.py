@@ -74,6 +74,7 @@ class Generator:
 		self.lines = []
 		self.data = []
 		self.string_labels = {}
+		self.constant_labels = {}
 		self.serial = 0
 		self.locals = {}
 		self.return_label = None
@@ -140,9 +141,13 @@ class Generator:
 			return
 		if node['kind'] != 'name': self.fail(node, 'expected a named compound value, field, or string literal')
 		decl = self.symbols[node['symbol']]
-		if decl.get('constant') and canonical(decl['type']) == 'str':
-			if not decl.get('value') or decl['value']['kind'] != 'literal': self.fail(node, 'string constant requires a literal')
-			return self.load_address(decl['value'], byte)
+		if decl.get('constant'):
+			if canonical(decl['type']) == 'str':
+				if not decl.get('value') or decl['value']['kind'] != 'literal': self.fail(node, 'string constant requires a literal')
+				return self.load_address(decl['value'], byte)
+			label = self.constant_label(decl, node)
+			self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
+			return
 		addr = self.address(node)
 		if decl in self.parameters and canonical(decl['type']) in ('str', 'arr', 'struct'):
 			self.emit(f'\tlda ${addr + byte:04X}')
@@ -159,13 +164,10 @@ class Generator:
 			decl = self.symbols[node['symbol']]
 			if decl.get('constant'):
 				type_name = canonical(decl['type'])
-				if type_name in ('p8', 'p16'):
-					value = self.fixed_literal(decl['value'], type_name) if decl['value'] else None
-					if value is None: self.fail(node, 'fixed-point constant requires a numeric literal')
-				elif type_name == 'str':
+				if type_name == 'str':
 					if not decl['value'] or decl['value']['kind'] != 'literal': self.fail(node, 'string constant requires a literal')
 					return self.load(decl['value'], byte)
-				else: value = self.constant_number(decl, node)
+				value = self.scalar_constant(decl, node)
 				self.emit(f'\tlda #${(value >> (8 * byte)) & 255:02X}')
 			else:
 				self.emit(f'\tlda ${self.address(node) + byte:04X}')
@@ -421,6 +423,56 @@ class Generator:
 	def store(self, target):
 		self.emit(f'\tsta ${self.byte_target_address(target):04X}')
 
+	def scalar_constant(self, decl, node, active=None):
+		type_name = canonical(decl['type'])
+		if type_name not in ('u8', 's8', 'p8', 'c8', 'b8', 'f8', 'u16', 's16', 'p16'):
+			self.fail(node, f"constant '{decl['name']}' is not a supported scalar")
+		if type_name in ('p8', 'p16'): value = self.fixed_constant(decl, node, active)
+		else: value = self.constant_number(decl, node, active)
+		return value & (0xFFFF if type_name in ('u16', 's16', 'p16') else 0xFF)
+
+	def constant_label(self, decl, node):
+		symbol = decl['symbol']
+		if symbol not in self.constant_labels:
+			value = self.scalar_constant(decl, node)
+			size = SIZES[canonical(decl['type'])]
+			label = self.label('constant')
+			self.constant_labels[symbol] = label
+			data = [(value >> (8 * byte)) & 255 for byte in range(size)]
+			self.data.extend([label + ':', '\t.byte ' + ', '.join(f'${v:02X}' for v in data)])
+		return self.constant_labels[symbol]
+
+	def fixed_constant(self, decl, node, active=None):
+		active = set() if active is None else active
+		if decl['symbol'] in active: self.fail(node, f"circular constant '{decl['name']}'")
+		active.add(decl['symbol'])
+		def evaluate(value, type_name):
+			if value is None: self.fail(node, f"constant '{decl['name']}' needs an initializer")
+			fixed = self.fixed_literal(value, type_name)
+			if fixed is not None: return fixed
+			if value['kind'] == 'name':
+				other = self.symbols[value['symbol']]
+				if not other.get('constant'): self.fail(node, 'constant expression requires constant values')
+				return self.scalar_constant(other, node, active)
+			if value['kind'] == 'binary' and value['operator'] in ('+', '-', '*', '/', '%'):
+				operation_type = value.get('inferred_type')
+				if operation_type not in ('p8', 'p16'): operation_type = type_name
+				left, right = evaluate(value['left'], operation_type), evaluate(value['right'], operation_type)
+				op = value['operator']
+				fraction = 4 if operation_type == 'p8' else 8
+				if op == '+': result = left + right
+				elif op == '-': result = left - right
+				elif op == '*': result = (left * right) >> fraction
+				else:
+					if not right: self.fail(node, 'division by zero in constant expression')
+					result = (left << fraction) // right if op == '/' else left % right
+				return result & (0xFF if operation_type == 'p8' else 0xFFFF)
+			self.fail(node, f"unsupported constant expression for '{decl['name']}'")
+		try:
+			return evaluate(decl.get('value'), canonical(decl['type']))
+		finally:
+			active.remove(decl['symbol'])
+
 	def constant_number(self, decl, node, active=None):
 		active = set() if active is None else active
 		if decl['symbol'] in active:
@@ -434,7 +486,18 @@ class Generator:
 			if kind == 'name':
 				other = self.symbols[value['symbol']]
 				if not other.get('constant'): self.fail(node, 'constant expression requires constant values')
+				if canonical(other['type']) in ('p8', 'p16') or value.get('conversion', {}).get('kind') == 'zero_extend':
+					return self.scalar_constant(other, node, active)
 				return self.constant_number(other, node, active)
+			if kind == 'list' and canonical(decl['type']) == 'f8':
+				if len(value['items']) > 8: self.fail(node, 'bitfield exceeds eight named bits')
+				bits = 0
+				for bit, item in enumerate(value['items']):
+					if item['kind'] != 'named_value': self.fail(node, 'bitfield constant requires named bits')
+					flag = evaluate(item['value'])
+					if flag not in (0, 1): self.fail(item, 'bitfield constant value must be 0 or 1')
+					bits |= flag << bit
+				return bits
 			if kind == 'unary' and value['operator'] in ('+', '-'):
 				result = evaluate(value['operand'])
 				return -result if value['operator'] == '-' else result
@@ -455,7 +518,7 @@ class Generator:
 			active.remove(decl['symbol'])
 
 	def assembly_constant(self, decl, node):
-		number = self.constant_number(decl, node)
+		number = self.scalar_constant(decl, node)
 		type_name = canonical(decl['type'])
 		if type_name in ('u8', 's8', 'p8', 'c8', 'b8', 'f8'):
 			return f'${number & 0xFF:02X}'

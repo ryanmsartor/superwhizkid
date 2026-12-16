@@ -51,13 +51,14 @@ visible WhizLang variables are replaced with their allocated RAM addresses. Nume
 constants are substituted as values: `#` in the assembly operand selects immediate addressing,
 while omitting it uses the value as an address or other assembler operand. Literal and integer
 arithmetic constant expressions are supported, with the result represented at the declared width.
-Inline assembly is not
+Address-taken scalar constants are emitted once in ROM, in little-endian order for 16-bit values;
+value-only constants are inlined. Inline assembly is not
 validated or analyzed for register use, recursion, stack balance, or interrupt safety.
 
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
 particular, collection loops over multi-byte elements, indexing non-scalar array elements,
 constant struct fields, adding bit names after declaration, signed/fixed-point mixed comparisons,
-and ROM placement for named numeric constants are not implemented. Struct parameters do not yet
+and ROM placement for constant arrays are not implemented. Struct parameters do not yet
 carry a field layout for field access.
 Literal indexes into locally declared collections are checked at compile time. Dynamic indexes and
 indexes through collection parameters have no runtime bounds check; callers must keep them within

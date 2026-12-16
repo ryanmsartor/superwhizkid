@@ -78,9 +78,98 @@ class CodegenTests(unittest.TestCase):
 		with self.assertRaisesRegex(SemanticError, 'cannot modify constant'):
 			analyze_tree(parse('const str text = "AB"\ntext[0] = \'C\'\n'))
 
+	def test_addressed_constant_requires_valid_constant_expression(self):
+		for source, message in (
+			('u8 variable = 1\nconst u8 item = variable\nu16 ptr = @item\n', 'requires constant values'),
+			('const u8 item = 1 / 0\nu16 ptr = @item\n', 'division by zero'),
+			('const u8 first = second\nconst u8 second = first\nu16 ptr = @first\n', 'circular constant'),
+		):
+			with self.subTest(source=source), self.assertRaisesRegex(CodegenError, message):
+				tree, _ = analyze_tree(parse(source))
+				generate(tree)
+
 	def test_generate_same_tree_twice(self):
 		tree, _ = analyze_tree(parse_file(ROOT / 'src/whizlang/examples/hello.wl'))
 		self.assertEqual(generate(tree), generate(tree))
+
+	def test_scalar_constant_addresses_and_rom_bytes(self):
+		source = '''
+const u8 first = $A5
+const s8 negative = -2
+const u16 big = $BEEF
+const s16 signed_word = -300
+const p8 small_fixed = 1.5 * 2.5
+const p16 large_fixed = 1.5 * 2.5
+const c8 letter = 'A'
+const b8 yes = true
+const f8 bits = $80
+const f8 named_bits = [jump = 1, run = 0, shoot = 1]
+const u16 derived = 1000 + 234
+const s8 signed_base = -6
+const s8 signed_quotient = signed_base / 2
+const u16 extended = signed_base
+const p8 fixed_base = 1.5
+const p8 fixed_sum = fixed_base + 0.5
+const u8 unused = 77
+func u8 peek(u16 ptr, u8 offset):
+    u8 result
+    asm(
+        lda ptr
+        sta $000
+        lda ptr+1
+        sta $001
+        ldy offset
+        lda ($000),y
+        sta result
+    )
+    return result
+endfunc
+func void report(u8 data):
+    asm(
+        lda data
+        sta $00B
+        jsr $F009
+    )
+endfunc
+report(peek(@first, 0))
+report(peek(@negative, 0))
+report(peek(@big, 0))
+report(peek(@big, 1))
+report(peek(@signed_word, 0))
+report(peek(@signed_word, 1))
+report(peek(@small_fixed, 0))
+report(peek(@large_fixed, 0))
+report(peek(@large_fixed, 1))
+report(peek(@letter, 0))
+report(peek(@yes, 0))
+report(peek(@bits, 0))
+report(peek(@named_bits, 0))
+report(peek(@derived, 0))
+report(peek(@derived, 1))
+report(peek(@signed_quotient, 0))
+report(peek(@extended, 0))
+report(peek(@extended, 1))
+report(peek(@fixed_sum, 0))
+report(@first == @first)
+'''
+		tree, _ = analyze_tree(parse(source))
+		assembly = generate(tree)
+		self.assertEqual(sum(line.startswith('wl_constant_') and line.endswith(':') for line in assembly.splitlines()), 14)
+		self.assertEqual(assembly, generate(tree))
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			runner, program, obj, rom = (root / name for name in ('runner', 'program.s', 'program.o', 'program.bin'))
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			config = root / 'link.cfg'
+			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			program.write_text(assembly)
+			subprocess.run(['ca65', str(program), '-o', str(obj)], check=True)
+			subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
+			result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
+			self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
+				[165, 254, 239, 190, 212, 254, 60, 192, 3, 58, 1, 128, 5, 210, 4, 253, 250, 0, 32, 1])
 
 	def test_inline_constants_and_byte_array_subtraction(self):
 		source = ('const u8 BASE = $0B\nconst u16 PORT = $5000 + 1\n'
