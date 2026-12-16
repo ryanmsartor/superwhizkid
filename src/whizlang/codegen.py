@@ -5,15 +5,16 @@
 import argparse
 import re
 import sys
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 try:
-	from .allocator import Allocator
+	from .allocator import Allocator, SIZES
 	from .parser import parse_file
 	from .semantic import SemanticError, canonical
 	from .typecheck import analyze_tree
 except ImportError:
-	from allocator import Allocator
+	from allocator import Allocator, SIZES
 	from parser import parse_file
 	from semantic import SemanticError, canonical
 	from typecheck import analyze_tree
@@ -38,6 +39,16 @@ class Generator:
 		scratch = {'name': 'compiler scratch', 'symbol': 'internal',
 			'modifiers': ['zeropage'], 'location': {'line': 1, 'column': 1}}
 		self.scratch = allocator.place(scratch, 2, 'internal')['address']
+		def needs_arithmetic(value):
+			if isinstance(value, dict):
+				return (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or any(needs_arithmetic(v) for v in value.values())
+			if isinstance(value, list): return any(needs_arithmetic(v) for v in value)
+			return False
+		self.arithmetic = None
+		if needs_arithmetic(tree):
+			scratch = {'name': 'arithmetic scratch', 'symbol': 'arithmetic',
+				'modifiers': [], 'location': {'line': 1, 'column': 1}}
+			self.arithmetic = allocator.place(scratch, 13, 'internal')['address']
 		self.lines = []
 		self.data = []
 		self.string_labels = {}
@@ -115,12 +126,22 @@ class Generator:
 		elif kind == 'name':
 			decl = self.symbols[node['symbol']]
 			if decl.get('constant'):
-				if not decl['value'] or decl['value']['kind'] != 'literal': self.fail(node, 'constant must have a literal value')
-				self.load(decl['value'], byte)
+				type_name = canonical(decl['type'])
+				if type_name in ('p8', 'p16'):
+					value = self.fixed_literal(decl['value'], type_name) if decl['value'] else None
+					if value is None: self.fail(node, 'fixed-point constant requires a numeric literal')
+				elif type_name == 'str':
+					if not decl['value'] or decl['value']['kind'] != 'literal': self.fail(node, 'string constant requires a literal')
+					return self.load(decl['value'], byte)
+				else: value = self.constant_number(decl, node)
+				self.emit(f'\tlda #${(value >> (8 * byte)) & 255:02X}')
 			else:
 				self.emit(f'\tlda ${self.address(node) + byte:04X}')
 		elif kind == 'unary' and node['operator'] == '@':
 			self.load_address(node['operand'], byte)
+		elif kind == 'unary' and node['operator'] in ('+', '-') and node['operand']['kind'] == 'literal':
+			value = self.literal(node['operand']) * (-1 if node['operator'] == '-' else 1)
+			self.emit(f'\tlda #${(value >> (8 * byte)) & 255:02X}')
 		elif kind == 'call' and node['callee'].get('symbol', '').startswith('builtin:'):
 			name = node['callee']['symbol'][8:]
 			if name not in ('low_byte', 'high_byte') or byte: self.fail(node, 'unsupported built-in')
@@ -138,8 +159,8 @@ class Generator:
 					f'\tlda ${addr + 1:04X}', f'\tsta ${self.scratch + 1:02X}',
 					'\tldy #$00', f'\tlda (${self.scratch:02X}),y')
 			else: self.emit(f'\tlda ${addr:04X}')
-		elif kind == 'index' and byte == 0:
-			self.emit(f'\tlda ${self.byte_target_address(node):04X}')
+		elif kind == 'index':
+			self.emit(f'\tlda ${self.byte_target_address(node) + byte:04X}')
 		elif kind == 'binary' and byte == 0:
 			self.binary(node)
 		elif kind == 'call' and byte == 0:
@@ -206,12 +227,13 @@ class Generator:
 		elif target['kind'] == 'index' and target['base']['kind'] == 'name' and target['index']['kind'] == 'literal':
 			base = target['base']
 			decl = self.symbols[base['symbol']]
-			if canonical(decl['type']) != 'arr' or canonical(decl['element_type']) not in ('u8', 's8', 'c8', 'b8', 'p8', 'f8'):
-				self.fail(target, 'only constant indexes into local byte arrays are supported')
+			element = canonical(decl['element_type']) if decl.get('element_type') else None
+			if canonical(decl['type']) != 'arr' or element not in SIZES or SIZES[element] not in (1, 2):
+				self.fail(target, 'only constant indexes into local scalar arrays are supported')
 			if decl in self.parameters: self.fail(target, 'indexed writes through array parameters are not supported yet')
 			index = self.literal(target['index'])
 			if index < 0 or index >= len(decl['value']['items']): self.fail(target, 'array index is out of bounds')
-			return self.address(base) + 1 + index
+			return self.address(base) + 1 + index * SIZES[element]
 		else: self.fail(target, 'unsupported assignment target')
 
 	def store(self, target):
@@ -299,38 +321,145 @@ class Generator:
 			if code.strip() or comment:
 				self.emit(code + comment)
 
+	def fixed_literal(self, node, type_name):
+		literal = node
+		sign = 1
+		if node['kind'] == 'unary' and node['operator'] in ('+', '-'):
+			literal = node['operand']
+			if node['operator'] == '-': sign = -1
+		if literal['kind'] != 'literal' or literal['type'] not in ('integer', 'hex_integer', 'binary_integer', 'fixed_point'):
+			return None
+		try:
+			value = Decimal(str(literal['value'])) * sign
+			fraction = 4 if type_name == 'p8' else 8
+			maximum = Decimal(255 if type_name == 'p8' else 65535) / (1 << fraction)
+			if value < 0 or value > maximum: self.fail(node, f'literal out of range for {type_name}')
+			return int((value * (1 << fraction)).to_integral_value(rounding=ROUND_HALF_UP))
+		except (InvalidOperation, ValueError):
+			self.fail(node, 'invalid fixed-point literal')
+
+	def arithmetic_load(self, value, byte, target_type):
+		if target_type in ('p8', 'p16'):
+			fixed = self.fixed_literal(value, target_type)
+			if fixed is not None:
+				self.emit(f'\tlda #${(fixed >> (8 * byte)) & 255:02X}')
+				return
+		if byte and value.get('conversion', {}).get('kind') == 'zero_extend':
+			self.emit('\tlda #$00')
+		else:
+			self.load(value, byte)
+
+	def negate_word(self, address):
+		self.emit('\tsec', '\tlda #$00', f'\tsbc ${address:04X}', f'\tsta ${address:04X}',
+			'\tlda #$00', f'\tsbc ${address + 1:04X}', f'\tsta ${address + 1:04X}')
+
+	def compound(self, node):
+		target, value, op = node['target'], node['value'], node['operator']
+		type_name = target.get('inferred_type')
+		if type_name not in ('u8', 's8', 'p8', 'c8', 'b8', 'f8', 'u16', 's16', 'p16'):
+			self.fail(target, f'compound assignment to {type_name} is not supported')
+		width = 2 if type_name in ('u16', 's16', 'p16') else 1
+		address = self.byte_target_address(target)
+		a, b, result, flags = self.arithmetic, self.arithmetic + 4, self.arithmetic + 8, self.arithmetic + 12
+		# Preserve the original target on the stack while the right side is evaluated.
+		for i in range(width): self.emit(f'\tlda ${address + i:04X}', '\tpha')
+		for i in range(width):
+			self.arithmetic_load(value, i, type_name)
+			self.emit('\tpha')
+		for i in reversed(range(width)): self.emit('\tpla', f'\tsta ${b + i:04X}')
+		for i in reversed(range(width)): self.emit('\tpla', f'\tsta ${a + i:04X}')
+		self.emit('\tlda #$00')
+		for i in range(width, 4): self.emit(f'\tsta ${a + i:04X}', f'\tsta ${b + i:04X}')
+		if op in ('+=', '-='):
+			self.emit('\tclc' if op == '+=' else '\tsec')
+			for i in range(width):
+				self.emit(f'\tlda ${a + i:04X}', f"\t{'adc' if op == '+=' else 'sbc'} ${b + i:04X}", f'\tsta ${address + i:04X}')
+			return
+		if op == '*=':
+			self.emit('\tlda #$00')
+			for i in range(4): self.emit(f'\tsta ${result + i:04X}')
+			loop, skip, end = self.label('mul_loop'), self.label('mul_skip'), self.label('mul_end')
+			self.emit('\tldx #$10', loop + ':', f'\tlda ${b:04X}', '\tand #$01', f'\tbeq {skip}', '\tclc')
+			for i in range(4): self.emit(f'\tlda ${result + i:04X}', f'\tadc ${a + i:04X}', f'\tsta ${result + i:04X}')
+			self.emit(skip + ':', f'\tasl ${a:04X}')
+			for i in range(1, 4): self.emit(f'\trol ${a + i:04X}')
+			self.emit(f'\tlsr ${b + 1:04X}', f'\tror ${b:04X}', '\tdex', f'\tbeq {end}', f'\tjmp {loop}', end + ':')
+			fraction = 4 if type_name == 'p8' else 8 if type_name == 'p16' else 0
+			for _ in range(fraction):
+				self.emit(f'\tlsr ${result + 3:04X}', f'\tror ${result + 2:04X}', f'\tror ${result + 1:04X}', f'\tror ${result:04X}')
+			for i in range(width): self.emit(f'\tlda ${result + i:04X}', f'\tsta ${address + i:04X}')
+			return
+		if op not in ('/=', '%='): self.fail(node, f'unsupported compound assignment {op}')
+		zero, finish = self.label('div_zero'), self.label('div_finish')
+		self.emit(f'\tlda ${b:04X}', f'\tora ${b + 1:04X}', f'\tbne {zero}_nonzero', f'\tjmp {zero}', zero + '_nonzero:')
+		self.emit('\tlda #$00', f'\tsta ${flags:04X}')
+		if type_name in ('s8', 's16'):
+			if width == 1:
+				for word in (a, b):
+					positive = self.label('sign_extend_done')
+					self.emit(f'\tlda ${word:04X}', f'\tbpl {positive}', '\tlda #$FF', f'\tsta ${word + 1:04X}', positive + ':')
+			positive_a, positive_b = self.label('div_positive_a'), self.label('div_positive_b')
+			self.emit(f'\tlda ${a + 1:04X}', f'\tbpl {positive_a}', '\tlda #$03', f'\tsta ${flags:04X}')
+			self.negate_word(a)
+			self.emit(positive_a + ':', f'\tlda ${b + 1:04X}', f'\tbpl {positive_b}',
+				f'\tlda ${flags:04X}', '\teor #$01', f'\tsta ${flags:04X}')
+			self.negate_word(b)
+			self.emit(positive_b + ':')
+		fraction = 4 if type_name == 'p8' and op == '/=' else 8 if type_name == 'p16' and op == '/=' else 0
+		for _ in range(fraction):
+			self.emit(f'\tasl ${a:04X}', f'\trol ${a + 1:04X}', f'\trol ${a + 2:04X}', f'\trol ${a + 3:04X}')
+		self.emit('\tlda #$00')
+		for i in range(4): self.emit(f'\tsta ${result + i:04X}')
+		loop, subtract, skip, divided = (self.label('div_loop'), self.label('div_subtract'),
+			self.label('div_skip'), self.label('div_done'))
+		self.emit('\tldx #$20', loop + ':', f'\tasl ${a:04X}')
+		for i in range(1, 4): self.emit(f'\trol ${a + i:04X}')
+		for i in range(4): self.emit(f'\trol ${result + i:04X}')
+		for i in reversed(range(4)):
+			self.emit(f'\tlda ${result + i:04X}', f'\tcmp ${b + i:04X}', f'\tbcc {skip}', f'\tbne {subtract}')
+		self.emit(subtract + ':', '\tsec')
+		for i in range(4): self.emit(f'\tlda ${result + i:04X}', f'\tsbc ${b + i:04X}', f'\tsta ${result + i:04X}')
+		self.emit(f'\tinc ${a:04X}', skip + ':', '\tdex', f'\tbeq {divided}', f'\tjmp {loop}', divided + ':')
+		answer = a if op == '/=' else result
+		if type_name in ('s8', 's16'):
+			positive = self.label('div_positive_result')
+			self.emit(f'\tlda ${flags:04X}', f"\tand #${1 if op == '/=' else 2:02X}", f'\tbeq {positive}')
+			self.negate_word(answer)
+			self.emit(positive + ':')
+		for i in range(width): self.emit(f'\tlda ${answer + i:04X}', f'\tsta ${address + i:04X}')
+		self.emit(f'\tjmp {finish}', zero + ':', '\tlda #$00')
+		for i in range(width): self.emit(f'\tsta ${address + i:04X}')
+		self.emit(finish + ':')
+
 	def statement(self, node):
 		kind = node['kind']
 		if kind == 'declaration':
 			if node['constant'] or node['value'] is None: return
 			decl_type = canonical(node['type'])
 			value = node['value']
-			if decl_type == 'arr' and value['kind'] == 'list' and canonical(node['element_type']) in ('u8', 's8', 'c8', 'b8', 'p8', 'f8'):
+			if decl_type == 'arr' and value['kind'] == 'list' and canonical(node['element_type']) in ('u8', 's8', 'c8', 'b8', 'p8', 'f8', 'u16', 's16', 'p16'):
+				element_type = canonical(node['element_type'])
+				size = SIZES[element_type]
 				self.emit(f'\tlda #${len(value["items"]):02X}', f'\tsta ${self.address(node):04X}')
 				for i, item in enumerate(value['items']):
-					self.load(item)
-					self.emit(f'\tsta ${self.address(node) + i + 1:04X}')
+					for byte in range(size):
+						self.arithmetic_load(item, byte, element_type)
+						self.emit(f'\tsta ${self.address(node) + 1 + i * size + byte:04X}')
 			elif decl_type in ('u8', 's8', 'c8', 'b8', 'p8', 'f8'):
-				self.load(value)
+				self.arithmetic_load(value, 0, decl_type)
 				self.emit(f'\tsta ${self.address(node):04X}')
 			elif decl_type in ('u16', 's16', 'p16'):
 				for byte in range(2):
-					if byte and value.get('conversion', {}).get('kind') == 'zero_extend': self.emit('\tlda #$00')
-					else: self.load(value, byte)
+					self.arithmetic_load(value, byte, decl_type)
 					self.emit(f'\tsta ${self.address(node) + byte:04X}')
 			else: self.fail(node, f'initialization of {decl_type} is not supported yet')
 		elif kind == 'assignment':
-			if node['target'].get('inferred_type') in ('u16', 's16', 'p16'): self.fail(node, '16-bit assignment is not supported yet')
-			if node['operator'] == '-=':
-				if node['target'].get('inferred_type') == 'p8':
-					self.fail(node, 'fixed-point compound assignment is not supported yet')
-				self.load(node['target'])
-				self.emit('\tpha')
-				self.load(node['value'])
-				self.emit(f'\tsta ${self.scratch:02X}', '\tpla', '\tcld', '\tsec', f'\tsbc ${self.scratch:02X}')
-			elif node['operator'] == '=': self.load(node['value'])
-			else: self.fail(node, f"assignment operator {node['operator']} is not supported yet")
-			self.store(node['target'])
+			if node['operator'] != '=':
+				self.compound(node)
+			else:
+				if node['target'].get('inferred_type') in ('u16', 's16', 'p16'): self.fail(node, '16-bit assignment is not supported yet')
+				self.arithmetic_load(node['value'], 0, node['target'].get('inferred_type'))
+				self.store(node['target'])
 		elif kind == 'expression_statement': self.call(node['expression'])
 		elif kind == 'asm': self.assembly(node)
 		elif kind == 'return':

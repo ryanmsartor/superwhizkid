@@ -465,6 +465,13 @@ The assignment shortcut operators include:
 - `/=` : division assignment
 - `%=` : modulo assignment
 
+These operators support 8-bit and 16-bit numeric destinations. Results wrap to the destination
+width. Signed integer division truncates toward zero, and the remainder has the dividend's sign.
+Division or remainder by zero sets the destination to zero. For `p8` and `p16`, multiplication
+and division preserve the fixed-point scale and discard any fractional precision that does not fit;
+remainder uses the same scale. An 8-bit value assigned to a 16-bit destination follows the existing
+zero-extension policy.
+
 EXAMPLE:
 
 ```whizlang
