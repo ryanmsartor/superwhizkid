@@ -38,6 +38,30 @@ class ParserTests(unittest.TestCase):
 			with self.subTest(source=source), self.assertRaises(ParseError):
 				parse(source)
 
+	def test_for_ranges_and_collection(self):
+		program = parse('for idx in 0..5:\nfor item in numbers:\nitem++\ndone\nendfor\n')
+		loop = program['body'][0]
+		self.assertEqual(loop['iterable']['kind'], 'range')
+		self.assertEqual(loop['iterable']['end']['value'], 5)
+		self.assertEqual(loop['body'][0]['iterable']['name'], 'numbers')
+		self.assertEqual(loop['body'][0]['body'][0]['operator'], '++')
+
+	def test_bitfield_tile_and_multiline(self):
+		program = parse('f8 flags = [jump = 1, run = 0]\n'
+			't128 sprite = [30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123]\n'
+			'if (flags[jump]\n && flags[run])\n ||\n 1:\nflags[jump]--\nfi\n'
+			'u8 result = calc(\n 1,\n 2\n)\n')
+		self.assertEqual(program['body'][0]['value']['items'][0]['name'], 'jump')
+		self.assertEqual(program['body'][1]['value']['rows'][1], '01233210')
+		self.assertEqual(program['body'][2]['branches'][0]['body'][0]['operator'], '--')
+		self.assertEqual(len(program['body'][3]['value']['arguments']), 2)
+
+	def test_bad_tile_and_mismatched_terminator(self):
+		for source in ('tile sprite = [00000000]\n', 'for idx in 0..5:\nendwhile\n',
+			'tile sprite = [99999999]\n', '(1 + 2)++\n'):
+			with self.subTest(source=source), self.assertRaises(ParseError):
+				parse(source)
+
 
 if __name__ == '__main__':
 	unittest.main()

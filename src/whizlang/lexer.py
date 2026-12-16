@@ -112,7 +112,9 @@ KEYWORDS = frozenset({
 	"struct",
 	"sword",
 	"t",
+	"t128",
 	"temp",
+	"tile",
 	"true",
 	"u8",
 	"u16",
@@ -363,7 +365,7 @@ class Lexer:
 				break
 
 		integer_text = self.source[start:self.position]
-		if self._peek() == ".":
+		if self._peek() == "." and self._peek(1) != ".":
 			self._advance()
 			while self.position < self.length:
 				char = self.source[self.position]

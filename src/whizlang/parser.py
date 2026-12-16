@@ -18,7 +18,7 @@ class ParseError(ValueError):
 	"""A syntax error with its source location."""
 
 
-TYPES = set('a arr array b1 b8 bool byte c8 char char8 d dict f8 field fixed fixed8 fp fp8 long p8 p16 point point8 s s8 s16 sbyte sint slong str string struct sword u8 u16 uint void word'.split())
+TYPES = set('a arr array b1 b8 bool byte c8 char char8 d dict f8 field fixed fixed8 fp fp8 long p8 p16 point point8 s s8 s16 sbyte sint slong str string struct sword t128 tile u8 u16 uint void word'.split())
 MODIFIERS = {'const': 'const', 'zp': 'zeropage', 'zeropage': 'zeropage',
 	'temp': 'temp', 't': 'temp', 'local': 'temp', 'scratch': 'temp'}
 PRECEDENCE = {'||': 1, '&&': 2, '==': 3, '!=': 3, '<>': 3, '<': 3, '>': 3, '<=': 3, '>=': 3, '+': 4, '-': 4, '*': 5, '/': 5, '%': 5}
@@ -89,7 +89,9 @@ class Parser:
 			element_type = self.token.text.lower()
 			self.pos += 1
 		name = self.name()
-		value = self.expression() if not parameter and self.accept('=') else None
+		value = None
+		if not parameter and self.accept('='):
+			value = self.tile_literal() if type_name in ('tile', 't128') and self.token.text == '[' else self.expression()
 		return {'kind': 'declaration', 'name': name, 'type': type_name,
 			'element_type': element_type, 'constant': 'const' in modifiers, 'modifiers': modifiers, 'value': value}
 
@@ -97,11 +99,14 @@ class Parser:
 		word = self.token.text.lower()
 		if word in ('f', 'func'):
 			self.pos += 1
+			self.newlines()
 			return_type = None
 			if self.token.text.lower() in TYPES:
 				return_type = self.token.text.lower()
 				self.pos += 1
+				self.newlines()
 			name = self.name()
+			self.newlines()
 			self.expect('(')
 			self.newlines()
 			parameters = []
@@ -113,6 +118,7 @@ class Parser:
 						break
 					self.expect(',')
 					self.newlines()
+			self.newlines()
 			self.expect(':')
 			self.line_end()
 			body = self.block(('endf', 'endfunc'))
@@ -123,7 +129,7 @@ class Parser:
 			branches = []
 			while True:
 				self.pos += 1
-				condition = self.expression()
+				condition = self.expression(multiline=True)
 				self.expect(':')
 				self.line_end()
 				branches.append({'condition': condition, 'body': self.block(('elif', 'else', 'fi'))})
@@ -131,6 +137,7 @@ class Parser:
 					break
 			otherwise = None
 			if self.accept('else'):
+				self.newlines()
 				self.expect(':')
 				self.line_end()
 				otherwise = self.block(('fi',))
@@ -139,13 +146,31 @@ class Parser:
 			return {'kind': 'if', 'branches': branches, 'else': otherwise}
 		if word == 'while':
 			self.pos += 1
-			condition = self.expression()
+			condition = self.expression(multiline=True)
 			self.expect(':')
 			self.line_end()
 			body = self.block(('done', 'endwhile'))
 			self.pos += 1
 			self.line_end()
 			return {'kind': 'while', 'condition': condition, 'body': body}
+		if word == 'for':
+			self.pos += 1
+			self.newlines()
+			iterator = self.name()
+			self.newlines()
+			self.expect('in')
+			start = self.expression(multiline=True)
+			if self.accept('..'):
+				end = self.expression(multiline=True)
+				iterable = {'kind': 'range', 'start': start, 'end': end}
+			else:
+				iterable = start
+			self.expect(':')
+			self.line_end()
+			body = self.block(('done', 'endfor'))
+			self.pos += 1
+			self.line_end()
+			return {'kind': 'for', 'iterator': iterator, 'iterable': iterable, 'body': body}
 		if self.token.kind == TokenType.ASM_BLOCK:
 			result = {'kind': 'asm', 'body': self.token.value}
 			self.pos += 1
@@ -157,7 +182,12 @@ class Parser:
 			result = self.declaration()
 		else:
 			target = self.expression()
-			if self.token.text in ('=', '+=', '-=', '*=', '/=', '%='):
+			if self.token.text in ('++', '--'):
+				if target['kind'] not in ('name', 'index'):
+					self.error('expected increment or decrement target')
+				result = {'kind': 'update', 'target': target, 'operator': self.token.text}
+				self.pos += 1
+			elif self.token.text in ('=', '+=', '-=', '*=', '/=', '%='):
 				if target['kind'] not in ('name', 'index'):
 					self.error('expected assignment target')
 				op = self.token.text
@@ -179,18 +209,35 @@ class Parser:
 			body.append(self.statement())
 		return body
 
-	def expression(self, minimum=0):
+	def tile_literal(self):
+		self.expect('[')
+		rows = []
+		self.newlines()
+		while not self.accept(']'):
+			token = self.token
+			if token.kind != TokenType.INTEGER or len(token.text) != 8 or any(c not in '0123' for c in token.text):
+				self.error('expected eight quartal digits in tile row')
+			rows.append(token.text)
+			self.pos += 1
+			self.newlines()
+		if len(rows) != 8:
+			self.error('expected eight tile rows')
+		return {'kind': 'tile', 'rows': rows}
+
+	def expression(self, minimum=0, multiline=False):
+		if multiline:
+			self.newlines()
 		token = self.token
 		if token.text in ('-', '+', '@'):
 			self.pos += 1
-			left = {'kind': 'unary', 'operator': token.text, 'operand': self.expression(6)}
+			left = {'kind': 'unary', 'operator': token.text, 'operand': self.expression(6, multiline)}
 		elif token.kind in (TokenType.INTEGER, TokenType.HEX_INTEGER, TokenType.BINARY_INTEGER, TokenType.FIXED_POINT, TokenType.STRING, TokenType.CHARACTER) or token.text.lower() in ('true', 'false'):
 			self.pos += 1
 			left = {'kind': 'literal', 'type': token.kind.value.lower(), 'value': token.value}
 		elif token.kind == TokenType.IDENTIFIER:
 			left = {'kind': 'name', 'name': self.name()}
 		elif self.accept('('):
-			left = self.expression()
+			left = self.expression(multiline=True)
 			self.expect(')')
 		elif self.accept('['):
 			items = []
@@ -198,7 +245,13 @@ class Parser:
 			while not self.accept(']'):
 				if self.token.kind == TokenType.EOF:
 					self.error("expected ']'")
-				items.append(self.declaration() if self.token.text.lower() in TYPES or self.token.text.lower() in MODIFIERS else self.expression())
+				if self.token.kind == TokenType.IDENTIFIER and self.tokens[self.pos + 1].text == '=':
+					name = self.name()
+					self.expect('=')
+					self.newlines()
+					items.append({'kind': 'named_value', 'name': name, 'value': self.expression()})
+				else:
+					items.append(self.declaration() if self.token.text.lower() in TYPES or self.token.text.lower() in MODIFIERS else self.expression())
 				if not self.accept(',') and self.token.kind != TokenType.NEWLINE and self.token.text != ']':
 					self.error("expected ',' or newline")
 				self.newlines()
@@ -206,23 +259,27 @@ class Parser:
 		else:
 			self.error('expected expression')
 		while True:
+			if multiline:
+				self.newlines()
 			if self.accept('['):
-				index = self.expression()
+				index = self.expression(multiline=True)
 				self.expect(']')
 				left = {'kind': 'index', 'base': left, 'index': index}
 			elif self.accept('('):
 				args = []
+				self.newlines()
 				if not self.accept(')'):
 					while True:
-						args.append(self.expression())
+						args.append(self.expression(multiline=True))
 						if self.accept(')'):
 							break
 						self.expect(',')
+						self.newlines()
 				left = {'kind': 'call', 'callee': left, 'arguments': args}
 			elif self.token.text in PRECEDENCE and PRECEDENCE[self.token.text] >= minimum:
 				op = self.token.text
 				self.pos += 1
-				left = {'kind': 'binary', 'operator': op, 'left': left, 'right': self.expression(PRECEDENCE[op] + 1)}
+				left = {'kind': 'binary', 'operator': op, 'left': left, 'right': self.expression(PRECEDENCE[op] + 1, multiline)}
 			else:
 				return left
 

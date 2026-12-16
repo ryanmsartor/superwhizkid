@@ -16,6 +16,8 @@
 *.7z
 
 .cache/
+__pycache__/
+*.pyc
 .clangd/
 .idea/
 .vscode/
