@@ -31,7 +31,8 @@ The first supported path imports `bios_calls.wl` and calls `display_text` with a
 `c8` and byte coordinates. String literals are emitted in ROM as a one-byte length followed by
 F012 selector bytes. The descriptor for a single character is initialized in allocated RAM.
 Function parameters use static slots that the allocator can share between functions that cannot be
-active together; string and array parameters receive pointers. See the [allocation and interrupt
+active together; string and array parameters receive pointers, while tile parameters are copied by
+value using 16 bytes of temporary stack space per argument. See the [allocation and interrupt
 convention](MEMORY_ALLOCATION.md) for address-taking and inline-assembly restrictions.
 Arguments are evaluated and temporarily pushed before being copied into those slots. The generator
 reserves an additional two-byte zero-page scratch area and uses the CPU stack for expression and
@@ -43,7 +44,8 @@ allocator command.
 
 Other supported constructs are limited to those needed by this path: 8-bit and 16-bit scalar variables, scalar-array
 literal initialization, indexed reads and writes to scalar arrays and strings, initialized structs
-and their fields, named and numeric bitfield access, literal integer and character values, selected
+and their fields, RAM and ROM tile values, named and numeric bitfield access, literal integer and
+character values, selected
 8-bit and 16-bit arithmetic expressions and assignments, signed and unsigned comparisons,
 short-circuit logical expressions, conditionals, `while` and `for` loops, 8-bit and 16-bit compound
 arithmetic assignments,
@@ -53,7 +55,8 @@ visible WhizLang variables are replaced with their allocated RAM addresses. Nume
 constants are substituted as values: `#` in the assembly operand selects immediate addressing,
 while omitting it uses the value as an address or other assembler operand. Literal and integer
 arithmetic constant expressions are supported, with the result represented at the declared width.
-Address-taken scalar constants and referenced constant scalar arrays are emitted once in ROM, with
+Address-taken scalar constants, constant tiles, and referenced constant scalar arrays are emitted
+once in ROM, with
 16-bit values in little-endian order; value-only scalar constants are inlined. Constant arrays use
 the same one-byte element-count prefix as mutable arrays and require constant element expressions. Inline assembly is not
 validated or analyzed for register use, recursion, stack balance, or interrupt safety.
@@ -67,7 +70,8 @@ macros, and potentially arbitrary RAM access cause conservative retention of aff
 Literal conditions and branches are not generally folded by this pass.
 
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
-particular, collection loops over multi-byte elements, indexing non-scalar array elements,
+particular, tile arrays and tile return values, collection loops over multi-byte elements, indexing
+non-scalar array elements,
 constant struct fields, adding bit names after declaration, and signed/fixed-point mixed
 comparisons are not implemented. Struct parameters do not yet
 carry a field layout for field access.

@@ -232,6 +232,40 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 | `struct`  | `dict`, `d` | Fixed record of named fields with compile-time-known types and offsets | `struct playerStats = [u8 health = 100, p16 speed = 50.5, str name = "Alice"]` |
 | `tile`  | `t128` | A sequence of 16 bytes, which can be represented using eight eight-digit quartal numbers | `tile pattern_a = [ 30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123 ]` |
 
+### `tile` Type
+
+A `tile` is an 8×8, four-level pixel image stored in 16 bytes. Its literal has eight rows of
+eight quartal digits, ordered top to bottom and left to right. Each digit is a two-bit pixel value:
+bit 0 belongs to plane 0 and bit 1 belongs to plane 1. Within each plane byte, bit 7 is the
+leftmost pixel. The normal LCD plane weights make `0` the least activated level and `3` the most;
+the LCD plane-swap setting exchanges the relative weights of `1` and `2`.
+
+Storage consists of eight plane-0 row bytes followed by eight plane-1 row bytes. For example, the
+row `01230123` produces `$55` in plane 0 and `$33` in plane 1. `@image` points to the first
+plane, and `@image + 8` points to the second. This is a WhizLang storage convention, selected to
+supply the two contiguous plane pointers used by the BIOS `$F015` service for a single 8×8 tile;
+it is not a claim about a universal commercial cartridge graphics format. See the
+[BIOS runtime API](../bios/BIOS_RUNTIME_API_ANALYSIS.md) and [video hardware](../VIDEO_HARDWARE.md).
+
+Mutable tiles occupy 16 bytes of RAM; constant tiles are stored in ROM when referenced. Initializing
+or assigning a tile from another tile copies all 16 bytes. Tile function parameters are also copied
+by value, so changing a parameter does not change the caller's tile; argument evaluation temporarily
+uses 16 stack bytes per tile argument. Tile arrays and tile return values are not yet supported.
+
+```whizlang
+const tile icon = [
+    01230123
+    10000000
+    20000000
+    30000000
+    00000001
+    00000002
+    00000003
+    33333333
+]
+tile working_icon = icon
+```
+
 ### Special Characteristics of Types
 
 #### `arr` Type

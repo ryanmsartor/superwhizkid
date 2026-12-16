@@ -1,0 +1,64 @@
+# Copyright (c) 2026 Ry
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from src.whizlang.codegen import CodegenError, generate
+from src.whizlang.parser import parse
+from src.whizlang.typecheck import analyze_tree
+
+ROOT = Path(__file__).resolve().parents[2]
+PATTERN = '[01230123 10000000 20000000 30000000 00000001 00000002 00000003 33333333]'
+EXPECTED = [0x55, 0x80, 0x00, 0x80, 0x01, 0x00, 0x01, 0xFF,
+	0x33, 0x00, 0x80, 0x80, 0x00, 0x01, 0x01, 0xFF]
+
+
+class TileTests(unittest.TestCase):
+	def test_constant_tile_requires_a_constant_initializer(self):
+		for source, message in (
+			(f'tile mutable = {PATTERN}\nconst tile solid = mutable\nu16 ptr = @solid\n', 'requires a constant tile'),
+			('const tile first = second\nconst tile second = first\nu16 ptr = @first\n', 'circular constant'),
+			('const tile solid\nu16 ptr = @solid\n', 'requires an initializer'),
+		):
+			with self.subTest(source=source), self.assertRaisesRegex(CodegenError, message):
+				tree, _ = analyze_tree(parse(source + 'asm(\n lda ptr\n)\n'))
+				generate(tree)
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_ram_rom_copy_and_by_value_parameter(self):
+		read_bytes = ''.join(f' ldy #${i:02X}\n lda ($000),y\n sta $00B\n jsr $F009\n' for i in range(16))
+		source = (f'const tile frozen = {PATTERN}\nconst tile alias = frozen\n'
+			'const tile blank = [00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]\n'
+			f'tile sprite = {PATTERN}\ntile duplicate = frozen\ntile target = {PATTERN}\n'
+			f'struct player = [tile art = {PATTERN}]\ntile snapshot = player[art]\n'
+			'func void report(u16 ptr):\n asm(\n lda ptr\n sta $000\n lda ptr+1\n sta $001\n'
+			+ read_bytes + ')\nendfunc\n'
+			'func void show(u8 before, tile image, u8 after):\n report(@image)\n image = blank\n'
+			' asm(\n lda before\n sta $00B\n jsr $F009\n lda after\n sta $00B\n jsr $F009\n)\nendfunc\n'
+			'target = sprite\nreport(@sprite)\nreport(@frozen)\nreport(@duplicate)\n'
+			'report(@target)\nreport(@alias)\nshow(4, sprite, 9)\nreport(@sprite)\n'
+			'report(@snapshot)\nplayer[art] = blank\nsnapshot = player[art]\nreport(@snapshot)\n')
+		tree, _ = analyze_tree(parse(source))
+		assembly = generate(tree)
+		self.assertEqual(assembly, generate(tree))
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			runner = root / 'runner'
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			config = root / 'link.cfg'
+			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			(root / 'program.s').write_text(assembly)
+			subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+			subprocess.run(['ld65', '-C', str(config), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+			result = subprocess.run([str(runner), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+			actual = [int(line.split('=')[1]) for line in result.stdout.splitlines()]
+			self.assertEqual(actual, EXPECTED * 6 + [4, 9] + EXPECTED * 2 + [0] * 16)
+
+
+if __name__ == '__main__': unittest.main()

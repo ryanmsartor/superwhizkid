@@ -115,6 +115,39 @@ class Generator:
 		if char not in ENCODING: self.fail(node, f'character {char!r} is not in the F012 encoding')
 		return ENCODING[char]
 
+	def tile_bytes(self, value, node, active=None):
+		"""Encode one tile as eight plane-0 rows followed by eight plane-1 rows."""
+		if value is None: self.fail(node, 'tile requires an initializer')
+		if value['kind'] == 'name':
+			decl = self.symbols[value['symbol']]
+			if not decl.get('constant') or canonical(decl['type']) != 'tile':
+				self.fail(node, 'constant tile requires a constant tile initializer')
+			active = set() if active is None else active
+			if decl['symbol'] in active: self.fail(node, f"circular constant '{decl['name']}'")
+			active.add(decl['symbol'])
+			try: return self.tile_bytes(decl.get('value'), node, active)
+			finally: active.remove(decl['symbol'])
+		if value['kind'] != 'tile' or len(value.get('rows', [])) != 8:
+			self.fail(node, 'tile initializer requires eight quartal rows')
+		planes = [[], []]
+		for row in value['rows']:
+			if len(row) != 8 or any(pixel not in '0123' for pixel in row):
+				self.fail(node, 'tile row requires eight quartal digits')
+			for plane in range(2):
+				byte = 0
+				for pixel in row: byte = (byte << 1) | ((int(pixel) >> plane) & 1)
+				planes[plane].append(byte)
+		return planes[0] + planes[1]
+
+	def copy_tile(self, value, address):
+		self.load_address(value, 0)
+		self.emit(f'\tsta ${self.scratch:02X}')
+		self.load_address(value, 1)
+		self.emit(f'\tsta ${self.scratch + 1:02X}')
+		loop = self.label('tile_copy')
+		self.emit('\tldy #$00', loop + ':', f'\tlda (${self.scratch:02X}),y', f'\tsta ${address:04X},y',
+			'\tiny', '\tcpy #$10', f'\tbne {loop}')
+
 	def string_label(self, node):
 		value = node['value']
 		label = self.label('string')
@@ -306,6 +339,14 @@ class Generator:
 		for arg, param in zip(node['arguments'], params):
 			type_name = canonical(param['type'])
 			size = 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr', 'struct') else 1
+			if type_name == 'tile':
+				self.load_address(arg, 0)
+				self.emit(f'\tsta ${self.scratch:02X}')
+				self.load_address(arg, 1)
+				self.emit(f'\tsta ${self.scratch + 1:02X}')
+				for byte in range(16):
+					self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y', '\tpha')
+				continue
 			if type_name in ('u16', 's16', 'p16'):
 				self.load_word(arg, type_name)
 				self.emit('\tpha', '\ttxa', '\tpha')
@@ -317,7 +358,7 @@ class Generator:
 				self.emit('\tpha')
 		for param in reversed(params):
 			type_name = canonical(param['type'])
-			size = 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr', 'struct') else 1
+			size = 16 if type_name == 'tile' else 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr', 'struct') else 1
 			for byte in reversed(range(size)):
 				self.emit('\tpla')
 				if not param.get('unused'): self.emit(f'\tsta ${self.address(param) + byte:04X}')
@@ -439,7 +480,9 @@ class Generator:
 		symbol = decl['symbol']
 		if symbol not in self.constant_labels:
 			type_name = canonical(decl['type'])
-			if type_name == 'arr':
+			if type_name == 'tile':
+				data = self.tile_bytes(decl.get('value'), node, {symbol})
+			elif type_name == 'arr':
 				element = canonical(decl['element_type'])
 				value = decl.get('value')
 				if element not in SIZES or SIZES[element] not in (1, 2):
@@ -864,6 +907,11 @@ class Generator:
 				data = [len(value['value'])] + [self.char(c, value) for c in value['value']]
 				for offset, item in enumerate(data):
 					self.emit(f'\tlda #${item:02X}', f'\tsta ${self.address(node) + offset:04X}')
+			elif decl_type == 'tile':
+				if value['kind'] == 'tile':
+					for offset, item in enumerate(self.tile_bytes(value, node)):
+						self.emit(f'\tlda #${item:02X}', f'\tsta ${self.address(node) + offset:04X}')
+				else: self.copy_tile(value, self.address(node))
 			elif decl_type == 'arr' and value['kind'] == 'list' and canonical(node['element_type']) in ('u8', 's8', 'c8', 'b8', 'p8', 'f8', 'u16', 's16', 'p16'):
 				element_type = canonical(node['element_type'])
 				size = SIZES[element_type]
@@ -889,7 +937,14 @@ class Generator:
 				self.compound(node)
 			else:
 				target_type = node['target'].get('inferred_type')
-				if node['target']['kind'] == 'index' and node['target']['base'].get('inferred_type') == 'f8':
+				if target_type == 'tile':
+					target = node['target']
+					if target['kind'] == 'name': address = self.address(target)
+					elif target['kind'] == 'index' and target['base'].get('inferred_type') == 'struct':
+						address = self.address(target['index'])
+					else: self.fail(target, 'tile assignment requires a named tile or struct field')
+					self.copy_tile(node['value'], address)
+				elif node['target']['kind'] == 'index' and node['target']['base'].get('inferred_type') == 'f8':
 					self.store_bit(node['target'], node['value'])
 				elif node['target']['kind'] == 'index':
 					self.index_pointer(node['target'], writing=True)
