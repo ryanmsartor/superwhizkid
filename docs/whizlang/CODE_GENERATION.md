@@ -30,7 +30,9 @@ ordinary top-level statements, and returns with `RTS`.
 The first supported path imports `bios_calls.wl` and calls `display_text` with a literal `str` or
 `c8` and byte coordinates. String literals are emitted in ROM as a one-byte length followed by
 F012 selector bytes. The descriptor for a single character is initialized in allocated RAM.
-Function parameters use the allocator's static slots; string and array parameters receive pointers.
+Function parameters use static slots that the allocator can share between functions that cannot be
+active together; string and array parameters receive pointers. See the [allocation and interrupt
+convention](MEMORY_ALLOCATION.md) for address-taking and inline-assembly restrictions.
 Arguments are evaluated and temporarily pushed before being copied into those slots. The generator
 reserves an additional two-byte zero-page scratch area and uses the CPU stack for expression and
 argument evaluation. Scalar functions return an 8-bit result in A, or a 16-bit result with the low
@@ -51,14 +53,15 @@ visible WhizLang variables are replaced with their allocated RAM addresses. Nume
 constants are substituted as values: `#` in the assembly operand selects immediate addressing,
 while omitting it uses the value as an address or other assembler operand. Literal and integer
 arithmetic constant expressions are supported, with the result represented at the declared width.
-Address-taken scalar constants are emitted once in ROM, in little-endian order for 16-bit values;
-value-only constants are inlined. Inline assembly is not
+Address-taken scalar constants and referenced constant scalar arrays are emitted once in ROM, with
+16-bit values in little-endian order; value-only scalar constants are inlined. Constant arrays use
+the same one-byte element-count prefix as mutable arrays and require constant element expressions. Inline assembly is not
 validated or analyzed for register use, recursion, stack balance, or interrupt safety.
 
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
 particular, collection loops over multi-byte elements, indexing non-scalar array elements,
-constant struct fields, adding bit names after declaration, signed/fixed-point mixed comparisons,
-and ROM placement for constant arrays are not implemented. Struct parameters do not yet
+constant struct fields, adding bit names after declaration, and signed/fixed-point mixed
+comparisons are not implemented. Struct parameters do not yet
 carry a field layout for field access.
 Literal indexes into locally declared collections are checked at compile time. Dynamic indexes and
 indexes through collection parameters have no runtime bounds check; callers must keep them within

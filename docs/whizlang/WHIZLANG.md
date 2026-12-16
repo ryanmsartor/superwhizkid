@@ -236,7 +236,7 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 
 #### `arr` Type
 
-The `arr` type represents a sequence of elements of the same type, stored as `[length][element 0][element 1]...`. The one-byte prefix contains the number of elements, not the number of payload bytes, and supports 0–255 elements. Arrays have fixed storage determined at declaration. `numbers[len]` accesses the prefix as a `u8`; numeric indexing starts at zero and skips the prefix. For multi-byte elements, the payload uses each element's full storage size. `@numbers` addresses the prefix byte.
+The `arr` type represents a sequence of elements of the same type, stored as `[length][element 0][element 1]...`. The one-byte prefix contains the number of elements, not the number of payload bytes, and supports 0–255 elements. Arrays have fixed storage determined at declaration. `numbers[len]` accesses the prefix as a `u8`; numeric indexing starts at zero and skips the prefix. For multi-byte elements, the payload uses each element's full storage size. `@numbers` addresses the prefix byte. A `const` array of scalar elements uses this same layout in ROM; its elements must be constant expressions and its storage is emitted when referenced.
 
 `len` is contextual: inside an array or string index it selects the prefix, even if a variable named `len` exists. A struct field named `len` retains its usual meaning. The prefix can be written directly; doing so does not resize the allocated storage, so the program must keep the value within the available capacity.
 
@@ -653,6 +653,10 @@ Functions in WhizLang allow you to encapsulate a block of code and reuse it mult
 Functions may call other functions. Direct or indirect recursion is a compile-time error, including
 recursive cycles involving overloaded functions. The compiler checks calls after selecting the
 overload; calls hidden inside inline assembly are not visible to that check.
+
+The compiler may share parameter storage between functions whose calls cannot overlap; taking a
+parameter's address makes its slot exclusive. See the [allocation and interrupt convention]
+(MEMORY_ALLOCATION.md) for inline assembly and interrupt restrictions.
 
 WhizLang functions do not promise to preserve CPU registers across calls. The compiler is
 responsible for keeping live WhizLang values available across a call. Generated functions return

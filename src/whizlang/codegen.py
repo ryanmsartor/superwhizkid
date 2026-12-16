@@ -434,12 +434,29 @@ class Generator:
 	def constant_label(self, decl, node):
 		symbol = decl['symbol']
 		if symbol not in self.constant_labels:
-			value = self.scalar_constant(decl, node)
-			size = SIZES[canonical(decl['type'])]
+			type_name = canonical(decl['type'])
+			if type_name == 'arr':
+				element = canonical(decl['element_type'])
+				value = decl.get('value')
+				if element not in SIZES or SIZES[element] not in (1, 2):
+					self.fail(node, 'constant arrays require scalar elements')
+				if not value or value['kind'] != 'list': self.fail(node, 'constant array requires a list initializer')
+				if len(value['items']) > 255: self.fail(node, 'array exceeds 255 elements')
+				data = [len(value['items'])]
+				for index, item in enumerate(value['items']):
+					scalar = {'name': f"{decl['name']}[{index}]", 'symbol': f'{symbol}:element:{index}',
+						'type': element, 'value': item}
+					encoded = self.scalar_constant(scalar, item)
+					data.extend((encoded >> (8 * byte)) & 255 for byte in range(SIZES[element]))
+			else:
+				value = self.scalar_constant(decl, node)
+				size = SIZES[type_name]
+				data = [(value >> (8 * byte)) & 255 for byte in range(size)]
 			label = self.label('constant')
 			self.constant_labels[symbol] = label
-			data = [(value >> (8 * byte)) & 255 for byte in range(size)]
-			self.data.extend([label + ':', '\t.byte ' + ', '.join(f'${v:02X}' for v in data)])
+			self.data.append(label + ':')
+			for offset in range(0, len(data), 16):
+				self.data.append('\t.byte ' + ', '.join(f'${v:02X}' for v in data[offset:offset + 16]))
 		return self.constant_labels[symbol]
 
 	def fixed_constant(self, decl, node, active=None):

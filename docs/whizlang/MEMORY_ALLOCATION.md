@@ -64,8 +64,8 @@ Addresses in the command's JSON map are physical RAM offsets in the `address` fi
 `$`-prefixed, four-digit hexadecimal strings. The Python allocator API returns integer addresses
 for arithmetic. The map identifies each allocation
 by its resolved symbol; struct fields share the containing allocation and include its symbol as
-`parent`. Named bitfield entries have a logical `field_index`; physical bit order is not specified
-by the allocator. Constants are omitted until ROM placement is implemented.
+`parent`. Named bitfield entries have a `field_index` corresponding to bit positions from least to most
+significant. The map covers RAM; constants stored in ROM are omitted.
 
 The allocator places `zp` declarations first, then uses remaining zero page for other variables
 when they fit, followed by general RAM.
@@ -76,12 +76,25 @@ size cannot be determined or a suitable contiguous block is unavailable. No temp
 reused except for same-named temporary declarations, which share storage as specified by the
 language; those declarations must have equal sizes. Loop iterators receive one byte each.
 
-As an initial calling convention, each scalar parameter has its own static slot, while `str`, `arr`,
-and `struct` parameters receive a two-byte address slot. The map is planning information: the
-compiler does not yet generate argument passing, initialize storage, or allocate ROM constants.
-Type analysis rejects direct and indirect recursion through WhizLang calls. Calls hidden in inline
-assembly are not checked, and interrupt-driven reentry must also be prevented; static parameter
-slots can otherwise overwrite active arguments. The allocator cannot yet size arrays of
-variable-sized elements or strings and arrays without a size-defining initializer.
+Scalar parameters use static slots, while `str`, `arr`, and `struct` parameters use two-byte
+address slots. Parameters belonging to different functions may overlap when the resolved call graph
+shows neither function can run while the other is active. Parameters of the same function and of
+caller/callee pairs, including indirect calls, never overlap. The map identifies a parameter's
+function by symbol and includes `shared_with` when its bytes overlap a previously allocated
+parameter. Parameters whose addresses are taken remain exclusive for the program's lifetime.
+
+Inline assembly is opaque to WhizLang call analysis. An unrecognized assembly control transfer,
+macro, or directive in a function makes that function conservatively conflict with every function;
+its callers also conflict with every function. Such a construct at top level disables parameter
+sharing. Direct calls to the documented BIOS service entries and branches or jumps to labels in the
+same assembly block do not introduce unknown WhizLang calls. Immediate assembly expressions that
+reference a parameter make its slot exclusive. Assembly must not access unrelated compiler-allocated
+slots by hard-coded address, must balance the stack, and must not alter control flow in ways hidden
+from this analysis. The interrupt convention above continues to prohibit uncoordinated
+reentry and requires callbacks to preserve interrupted workspace.
+
+The compiler generates argument passing and initializes storage. Its additional scratch and loop
+allocations are not included in this standalone allocator map. The allocator cannot yet size arrays
+of variable-sized elements or strings and arrays without a size-defining initializer.
 
 Copyright (c) 2026 Ry. SPDX-License-Identifier: GPL-2.0-or-later.

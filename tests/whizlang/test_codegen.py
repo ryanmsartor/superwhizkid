@@ -88,6 +88,21 @@ class CodegenTests(unittest.TestCase):
 				tree, _ = analyze_tree(parse(source))
 				generate(tree)
 
+	def test_constant_array_storage_and_invalid_initializers(self):
+		tree, _ = analyze_tree(parse('const arr u16 values = [$1234, $BEEF]\n'
+			'u16 first = @values\nu16 second = @values\n'))
+		assembly = generate(tree)
+		self.assertEqual(sum(line.startswith('wl_constant_') and line.endswith(':') for line in assembly.splitlines()), 1)
+		self.assertIn('.byte $02, $34, $12, $EF, $BE', assembly)
+		for source, message in (
+			('u8 variable = 1\nconst arr u8 values = [variable]\nu8 result = values[0]\n', 'requires constant values'),
+			('const arr u8 values = [1 / 0]\nu8 result = values[0]\n', 'division by zero'),
+			('const arr u8 values = [1]\nu8 result = values[1]\n', 'out of bounds'),
+		):
+			with self.subTest(source=source), self.assertRaisesRegex(CodegenError, message):
+				tree, _ = analyze_tree(parse(source))
+				generate(tree)
+
 	def test_generate_same_tree_twice(self):
 		tree, _ = analyze_tree(parse_file(ROOT / 'src/whizlang/examples/hello.wl'))
 		self.assertEqual(generate(tree), generate(tree))

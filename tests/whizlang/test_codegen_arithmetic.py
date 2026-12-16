@@ -60,6 +60,23 @@ class CompoundArithmeticTests(unittest.TestCase):
 					actual = values[0] | (values[1] << 8 if len(values) > 1 else 0)
 					self.assertEqual(actual, expected)
 			additional = [
+				('func u16 inner(u16 child):\n return child + 7\nendfunc\nfunc u16 outer(u16 parent):\n return inner(parent) + parent\nendfunc\nu16 value = outer(1000)\n', 'value', 2, 2007),
+				('func u8 first(u8 left_arg):\n return left_arg + 1\nendfunc\nfunc u8 second(u8 right_arg):\n return right_arg + 2\nendfunc\nu8 value = first(2) + second(4)\n', 'value', 1, 9),
+				('func u8 helper(u8 arg):\n return arg + 1\nendfunc\nfunc u8 outer(arr u8 data):\n return helper(3) + data[1]\nendfunc\narr u8 values = [1, 42]\nu8 value = outer(values)\n', 'value', 1, 46),
+				('const arr u8 values = [10, 20, 30]\nu8 idx = 1\nu8 value = values[idx]\n', 'value', 1, 20),
+				('const arr u16 values = [$1234, $BEEF]\nu8 idx = 1\nu16 value = values[idx]\n', 'value', 2, 48879),
+				('const arr s16 values = [-300]\ns16 value = values[0]\n', 'value', 2, 65236),
+				('const arr p8 values = [1.5 * 2.5]\np8 value = values[0]\n', 'value', 1, 60),
+				('const arr p16 values = [1.5 * 2.5]\np16 value = values[0]\n', 'value', 2, 960),
+				('const arr c8 values = [\'A\', \'B\']\nc8 value = values[1]\n', 'value', 1, 59),
+				('const u8 base = 10\nconst arr u8 values = [base, base + 5]\nu8 value = values[1]\n', 'value', 1, 15),
+				('const arr u8 values = [1, 2, 3]\nu8 value = values[len]\n', 'value', 1, 3),
+				('const arr u8 values = []\nu8 value = values[len]\n', 'value', 1, 0),
+				('const arr u8 values = [' + ','.join(['1'] * 254 + ['42']) + ']\nu8 idx = 254\nu8 value = values[idx]\n', 'value', 1, 42),
+				('const arr u16 values = [' + ','.join(['1'] * 254 + ['$BEEF']) + ']\nu8 idx = 254\nu16 value = values[idx]\n', 'value', 2, 48879),
+				('const arr u16 values = [42, 1234]\nfunc u16 read(arr u16 data):\n return data[1]\nendfunc\nu16 value = read(values)\n', 'value', 2, 1234),
+				('const arr u8 values = [1, 2, 3]\nu8 value = 0\nfor item in values:\n value += item\nendfor\n', 'value', 1, 6),
+				('const arr u8 values = [1, 2]\nu8 value = @values == @values\n', 'value', 1, 1),
 				('struct player = [u8 health = 42, u16 score = 1234]\nu8 value = player[health]\n', 'value', 1, 42),
 				('struct player = [u8 health = 42, u16 score = 1234]\nu16 value = player[score]\n', 'value', 2, 1234),
 				('struct player = [u8 health = 1, u16 score = 0]\nplayer[health] = 42\nplayer[score] = 1234\nu16 value = player[score]\n', 'value', 2, 1234),

@@ -13,6 +13,83 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class AllocatorTests(unittest.TestCase):
+	def test_parameter_sharing_respects_call_graph(self):
+		source = ('func void leaf(u16 leaf_arg):\nendfunc\n'
+			'func void middle(u8 middle_arg):\nleaf(1)\nendfunc\n'
+			'func void outer(u16 outer_arg):\nmiddle(1)\nendfunc\n'
+			'func void sibling(u16 sibling_arg):\nendfunc\n')
+		entries, _ = allocate(source)
+		params = {e['name']: e for e in entries if e['category'] == 'parameter'}
+		def occupied(name):
+			entry = params[name]
+			return set(range(entry['address'], entry['address'] + entry['size']))
+		for first, second in (('leaf_arg', 'middle_arg'), ('leaf_arg', 'outer_arg'), ('middle_arg', 'outer_arg')):
+			self.assertFalse(occupied(first) & occupied(second))
+		self.assertTrue(occupied('sibling_arg') & occupied('leaf_arg'))
+		self.assertIn('shared_with', params['sibling_arg'])
+
+	def test_parameters_in_same_function_and_escaped_addresses_do_not_share(self):
+		source = ('func u16 address(u8 escaped, u8 another):\nreturn @escaped\nendfunc\n'
+			'func void unrelated(u8 other):\nendfunc\n')
+		entries, _ = allocate(source)
+		params = {e['name']: e for e in entries if e['category'] == 'parameter'}
+		self.assertNotEqual(params['escaped']['address'], params['another']['address'])
+		self.assertNotEqual(params['escaped']['address'], params['other']['address'])
+		self.assertEqual(params['another']['address'], params['other']['address'])
+
+	def test_opaque_assembly_control_flow_and_bios_calls(self):
+		def addresses(instruction):
+			source = (f'func void caller(u8 first):\nasm(\n {instruction}\n)\nendfunc\n'
+				'func void other(u8 second):\nendfunc\n')
+			entries, _ = allocate(source)
+			params = {e['name']: e['address'] for e in entries if e['category'] == 'parameter'}
+			return params['first'], params['second']
+		self.assertNotEqual(*addresses('jsr unknown_routine'))
+		self.assertNotEqual(*addresses('jmp unknown_routine'))
+		self.assertNotEqual(*addresses('bne unknown_routine'))
+		self.assertNotEqual(*addresses(': jsr unknown_routine'))
+		self.assertNotEqual(*addresses('unknown_macro'))
+		self.assertEqual(*addresses('jsr $F012'))
+		self.assertEqual(*addresses('bne local_done\nlocal_done:'))
+
+	def test_transitive_opaque_calls_and_top_level_assembly(self):
+		source = ('func void inner(u8 leaf):\nasm(\n jsr unknown_routine\n)\nendfunc\n'
+			'func void outer(u8 parent):\ninner(1)\nendfunc\n'
+			'func void unrelated(u8 one):\nendfunc\n'
+			'func void another(u8 two):\nendfunc\n')
+		entries, _ = allocate(source)
+		params = {e['name']: e['address'] for e in entries if e['category'] == 'parameter'}
+		self.assertEqual(params['one'], params['two'])
+		self.assertEqual(len({params['leaf'], params['parent'], params['one']}), 3)
+		entries, _ = allocate('asm(\n jsr unknown_routine\n)\n' + source.replace('jsr unknown_routine', 'jsr $F012'))
+		params = [e['address'] for e in entries if e['category'] == 'parameter']
+		self.assertEqual(len(set(params)), len(params))
+
+	def test_many_unrelated_functions_share_parameter_storage(self):
+		source = ''.join(f'func void helper{chr(97 + number // 26)}{chr(97 + number % 26)}(u16 first, u8 second):\nendfunc\n' for number in range(100))
+		entries, _ = allocate(source)
+		params = [e for e in entries if e['category'] == 'parameter']
+		occupied = {byte for entry in params for byte in range(entry['address'], entry['address'] + entry['size'])}
+		self.assertEqual(len(params), 200)
+		self.assertEqual(len(occupied), 3)
+
+	def test_inline_assembly_taking_parameter_address(self):
+		source = ('func void first(u8 value):\nasm(\n lda #<value\n)\nendfunc\n'
+			'func void second(u8 other):\nendfunc\n')
+		entries, _ = allocate(source)
+		params = {e['name']: e['address'] for e in entries if e['category'] == 'parameter'}
+		self.assertNotEqual(params['value'], params['other'])
+
+	def test_selected_overload_defines_call_conflicts(self):
+		source = ('func u8 choose(u8 byte_arg):\nreturn byte_arg\nendfunc\n'
+			'func u16 choose(u16 word_arg):\nreturn word_arg\nendfunc\n'
+			'func u8 caller(u8 own_arg):\nreturn choose(own_arg)\nendfunc\n')
+		entries, _ = allocate(source)
+		params = {e['name']: e for e in entries if e['category'] == 'parameter'}
+		self.assertNotEqual(params['byte_arg']['address'], params['own_arg']['address'])
+		word_bytes = set(range(params['word_arg']['address'], params['word_arg']['address'] + 2))
+		self.assertIn(params['own_arg']['address'], word_bytes)
+
 	def test_bios_descriptor_and_parameters(self):
 		entries, _ = allocate((ROOT / 'src/whizlang/lib/bios_calls.wl').read_text())
 		descriptor = next(e for e in entries if e['name'] == '_glyph_descriptor')
