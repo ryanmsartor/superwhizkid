@@ -169,6 +169,8 @@ Both must be declared with a type keyword before or at the time of their first u
 
 Constants are declared using the `const` keyword followed by the type, while variables are declared using only the type.
 
+Declarations using `const`, `zp`/`zeropage`, or `temp`/`t`/`local`/`scratch` must specify a data type after the modifiers. Omitting the type is a syntax error.
+
 
 ## Types
 

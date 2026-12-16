@@ -103,6 +103,7 @@ KEYWORDS = frozenset({
 	"s8",
 	"s16",
 	"sbyte",
+	"scratch",
 	"sint",
 	"slong",
 	"str",

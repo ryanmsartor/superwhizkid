@@ -1,6 +1,6 @@
 ; Example WhizLang source file
 
-const max_health = 100
+const u8 max_health = 100
 
 d player = [
     s name = "Player1"
