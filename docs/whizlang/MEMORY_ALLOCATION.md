@@ -1,0 +1,54 @@
+# WhizLang RAM allocation and interrupt convention
+
+WhizLang targets 1 KiB of physical work RAM at `$0000–$03FF`, mirrored through `$1FFF`.
+The following are allocation candidates supported by the BIOS access audit below. They assume
+intentional use of caller-supplied pointers and the interrupt convention described here. The
+allocator must initialize its data after BIOS boot reaches cartridge entry.
+
+| Physical range | Bytes | Initial basis |
+| --- | ---: | --- |
+| `$0004–$0005` | 2 | Outside the documented fixed service workspace. |
+| `$0016–$0017` | 2 | Outside the documented fixed service workspace. |
+| `$0020` | 1 | Immediately before the `$F027` record table. |
+| `$00A9–$00FF` | 87 | Above the documented formatter buffer and `$00A8` scratch. |
+| `$0200–$02FF` | 256 | Outside the stack and documented fixed service workspace. |
+| `$03C8–$03FF` | 56 | Above the documented `$F027` scratch area. |
+
+Reserve `$0100–$01FF` for the stack and `$0300–$03C7` for `$F027`. Reserve BIOS inputs,
+state, tables, and scratch in low RAM; consult the [runtime API](../bios/BIOS_RUNTIME_API_ANALYSIS.md)
+for individual services. These ranges are not yet a complete access guarantee.
+
+## Interrupt convention
+
+WhizLang-generated cartridge IRQ and NMI callbacks must preserve A, X, Y, and the processor status,
+restore the stack pointer, and return to the BIOS callback wrapper with `RTS`. They must preserve
+all interrupted program and BIOS workspace, except for explicitly coordinated communication with
+foreground code. Callbacks must not call BIOS services or enable nested interrupts in this initial
+convention. Save the incoming status before changing flags, clear decimal mode before executing
+WhizLang code, then restore status and registers before `RTS`. A link NMI is not masked by the CPU
+interrupt-disable flag, so deployments that enable link reception must also account for a second NMI
+or prevent re-entry at the source; disabling IRQs alone does not guarantee this. The compiler must
+provision stack space for the deepest foreground call chain, BIOS
+service, interrupt wrapper, and callback; reserving the stack page does not prevent overflow.
+
+This convention addresses the observed `$F033` NMI hazard: an NMI callback that leaves Y changed
+can redirect a formatter access outside its normal output buffer. It is an implementation policy,
+not a proof that all service and interrupt combinations are safe. Callback entry is via the BIOS
+wrapper at `$6023` (NMI) or `$6026` (IRQ); callback enable is controlled by `$000C`.
+
+## Runtime access audit
+
+Across the complete local collection, both authentic BIOS revisions completed 2,000 post-entry
+controller-cycle frames for each of 62 cartridges. All 18 BIOS service slots were reached. The
+BIOS executed no writes to the candidate ranges. `$F012` did read some candidate-range bytes during
+calls using game-supplied descriptors; those reads are permitted uses of allocated game data.
+
+This evidence supports the candidates for a conservative initial allocator, subject to the stated
+pointer and callback rules. It does not prove safety for every possible future program. The sweep
+had no link NMIs, does not cover every service input or BIOS path, and does not establish an
+unlimited stack depth. An NMI callback that fails to preserve Y can cause `$F033` to write beyond
+its normal buffer; the convention above avoids that observed register-clobber case. The full
+access union and the limits of service attribution are recorded in the
+[BIOS RAM access audit](../bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bios-runtime-physical-ram-access-audit-for-whizlang).
+
+Copyright (c) 2026 Ry. SPDX-License-Identifier: GPL-2.0-or-later.

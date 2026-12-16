@@ -8112,3 +8112,53 @@ Mapper activation is a separate question from the service ABI. Its hardware evid
 proposal, and required full-corpus checks are tracked in
 [`MAPPER_DETECTION.md`](../MAPPER_DETECTION.md); mapper accesses should not be treated as BIOS helper
 semantics.
+
+## BIOS runtime physical RAM access audit for WhizLang
+
+A local black-box SWK emulator trace audited both authentic Bit and UMC BIOSes across all 62
+cartridges in the local user-supplied collection, for 2,000 post-entry controller-cycle frames
+per cartridge and BIOS (124 runs, 124 completed). The controller schedule is the standard
+`controller_cycle` schedule in `tools/gamate-bios-input-campaign.sh`, with input ending at frame
+851. Both revisions reached all 18 direct service slots across the corpus. There were 332,494 IRQs
+per BIOS and no link NMIs. The trace begins at cartridge entry; boot accesses are excluded.
+
+A temporary diagnostic build used the core's access watchpoints at CPU addresses `$0000–$1FFF`,
+aggregated by physical offset `address & $03FF`. It recorded reads, writes, and diagnostic dummy
+accesses performed by instructions entered in the BIOS address range. Cartridge callback instructions
+were excluded, while BIOS interrupt-wrapper instructions were included. Actual memory values and
+firmware bytes were not retained. This is dynamic black-box evidence, not disassembly. A CPU
+instruction entered in cartridge code which takes an interrupt can write the interrupt stack before
+the trace enters the BIOS range; the stack page is reserved regardless. Callers, source pointers,
+callback behavior, dummy bus cycles, and execution paths affect the results.
+
+Both BIOS revisions had the same union of physical offsets in this campaign:
+
+| Access | Observed physical offsets |
+| --- | --- |
+| Reads | `$000–$003`, `$006–$009`, `$00B–$00C`, `$010–$015`, `$018–$01F`, `$021–$0A8`, `$0E3–$0E5`, `$0E7–$0E8`, `$0F2–$0F4`, `$0FE–$0FF`, `$1D6–$1FF`, `$201–$204`, `$20C–$211`, `$225–$227`, `$240–$24B`, `$257–$258`, `$262–$264`, `$298–$29B`, `$300–$3C7`. |
+| Writes | `$000–$003`, `$00B`, `$010–$014`, `$018–$01F`, the `$F024` strided offsets in `$023–$0A0`, `$0A1–$0A8`, `$1D5–$1FD`, and `$300–$3C7`. |
+| Diagnostic dummy reads | `$000`, `$010–$011`, the `$F024` strided offsets, `$0A2–$0A6`, `$1D6–$1FD`, `$300–$3C7`. |
+| Diagnostic dummy writes | None recorded. |
+
+The audit records bus accesses, including reads that follow earlier writes; unlike the refined
+primary/secondary output experiments it is not a caller-dependency classification. The absence of a
+read in this campaign does not supersede documented IRQ counter inputs or invalidate prior output
+refinement results.
+
+Fifteen cartridges per BIOS read candidate allocation locations in `$0A9–$0FF` or `$200–$2FF`.
+A second 2,000-frame replay of those 30 BIOS/cartridge combinations, using the same input and
+tracking direct service entry/return, attributed every such read to `$F012`; the union of addresses
+was exactly the candidate-range read set listed above. The `$F012` contract reads its run
+descriptor through the caller's `$000–$001` pointer, so these reads are consistent with
+caller-provided descriptors. The service attribution is a live execution correlation, not a proof
+that every address was a descriptor payload; the trace did not retain pointer values. There were no
+BIOS writes to any initial WhizLang candidate range.
+
+Existing synthetic evidence independently shows that an NMI callback which changes Y can redirect
+`$F033` reads and writes as far as `$1A1`; see the packed-digit formatter contract above. The
+controller-cycle sweep did not exercise link NMIs or force the proposed preserving callback. BIOS
+calls with arbitrary caller-controlled RAM pointers, decimal mode, nested or nonreturning callbacks,
+other unobserved inputs and paths, and all stack depths are not exhausted. Thus this audit does not
+prove that candidate addresses are untouched under every possible BIOS call. In particular, reads
+from game-allocated descriptors are intentional service input, not automatically a reason to
+reserve the underlying allocation.

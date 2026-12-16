@@ -116,3 +116,12 @@ through `$1FFF` refer to the same bytes. Calls spanning interrupts can also incl
 
 For tracing methods, corpus coverage, and unresolved hypotheses, see the
 [detailed runtime API evidence](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#detailed-runtime-api-evidence-and-contracts).
+
+## WhizLang allocation access audit
+
+A 2,000-frame controller-cycle audit of both authentic BIOS revisions across 62 cartridges found no
+BIOS writes to the initial WhizLang candidate ranges. `$F012` calls did read some game-supplied RAM
+within those ranges. The BIOS-executed access union, interrupt scope, attribution, and limitations
+are recorded in the [RAM access audit](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bios-runtime-physical-ram-access-audit-for-whizlang).
+The [WhizLang memory policy](../whizlang/MEMORY_ALLOCATION.md) gives the provisional allocator
+ranges and callback convention.

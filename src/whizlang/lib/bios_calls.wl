@@ -12,8 +12,8 @@ func void _draw_glyph_run( u16 descriptor_address,
                            u8 dest_x,
                            u8 dest_y
                         ):
-    u8 low = low_byte(descriptor_address)
-    u8 high = high_byte(descriptor_address)
+    t u8 low = low_byte(descriptor_address)
+    t u8 high = high_byte(descriptor_address)
 
     asm(
         lda low
