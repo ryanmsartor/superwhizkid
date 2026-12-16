@@ -41,7 +41,7 @@ class Generator:
 		self.scratch = allocator.place(scratch, 2, 'internal')['address']
 		def needs_arithmetic(value):
 			if isinstance(value, dict):
-				return (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or any(needs_arithmetic(v) for v in value.values())
+				return (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or (value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%')) or any(needs_arithmetic(v) for v in value.values())
 			if isinstance(value, list): return any(needs_arithmetic(v) for v in value)
 			return False
 		self.arithmetic = None
@@ -174,36 +174,53 @@ class Generator:
 
 	def binary(self, node):
 		op = node['operator']
-		left, right = node['left'], node['right']
-		if left.get('inferred_type') in ('u16', 's16', 'p16') or right.get('inferred_type') in ('u16', 's16', 'p16'):
-			self.fail(node, '16-bit arithmetic and comparison are not supported yet')
-		for operand in (left, right):
-			if operand['kind'] == 'literal' and isinstance(operand['value'], int) and not 0 <= operand['value'] <= 255:
-				self.fail(operand, '16-bit arithmetic and comparison are not supported yet')
-		if op == '/' and right['kind'] == 'literal' and right.get('value') == 8:
-			self.load(left)
-			self.emit('\tlsr a', '\tlsr a', '\tlsr a')
-			return
-		if op not in ('+', '-', '==', '!=', '<>', '<', '>=', '>', '<='):
+		if op in ('==', '!=', '<>', '<', '>=', '>', '<='):
+			self.comparison(node)
+		elif op in ('+', '-', '*', '/', '%'):
+			type_name = node.get('inferred_type')
+			self.expression_arithmetic(node, type_name if type_name in ('s8', 'p8') else 'u8')
+		else:
 			self.fail(node, f'operator {op} is not supported yet')
-		self.load(left)
-		self.emit('\tpha')
-		self.load(right)
-		self.emit(f'\tsta ${self.scratch:02X}', '\tpla')
-		if op in ('+', '-'):
-			self.emit('\tcld', '\tclc' if op == '+' else '\tsec', f"\t{'adc' if op == '+' else 'sbc'} ${self.scratch:02X}")
-			return
-		if left.get('inferred_type') in ('s8', 's16') or right.get('inferred_type') in ('s8', 's16'):
-			self.fail(node, 'signed comparison is not supported yet')
-		self.emit(f'\tcmp ${self.scratch:02X}')
-		yes, no, done = self.label('true'), self.label('false'), self.label('compare_end')
-		if op == '==': self.emit(f'\tbeq {yes}')
-		elif op in ('!=', '<>'): self.emit(f'\tbne {yes}')
-		elif op == '<': self.emit(f'\tbcc {yes}')
-		elif op == '>=': self.emit(f'\tbcs {yes}')
-		elif op == '>': self.emit(f'\tbeq {no}', f'\tbcs {yes}')
-		else: self.emit(f'\tbeq {yes}', f'\tbcc {yes}')
-		self.emit(no + ':', '\tlda #$00', f'\tjmp {done}', yes + ':', '\tlda #$01', done + ':')
+
+	def comparison(self, node):
+		left, right = node['left'], node['right']
+		types = [operand.get('inferred_type') for operand in (left, right)]
+		signed = any(t in ('s8', 's16') for t in types)
+		if signed and any(t in ('u8', 'u16', 'p8', 'p16', 'c8', 'b8', 'f8') for t in types):
+			self.fail(node, 'comparison between signed and unsigned types is not supported yet')
+		wide = any(t in ('u16', 's16', 'p16') for t in types)
+		for operand in (left, right):
+			if operand['kind'] == 'literal' and isinstance(operand['value'], int) and operand['value'] > 255:
+				wide = True
+		type_name = ('s16' if signed else 'u16') if wide else ('s8' if signed else 'u8')
+		if 'p16' in types: type_name = 'p16'
+		elif 'p8' in types: type_name = 'p8'
+		if wide:
+			self.load_word(left, type_name)
+			self.emit('\tpha', '\ttxa', '\tpha')
+			self.load_word(right, type_name)
+			self.emit(f'\tsta ${self.scratch:02X}', '\ttxa')
+		else:
+			self.arithmetic_load(left, 0, type_name)
+			self.emit('\tpha')
+			self.arithmetic_load(right, 0, type_name)
+		if signed: self.emit('\teor #$80')
+		self.emit(f'\tsta ${self.scratch + (1 if wide else 0):02X}', '\tpla')
+		if signed: self.emit('\teor #$80')
+		self.emit(f'\tcmp ${self.scratch + (1 if wide else 0):02X}')
+		less, equal, greater, done = (self.label('compare_less'), self.label('compare_equal'),
+			self.label('compare_greater'), self.label('compare_done'))
+		if wide:
+			high_less, high_greater, high_equal = self.label('high_less'), self.label('high_greater'), self.label('high_equal')
+			self.emit(f'\tbcc {high_less}', f'\tbeq {high_equal}', f'\tjmp {high_greater}',
+				high_less + ':', '\tpla', f'\tjmp {less}', high_greater + ':', '\tpla', f'\tjmp {greater}',
+				high_equal + ':', '\tpla', f'\tcmp ${self.scratch:02X}')
+		self.emit(f'\tbcc {less}', f'\tbeq {equal}', f'\tjmp {greater}')
+		op = node['operator']
+		for label, truth in ((less, op in ('<', '<=', '!=', '<>')),
+			(equal, op in ('==', '<=', '>=')), (greater, op in ('>', '>=', '!=', '<>'))):
+			self.emit(label + ':', f'\tlda #${int(truth):02X}', f'\tjmp {done}')
+		self.emit(done + ':')
 
 	def call(self, node):
 		symbol = node['callee'].get('symbol')
@@ -220,7 +237,7 @@ class Generator:
 			for byte in range(size):
 				if type_name in ('str', 'arr', 'struct'): self.load_address(arg, byte)
 				elif byte and arg.get('conversion', {}).get('kind') == 'zero_extend': self.emit('\tlda #$00')
-				else: self.load(arg, byte)
+				else: self.arithmetic_load(arg, byte, type_name)
 				self.emit('\tpha')
 		for param in reversed(params):
 			type_name = canonical(param['type'])
@@ -347,6 +364,10 @@ class Generator:
 			self.fail(node, 'invalid fixed-point literal')
 
 	def arithmetic_load(self, value, byte, target_type):
+		if value['kind'] == 'binary' and value['operator'] in ('+', '-', '*', '/', '%') and target_type in ('u8', 's8', 'p8', 'c8', 'b8', 'f8'):
+			type_name = value.get('inferred_type')
+			self.expression_arithmetic(value, type_name if type_name in ('u8', 's8', 'p8', 'c8', 'b8', 'f8') else target_type)
+			return
 		if target_type in ('p8', 'p16'):
 			fixed = self.fixed_literal(value, target_type)
 			if fixed is not None:
@@ -362,6 +383,9 @@ class Generator:
 		type_name = value.get('inferred_type')
 		if value['kind'] == 'binary' and type_name not in ('u8', 's8', 'p8', 'c8', 'b8', 'b1', 'f8'):
 			op = value['operator']
+			if op in ('*', '/', '%'):
+				self.expression_arithmetic(value, type_name if type_name in ('u16', 's16', 'p16') else target_type)
+				return
 			if op not in ('+', '-'):
 				self.fail(value, f'16-bit operator {op} is not supported yet')
 			self.load_word(value['left'], target_type)
@@ -381,6 +405,22 @@ class Generator:
 		self.emit('\tpha')
 		self.arithmetic_load(value, 1, target_type)
 		self.emit('\ttax', '\tpla')
+
+	def expression_arithmetic(self, node, type_name):
+		width = 2 if type_name in ('u16', 's16', 'p16') else 1
+		for operand in (node['left'], node['right']):
+			if width == 2:
+				self.load_word(operand, type_name)
+				self.emit('\tpha', '\ttxa', '\tpha')
+			else:
+				self.arithmetic_load(operand, 0, type_name)
+				self.emit('\tpha')
+		a, b = self.arithmetic, self.arithmetic + 4
+		for i in reversed(range(width)): self.emit('\tpla', f'\tsta ${b + i:04X}')
+		for i in reversed(range(width)): self.emit('\tpla', f'\tsta ${a + i:04X}')
+		self.arithmetic_op(node['operator'] + '=', type_name, a, node)
+		if width == 2: self.emit(f'\tldx ${a + 1:04X}')
+		self.emit(f'\tlda ${a:04X}')
 
 	def negate_word(self, address):
 		self.emit('\tsec', '\tlda #$00', f'\tsbc ${address:04X}', f'\tsta ${address:04X}',
@@ -404,6 +444,11 @@ class Generator:
 			self.emit('\tpha')
 		for i in reversed(range(width)): self.emit('\tpla', f'\tsta ${b + i:04X}')
 		for i in reversed(range(width)): self.emit('\tpla', f'\tsta ${a + i:04X}')
+		self.arithmetic_op(op, type_name, address, node)
+
+	def arithmetic_op(self, op, type_name, address, node):
+		width = 2 if type_name in ('u16', 's16', 'p16') else 1
+		a, b, result, flags = self.arithmetic, self.arithmetic + 4, self.arithmetic + 8, self.arithmetic + 12
 		self.emit('\tlda #$00')
 		for i in range(width, 4): self.emit(f'\tsta ${a + i:04X}', f'\tsta ${b + i:04X}')
 		if op in ('+=', '-='):
@@ -511,7 +556,7 @@ class Generator:
 			if self.return_label is None: self.fail(node, 'return outside function')
 			if self.return_type not in ('void', 'u8', 's8', 'p8', 'c8', 'b8', 'f8'):
 				self.fail(node, 'only 8-bit return values are supported yet')
-			if node['value'] is not None: self.load(node['value'])
+			if node['value'] is not None: self.arithmetic_load(node['value'], 0, self.return_type)
 			self.emit(f'\tjmp {self.return_label}')
 		elif kind == 'if':
 			end = self.label('if_end')

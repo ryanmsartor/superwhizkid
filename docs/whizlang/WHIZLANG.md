@@ -449,7 +449,11 @@ u8 quotient = a / b   ; quotient is 3
 u8 remainder = a % b  ; remainder is 1
 ```
 
-At present, WhizLang only supports arithmetic operations involving two or more variables if all the variables are of compatible types.
+Arithmetic expressions wrap at their inferred expression width and use the same division-by-zero
+behavior, signed quotient and remainder rules, and fixed-point scaling as the assignment shortcuts
+below. A narrower expression assigned to a wider destination is zero-extended after evaluation. Mixed
+numeric types currently produce a warning; consult the type-analysis documentation for the initial
+conversion rules. Mixed signed/unsigned comparisons are not yet implemented by the code generator.
 
 ## Shortcut Operators
 
