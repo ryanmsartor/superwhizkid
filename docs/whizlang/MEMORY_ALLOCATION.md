@@ -60,12 +60,15 @@ python3 src/whizlang/allocator.py src/whizlang/lib/bios_calls.wl
 ```
 
 The command runs parsing, name resolution, and type analysis, then prints a JSON allocation map.
-Addresses are physical RAM offsets expressed as JSON integers. The map identifies each allocation
+Addresses in the command's JSON map are physical RAM offsets in the `address` field, written as
+`$`-prefixed, four-digit hexadecimal strings. The Python allocator API returns integer addresses
+for arithmetic. The map identifies each allocation
 by its resolved symbol; struct fields share the containing allocation and include its symbol as
 `parent`. Named bitfield entries have a logical `field_index`; physical bit order is not specified
 by the allocator. Constants are omitted until ROM placement is implemented.
 
-The allocator places `zp` declarations first, then uses general RAM before remaining zero page.
+The allocator places `zp` declarations first, then uses remaining zero page for other variables
+when they fit, followed by general RAM.
 Each object must fit contiguously within one candidate range. It sizes primitive values and tiles
 directly, arrays from their initializer plus one length byte, strings from their literal length plus the prefix,
 and structs by packing their fields in declaration order. It reports a source location when a

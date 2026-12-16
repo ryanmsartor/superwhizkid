@@ -90,7 +90,7 @@ class Allocator:
 
 	def place(self, node, size, category):
 		zp = 'zeropage' in node['modifiers']
-		ranges = ZERO_PAGE if zp else GENERAL + ZERO_PAGE
+		ranges = ZERO_PAGE if zp else ZERO_PAGE + GENERAL
 		for start, end in ranges:
 			for address in range(start, end - size + 2):
 				if all(i not in self.used for i in range(address, address + size)):
@@ -153,7 +153,8 @@ def main():
 		tree, warnings = analyze_tree(parse_file(args.source))
 		allocations = Allocator().allocate(tree)
 		for warning in warnings: print(f'warning: {warning}', file=sys.stderr)
-		print(json.dumps({'allocations': allocations}, indent=2))
+		formatted = [{**entry, 'address': f"${entry['address']:04X}"} for entry in allocations]
+		print(json.dumps({'allocations': formatted}, indent=2))
 	except (OSError, UnicodeError, ValueError) as error:
 		cli.exit(1, f'{cli.prog}: {error}\n')
 

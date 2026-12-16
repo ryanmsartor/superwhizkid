@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 import unittest
+import json
+import subprocess
+import sys
 from pathlib import Path
 from src.whizlang.allocator import AllocationError, allocate
 from src.whizlang.semantic import SemanticError
@@ -13,7 +16,7 @@ class AllocatorTests(unittest.TestCase):
 	def test_bios_descriptor_and_parameters(self):
 		entries, _ = allocate((ROOT / 'src/whizlang/lib/bios_calls.wl').read_text())
 		descriptor = next(e for e in entries if e['name'] == '_glyph_descriptor')
-		self.assertEqual((descriptor['address'], descriptor['size']), (0x200, 2))
+		self.assertEqual((descriptor['address'], descriptor['size']), (0x004, 2))
 		text = next(e for e in entries if e['name'] == 'text')
 		self.assertEqual((text['category'], text['size']), ('parameter', 2))
 		self.assertNotIn('MAX_TEXT_LENGTH', [e['name'] for e in entries])
@@ -31,7 +34,17 @@ class AllocatorTests(unittest.TestCase):
 		by_name = {e['name']: e for e in entries}
 		self.assertEqual(by_name['ptr']['address'], 4)
 		self.assertEqual(by_name['count']['address'], 0x16)
+		self.assertEqual(by_name['normal']['address'], 0x17)
+
+	def test_general_ram_after_zero_page_fills(self):
+		source = ('str fill = "' + 'X' * 86 + '"\nu8 normal = 1\n'
+			'zp u16 first = 0\nzp u16 second = 0\nzp u8 third = 0\n')
+		entries, _ = allocate(source)
+		by_name = {e['name']: e for e in entries}
+		self.assertEqual(by_name['fill']['address'], 0xA9)
 		self.assertEqual(by_name['normal']['address'], 0x200)
+		self.assertEqual([by_name[n]['address'] for n in ('first', 'second', 'third')],
+			[0x04, 0x16, 0x20])
 
 	def test_exhaustion_and_unknown_sizes(self):
 		for source in ('zp str text = "' + 'X' * 92 + '"\n',
@@ -50,9 +63,18 @@ class AllocatorTests(unittest.TestCase):
 		entries, _ = allocate('arr u8 bytes = [1, 2, 3]\narr u16 words = [1, 2]\narr u8 empty = []\n')
 		by_name = {e['name']: e for e in entries}
 		self.assertEqual([by_name[n]['size'] for n in ('bytes', 'words', 'empty')], [4, 5, 1])
-		self.assertEqual(by_name['words']['address'], by_name['bytes']['address'] + 4)
+		self.assertGreaterEqual(by_name['words']['address'], by_name['bytes']['address'] + 4)
 		with self.assertRaisesRegex(SemanticError, '255 elements'):
 			allocate('arr u8 many = [' + ','.join('0' for _ in range(256)) + ']\n')
+
+	def test_cli_hex_addresses(self):
+		result = subprocess.run([sys.executable, str(ROOT / 'src/whizlang/allocator.py'),
+			str(ROOT / 'src/whizlang/examples/example1.wl')], capture_output=True, text=True, check=True)
+		entries = json.loads(result.stdout)['allocations']
+		self.assertTrue(entries)
+		for entry in entries:
+			self.assertRegex(entry['address'], r'^\$[0-9A-F]{4}$')
+			self.assertNotIn('address_hex', entry)
 
 
 if __name__ == '__main__': unittest.main()
