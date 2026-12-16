@@ -64,6 +64,11 @@ class CodegenTests(unittest.TestCase):
 		with self.assertRaisesRegex(CodegenError, 'for statements are not supported'):
 			generate(tree)
 
+	def test_constant_collection_cannot_be_written(self):
+		tree, _ = analyze_tree(parse('const str text = "AB"\ntext[0] = \'C\'\n'))
+		with self.assertRaisesRegex(CodegenError, 'cannot write to a constant collection'):
+			generate(tree)
+
 	def test_generate_same_tree_twice(self):
 		tree, _ = analyze_tree(parse_file(ROOT / 'src/whizlang/examples/hello.wl'))
 		self.assertEqual(generate(tree), generate(tree))

@@ -39,6 +39,15 @@ class Generator:
 		scratch = {'name': 'compiler scratch', 'symbol': 'internal',
 			'modifiers': ['zeropage'], 'location': {'line': 1, 'column': 1}}
 		self.scratch = allocator.place(scratch, 2, 'internal')['address']
+		def has_index(value):
+			if isinstance(value, dict): return value.get('kind') == 'index' or any(has_index(v) for v in value.values())
+			if isinstance(value, list): return any(has_index(v) for v in value)
+			return False
+		self.index_scratch = None
+		if has_index(tree):
+			scratch = {'name': 'index scratch', 'symbol': 'index_scratch', 'modifiers': [],
+				'location': {'line': 1, 'column': 1}}
+			self.index_scratch = allocator.place(scratch, 2, 'internal')['address']
 		def needs_arithmetic(value):
 			if isinstance(value, dict):
 				return (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or (value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%')) or any(needs_arithmetic(v) for v in value.values())
@@ -111,6 +120,9 @@ class Generator:
 			return
 		if node['kind'] != 'name': self.fail(node, 'expected a named compound value or string literal')
 		decl = self.symbols[node['symbol']]
+		if decl.get('constant') and canonical(decl['type']) == 'str':
+			if not decl.get('value') or decl['value']['kind'] != 'literal': self.fail(node, 'string constant requires a literal')
+			return self.load_address(decl['value'], byte)
 		addr = self.address(node)
 		if decl in self.parameters and canonical(decl['type']) in ('str', 'arr', 'struct'):
 			self.emit(f'\tlda ${addr + byte:04X}')
@@ -149,18 +161,9 @@ class Generator:
 			if name == 'high_byte' and argument.get('inferred_type') in ('u8', 's8', 'p8', 'c8', 'b8', 'b1', 'f8'):
 				self.emit('\tlda #$00')
 			else: self.load(argument, 0 if name == 'low_byte' else 1)
-		elif kind == 'index' and node.get('access') == 'length' and byte == 0:
-			base = node['base']
-			if base['kind'] != 'name': self.fail(node, 'length requires a named array or string')
-			decl = self.symbols[base['symbol']]
-			addr = self.address(base)
-			if decl in self.parameters:
-				self.emit(f'\tlda ${addr:04X}', f'\tsta ${self.scratch:02X}',
-					f'\tlda ${addr + 1:04X}', f'\tsta ${self.scratch + 1:02X}',
-					'\tldy #$00', f'\tlda (${self.scratch:02X}),y')
-			else: self.emit(f'\tlda ${addr:04X}')
 		elif kind == 'index':
-			self.emit(f'\tlda ${self.byte_target_address(node) + byte:04X}')
+			self.index_pointer(node)
+			self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y')
 		elif kind == 'binary':
 			if node.get('inferred_type') in ('u16', 's16', 'p16'):
 				self.load_word(node, node['inferred_type'])
@@ -302,6 +305,43 @@ class Generator:
 			return self.address(base) + 1 + index * SIZES[element]
 		else: self.fail(target, 'unsupported assignment target')
 
+	def index_pointer(self, node, writing=False):
+		"""Evaluate a collection index once and put its effective address in scratch."""
+		base = node['base']
+		if base['kind'] != 'name': self.fail(node, 'indexing requires a named array or string')
+		decl = self.symbols[base['symbol']]
+		kind = canonical(decl['type'])
+		if kind not in ('arr', 'str'): self.fail(node, 'only array and string indexing is supported')
+		if writing and decl.get('constant'): self.fail(node, 'cannot write to a constant collection')
+		element = canonical(decl['element_type']) if kind == 'arr' else 'c8'
+		if node.get('access') != 'length' and (element not in SIZES or SIZES[element] not in (1, 2)):
+			self.fail(node, 'only scalar array elements are supported')
+		if node.get('access') == 'length':
+			self.emit('\tlda #$00', '\ttax')
+		else:
+			index = node['index']
+			if index['kind'] == 'literal' and decl not in self.parameters:
+				value = decl.get('value')
+				if value and (value['kind'] == 'list' or (value['kind'] == 'literal' and value['type'] == 'string')):
+					count = len(value['items'] if value['kind'] == 'list' else value['value'])
+					if self.literal(index) >= count: self.fail(node, 'collection index is out of bounds')
+			self.load_word(index, 'u16')
+			if SIZES[element] == 2: self.emit('\tasl a', '\ttay', '\ttxa', '\trol a', '\ttax', '\ttya')
+		self.emit(f'\tsta ${self.index_scratch:04X}', f'\tstx ${self.index_scratch + 1:04X}')
+		self.load_address(base, 0)
+		self.emit('\tclc', f'\tadc ${self.index_scratch:04X}', f'\tsta ${self.scratch:02X}')
+		self.load_address(base, 1)
+		self.emit(f'\tadc ${self.index_scratch + 1:04X}', f'\tsta ${self.scratch + 1:02X}')
+		if node.get('access') != 'length':
+			no_carry = self.label('index_no_carry')
+			self.emit(f'\tinc ${self.scratch:02X}', f'\tbne {no_carry}', f'\tinc ${self.scratch + 1:02X}', no_carry + ':')
+
+	def save_index_pointer(self):
+		self.emit(f'\tlda ${self.scratch:02X}', '\tpha', f'\tlda ${self.scratch + 1:02X}', '\tpha')
+
+	def restore_index_pointer(self):
+		self.emit('\tpla', f'\tsta ${self.scratch + 1:02X}', '\tpla', f'\tsta ${self.scratch:02X}')
+
 	def store(self, target):
 		self.emit(f'\tsta ${self.byte_target_address(target):04X}')
 
@@ -422,6 +462,11 @@ class Generator:
 	def load_word(self, value, target_type):
 		"""Evaluate a word once, returning its low byte in A and high byte in X."""
 		type_name = value.get('inferred_type')
+		if value['kind'] == 'index' and type_name in ('u16', 's16', 'p16'):
+			self.index_pointer(value)
+			self.emit('\tldy #$00', f'\tlda (${self.scratch:02X}),y', '\tpha',
+				'\tiny', f'\tlda (${self.scratch:02X}),y', '\ttax', '\tpla')
+			return
 		if value['kind'] == 'binary' and type_name not in ('u8', 's8', 'p8', 'c8', 'b8', 'b1', 'f8'):
 			op = value['operator']
 			if op in ('*', '/', '%'):
@@ -473,10 +518,17 @@ class Generator:
 		if type_name not in ('u8', 's8', 'p8', 'c8', 'b8', 'f8', 'u16', 's16', 'p16'):
 			self.fail(target, f'compound assignment to {type_name} is not supported')
 		width = 2 if type_name in ('u16', 's16', 'p16') else 1
-		address = self.byte_target_address(target)
 		a, b, result, flags = self.arithmetic, self.arithmetic + 4, self.arithmetic + 8, self.arithmetic + 12
+		indexed = target['kind'] == 'index'
+		if indexed:
+			self.index_pointer(target, writing=True)
+			self.save_index_pointer()
+			address = a
+		else: address = self.byte_target_address(target)
 		# Preserve the original target on the stack while the right side is evaluated.
-		for i in range(width): self.emit(f'\tlda ${address + i:04X}', '\tpha')
+		for i in range(width):
+			if indexed: self.emit(f'\tldy #${i:02X}', f'\tlda (${self.scratch:02X}),y', '\tpha')
+			else: self.emit(f'\tlda ${address + i:04X}', '\tpha')
 		if width == 2:
 			self.load_word(value, type_name)
 			self.emit('\tpha', '\ttxa', '\tpha')
@@ -486,6 +538,10 @@ class Generator:
 		for i in reversed(range(width)): self.emit('\tpla', f'\tsta ${b + i:04X}')
 		for i in reversed(range(width)): self.emit('\tpla', f'\tsta ${a + i:04X}')
 		self.arithmetic_op(op, type_name, address, node)
+		if indexed:
+			self.restore_index_pointer()
+			for i in range(width):
+				self.emit(f'\tlda ${a + i:04X}', f'\tldy #${i:02X}', f'\tsta (${self.scratch:02X}),y')
 
 	def arithmetic_op(self, op, type_name, address, node):
 		width = 2 if type_name in ('u16', 's16', 'p16') else 1
@@ -559,7 +615,11 @@ class Generator:
 			if node['constant'] or node['value'] is None: return
 			decl_type = canonical(node['type'])
 			value = node['value']
-			if decl_type == 'arr' and value['kind'] == 'list' and canonical(node['element_type']) in ('u8', 's8', 'c8', 'b8', 'p8', 'f8', 'u16', 's16', 'p16'):
+			if decl_type == 'str' and value['kind'] == 'literal' and value['type'] == 'string':
+				data = [len(value['value'])] + [self.char(c, value) for c in value['value']]
+				for offset, item in enumerate(data):
+					self.emit(f'\tlda #${item:02X}', f'\tsta ${self.address(node) + offset:04X}')
+			elif decl_type == 'arr' and value['kind'] == 'list' and canonical(node['element_type']) in ('u8', 's8', 'c8', 'b8', 'p8', 'f8', 'u16', 's16', 'p16'):
 				element_type = canonical(node['element_type'])
 				size = SIZES[element_type]
 				self.emit(f'\tlda #${len(value["items"]):02X}', f'\tsta ${self.address(node):04X}')
@@ -584,7 +644,19 @@ class Generator:
 				self.compound(node)
 			else:
 				target_type = node['target'].get('inferred_type')
-				if target_type in ('u16', 's16', 'p16'):
+				if node['target']['kind'] == 'index':
+					self.index_pointer(node['target'], writing=True)
+					self.save_index_pointer()
+					width = 2 if target_type in ('u16', 's16', 'p16') else 1
+					if width == 2:
+						self.load_word(node['value'], target_type)
+						self.emit(f'\tstx ${self.index_scratch + 1:04X}')
+					else: self.arithmetic_load(node['value'], 0, target_type)
+					self.emit(f'\tsta ${self.index_scratch:04X}')
+					self.restore_index_pointer()
+					for i in range(width):
+						self.emit(f'\tlda ${self.index_scratch + i:04X}', f'\tldy #${i:02X}', f'\tsta (${self.scratch:02X}),y')
+				elif target_type in ('u16', 's16', 'p16'):
 					address = self.byte_target_address(node['target'])
 					self.load_word(node['value'], target_type)
 					self.emit(f'\tsta ${address:04X}', f'\tstx ${address + 1:04X}')

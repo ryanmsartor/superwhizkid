@@ -60,6 +60,22 @@ class CompoundArithmeticTests(unittest.TestCase):
 					actual = values[0] | (values[1] << 8 if len(values) > 1 else 0)
 					self.assertEqual(actual, expected)
 			additional = [
+				('arr u8 values = [10, 20, 30]\nu8 idx = 1\nu8 value = values[idx]\n', 'value', 1, 20),
+				('arr u8 values = [10, 20, 30]\nu8 idx = 1\nvalues[idx] = 77\nu8 value = values[1]\n', 'value', 1, 77),
+				('arr u16 values = [1000, 2000]\nu8 idx = 1\nu16 value = values[idx]\n', 'value', 2, 2000),
+				('arr u16 values = [1000, 2000]\nu8 idx = 1\nvalues[idx] = 1234\nu16 value = values[1]\n', 'value', 2, 1234),
+				('arr u16 values = [1000, 2000]\nu8 idx = 1\nvalues[idx] += 40\nu16 value = values[1]\n', 'value', 2, 2040),
+				('arr u8 values = [1, 2]\nvalues[len] = 1\nu8 value = values[len]\n', 'value', 1, 1),
+				('str text = "AB"\nu8 idx = 1\ntext[idx] = \'C\'\nc8 value = text[idx]\n', 'value', 1, 60),
+				('const str text = "AB"\nu8 idx = 1\nc8 value = text[idx]\n', 'value', 1, 59),
+				('const str text = "AB"\nu8 value = text[len]\n', 'value', 1, 2),
+				('arr u8 values = [1, 2]\nfunc void change(arr u8 data):\n data[1] = 42\nendfunc\nchange(values)\nu8 value = values[1]\n', 'value', 1, 42),
+				('arr u16 values = [1, 2]\nfunc void change(arr u16 data):\n data[1] = 1234\nendfunc\nchange(values)\nu16 value = values[1]\n', 'value', 2, 1234),
+				('const str text = "' + 'A' * 254 + 'B"\nu8 idx = 254\nc8 value = text[idx]\n', 'value', 1, 59),
+				('str text = "AB"\nfunc void change(str data):\n data[1] = \'C\'\nendfunc\nchange(text)\nc8 value = text[1]\n', 'value', 1, 60),
+				('arr u8 values = [1, 2]\nu8 idx = 0\nfunc u8 next():\n idx = 1\n return 9\nendfunc\nvalues[idx] = next()\nu8 value = values[0]\n', 'value', 1, 9),
+				('arr u8 values = [1, 2]\nu8 idx = 0\nfunc u8 next():\n idx = 1\n return 9\nendfunc\nvalues[idx] += next()\nu8 value = values[0]\n', 'value', 1, 10),
+				('u8 count = 0\nfunc u8 next():\n count += 1\n return 1\nendfunc\narr u16 values = [1000, 2000]\nu16 value = values[next()]\n', 'count', 1, 1),
 				('u8 value = 3 && 5\n', 'value', 1, 1),
 				('u8 value = 0 || 9\n', 'value', 1, 1),
 				('u8 value = 0 && 9\n', 'value', 1, 0),
