@@ -1,0 +1,226 @@
+# Copyright (c) 2026 Ry
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Resolve names in the WhizLang parser's syntax tree."""
+
+import argparse
+import json
+from pathlib import Path
+
+try:
+	from .parser import parse
+except ImportError:
+	from parser import parse
+
+
+class SemanticError(ValueError):
+	"""A name-resolution error with its source location."""
+
+
+ALIASES = {'byte': 'u8', 'uint': 'u8', 'sbyte': 's8', 'sint': 's8',
+	'word': 'u16', 'long': 'u16', 'sword': 's16', 'slong': 's16',
+	'char': 'c8', 'char8': 'c8', 'bool': 'b8', 'field': 'f8',
+	'fixed8': 'p8', 'fp8': 'p8', 'point8': 'p8', 'fixed': 'p16',
+	'fp': 'p16', 'point': 'p16', 'a': 'arr', 'array': 'arr',
+	's': 'str', 'string': 'str', 'd': 'struct', 'dict': 'struct', 't128': 'tile'}
+BUILTINS = {'length': 1, 'low_byte': 1, 'high_byte': 1}
+
+
+def canonical(name):
+	return ALIASES.get(name, name)
+
+
+class Resolver:
+	def __init__(self):
+		self.globals = {}
+		self.functions = {}
+		self.counter = 0
+
+	def fail(self, node, message):
+		loc = node.get('location', {'line': 1, 'column': 1})
+		raise SemanticError(f"{message} at line {loc['line']}, column {loc['column']}")
+
+	def declare(self, table, node, category):
+		name = node['name'].lower()
+		if name in table:
+			self.fail(node, f"duplicate {category} '{node['name']}'")
+		self.counter += 1
+		node['symbol'] = f's{self.counter}'
+		table[name] = node
+
+	def children(self, node):
+		kind = node['kind']
+		if kind == 'if':
+			return [b['body'] for b in node['branches']] + ([node['else']] if node['else'] is not None else [])
+		if kind in ('while', 'for', 'function'):
+			return [node['body']]
+		return []
+
+	def collect(self, body):
+		for node in body:
+			kind = node['kind']
+			if kind == 'function':
+				name = node['name'].lower()
+				sig = tuple((canonical(p['type']), canonical(p['element_type']) if p['element_type'] else None) for p in node['parameters'])
+				if name in BUILTINS:
+					self.fail(node, f"function '{node['name']}' conflicts with a built-in")
+				group = self.functions.setdefault(name, {})
+				if sig in group:
+					self.fail(node, f"duplicate function overload '{node['name']}'")
+				self.counter += 1
+				node['symbol'] = f's{self.counter}'
+				group[sig] = node
+			elif kind == 'declaration' and 'temp' not in node['modifiers']:
+				self.declare(self.globals, node, 'variable')
+			for child in self.children(node):
+				self.collect(child)
+
+	def lookup(self, name, scopes):
+		key = name.lower()
+		for scope in reversed(scopes):
+			if key in scope:
+				return scope[key]
+		return self.globals.get(key)
+
+	def expression(self, node, scopes):
+		if node is None:
+			return None
+		kind = node['kind']
+		if kind == 'name':
+			decl = self.lookup(node['name'], scopes)
+			if decl is None:
+				self.fail(node, f"unknown name '{node['name']}'")
+			node['symbol'] = decl['symbol']
+			return decl
+		if kind == 'index':
+			base = self.expression(node['base'], scopes)
+			index = node['index']
+			if base and canonical(base['type']) in ('struct', 'f8') and index['kind'] == 'name':
+				field = base.get('_fields', {}).get(index['name'].lower())
+				if field is None:
+					self.fail(index, f"unknown field '{index['name']}' in '{base['name']}'")
+				index['symbol'] = field['symbol']
+				return field
+			self.expression(index, scopes)
+			return None
+		if kind == 'call':
+			callee = node['callee']
+			if callee['kind'] != 'name':
+				self.fail(node, 'expected function name')
+			name = callee['name'].lower()
+			args = node['arguments']
+			if name in BUILTINS:
+				if len(args) != BUILTINS[name]:
+					self.fail(callee, f"wrong argument count for '{callee['name']}'")
+				callee['symbol'] = 'builtin:' + name
+			elif name in self.functions:
+				candidates = [f for sig, f in self.functions[name].items() if len(sig) == len(args)]
+				if not candidates:
+					self.fail(callee, f"no overload of '{callee['name']}' takes {len(args)} arguments")
+				callee['candidates'] = [f['symbol'] for f in candidates]
+			else:
+				self.fail(callee, f"unknown function '{callee['name']}'")
+			for arg in args:
+				self.expression(arg, scopes)
+		elif kind == 'binary':
+			self.expression(node['left'], scopes)
+			self.expression(node['right'], scopes)
+		elif kind == 'unary':
+			self.expression(node['operand'], scopes)
+		elif kind == 'list':
+			for item in node['items']:
+				if item['kind'] == 'declaration':
+					self.expression(item['value'], scopes)
+				elif item['kind'] == 'named_value':
+					self.expression(item['value'], scopes)
+				else:
+					self.expression(item, scopes)
+		return None
+
+	def fields(self, node):
+		value = node['value']
+		if canonical(node['type']) not in ('struct', 'f8') or not value or value['kind'] != 'list':
+			return
+		fields = {}
+		for item in value['items']:
+			if item['kind'] == 'declaration':
+				self.declare(fields, item, 'field')
+				self.fields(item)
+			elif canonical(node['type']) == 'f8' and item['kind'] == 'named_value':
+				item['type'] = 'b1'
+				item.setdefault('location', node['location'])
+				self.declare(fields, item, 'field')
+		node['_fields'] = fields
+
+	def resolve_block(self, body, scopes):
+		local = {}
+		scopes = scopes + [local]
+		for node in body:
+			kind = node['kind']
+			if kind == 'declaration':
+				if 'temp' in node['modifiers']:
+					self.declare(local, node, 'temporary variable')
+					self.fields(node)
+				self.expression(node['value'], scopes)
+			elif kind == 'function':
+				params = {}
+				for parameter in node['parameters']:
+					self.declare(params, parameter, 'parameter')
+				self.resolve_block(node['body'], scopes + [params])
+			elif kind in ('assignment', 'update'):
+				self.expression(node['target'], scopes)
+				if kind == 'assignment': self.expression(node['value'], scopes)
+			elif kind == 'expression_statement': self.expression(node['expression'], scopes)
+			elif kind == 'return': self.expression(node['value'], scopes)
+			elif kind == 'while':
+				self.expression(node['condition'], scopes)
+				self.resolve_block(node['body'], scopes)
+			elif kind == 'if':
+				for branch in node['branches']:
+					self.expression(branch['condition'], scopes)
+					self.resolve_block(branch['body'], scopes)
+				if node['else'] is not None: self.resolve_block(node['else'], scopes)
+			elif kind == 'for':
+				iteration = node['iterable']
+				if iteration['kind'] == 'range':
+					self.expression(iteration['start'], scopes)
+					self.expression(iteration['end'], scopes)
+				else: self.expression(iteration, scopes)
+				iterator = {'name': node['iterator'], 'type': 'u8', 'location': node['location']}
+				iteration_scope = {}
+				self.declare(iteration_scope, iterator, 'iterator')
+				node['iterator_symbol'] = iterator['symbol']
+				self.resolve_block(node['body'], scopes + [iteration_scope])
+
+	def resolve(self, tree):
+		self.collect(tree['body'])
+		for name, node in self.globals.items():
+			if name in self.functions or name in BUILTINS:
+				self.fail(node, f"variable '{node['name']}' conflicts with a function")
+		for node in self.globals.values(): self.fields(node)
+		self.resolve_block(tree['body'], [])
+		def clean(value):
+			if isinstance(value, dict):
+				value.pop('_fields', None)
+				for child in value.values(): clean(child)
+			elif isinstance(value, list):
+				for child in value: clean(child)
+		clean(tree)
+		return tree
+
+
+def resolve(tree):
+	return Resolver().resolve(tree)
+
+
+def main():
+	cli = argparse.ArgumentParser(description='Resolve WhizLang names and print the annotated syntax tree.')
+	cli.add_argument('source', type=Path)
+	args = cli.parse_args()
+	try:
+		print(json.dumps(resolve(parse(args.source.read_text(encoding='ascii'))), indent=2))
+	except (OSError, UnicodeError, ValueError) as error:
+		cli.exit(1, f'{cli.prog}: {error}\n')
+
+
+if __name__ == '__main__':
+	main()

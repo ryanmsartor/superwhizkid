@@ -6,6 +6,7 @@
 
 import argparse
 import json
+from functools import wraps
 from pathlib import Path
 
 try:
@@ -22,6 +23,16 @@ TYPES = set('a arr array b1 b8 bool byte c8 char char8 d dict f8 field fixed fix
 MODIFIERS = {'const': 'const', 'zp': 'zeropage', 'zeropage': 'zeropage',
 	'temp': 'temp', 't': 'temp', 'local': 'temp', 'scratch': 'temp'}
 PRECEDENCE = {'||': 1, '&&': 2, '==': 3, '!=': 3, '<>': 3, '<': 3, '>': 3, '<=': 3, '>=': 3, '+': 4, '-': 4, '*': 5, '/': 5, '%': 5}
+
+
+def located(method):
+	@wraps(method)
+	def wrapper(self, *args, **kwargs):
+		token = self.token
+		result = method(self, *args, **kwargs)
+		result.setdefault('location', {'line': token.line, 'column': token.column})
+		return result
+	return wrapper
 
 
 class Parser:
@@ -70,6 +81,7 @@ class Parser:
 			body.append(self.statement())
 		return {'kind': 'program', 'body': body}
 
+	@located
 	def declaration(self, parameter=False):
 		modifiers = []
 		while self.token.kind == TokenType.KEYWORD and self.token.text.lower() in MODIFIERS:
@@ -95,6 +107,7 @@ class Parser:
 		return {'kind': 'declaration', 'name': name, 'type': type_name,
 			'element_type': element_type, 'constant': 'const' in modifiers, 'modifiers': modifiers, 'value': value}
 
+	@located
 	def statement(self):
 		word = self.token.text.lower()
 		if word in ('f', 'func'):
@@ -224,6 +237,7 @@ class Parser:
 			self.error('expected eight tile rows')
 		return {'kind': 'tile', 'rows': rows}
 
+	@located
 	def expression(self, minimum=0, multiline=False):
 		if multiline:
 			self.newlines()
@@ -258,13 +272,14 @@ class Parser:
 			left = {'kind': 'list', 'items': items}
 		else:
 			self.error('expected expression')
+		left.setdefault('location', {'line': token.line, 'column': token.column})
 		while True:
 			if multiline:
 				self.newlines()
 			if self.accept('['):
 				index = self.expression(multiline=True)
 				self.expect(']')
-				left = {'kind': 'index', 'base': left, 'index': index}
+				left = {'kind': 'index', 'base': left, 'index': index, 'location': left.get('location', {'line': token.line, 'column': token.column})}
 			elif self.accept('('):
 				args = []
 				self.newlines()
@@ -275,7 +290,7 @@ class Parser:
 							break
 						self.expect(',')
 						self.newlines()
-				left = {'kind': 'call', 'callee': left, 'arguments': args}
+				left = {'kind': 'call', 'callee': left, 'arguments': args, 'location': left.get('location', {'line': token.line, 'column': token.column})}
 			elif self.token.text in PRECEDENCE and PRECEDENCE[self.token.text] >= minimum:
 				op = self.token.text
 				self.pos += 1
