@@ -1,0 +1,38 @@
+# Copyright (c) 2026 Ry
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+import unittest
+from pathlib import Path
+from src.whizlang.semantic import SemanticError
+from src.whizlang.typecheck import analyze
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class TypeAnalysisTests(unittest.TestCase):
+	def test_existing_programs(self):
+		for name in ('src/whizlang/examples/example1.wl', 'src/whizlang/lib/bios_calls.wl'):
+			with self.subTest(name=name): analyze((ROOT / name).read_text())
+
+	def test_overload_resolution(self):
+		source = (ROOT / 'src/whizlang/lib/bios_calls.wl').read_text()
+		tree, warnings = analyze(source + '\ndisplay_text("Hello", 0, 0)\ndisplay_text(\'A\', 0, 0)\n')
+		functions = [n for n in tree['body'] if n['kind'] == 'function' and n['name'] == 'display_text']
+		self.assertEqual(tree['body'][-2]['expression']['callee']['symbol'], functions[0]['symbol'])
+		self.assertEqual(tree['body'][-1]['expression']['callee']['symbol'], functions[1]['symbol'])
+
+	def test_errors_and_warnings(self):
+		for source in ('u8 score = "text"\n', 'func void show():\nreturn 2\nendfunc\n',
+			'func u8 get():\nreturn\nendfunc\n',
+			'func void show(str value):\nendfunc\nshow(1)\n',
+			'func void show():\nendfunc\nu8 score = show()\n', 'u8 score = 256\n'):
+			with self.subTest(source=source), self.assertRaises(SemanticError): analyze(source)
+		_, warnings = analyze('u8 score = 1\np8 amount = 1.5\nu8 result = score + amount\n')
+		self.assertTrue(any('combines u8 and p8' in warning for warning in warnings))
+
+	def test_ambiguous_numeric_overloads(self):
+		source = 'func void show(u8 value):\nendfunc\nfunc void show(u16 value):\nendfunc\nshow(1)\n'
+		with self.assertRaisesRegex(SemanticError, 'ambiguous overload'): analyze(source)
+
+
+if __name__ == '__main__': unittest.main()

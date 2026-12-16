@@ -1,0 +1,209 @@
+# Copyright (c) 2026 Ry
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Initial WhizLang type analysis and overload selection."""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+try:
+	from .parser import parse
+	from .semantic import SemanticError, canonical, resolve
+except ImportError:
+	from parser import parse
+	from semantic import SemanticError, canonical, resolve
+
+NUMERIC = {'u8', 's8', 'u16', 's16', 'p8', 'p16', 'c8', 'b8', 'b1', 'f8'}
+RANGES = {'u8': (0, 255), 's8': (-128, 127), 'u16': (0, 65535),
+	's16': (-32768, 32767), 'c8': (0, 255), 'b8': (0, 1), 'b1': (0, 1), 'f8': (0, 255)}
+
+
+class TypeChecker:
+	def __init__(self, tree):
+		self.symbols = {}
+		self.warnings = []
+		self.collect(tree)
+
+	def collect(self, node):
+		if isinstance(node, dict):
+			if node.get('symbol') and node.get('kind') in ('declaration', 'function', 'named_value'):
+				self.symbols[node['symbol']] = node
+			if node.get('iterator_symbol'):
+				self.symbols[node['iterator_symbol']] = {'type': 'u8', 'element_type': None}
+			for value in node.values(): self.collect(value)
+		elif isinstance(node, list):
+			for item in node: self.collect(item)
+
+	def message(self, node, message):
+		loc = node.get('location', {'line': 1, 'column': 1})
+		return f"{message} at line {loc['line']}, column {loc['column']}"
+
+	def fail(self, node, message):
+		raise SemanticError(self.message(node, message))
+
+	def warn(self, node, message):
+		self.warnings.append(self.message(node, message))
+
+	def decl_type(self, decl):
+		kind = canonical(decl['type'])
+		return (kind, canonical(decl['element_type']) if decl.get('element_type') else None)
+
+	def compatible(self, target, source, node, warn=True):
+		if source == target: return True
+		if source[0] == 'integer' and target[0] in NUMERIC:
+			value = node.get('value')
+			if node.get('kind') == 'unary' and node['operand'].get('kind') == 'literal':
+				value = node['operand'].get('value')
+				if isinstance(value, int) and node['operator'] == '-': value = -value
+			return not isinstance(value, int) or target[0] not in RANGES or RANGES[target[0]][0] <= value <= RANGES[target[0]][1]
+		if source[0] == 'fixed_literal' and target[0] in ('p8', 'p16'): return True
+		if target[0] in NUMERIC and source[0] in NUMERIC:
+			if warn: self.warn(node, f"conversion from {source[0]} to {target[0]} may be unsafe")
+			return True
+		return False
+
+	def require(self, expected, actual, node):
+		if not self.compatible(expected, actual, node):
+			self.fail(node, f"cannot use {actual[0]} as {expected[0]}")
+
+	def expr(self, node):
+		kind = node['kind']
+		if kind == 'literal':
+			type_name = {'integer': 'integer', 'hex_integer': 'integer', 'binary_integer': 'integer',
+				'fixed_point': 'fixed_literal', 'character': 'c8', 'string': 'str', 'keyword': 'b8'}[node['type']]
+			result = (type_name, None)
+		elif kind == 'name':
+			result = self.decl_type(self.symbols[node['symbol']])
+		elif kind == 'index':
+			base = self.expr(node['base'])
+			index = node['index']
+			if index.get('symbol') and base[0] in ('struct', 'f8'):
+				result = self.decl_type(self.symbols[index['symbol']])
+			else:
+				it = self.expr(index)
+				if it[0] not in NUMERIC | {'integer'}: self.fail(index, 'index must be numeric')
+				if base[0] == 'arr': result = (base[1], None)
+				elif base[0] == 'str': result = ('c8', None)
+				elif base[0] == 'f8': result = ('b1', None)
+				else: self.fail(node, f"cannot index {base[0]}")
+		elif kind == 'unary':
+			operand = self.expr(node['operand'])
+			if node['operator'] == '@':
+				if node['operand']['kind'] != 'name': self.fail(node, 'address-of requires a named variable or constant')
+				result = ('u16', None)
+			elif operand[0] in NUMERIC | {'integer', 'fixed_literal'}: result = operand
+			else: self.fail(node, 'unary arithmetic requires a numeric value')
+		elif kind == 'binary':
+			left = self.expr(node['left'])
+			right = self.expr(node['right'])
+			if left[0] not in NUMERIC | {'integer', 'fixed_literal'} or right[0] not in NUMERIC | {'integer', 'fixed_literal'}:
+				self.fail(node, 'operator requires numeric operands')
+			if left[0] in NUMERIC and right[0] in NUMERIC and left != right:
+				self.warn(node, f"operation combines {left[0]} and {right[0]}")
+			result = ('b8', None) if node['operator'] in ('==', '!=', '<>', '<', '>', '<=', '>=', '&&', '||') else (right if left[0] in ('integer', 'fixed_literal') else left)
+		elif kind == 'call':
+			callee = node['callee']
+			args = node['arguments']
+			argtypes = [self.expr(arg) for arg in args]
+			if callee.get('symbol', '').startswith('builtin:'):
+				name = callee['symbol'][8:]
+				if name == 'length' and argtypes[0][0] not in ('str', 'arr'): self.fail(node, 'length requires a string or array')
+				if name in ('low_byte', 'high_byte') and argtypes[0][0] not in NUMERIC | {'integer'}: self.fail(node, f'{name} requires a numeric value')
+				result = ('u8', None)
+			else:
+				matches = []
+				for symbol in callee['candidates']:
+					func = self.symbols[symbol]
+					params = [self.decl_type(p) for p in func['parameters']]
+					if all(self.compatible(p, a, n, warn=False) for p, a, n in zip(params, argtypes, args)):
+						score = sum(p != a and a[0] not in ('integer', 'fixed_literal') for p, a in zip(params, argtypes))
+						matches.append((score, symbol, func))
+				if not matches: self.fail(node, f"no matching overload for '{callee['name']}'")
+				matches.sort(key=lambda match: match[0])
+				if len(matches) > 1 and matches[0][0] == matches[1][0]: self.fail(node, f"ambiguous overload for '{callee['name']}'")
+				_, symbol, func = matches[0]
+				callee['symbol'] = symbol
+				for param, actual, arg in zip(func['parameters'], argtypes, args): self.require(self.decl_type(param), actual, arg)
+				result = (canonical(func['return_type'] or 'void'), None)
+		elif kind == 'tile': result = ('tile', None)
+		elif kind == 'list': result = ('list', None)
+		else: self.fail(node, f'unsupported expression {kind}')
+		node['inferred_type'] = result[0]
+		return result
+
+	def initializer(self, decl):
+		value = decl['value']
+		if value is None: return
+		target = self.decl_type(decl)
+		if value['kind'] == 'list':
+			if target[0] == 'arr':
+				for item in value['items']: self.require((target[1], None), self.expr(item), item)
+			elif target[0] == 'struct':
+				for item in value['items']:
+					if item['kind'] != 'declaration': self.fail(item, 'struct initializer requires fields')
+					self.initializer(item)
+			elif target[0] == 'f8':
+				for item in value['items']:
+					if item['kind'] != 'named_value': self.fail(item, 'bitfield initializer requires named bits')
+					self.require(('b1', None), self.expr(item['value']), item['value'])
+			else: self.fail(value, f"cannot initialize {target[0]} with a list")
+		else: self.require(target, self.expr(value), value)
+
+	def block(self, body, return_type=None):
+		for node in body:
+			kind = node['kind']
+			if kind == 'declaration': self.initializer(node)
+			elif kind == 'function': self.block(node['body'], (canonical(node['return_type'] or 'void'), None))
+			elif kind in ('assignment', 'update'):
+				target = self.expr(node['target'])
+				if kind == 'assignment':
+					value = self.expr(node['value'])
+					self.require(target, value, node['value'])
+					if node['operator'] != '=' and target[0] not in NUMERIC: self.fail(node, 'arithmetic assignment requires numeric target')
+				elif target[0] not in NUMERIC: self.fail(node, 'increment and decrement require numeric target')
+			elif kind == 'expression_statement': self.expr(node['expression'])
+			elif kind == 'return':
+				if return_type is None: self.fail(node, 'return outside function')
+				if node['value'] is None:
+					if return_type[0] != 'void': self.fail(node, 'return value required')
+				else:
+					if return_type[0] == 'void': self.fail(node, 'void function cannot return a value')
+					self.require(return_type, self.expr(node['value']), node['value'])
+			elif kind == 'if':
+				for branch in node['branches']:
+					self.expr(branch['condition'])
+					self.block(branch['body'], return_type)
+				if node['else'] is not None: self.block(node['else'], return_type)
+			elif kind == 'while':
+				self.expr(node['condition'])
+				self.block(node['body'], return_type)
+			elif kind == 'for':
+				iteration = node['iterable']
+				if iteration['kind'] == 'range':
+					self.expr(iteration['start']); self.expr(iteration['end'])
+				else: self.expr(iteration)
+				self.block(node['body'], return_type)
+
+
+def analyze(source):
+	tree = resolve(parse(source))
+	checker = TypeChecker(tree)
+	checker.block(tree['body'])
+	return tree, checker.warnings
+
+
+def main():
+	cli = argparse.ArgumentParser(description='Analyze WhizLang types and print the annotated tree.')
+	cli.add_argument('source', type=Path)
+	args = cli.parse_args()
+	try:
+		tree, warnings = analyze(args.source.read_text(encoding='ascii'))
+		for warning in warnings: print(f'warning: {warning}', file=sys.stderr)
+		print(json.dumps(tree, indent=2))
+	except (OSError, UnicodeError, ValueError) as error:
+		cli.exit(1, f'{cli.prog}: {error}\n')
+
+
+if __name__ == '__main__':
+	main()
