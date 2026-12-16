@@ -14,10 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class AllocatorTests(unittest.TestCase):
 	def test_parameter_sharing_respects_call_graph(self):
-		source = ('func void leaf(u16 leaf_arg):\nendfunc\n'
-			'func void middle(u8 middle_arg):\nleaf(1)\nendfunc\n'
-			'func void outer(u16 outer_arg):\nmiddle(1)\nendfunc\n'
-			'func void sibling(u16 sibling_arg):\nendfunc\n')
+		source = ('func void leaf(u16 leaf_arg):\nasm(\n lda leaf_arg\n)\nendfunc\n'
+			'func void middle(u8 middle_arg):\nleaf(middle_arg)\nendfunc\n'
+			'func void outer(u16 outer_arg):\nasm(\n lda outer_arg\n)\nmiddle(1)\nendfunc\n'
+			'func void sibling(u16 sibling_arg):\nasm(\n lda sibling_arg\n)\nendfunc\nouter(1)\nsibling(1)\n')
 		entries, _ = allocate(source)
 		params = {e['name']: e for e in entries if e['category'] == 'parameter'}
 		def occupied(name):
@@ -29,8 +29,8 @@ class AllocatorTests(unittest.TestCase):
 		self.assertIn('shared_with', params['sibling_arg'])
 
 	def test_parameters_in_same_function_and_escaped_addresses_do_not_share(self):
-		source = ('func u16 address(u8 escaped, u8 another):\nreturn @escaped\nendfunc\n'
-			'func void unrelated(u8 other):\nendfunc\n')
+		source = ('func u16 address(u8 escaped, u8 another):\nasm(\n lda another\n)\nreturn @escaped\nendfunc\n'
+			'func void unrelated(u8 other):\nasm(\n lda other\n)\nendfunc\naddress(1, 2)\nunrelated(1)\n')
 		entries, _ = allocate(source)
 		params = {e['name']: e for e in entries if e['category'] == 'parameter'}
 		self.assertNotEqual(params['escaped']['address'], params['another']['address'])
@@ -39,8 +39,8 @@ class AllocatorTests(unittest.TestCase):
 
 	def test_opaque_assembly_control_flow_and_bios_calls(self):
 		def addresses(instruction):
-			source = (f'func void caller(u8 first):\nasm(\n {instruction}\n)\nendfunc\n'
-				'func void other(u8 second):\nendfunc\n')
+			source = (f'func void caller(u8 first):\nasm(\n lda first\n {instruction}\n)\nendfunc\n'
+				'func void other(u8 second):\nasm(\n lda second\n)\nendfunc\ncaller(1)\nother(1)\n')
 			entries, _ = allocate(source)
 			params = {e['name']: e['address'] for e in entries if e['category'] == 'parameter'}
 			return params['first'], params['second']
@@ -56,7 +56,7 @@ class AllocatorTests(unittest.TestCase):
 		source = ('func void inner(u8 leaf):\nasm(\n jsr unknown_routine\n)\nendfunc\n'
 			'func void outer(u8 parent):\ninner(1)\nendfunc\n'
 			'func void unrelated(u8 one):\nendfunc\n'
-			'func void another(u8 two):\nendfunc\n')
+			'func void another(u8 two):\nendfunc\nouter(1)\nunrelated(1)\nanother(1)\n')
 		entries, _ = allocate(source)
 		params = {e['name']: e['address'] for e in entries if e['category'] == 'parameter'}
 		self.assertEqual(params['one'], params['two'])
@@ -66,7 +66,8 @@ class AllocatorTests(unittest.TestCase):
 		self.assertEqual(len(set(params)), len(params))
 
 	def test_many_unrelated_functions_share_parameter_storage(self):
-		source = ''.join(f'func void helper{chr(97 + number // 26)}{chr(97 + number % 26)}(u16 first, u8 second):\nendfunc\n' for number in range(100))
+		source = ''.join(f'func void helper{chr(97 + number // 26)}{chr(97 + number % 26)}(u16 first, u8 second):\nasm(\n lda first\n lda second\n)\nendfunc\n' for number in range(100))
+		source += ''.join(f'helper{chr(97 + number // 26)}{chr(97 + number % 26)}(1, 1)\n' for number in range(100))
 		entries, _ = allocate(source)
 		params = [e for e in entries if e['category'] == 'parameter']
 		occupied = {byte for entry in params for byte in range(entry['address'], entry['address'] + entry['size'])}
@@ -75,7 +76,7 @@ class AllocatorTests(unittest.TestCase):
 
 	def test_inline_assembly_taking_parameter_address(self):
 		source = ('func void first(u8 value):\nasm(\n lda #<value\n)\nendfunc\n'
-			'func void second(u8 other):\nendfunc\n')
+			'func void second(u8 other):\nasm(\n lda other\n)\nendfunc\nfirst(1)\nsecond(1)\n')
 		entries, _ = allocate(source)
 		params = {e['name']: e['address'] for e in entries if e['category'] == 'parameter'}
 		self.assertNotEqual(params['value'], params['other'])
@@ -83,7 +84,7 @@ class AllocatorTests(unittest.TestCase):
 	def test_selected_overload_defines_call_conflicts(self):
 		source = ('func u8 choose(u8 byte_arg):\nreturn byte_arg\nendfunc\n'
 			'func u16 choose(u16 word_arg):\nreturn word_arg\nendfunc\n'
-			'func u8 caller(u8 own_arg):\nreturn choose(own_arg)\nendfunc\n')
+			'func u8 caller(u8 own_arg):\nreturn choose(own_arg)\nendfunc\ncaller(1)\nchoose(256)\n')
 		entries, _ = allocate(source)
 		params = {e['name']: e for e in entries if e['category'] == 'parameter'}
 		self.assertNotEqual(params['byte_arg']['address'], params['own_arg']['address'])
@@ -91,7 +92,7 @@ class AllocatorTests(unittest.TestCase):
 		self.assertIn(params['own_arg']['address'], word_bytes)
 
 	def test_bios_descriptor_and_parameters(self):
-		entries, _ = allocate((ROOT / 'src/whizlang/lib/bios_calls.wl').read_text())
+		entries, _ = allocate((ROOT / 'src/whizlang/lib/bios_calls.wl').read_text() + '\ndisplay_text("A", 0, 0)\ndisplay_text(\'A\', 0, 0)\n')
 		descriptor = next(e for e in entries if e['name'] == '_glyph_descriptor')
 		self.assertEqual((descriptor['address'], descriptor['size']), (0x004, 2))
 		text = next(e for e in entries if e['name'] == 'text')
@@ -107,7 +108,7 @@ class AllocatorTests(unittest.TestCase):
 			[('name', 0), ('score', 8), ('x_pos', 9), ('y_pos', 10), ('cur_health', 11)])
 
 	def test_zero_page_and_nonoverlap(self):
-		entries, _ = allocate('u8 normal = 1\nzp u16 ptr = 2\nt zp u8 count = 0\n')
+		entries, _ = allocate('u8 normal = 1\nzp u16 ptr = 2\nt zp u8 count = 0\nasm(\n lda normal\n lda ptr\n lda count\n)\n')
 		by_name = {e['name']: e for e in entries}
 		self.assertEqual(by_name['ptr']['address'], 4)
 		self.assertEqual(by_name['count']['address'], 0x16)
@@ -115,7 +116,8 @@ class AllocatorTests(unittest.TestCase):
 
 	def test_general_ram_after_zero_page_fills(self):
 		source = ('str fill = "' + 'X' * 86 + '"\nu8 normal = 1\n'
-			'zp u16 first = 0\nzp u16 second = 0\nzp u8 third = 0\n')
+			'zp u16 first = 0\nzp u16 second = 0\nzp u8 third = 0\n'
+			'asm(\n lda fill\n lda normal\n lda first\n lda second\n lda third\n)\n')
 		entries, _ = allocate(source)
 		by_name = {e['name']: e for e in entries}
 		self.assertEqual(by_name['fill']['address'], 0xA9)
@@ -126,10 +128,12 @@ class AllocatorTests(unittest.TestCase):
 	def test_exhaustion_and_unknown_sizes(self):
 		for source in ('zp str text = "' + 'X' * 92 + '"\n',
 			'arr u8 numbers\n', 'str text\n', 'b1 value\n'):
-			with self.subTest(source=source), self.assertRaises(AllocationError): allocate(source)
+			with self.subTest(source=source), self.assertRaises(AllocationError):
+				name = 'numbers' if source.startswith('arr ') else 'value' if source.startswith('b1 ') else 'text'
+				allocate(source + f'asm(\n lda {name}\n)\n')
 
 	def test_shared_temp_and_loop_iterator(self):
-		source = 'if true:\ntemp u8 count = 1\nfi\nif true:\nt u8 count = 2\nfi\nfor idx in 0..2:\nendfor\n'
+		source = 'if true:\ntemp u8 count = 1\ncount += 0\nfi\nif true:\nt u8 count = 2\ncount += 0\nfi\nfor idx in 0..2:\nendfor\n'
 		entries, _ = allocate(source)
 		counts = [e for e in entries if e['name'] == 'count']
 		self.assertEqual(counts[0]['address'], counts[1]['address'])
@@ -137,7 +141,7 @@ class AllocatorTests(unittest.TestCase):
 		self.assertTrue(any(e['category'] == 'iterator' for e in entries))
 
 	def test_length_prefixed_arrays(self):
-		entries, _ = allocate('arr u8 bytes = [1, 2, 3]\narr u16 words = [1, 2]\narr u8 empty = []\n')
+		entries, _ = allocate('arr u8 bytes = [1, 2, 3]\narr u16 words = [1, 2]\narr u8 empty = []\nasm(\n lda bytes\n lda words\n lda empty\n)\n')
 		by_name = {e['name']: e for e in entries}
 		self.assertEqual([by_name[n]['size'] for n in ('bytes', 'words', 'empty')], [4, 5, 1])
 		self.assertGreaterEqual(by_name['words']['address'], by_name['bytes']['address'] + 4)

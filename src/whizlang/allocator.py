@@ -12,16 +12,17 @@ try:
 	from .semantic import SemanticError, canonical
 	from .parser import parse_file
 	from .typecheck import analyze, analyze_tree
+	from .optimizer import optimize, unknown_assembly
 except ImportError:
 	from semantic import SemanticError, canonical
 	from parser import parse_file
 	from typecheck import analyze, analyze_tree
+	from optimizer import optimize, unknown_assembly
 
 ZERO_PAGE = ((0x004, 0x005), (0x016, 0x017), (0x020, 0x020), (0x0A9, 0x0FF))
 GENERAL = ((0x200, 0x2FF), (0x3C8, 0x3FF))
 SIZES = {'u8': 1, 's8': 1, 'p8': 1, 'c8': 1, 'b8': 1, 'f8': 1,
 	'u16': 2, 's16': 2, 'p16': 2, 'tile': 16}
-OPCODES = set('adc and asl bcc bcs beq bit bmi bne bpl brk bvc bvs clc cld cli clv cmp cpx cpy dec dex dey eor inc inx iny jmp jsr lda ldx ldy lsr nop ora pha php pla plp rol ror rti rts sbc sec sed sei sta stx sty tax tay tsx txa txs tya'.split())
 
 
 class AllocationError(SemanticError):
@@ -54,7 +55,6 @@ class Allocator:
 		edges = {symbol: set() for symbol in functions}
 		unknown = set()
 		top_level_unknown = False
-		bios_entries = {f'${entry:04x}' for entry in range(0xF000, 0xF034, 3)}
 		def scan(value, owner=None):
 			nonlocal top_level_unknown
 			if isinstance(value, dict):
@@ -67,32 +67,18 @@ class Allocator:
 					symbol = value['operand'].get('symbol')
 					if symbol in self.parameter_functions: self.exclusive_parameters.add(symbol)
 				elif kind == 'asm':
-					labels = set()
-					for line in value['body'].splitlines():
-						code = line.split(';', 1)[0]
-						label = re.match(r'^\s*([.@A-Za-z_][\w.@]*)\s*:', code)
-						if label: labels.add(label.group(1).lower())
-					for line in value['body'].splitlines():
-						code = line.split(';', 1)[0]
-						if owner is not None:
+					if unknown_assembly(value['body']):
+						if owner is None: top_level_unknown = True
+						else: unknown.add(owner)
+					if owner is not None:
+						for line in value['body'].splitlines():
+							code = line.split(';', 1)[0]
 							for param in functions[owner]['parameters']:
 								name = re.escape(param['name'])
 								if (re.search(r'#[^;]*\b' + name + r'\b', code, re.IGNORECASE) or
 									(re.search(r'\.(?:byte|word|addr|dword)\b', code, re.IGNORECASE) and
 									 re.search(r'\b' + name + r'\b', code, re.IGNORECASE))):
 									self.exclusive_parameters.add(param['symbol'])
-						code = re.sub(r'^\s*(?:[.@A-Za-z_][\w.@]*)?\s*:\s*', '', code).strip().lower()
-						match = re.match(r'^(jsr|jmp|rts|rti|brk|bcc|bcs|beq|bmi|bne|bpl|bvc|bvs|bra)\b(?:\s+(.*))?$', code)
-						if match:
-							op, target = match.group(1), (match.group(2) or '').strip()
-							safe = (op == 'jsr' and target in bios_entries) or (op not in ('jsr', 'rts', 'rti', 'brk') and target in labels)
-							if safe: continue
-							if owner is None: top_level_unknown = True
-							else: unknown.add(owner)
-						elif code and code.split(None, 1)[0] not in OPCODES:
-							# A macro or assembler directive may emit unexamined control flow.
-							if owner is None: top_level_unknown = True
-							else: unknown.add(owner)
 				for child in value.values(): scan(child, owner)
 			elif isinstance(value, list):
 				for child in value: scan(child, owner)
@@ -170,6 +156,7 @@ class Allocator:
 				self.pending.append((node, self.size(node), 'variable'))
 			elif kind == 'function':
 				for param in node['parameters']:
+					if param.get('unused'): continue
 					kind_name = canonical(param['type'])
 					if kind_name in ('str', 'arr', 'struct'):
 						size = 2
@@ -218,6 +205,7 @@ class Allocator:
 					'address': address, 'size': 1, 'field_index': bit, 'parent': parent, 'location': field['location']})
 
 	def allocate(self, tree):
+		tree = optimize(tree)
 		self.analyze_calls(tree)
 		self.collect(tree['body'])
 		# Allocate constrained declarations first, independently of source order.

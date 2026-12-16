@@ -67,7 +67,8 @@ by its resolved symbol; struct fields share the containing allocation and includ
 `parent`. Named bitfield entries have a `field_index` corresponding to bit positions from least to most
 significant. The map covers RAM; constants stored in ROM are omitted.
 
-The allocator places `zp` declarations first, then uses remaining zero page for other variables
+After removing unreachable functions and unreferenced declarations, the allocator places `zp`
+declarations first, then uses remaining zero page for other variables
 when they fit, followed by general RAM.
 Each object must fit contiguously within one candidate range. It sizes primitive values and tiles
 directly, arrays from their initializer plus one length byte, strings from their literal length plus the prefix,
@@ -76,8 +77,9 @@ size cannot be determined or a suitable contiguous block is unavailable. No temp
 reused except for same-named temporary declarations, which share storage as specified by the
 language; those declarations must have equal sizes. Loop iterators receive one byte each.
 
-Scalar parameters use static slots, while `str`, `arr`, and `struct` parameters use two-byte
-address slots. Parameters belonging to different functions may overlap when the resolved call graph
+Referenced scalar parameters use static slots, while referenced `str`, `arr`, and `struct`
+parameters use two-byte address slots. Unused parameters require no slots, though their arguments
+are still evaluated. Parameters belonging to different functions may overlap when the resolved call graph
 shows neither function can run while the other is active. Parameters of the same function and of
 caller/callee pairs, including indirect calls, never overlap. The map identifies a parameter's
 function by symbol and includes `shared_with` when its bytes overlap a previously allocated
@@ -93,7 +95,9 @@ slots by hard-coded address, must balance the stack, and must not alter control 
 from this analysis. The interrupt convention above continues to prohibit uncoordinated
 reentry and requires callbacks to preserve interrupted workspace.
 
-The compiler generates argument passing and initializes storage. Its additional scratch and loop
+The compiler preserves side effects from removed initializers and retains declarations conservatively
+when inline assembly may reference them. See [code generation](CODE_GENERATION.md) for the
+reachability pass. The compiler generates argument passing and initializes storage. Its additional scratch and loop
 allocations are not included in this standalone allocator map. The allocator cannot yet size arrays
 of variable-sized elements or strings and arrays without a size-defining initializer.
 

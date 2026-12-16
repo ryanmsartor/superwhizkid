@@ -58,6 +58,14 @@ Address-taken scalar constants and referenced constant scalar arrays are emitted
 the same one-byte element-count prefix as mutable arrays and require constant element expressions. Inline assembly is not
 validated or analyzed for register use, recursion, stack balance, or interrupt safety.
 
+Before allocation and generation, the compiler removes functions unreachable from top-level code
+and declarations with no remaining references, including unused parameters. It keeps calls and
+other side effects in unused variable initializers, in their original order, and still evaluates
+arguments passed to unused parameters. Type analysis still checks the complete source before
+this pass. Named references in inline assembly keep their declarations; unrecognized control flow,
+macros, and potentially arbitrary RAM access cause conservative retention of affected code and data.
+Literal conditions and branches are not generally folded by this pass.
+
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
 particular, collection loops over multi-byte elements, indexing non-scalar array elements,
 constant struct fields, adding bit names after declaration, and signed/fixed-point mixed

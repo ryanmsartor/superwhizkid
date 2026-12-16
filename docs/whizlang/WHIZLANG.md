@@ -734,6 +734,10 @@ compiler/assembler stage. It does not tokenize or validate instruction mnemonics
 or operands. Parentheses inside quoted strings and semicolon comments do not close the block; nested
 parentheses are balanced.
 
+An assembly block must establish any register and flag values it needs. WhizLang statements outside
+the block do not promise particular register or flag values on entry; optimization may remove or
+change those statements' generated instructions.
+
 EXAMPLE:
 
 ```whizlang

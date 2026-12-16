@@ -71,7 +71,7 @@ class CodegenTests(unittest.TestCase):
 			('struct group = [const u8 value = 1]\n', 'constant struct fields are not supported yet'),
 		):
 			with self.subTest(source=source), self.assertRaisesRegex(CodegenError, message):
-				tree, _ = analyze_tree(parse(source))
+				tree, _ = analyze_tree(parse(source + ('asm(\n lda value\n)\n' if 'u8 value =' in source else 'asm(\n lda group\n)\n' if source.startswith('struct group = [const') else '')))
 				generate(tree)
 
 	def test_constant_collection_cannot_be_written(self):
@@ -85,12 +85,12 @@ class CodegenTests(unittest.TestCase):
 			('const u8 first = second\nconst u8 second = first\nu16 ptr = @first\n', 'circular constant'),
 		):
 			with self.subTest(source=source), self.assertRaisesRegex(CodegenError, message):
-				tree, _ = analyze_tree(parse(source))
+				tree, _ = analyze_tree(parse(source + 'asm(\n lda ptr\n)\n'))
 				generate(tree)
 
 	def test_constant_array_storage_and_invalid_initializers(self):
 		tree, _ = analyze_tree(parse('const arr u16 values = [$1234, $BEEF]\n'
-			'u16 first = @values\nu16 second = @values\n'))
+			'u16 first = @values\nu16 second = @values\nasm(\n lda first\n lda second\n)\n'))
 		assembly = generate(tree)
 		self.assertEqual(sum(line.startswith('wl_constant_') and line.endswith(':') for line in assembly.splitlines()), 1)
 		self.assertIn('.byte $02, $34, $12, $EF, $BE', assembly)
@@ -100,7 +100,7 @@ class CodegenTests(unittest.TestCase):
 			('const arr u8 values = [1]\nu8 result = values[1]\n', 'out of bounds'),
 		):
 			with self.subTest(source=source), self.assertRaisesRegex(CodegenError, message):
-				tree, _ = analyze_tree(parse(source))
+				tree, _ = analyze_tree(parse(source + 'asm(\n lda result\n)\n'))
 				generate(tree)
 
 	def test_generate_same_tree_twice(self):

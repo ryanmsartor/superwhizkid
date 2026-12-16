@@ -13,11 +13,13 @@ try:
 	from .parser import parse_file
 	from .semantic import SemanticError, canonical
 	from .typecheck import analyze_tree
+	from .optimizer import optimize
 except ImportError:
 	from allocator import Allocator, SIZES
 	from parser import parse_file
 	from semantic import SemanticError, canonical
 	from typecheck import analyze_tree
+	from optimizer import optimize
 
 CHARS = ' 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz@?:,.!'
 SELECTORS = [0x20, *range(0x30, 0x41), *range(0x21, 0x2f), *range(0x56, 0x61), *range(0x67, 0x81)]
@@ -30,6 +32,7 @@ class CodegenError(SemanticError):
 
 class Generator:
 	def __init__(self, tree):
+		tree = optimize(tree)
 		self.tree = tree
 		allocator = Allocator()
 		entries = allocator.allocate(tree)
@@ -316,7 +319,8 @@ class Generator:
 			type_name = canonical(param['type'])
 			size = 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr', 'struct') else 1
 			for byte in reversed(range(size)):
-				self.emit('\tpla', f'\tsta ${self.address(param) + byte:04X}')
+				self.emit('\tpla')
+				if not param.get('unused'): self.emit(f'\tsta ${self.address(param) + byte:04X}')
 		self.emit(f"\tjsr wl_fn_{function['symbol']}")
 
 	def byte_target_address(self, target):
@@ -906,6 +910,9 @@ class Generator:
 				else:
 					self.arithmetic_load(node['value'], 0, target_type)
 					self.store(node['target'])
+		elif kind == 'discard':
+			if node['type'] in ('u16', 's16', 'p16'): self.load_word(node['value'], node['type'])
+			else: self.arithmetic_load(node['value'], 0, node['type'])
 		elif kind == 'update':
 			self.compound({'target': node['target'], 'operator': '+=' if node['operator'] == '++' else '-=',
 				'value': {'kind': 'literal', 'type': 'integer', 'value': 1, 'inferred_type': 'integer', 'raw_unit': True},
