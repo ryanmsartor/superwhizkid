@@ -78,7 +78,18 @@ class Parser:
 		self.newlines()
 		body = []
 		while self.token.kind != TokenType.EOF:
-			body.append(self.statement())
+			if self.token.text.lower() == 'import':
+				start = self.token
+				self.pos += 1
+				if self.token.kind != TokenType.STRING:
+					self.error('expected quoted import path')
+				path = self.token.value
+				self.pos += 1
+				self.line_end()
+				body.append({'kind': 'import', 'path': path,
+					'location': {'line': start.line, 'column': start.column}})
+			else:
+				body.append(self.statement())
 		return {'kind': 'program', 'body': body}
 
 	@located
@@ -303,12 +314,65 @@ def parse(source):
 	return Parser(source).parse()
 
 
+def parse_file(path):
+	"""Load and expand imports before the main program, retaining source locations."""
+	main_path = Path(path).resolve()
+	library = Path(__file__).resolve().parent / 'lib'
+	loaded = set()
+	active = []
+
+	def load(filename):
+		filename = filename.resolve()
+		if filename in active:
+			raise ParseError('circular import: ' + ' -> '.join(str(p) for p in active + [filename]))
+		if filename in loaded:
+			return []
+		active.append(filename)
+		try:
+			try:
+				tree = parse(filename.read_text(encoding='ascii'))
+			except (OSError, UnicodeError, ValueError) as error:
+				raise ParseError(f'{filename}: {error}') from error
+			def tag(value):
+				if isinstance(value, dict):
+					if 'location' in value:
+						value['location']['source'] = str(filename)
+					for child in value.values(): tag(child)
+				elif isinstance(value, list):
+					for child in value: tag(child)
+			tag(tree)
+			dependencies = []
+			body = []
+			for node in tree['body']:
+				if node['kind'] != 'import':
+					body.append(node)
+					continue
+				requested = node['path']
+				loc = node['location']
+				if not requested or Path(requested).is_absolute():
+					raise ParseError(f"{filename}:{loc['line']}:{loc['column']}: import path must be relative")
+				if requested.startswith(('./', '../')):
+					candidates = [main_path.parent / requested]
+				else:
+					candidates = [library / requested, main_path.parent / requested]
+				target = next((candidate for candidate in candidates if candidate.is_file()), None)
+				if target is None:
+					raise ParseError(f"{filename}:{loc['line']}:{loc['column']}: import not found: {requested!r}")
+				dependencies.extend(load(target))
+			loaded.add(filename)
+			return dependencies + body
+		finally:
+			active.pop()
+
+	return {'kind': 'program', 'body': load(main_path)}
+
+
 def main():
 	cli = argparse.ArgumentParser(description='Parse the initial WhizLang subset and print its AST as JSON.')
 	cli.add_argument('source', type=Path)
 	args = cli.parse_args()
 	try:
-		print(json.dumps(parse(args.source.read_text(encoding='ascii')), indent=2))
+		print(json.dumps(parse_file(args.source), indent=2))
 	except (OSError, UnicodeError, ValueError) as error:
 		cli.exit(1, f'{cli.prog}: {error}\n')
 

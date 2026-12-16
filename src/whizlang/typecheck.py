@@ -9,10 +9,10 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 try:
-	from .parser import parse
+	from .parser import parse, parse_file
 	from .semantic import SemanticError, canonical, resolve
 except ImportError:
-	from parser import parse
+	from parser import parse, parse_file
 	from semantic import SemanticError, canonical, resolve
 
 NUMERIC = {'u8', 's8', 'u16', 's16', 'p8', 'p16', 'c8', 'b8', 'b1', 'f8'}
@@ -41,7 +41,8 @@ class TypeChecker:
 
 	def message(self, node, message):
 		loc = node.get('location', {'line': 1, 'column': 1})
-		return f"{message} at line {loc['line']}, column {loc['column']}"
+		prefix = f"{loc['source']}: " if loc.get('source') else ''
+		return f"{prefix}{message} at line {loc['line']}, column {loc['column']}"
 
 	def fail(self, node, message):
 		raise SemanticError(self.message(node, message))
@@ -216,7 +217,11 @@ class TypeChecker:
 
 
 def analyze(source):
-	tree = resolve(parse(source))
+	return analyze_tree(parse(source))
+
+
+def analyze_tree(tree):
+	tree = resolve(tree)
 	checker = TypeChecker(tree)
 	checker.block(tree['body'])
 	return tree, checker.warnings
@@ -227,7 +232,7 @@ def main():
 	cli.add_argument('source', type=Path)
 	args = cli.parse_args()
 	try:
-		tree, warnings = analyze(args.source.read_text(encoding='ascii'))
+		tree, warnings = analyze_tree(parse_file(args.source))
 		for warning in warnings: print(f'warning: {warning}', file=sys.stderr)
 		print(json.dumps(tree, indent=2))
 	except (OSError, UnicodeError, ValueError) as error:

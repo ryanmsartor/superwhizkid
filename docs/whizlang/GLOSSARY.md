@@ -82,6 +82,7 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `if` | Control-flow keyword | Begins a conditional block. | [if Statement](WHIZLANG.md#if-statement) |
 | `high_byte` | Built-in function | Returns the high byte of a `u16` value. | [Built-in Functions and Libraries](WHIZLANG.md#built-in-functions-and-libraries) |
 | `in` | Control-flow keyword | Connects a loop counter or iterator to a range or collection. | [for Loop](WHIZLANG.md#for-loop) |
+| `import` | Import keyword | Includes a quoted source file before the main program. | [Imports](WHIZLANG.md#imports) |
 | `len` | Contextual index | `value[len]` accesses the one-byte length prefix of an array or string. | [arr Type](WHIZLANG.md#arr-type), [str Type](WHIZLANG.md#str-type) |
 | `local` | Keyword alias | Alternative spelling for `temp`; declares a temporary variable. | [Temporary Variables](WHIZLANG.md#temporary-variables) |
 | `long` | Type alias | Alternative for `u16`. | [Primitive Types](WHIZLANG.md#primitive-types) |

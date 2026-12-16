@@ -12,7 +12,7 @@
       { "include": "#numbers" }
     ] },
     { "name": "storage.type.whizlang", "match": "(?i)\\b(?:a|arr|array|b1|b8|bool|byte|c8|char|char8|d|dict|f8|field|fixed|fixed8|fp|fp8|long|p8|p16|point|point8|s|s8|s16|sbyte|sint|slong|str|string|struct|sword|u8|u16|uint|void|word)\\b" },
-    { "name": "keyword.control.whizlang", "match": "(?i)\\b(?:const|done|elif|else|endf|endfor|endfunc|endwhile|f|for|func|if|in|local|return|scratch|t|temp|while|zeropage|zp|fi)\\b" },
+    { "name": "keyword.control.whizlang", "match": "(?i)\\b(?:const|done|elif|else|endf|endfor|endfunc|endwhile|f|for|func|if|import|in|local|return|scratch|t|temp|while|zeropage|zp|fi)\\b" },
     { "name": "constant.language.boolean.whizlang", "match": "(?i)\\b(?:true|false)\\b" },
     { "include": "#numbers" },
     { "name": "keyword.operator.whizlang", "match": "\\+=|-=|\\*=|/=|%=|\\+\\+|--|==|!=|<>|<=|>=|&&|\\|\\||\\.\\.|[+*/%=@<>-]" }

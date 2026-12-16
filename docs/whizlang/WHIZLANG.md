@@ -155,6 +155,25 @@ arr u8 numbers = [1, 2, 3]  ; this is also a comment
 Multi-line comments can be created using the `;( ... )` syntax, as shown above. New code after the closing parenthesis will be treated as normal code, but best practice is to put it on a new line.
 
 
+# Imports
+
+Use `import` with a quoted path at top level to include another WhizLang source file:
+
+```whizlang
+import "bios_calls.wl"
+import "./shared/helpers.wl"
+```
+
+Imported files are expanded before the importing program, like concatenating their contents at
+the top. Imports can appear anywhere at top level; their own imports are expanded first. Each
+resolved file is included once, and a circular import is an error.
+
+For a path without `./` or `../`, WhizLang first searches `src/whizlang/lib/`, then the directory
+of the main source file. A path beginning with `./` or `../` is resolved relative to the main
+source file's directory, including when it appears in an imported file. Paths must be relative;
+write the file extension explicitly. Missing files and malformed imports are errors. Compiler
+diagnostics retain the originating filename and location.
+
 # Variables and Constants
 
 In WL, variables are named storage locations in RAM, and as such can change during program execution.

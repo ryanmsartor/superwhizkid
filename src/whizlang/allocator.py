@@ -9,10 +9,12 @@ from pathlib import Path
 
 try:
 	from .semantic import SemanticError, canonical
-	from .typecheck import analyze
+	from .parser import parse_file
+	from .typecheck import analyze, analyze_tree
 except ImportError:
 	from semantic import SemanticError, canonical
-	from typecheck import analyze
+	from parser import parse_file
+	from typecheck import analyze, analyze_tree
 
 ZERO_PAGE = ((0x004, 0x005), (0x016, 0x017), (0x020, 0x020), (0x0A9, 0x0FF))
 GENERAL = ((0x200, 0x2FF), (0x3C8, 0x3FF))
@@ -33,7 +35,8 @@ class Allocator:
 
 	def fail(self, node, message):
 		loc = node.get('location', {'line': 1, 'column': 1})
-		raise AllocationError(f"{message} at line {loc['line']}, column {loc['column']}")
+		prefix = f"{loc['source']}: " if loc.get('source') else ''
+		raise AllocationError(f"{prefix}{message} at line {loc['line']}, column {loc['column']}")
 
 	def size(self, node):
 		type_name = canonical(node['type'])
@@ -147,7 +150,8 @@ def main():
 	cli.add_argument('source', type=Path)
 	args = cli.parse_args()
 	try:
-		allocations, warnings = allocate(args.source.read_text(encoding='ascii'))
+		tree, warnings = analyze_tree(parse_file(args.source))
+		allocations = Allocator().allocate(tree)
 		for warning in warnings: print(f'warning: {warning}', file=sys.stderr)
 		print(json.dumps({'allocations': allocations}, indent=2))
 	except (OSError, UnicodeError, ValueError) as error:

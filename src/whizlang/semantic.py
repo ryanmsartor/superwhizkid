@@ -7,9 +7,9 @@ import json
 from pathlib import Path
 
 try:
-	from .parser import parse
+	from .parser import parse, parse_file
 except ImportError:
-	from parser import parse
+	from parser import parse, parse_file
 
 
 class SemanticError(ValueError):
@@ -37,7 +37,8 @@ class Resolver:
 
 	def fail(self, node, message):
 		loc = node.get('location', {'line': 1, 'column': 1})
-		raise SemanticError(f"{message} at line {loc['line']}, column {loc['column']}")
+		prefix = f"{loc['source']}: " if loc.get('source') else ''
+		raise SemanticError(f"{prefix}{message} at line {loc['line']}, column {loc['column']}")
 
 	def declare(self, table, node, category):
 		name = node['name'].lower()
@@ -195,6 +196,9 @@ class Resolver:
 				self.resolve_block(node['body'], scopes + [iteration_scope])
 
 	def resolve(self, tree):
+		for node in tree['body']:
+			if node['kind'] == 'import':
+				self.fail(node, 'imports require file-based parsing')
 		self.collect(tree['body'])
 		for name, node in self.globals.items():
 			if name in self.functions or name in BUILTINS:
@@ -220,7 +224,7 @@ def main():
 	cli.add_argument('source', type=Path)
 	args = cli.parse_args()
 	try:
-		print(json.dumps(resolve(parse(args.source.read_text(encoding='ascii'))), indent=2))
+		print(json.dumps(resolve(parse_file(args.source)), indent=2))
 	except (OSError, UnicodeError, ValueError) as error:
 		cli.exit(1, f'{cli.prog}: {error}\n')
 
