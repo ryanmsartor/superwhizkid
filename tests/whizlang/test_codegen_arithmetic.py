@@ -60,6 +60,22 @@ class CompoundArithmeticTests(unittest.TestCase):
 					actual = values[0] | (values[1] << 8 if len(values) > 1 else 0)
 					self.assertEqual(actual, expected)
 			additional = [
+				('u8 value = 3 && 5\n', 'value', 1, 1),
+				('u8 value = 0 || 9\n', 'value', 1, 1),
+				('u8 value = 0 && 9\n', 'value', 1, 0),
+				('u16 wide = 256\nu8 value = wide && 1\n', 'value', 1, 1),
+				('u8 value = (256 + 0) && 1\n', 'value', 1, 1),
+				('u8 value = (256 + 0) > (255 + 0)\n', 'value', 1, 1),
+				('u16 wide = 256\nu8 value = 0\nif wide:\n value = 1\nfi\n', 'value', 1, 1),
+				('u8 counter = 0\nfunc u8 next():\n counter += 1\n return 1\nendfunc\nu8 value = 0 && next()\n', 'counter', 1, 0),
+				('u8 counter = 0\nfunc u8 next():\n counter += 1\n return 1\nendfunc\nu8 value = 1 || next()\n', 'counter', 1, 0),
+				('u8 counter = 0\nfunc u8 next():\n counter += 1\n return 1\nendfunc\nu8 value = 1 && next()\n', 'counter', 1, 1),
+				('s8 left = -1\nu8 right = 255\nu8 value = left < right\n', 'value', 1, 1),
+				('s8 left = -1\nu8 right = 255\nu8 value = left == right\n', 'value', 1, 0),
+				('s8 left = -1\nu8 right = 255\nu8 value = right > left\n', 'value', 1, 1),
+				('s16 left = -1\nu16 right = 65535\nu8 value = left < right\n', 'value', 1, 1),
+				('s16 left = -1\nu16 right = 65535\nu8 value = right == left\n', 'value', 1, 0),
+				('s8 left = -1\nu16 right = 255\nu8 value = left == right\n', 'value', 1, 1),
 				('u8 left = 200\nu8 value = left * 3\n', 'value', 1, 88),
 				('u16 left = 50000\nu16 value = left * 3\n', 'value', 2, 18928),
 				('u8 left = 254\nu8 value = left / 3\n', 'value', 1, 84),

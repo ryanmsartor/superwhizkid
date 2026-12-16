@@ -176,22 +176,51 @@ class Generator:
 		op = node['operator']
 		if op in ('==', '!=', '<>', '<', '>=', '>', '<='):
 			self.comparison(node)
+		elif op in ('&&', '||'):
+			self.logical(node)
 		elif op in ('+', '-', '*', '/', '%'):
 			type_name = node.get('inferred_type')
 			self.expression_arithmetic(node, type_name if type_name in ('s8', 'p8') else 'u8')
 		else:
 			self.fail(node, f'operator {op} is not supported yet')
 
+	def requires_word(self, node):
+		if node.get('inferred_type') in ('u16', 's16', 'p16'): return True
+		if node.get('kind') == 'literal' and isinstance(node.get('value'), int): return node['value'] > 255
+		if node.get('inferred_type') == 'integer' and node.get('kind') == 'binary':
+			return self.requires_word(node['left']) or self.requires_word(node['right'])
+		if node.get('inferred_type') == 'integer' and node.get('kind') == 'unary':
+			return self.requires_word(node['operand'])
+		return False
+
+	def truth(self, value):
+		"""Load zero for false and a nonzero value for true, considering both word bytes."""
+		wide = self.requires_word(value)
+		if wide:
+			self.load_word(value, value.get('inferred_type') if value.get('inferred_type') in ('u16', 's16', 'p16') else 'u16')
+			self.emit('\tpha', '\ttxa', f'\tsta ${self.scratch:02X}', '\tpla', f'\tora ${self.scratch:02X}')
+		else:
+			self.load(value)
+
+	def logical(self, node):
+		short, done = self.label('logical_short'), self.label('logical_done')
+		is_and = node['operator'] == '&&'
+		for operand in (node['left'], node['right']):
+			proceed = self.label('logical_continue')
+			self.truth(operand)
+			self.emit('\tcmp #$00', f"\t{'bne' if is_and else 'beq'} {proceed}",
+				f'\tjmp {short}', proceed + ':')
+		self.emit(f'\tlda #${int(is_and):02X}', f'\tjmp {done}', short + ':',
+			f'\tlda #${int(not is_and):02X}', done + ':')
+
 	def comparison(self, node):
 		left, right = node['left'], node['right']
 		types = [operand.get('inferred_type') for operand in (left, right)]
 		signed = any(t in ('s8', 's16') for t in types)
-		if signed and any(t in ('u8', 'u16', 'p8', 'p16', 'c8', 'b8', 'f8') for t in types):
-			self.fail(node, 'comparison between signed and unsigned types is not supported yet')
-		wide = any(t in ('u16', 's16', 'p16') for t in types)
-		for operand in (left, right):
-			if operand['kind'] == 'literal' and isinstance(operand['value'], int) and operand['value'] > 255:
-				wide = True
+		mixed = signed and any(t in ('u8', 'u16', 'c8', 'b8', 'b1', 'f8') for t in types)
+		if signed and any(t in ('p8', 'p16') for t in types):
+			self.fail(node, 'comparison between signed and fixed-point types is not supported yet')
+		wide = self.requires_word(left) or self.requires_word(right)
 		type_name = ('s16' if signed else 'u16') if wide else ('s8' if signed else 'u8')
 		if 'p16' in types: type_name = 'p16'
 		elif 'p8' in types: type_name = 'p8'
@@ -204,12 +233,24 @@ class Generator:
 			self.arithmetic_load(left, 0, type_name)
 			self.emit('\tpha')
 			self.arithmetic_load(right, 0, type_name)
-		if signed: self.emit('\teor #$80')
-		self.emit(f'\tsta ${self.scratch + (1 if wide else 0):02X}', '\tpla')
-		if signed: self.emit('\teor #$80')
-		self.emit(f'\tcmp ${self.scratch + (1 if wide else 0):02X}')
 		less, equal, greater, done = (self.label('compare_less'), self.label('compare_equal'),
 			self.label('compare_greater'), self.label('compare_done'))
+		if signed and not mixed: self.emit('\teor #$80')
+		self.emit(f'\tsta ${self.scratch + (1 if wide else 0):02X}', '\tpla')
+		if mixed:
+			# Narrow values are zero-extended before a word comparison, as in assignment.
+			left_signed = types[0] == ('s16' if wide else 's8')
+			right_signed = types[1] == ('s16' if wide else 's8')
+			if left_signed or right_signed:
+				nonnegative = self.label('compare_nonnegative')
+				if right_signed:
+					self.emit('\ttax', f'\tlda ${self.scratch + (1 if wide else 0):02X}')
+				self.emit(f'\tbpl {nonnegative}')
+				if wide: self.emit('\tpla')
+				self.emit(f"\tjmp {less if left_signed else greater}", nonnegative + ':')
+				if right_signed: self.emit('\ttxa')
+		if signed and not mixed: self.emit('\teor #$80')
+		self.emit(f'\tcmp ${self.scratch + (1 if wide else 0):02X}')
 		if wide:
 			high_less, high_greater, high_equal = self.label('high_less'), self.label('high_greater'), self.label('high_equal')
 			self.emit(f'\tbcc {high_less}', f'\tbeq {high_equal}', f'\tjmp {high_greater}',
@@ -562,7 +603,7 @@ class Generator:
 			end = self.label('if_end')
 			for branch in node['branches']:
 				next_label, body_label = self.label('if_next'), self.label('if_body')
-				self.load(branch['condition'])
+				self.truth(branch['condition'])
 				self.emit('\tcmp #$00', f'\tbne {body_label}', f'\tjmp {next_label}', body_label + ':')
 				for child in branch['body']: self.statement(child)
 				self.emit(f'\tjmp {end}', next_label + ':')
@@ -572,7 +613,7 @@ class Generator:
 		elif kind == 'while':
 			start, body, end = self.label('while_start'), self.label('while_body'), self.label('while_end')
 			self.emit(start + ':')
-			self.load(node['condition'])
+			self.truth(node['condition'])
 			self.emit('\tcmp #$00', f'\tbne {body}', f'\tjmp {end}', body + ':')
 			for child in node['body']: self.statement(child)
 			self.emit(f'\tjmp {start}', end + ':')

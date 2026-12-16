@@ -453,7 +453,9 @@ Arithmetic expressions wrap at their inferred expression width and use the same 
 behavior, signed quotient and remainder rules, and fixed-point scaling as the assignment shortcuts
 below. A narrower expression assigned to a wider destination is zero-extended after evaluation. Mixed
 numeric types currently produce a warning; consult the type-analysis documentation for the initial
-conversion rules. Mixed signed/unsigned comparisons are not yet implemented by the code generator.
+conversion rules. Signed and unsigned integer comparisons compare their numeric values after any
+required zero-extension of the narrower operand; signed/fixed-point mixed comparisons are not yet
+implemented.
 
 ## Shortcut Operators
 
@@ -559,7 +561,7 @@ Comparison expressions may use the following operators:
 - `<=` : less than or equal to
 - `>=` : greater than or equal to
 
-Complex conditions can be created using the logical operators `&&` (and), `||` (or), and parentheses `()` to group expressions. These operators allow you to combine multiple Boolean expressions to form more sophisticated conditional checks.
+Complex conditions can be created using the logical operators `&&` (and), `||` (or), and parentheses `()` to group expressions. These operators evaluate left to right and short-circuit: `&&` skips its right operand when the left is zero, and `||` skips its right operand when the left is nonzero. They return `0` or `1`; either byte of a 16-bit operand makes it nonzero.
 
 EXAMPLE:
 
