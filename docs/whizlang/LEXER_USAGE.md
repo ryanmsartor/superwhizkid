@@ -28,6 +28,8 @@ its `value` contains the raw body between the outer parentheses. The lexer prese
 mnemonics, operands, punctuation, comments, and line breaks without interpreting them. A later
 compiler or assembler stage is responsible for parsing and validating that body.
 
+Outside an assembly block, the prefix `@` is returned as an `OPERATOR` token for address-of syntax.
+
 ## Invalid input
 
 The default `lex` function returns an `INVALID` token for unrecognized input and unterminated

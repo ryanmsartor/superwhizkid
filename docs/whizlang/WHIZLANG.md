@@ -118,7 +118,7 @@ above: valid WhizLang code despite being completely unhinged.
 
 Certain constructs - those terminated by a colon (such as `if` and `while` blocks) or any expression inside parentheses, can span multiple lines for better readability. The line breaks within these constructs are considered normal whitespace rather than statement delimiters.
 
-Alphanumeric characters across two different tokens must be separated by either whitespace or other characters (`()[],;:+-*/%&|!<>=`) to be recognized correctly.
+Alphanumeric characters across two different tokens must be separated by either whitespace or other characters (`()[],;:+-*/%&|!<>=@`) to be recognized correctly.
 
 
 ## Underscore use
@@ -159,13 +159,33 @@ In WL, variables are named storage locations in RAM, and as such can change duri
 
 All variables' lengths must be known at compile time, as the compiler needs to allocate the appropriate amount of memory for them in RAM. The Gamate itself cannot dynamically allocate memory during program execution. All variables are global in scope except for the control variable of a `for` loop.
 
-Constants are similar, but in ROM, meaning their values must be known at compile time and cannot be changed during program execution. In the case of 1-byte constants, the compiler inlines their values rather than reading from a fixed ROM location.
+Constants are similar, but in ROM, meaning their values must be known at compile time and cannot be changed during program execution. One-byte constants may be inlined unless their address is requested with `@`; an address-taken constant receives fixed ROM storage.
 
 Variable and constant names are identifiers that must begin with, and can only contain, letters and underscores. They are not case-sensitive.
 
 Both must be declared with a type keyword before or at the time of their first use.
 
 Constants are declared using the `const` keyword followed by the type, while variables are declared using only the type.
+
+### Address-of operator
+
+Prefix `@` to a variable or constant name to get the address of its storage. The result is a `u16`
+address: variables refer to RAM, and constants refer to ROM. For a compound value, the address is
+its first stored byte; for a `str`, this is the length-prefix byte. Applying `@` to a constant forces
+the compiler to materialize storage for it, including for one-byte constants that would otherwise
+be inlined.
+
+EXAMPLE:
+
+```whizlang
+u8 score = 12
+u16 score_address = @score
+
+const c8 initial = 'A'
+u16 initial_address = @initial
+```
+
+`@` applies to a named variable or constant, not to a literal or arbitrary expression.
 
 
 
@@ -200,7 +220,7 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 |------|---------|-------------|---------|
 | `arr`  | `a`, `array` | Sequence of elements of the same type | `arr u8 numbers = [1, 2, 3]` |
 | `str`  | `s`, `string` | Length-prefixed sequence of F012-selector-encoded `c8` values | `str name = "Hello"` |
-| `dict`  | `d`, `struct` | Sequence of elements of arbitrary type, indexed by keys | `dict playerStats = [u8 health = 100, p16 speed = 50.5, str name = "Alice"]` |
+| `struct`  | `dict`, `d` | Fixed record of named fields with compile-time-known types and offsets | `struct playerStats = [u8 health = 100, p16 speed = 50.5, str name = "Alice"]` |
 | `tile`  | `t128` | A sequence of 16 bytes, which can be represented using eight eight-digit quartal numbers | `tile pattern_a = [ 30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123 ]` |
 
 ### Special Characteristics of Types
@@ -231,9 +251,9 @@ does not need to scan for a terminator. Characters are accessed by index startin
 skips the prefix. A string's storage size is fixed after declaration and is one prefix byte plus
 one byte per character. The one-byte length supports 0–255 characters.
 
-This layout matches the `$F012` descriptor format: a width byte followed by selector bytes. Code
-that has the string's address can use it as the descriptor directly. The current BIOS library copies
-the prefix and payload into a reserved work-RAM descriptor buffer before calling `$F012`.
+This layout matches the `$F012` descriptor format: a width byte followed by selector bytes. The
+`display_text(str, ...)` BIOS library wrapper passes `@text` directly to `$F012`, so the string's
+prefix and payload need no temporary copy.
 
 An empty string has a zero length prefix. `$F012` interprets a zero descriptor width as 256 tiles,
 so a wrapper must skip the BIOS call when the string is empty. The normal `str` representation
@@ -269,7 +289,7 @@ f8 playerAbilities = [
 ]
 ```
 
-accessing individual bits (dict-style):
+accessing individual bits by name:
 ```whizlang
 if playerAbilities[jump]:
     ; do something

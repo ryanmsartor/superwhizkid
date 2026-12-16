@@ -8,6 +8,7 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `%` | Literal prefix | Prefixes a binary bitfield literal, as in `%00000000`. | [f8 Type](WHIZLANG.md#f8-type) |
 | `%=` | Assignment shortcut operator | Modulo assignment. | [Assignment Shortcut Operators](WHIZLANG.md#assignment-shortcut-operators) |
 | `$` | Numeric prefix | Starts a hexadecimal literal, as in `$FF0A`. | [Character and Number Encodings](WHIZLANG.md#character-and-number-encodings) |
+| `@` | Address-of prefix operator | Returns the `u16` address of a variable or constant's storage. | [Address-of operator](WHIZLANG.md#address-of-operator) |
 | `_` | Identifier and numeric separator | `_` may begin or occur within an identifier and may separate digits in a numeric literal. | [Underscore use](WHIZLANG.md#underscore-use) |
 | `&&` | Logical operator | Combines conditions with logical AND. | [Conditional Statements](WHIZLANG.md#conditional-statements), [if Statement](WHIZLANG.md#if-statement) |
 | `()` | Grouping syntax | Groups subexpressions to control evaluation order. | [Conditional Statements](WHIZLANG.md#conditional-statements), [if Statement](WHIZLANG.md#if-statement) |
@@ -57,8 +58,8 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `char` | Type alias | Alternative for `c8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `char8` | Type alias | Alternative for `c8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `const` | Declaration keyword | Declares a compile-time constant. | [Variables and Constants](WHIZLANG.md#variables-and-constants) |
-| `d` | Type alias | Alternative for `dict`. | [Compound Types](WHIZLANG.md#compound-types) |
-| `dict` | Compound type | Ordered sequence of elements of arbitrary types, indexed by keys. | [Compound Types](WHIZLANG.md#compound-types) |
+| `d` | Type alias | Alternative spelling for `struct`. | [Compound Types](WHIZLANG.md#compound-types) |
+| `dict` | Type alias | Alternative spelling for `struct`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `display_text` | BIOS library function | Overloaded F012 wrapper for a `str` or one `c8` glyph. | [F012 BIOS library symbols](#f012-bios-library-symbols) |
 | `done` | Control-flow keyword | Ends a `while` or `for` loop. | [while Loop](WHIZLANG.md#while-loop), [for Loop](WHIZLANG.md#for-loop) |
 | `elif` | Control-flow keyword | Begins an additional condition after `if` or a previous `elif`. | [if Statement](WHIZLANG.md#if-statement) |
@@ -95,7 +96,7 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `slong` | Type alias | Alternative for `s16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `str` | Compound type | Length-prefixed sequence of F012-selector-encoded `c8` values. | [Compound Types](WHIZLANG.md#compound-types), [str Type](WHIZLANG.md#str-type) |
 | `string` | Type alias | Alternative for `str`. | [Compound Types](WHIZLANG.md#compound-types) |
-| `struct` | Type alias | Alternative for `dict`. | [Compound Types](WHIZLANG.md#compound-types) |
+| `struct` | Compound type | Fixed record of named fields with compile-time-known types and offsets. | [Compound Types](WHIZLANG.md#compound-types) |
 | `sword` | Type alias | Alternative for `s16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `true` | Boolean keyword | Boolean true, represented by 1. | [b8 and b1 Types](WHIZLANG.md#b8-and-b1-types), [if Statement](WHIZLANG.md#if-statement), [while Loop](WHIZLANG.md#while-loop) |
 | `u16` | Primitive type | Unsigned 16-bit integer: 0 to 65535. | [Primitive Types](WHIZLANG.md#primitive-types) |
@@ -107,17 +108,15 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 
 ## F012 BIOS library symbols
 
-The current `bios_calls.wl` library exposes the F012 text wrapper and its fixed descriptor buffer:
+The current `bios_calls.wl` library exposes the F012 text wrapper and a compiler-allocated two-byte descriptor for single glyphs:
 
 | Symbol | Meaning |
 | --- | --- |
-| `display_text(str, dest_x, dest_y)` | Copies the length-prefixed string into the F012 descriptor buffer, then draws it. It skips empty strings and rejects strings that exceed the 32-column buffer or would wrap past the row. |
+| `display_text(str, dest_x, dest_y)` | Passes the string address directly to `$F012`. It skips empty strings and rejects runs that would wrap past the 32-column row. |
 | `display_text(c8, dest_x, dest_y)` | Builds a one-glyph descriptor and draws that glyph. |
 | `_draw_glyph_run(descriptor_address, dest_x, dest_y)` | Internal helper that passes a descriptor pointer to `$F012`. |
-| `MAX_TEXT_LENGTH` | Maximum number of selectors in the library's descriptor buffer: 32. |
-| `STRING_BUFFER_WIDTH_ADDR` | Descriptor length byte at `$0200`. |
-| `STRING_BUFFER_START_ADDR` | First selector byte at `$0201`. |
-| `STRING_BUFFER_END_ADDR` | Currently evaluates to `$0220`, the final address needed for 32 selectors. |
+| `MAX_TEXT_LENGTH` | Maximum number of glyph columns in one text run: 32. |
+| `_glyph_descriptor` | Compiler-allocated two-byte array containing the single-glyph descriptor `[width, selector]`; `@` passes its address to `$F012`. |
 
 ## Standard NMOS 6502 instruction mnemonics
 

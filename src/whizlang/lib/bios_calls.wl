@@ -3,9 +3,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 const u8 MAX_TEXT_LENGTH = 32
-; Reserve $200-$220 for one descriptor width byte and 32 selector bytes.
-const u16 STRING_BUFFER_WIDTH_ADDR = $200
-const u16 STRING_BUFFER_START_ADDR = $201
+arr u8 _glyph_descriptor = [1, 0]
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; $F012 - display_text()
@@ -34,31 +32,19 @@ func void display_text( str text,
                          u8 dest_x,
                          u8 dest_y
                      ):
-    ; Copy the length-prefixed str into the reserved F012 descriptor buffer.
+    ; The length-prefixed str already has the F012 descriptor layout.
     u8 len = length(text)
     u8 dest_col = dest_x / 8
 
-    if len > MAX_TEXT_LENGTH:
+    if len == 0:
         return
-    elif len == 0:
+    elif len > MAX_TEXT_LENGTH:
         return
     elif dest_col + len > MAX_TEXT_LENGTH:
         return
     fi
 
-    asm(
-        lda len
-        sta STRING_BUFFER_WIDTH_ADDR
-    )
-    for i in 0..len:
-        c8 glyph = text[i]
-        asm(
-            lda glyph
-            ldx i
-            sta STRING_BUFFER_START_ADDR, x
-        )
-    done
-    _draw_glyph_run(STRING_BUFFER_WIDTH_ADDR, dest_x, dest_y)
+    _draw_glyph_run(@text, dest_x, dest_y)
 endfunc
 
 ; single character version
@@ -67,13 +53,9 @@ func void display_text( c8 glyph,
                         u8 dest_x,
                         u8 dest_y
                      ):
-    asm(
-        lda #$01
-        sta STRING_BUFFER_WIDTH_ADDR
-        lda glyph
-        sta STRING_BUFFER_START_ADDR
-    )
-    _draw_glyph_run(STRING_BUFFER_WIDTH_ADDR, dest_x, dest_y)
+    _glyph_descriptor[0] = 1
+    _glyph_descriptor[1] = glyph
+    _draw_glyph_run(@_glyph_descriptor, dest_x, dest_y)
 endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
