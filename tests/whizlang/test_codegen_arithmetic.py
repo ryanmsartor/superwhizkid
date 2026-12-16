@@ -60,6 +60,14 @@ class CompoundArithmeticTests(unittest.TestCase):
 					actual = values[0] | (values[1] << 8 if len(values) > 1 else 0)
 					self.assertEqual(actual, expected)
 			additional = [
+				('u16 value = 65535\nvalue = value + 2\n', 'value', 2, 1),
+				('u16 value = 256\nvalue = value - 257\n', 'value', 2, 65535),
+				('u16 first = 1000\nu16 second = 300\nu16 value = first + (second - 45)\n', 'value', 2, 1255),
+				('s8 small = -1\nu16 value = 1\nvalue = value + small\n', 'value', 2, 256),
+				('u16 value = 4\nvalue = value + value\n', 'value', 2, 8),
+				('u16 value = 7\nvalue += value + 2\n', 'value', 2, 16),
+				('u16 value = 0\nfunc void set(u16 number):\n value = number\nendfunc\nset(300 + 1000)\n', 'value', 2, 1300),
+				('arr u16 values = [500]\nvalues[0] = 1234\n', 'values+1', 2, 1234),
 				('s8 other = -1\nu16 value = 1\nvalue += other\n', 'value', 2, 256),
 				('arr u16 values = [500]\nvalues[0] /= 4\n', 'values+1', 2, 125),
 				('const p8 factor = 2.5\np8 value = 1.5\nvalue *= factor\n', 'value', 1, 60),

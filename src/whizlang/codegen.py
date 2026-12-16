@@ -161,8 +161,12 @@ class Generator:
 			else: self.emit(f'\tlda ${addr:04X}')
 		elif kind == 'index':
 			self.emit(f'\tlda ${self.byte_target_address(node) + byte:04X}')
-		elif kind == 'binary' and byte == 0:
-			self.binary(node)
+		elif kind == 'binary':
+			if node.get('inferred_type') in ('u16', 's16', 'p16'):
+				self.load_word(node, node['inferred_type'])
+				if byte: self.emit('\ttxa')
+			elif byte == 0: self.binary(node)
+			else: self.fail(node, '8-bit expression has no high byte')
 		elif kind == 'call' and byte == 0:
 			self.call(node)
 		else:
@@ -209,6 +213,10 @@ class Generator:
 		for arg, param in zip(node['arguments'], params):
 			type_name = canonical(param['type'])
 			size = 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr', 'struct') else 1
+			if type_name in ('u16', 's16', 'p16'):
+				self.load_word(arg, type_name)
+				self.emit('\tpha', '\ttxa', '\tpha')
+				continue
 			for byte in range(size):
 				if type_name in ('str', 'arr', 'struct'): self.load_address(arg, byte)
 				elif byte and arg.get('conversion', {}).get('kind') == 'zero_extend': self.emit('\tlda #$00')
@@ -349,6 +357,31 @@ class Generator:
 		else:
 			self.load(value, byte)
 
+	def load_word(self, value, target_type):
+		"""Evaluate a word once, returning its low byte in A and high byte in X."""
+		type_name = value.get('inferred_type')
+		if value['kind'] == 'binary' and type_name not in ('u8', 's8', 'p8', 'c8', 'b8', 'b1', 'f8'):
+			op = value['operator']
+			if op not in ('+', '-'):
+				self.fail(value, f'16-bit operator {op} is not supported yet')
+			self.load_word(value['left'], target_type)
+			self.emit('\tpha', '\ttxa', '\tpha')
+			self.load_word(value['right'], target_type)
+			self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}',
+				'\tpla', '\ttax', '\tpla', '\tclc' if op == '+' else '\tsec',
+				f"\t{'adc' if op == '+' else 'sbc'} ${self.scratch:02X}", '\tpha',
+				'\ttxa', f"\t{'adc' if op == '+' else 'sbc'} ${self.scratch + 1:02X}",
+				'\ttax', '\tpla')
+			return
+		if type_name in ('u8', 's8', 'p8', 'c8', 'b8', 'b1', 'f8'):
+			self.load(value)
+			self.emit('\tldx #$00')
+			return
+		self.arithmetic_load(value, 0, target_type)
+		self.emit('\tpha')
+		self.arithmetic_load(value, 1, target_type)
+		self.emit('\ttax', '\tpla')
+
 	def negate_word(self, address):
 		self.emit('\tsec', '\tlda #$00', f'\tsbc ${address:04X}', f'\tsta ${address:04X}',
 			'\tlda #$00', f'\tsbc ${address + 1:04X}', f'\tsta ${address + 1:04X}')
@@ -363,8 +396,11 @@ class Generator:
 		a, b, result, flags = self.arithmetic, self.arithmetic + 4, self.arithmetic + 8, self.arithmetic + 12
 		# Preserve the original target on the stack while the right side is evaluated.
 		for i in range(width): self.emit(f'\tlda ${address + i:04X}', '\tpha')
-		for i in range(width):
-			self.arithmetic_load(value, i, type_name)
+		if width == 2:
+			self.load_word(value, type_name)
+			self.emit('\tpha', '\ttxa', '\tpha')
+		else:
+			self.arithmetic_load(value, 0, type_name)
 			self.emit('\tpha')
 		for i in reversed(range(width)): self.emit('\tpla', f'\tsta ${b + i:04X}')
 		for i in reversed(range(width)): self.emit('\tpla', f'\tsta ${a + i:04X}')
@@ -442,6 +478,11 @@ class Generator:
 				size = SIZES[element_type]
 				self.emit(f'\tlda #${len(value["items"]):02X}', f'\tsta ${self.address(node):04X}')
 				for i, item in enumerate(value['items']):
+					if size == 2:
+						self.load_word(item, element_type)
+						self.emit(f'\tsta ${self.address(node) + 1 + i * size:04X}',
+							f'\tstx ${self.address(node) + 2 + i * size:04X}')
+						continue
 					for byte in range(size):
 						self.arithmetic_load(item, byte, element_type)
 						self.emit(f'\tsta ${self.address(node) + 1 + i * size + byte:04X}')
@@ -449,17 +490,21 @@ class Generator:
 				self.arithmetic_load(value, 0, decl_type)
 				self.emit(f'\tsta ${self.address(node):04X}')
 			elif decl_type in ('u16', 's16', 'p16'):
-				for byte in range(2):
-					self.arithmetic_load(value, byte, decl_type)
-					self.emit(f'\tsta ${self.address(node) + byte:04X}')
+				self.load_word(value, decl_type)
+				self.emit(f'\tsta ${self.address(node):04X}', f'\tstx ${self.address(node) + 1:04X}')
 			else: self.fail(node, f'initialization of {decl_type} is not supported yet')
 		elif kind == 'assignment':
 			if node['operator'] != '=':
 				self.compound(node)
 			else:
-				if node['target'].get('inferred_type') in ('u16', 's16', 'p16'): self.fail(node, '16-bit assignment is not supported yet')
-				self.arithmetic_load(node['value'], 0, node['target'].get('inferred_type'))
-				self.store(node['target'])
+				target_type = node['target'].get('inferred_type')
+				if target_type in ('u16', 's16', 'p16'):
+					address = self.byte_target_address(node['target'])
+					self.load_word(node['value'], target_type)
+					self.emit(f'\tsta ${address:04X}', f'\tstx ${address + 1:04X}')
+				else:
+					self.arithmetic_load(node['value'], 0, target_type)
+					self.store(node['target'])
 		elif kind == 'expression_statement': self.call(node['expression'])
 		elif kind == 'asm': self.assembly(node)
 		elif kind == 'return':

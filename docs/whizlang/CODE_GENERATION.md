@@ -39,7 +39,8 @@ allocator command.
 
 Other supported constructs are limited to those needed by this path: 8-bit and 16-bit scalar variables, scalar-array
 literal initialization and constant-index writes, literal integer and character values, selected
-byte arithmetic and unsigned comparisons, conditionals, `while` loops, 8-bit and 16-bit compound
+byte arithmetic and unsigned comparisons, 16-bit assignment and addition/subtraction expressions,
+conditionals, `while` loops, 8-bit and 16-bit compound
 arithmetic assignments,
 functions, returns, `low_byte` and
 `high_byte`, and inline assembly. Inline assembly is emitted in ca65 syntax; in operands, names of
@@ -51,7 +52,7 @@ Inline assembly is not
 validated or analyzed for register use, recursion, stack balance, or interrupt safety.
 
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
-particular, `for` loops, general indexing, general 16-bit arithmetic expressions, non-void 16-bit
+particular, `for` loops, general indexing, other general 16-bit arithmetic expressions and comparisons, non-void 16-bit
 returns, ROM placement for named constants, and initialized mutable strings are not implemented.
 A synthetic CPU integration test assembles the module and checks the `$F012` pointer and registers
 against a purpose-written BIOS stub. A local 120-frame boot of the generated `hello.wl` cartridge
