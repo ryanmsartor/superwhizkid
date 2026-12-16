@@ -1,17 +1,30 @@
 # WhizLang 6502 code generation
 
-The initial generator produces a ca65 assembly module:
+Build a 32 KiB cartridge using the static runtime, linker layout, and bundled font. This requires
+`ca65` and `ld65` from cc65:
+
+```sh
+python3 src/whizlang/build.py src/whizlang/examples/hello.wl -o hello.bin
+```
+
+The build links the generated module, patches the BIOS checksum after linking, and replaces the
+output only after successful compilation and validation. The runtime supplies the header and entry
+stubs, initializes `$0015` and scroll, clears both VRAM planes with `$F00C`, calls `wl_entry`, and
+then idles. Its default IRQ and NMI callbacks return without changing registers. The bundled font
+uses project-authored 5×6 menu glyphs in eight-row cells; lowercase currently uses uppercase shapes.
+It occupies `$6029–$6250`, where `$F012` reads cartridge glyphs. The resulting cartridge contains
+no commercial font or firmware data.
+
+The generator can also produce a ca65 assembly module on its own:
 
 ```sh
 python3 src/whizlang/codegen.py src/whizlang/examples/hello.wl -o hello.s
 ca65 hello.s -o hello.o
 ```
 
-The output exports `wl_entry` in the `CODE` segment. A host program must link it into accessible
-cartridge ROM, initialize the machine and `$0015` LCD control as required by the BIOS, call
-`wl_entry` with `JSR`, and provide the cartridge header, entry points, interrupt handling, and an
-F012-compatible font at the required cartridge addresses. The output is a module, not a complete
-bootable cartridge. Its initial code clears decimal mode, initializes top-level variables, runs
+The module exports `wl_entry` in the `CODE` segment. A host program linking it independently must
+provide the cartridge runtime and an F012-compatible font. Its initial code clears decimal mode,
+initializes top-level variables, runs
 ordinary top-level statements, and returns with `RTS`.
 
 The first supported path imports `bios_calls.wl` and calls `display_text` with a literal `str` or
@@ -34,8 +47,10 @@ validated or analyzed for register use, recursion, stack balance, or interrupt s
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
 particular, loops, general indexing, compound assignment, 16-bit arithmetic, non-void 16-bit
 returns, ROM placement for named constants, and initialized mutable strings are not implemented.
-The generator has not yet implemented a cartridge image, font, or executable bootstrap. A synthetic
-CPU integration test assembles the module and checks the `$F012` pointer and registers against a
-purpose-written BIOS stub; it does not validate visual output on authentic firmware or hardware.
+A synthetic CPU integration test assembles the module and checks the `$F012` pointer and registers
+against a purpose-written BIOS stub. A local 120-frame boot of the generated `hello.wl` cartridge
+under both authentic BIOSes and the replacement BIOS reached cartridge entry and produced the
+expected five glyphs in VRAM.
+This is emulator validation; the result has not been checked on physical hardware.
 
 Copyright (c) 2026 Ry. SPDX-License-Identifier: GPL-2.0-or-later.

@@ -1,0 +1,85 @@
+# Copyright (c) 2026 Ry
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Build a bootable 32 KiB Gamate cartridge from WhizLang source."""
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+try:
+	from .codegen import generate
+	from .parser import parse_file
+	from .typecheck import analyze_tree
+except ImportError:
+	from codegen import generate
+	from parser import parse_file
+	from typecheck import analyze_tree
+
+RUNTIME = Path(__file__).resolve().parent / 'runtime'
+ROM_SIZE = 0x8000
+SIGNATURE = b'COPYRIGHT BIT CORPORATION'
+
+
+def finalize(image):
+	"""Validate the linked layout and install the BIOS checksum."""
+	if len(image) != ROM_SIZE:
+		raise ValueError(f'expected {ROM_SIZE} ROM bytes, got {len(image)}')
+	if image[2] != 1 or image[5:0x1e] != SIGNATURE:
+		raise ValueError('linked cartridge header is invalid')
+	if any(image[offset] != 0x4c for offset in (0x20, 0x23, 0x26)):
+		raise ValueError('linked cartridge entry stubs are invalid')
+	result = bytearray(image)
+	checksum = sum(result[0x1000:0x2000]) & 0xffff
+	result[0:2] = checksum.to_bytes(2, 'little')
+	return bytes(result)
+
+
+def build(source, output):
+	for tool in ('ca65', 'ld65'):
+		if not shutil.which(tool): raise ValueError(f'{tool} is required; install cc65')
+	tree, warnings = analyze_tree(parse_file(source))
+	assembly = generate(tree)
+	with tempfile.TemporaryDirectory(prefix='whizlang-build-') as directory:
+		temp = Path(directory)
+		program = temp / 'program.s'
+		program.write_text(assembly, encoding='ascii')
+		objects = []
+		for name, source_path in (('program', program), ('cartridge', RUNTIME / 'cartridge.s'),
+			('font', RUNTIME / 'font.s')):
+			object_path = temp / (name + '.o')
+			subprocess.run(['ca65', str(source_path), '-o', str(object_path)], check=True)
+			objects.append(object_path)
+		image = temp / 'cartridge.bin'
+		subprocess.run(['ld65', '-C', str(RUNTIME / 'cartridge.cfg'),
+			*[str(path) for path in objects], '-o', str(image)], check=True)
+		result = finalize(image.read_bytes())
+	output = Path(output)
+	# Replace only after every compile and validation step succeeds.
+	fd, temp_name = tempfile.mkstemp(prefix='.whizlang-', dir=output.parent)
+	try:
+		with os.fdopen(fd, 'wb') as target:
+			target.write(result)
+		os.replace(temp_name, output)
+	except BaseException:
+		try: os.unlink(temp_name)
+		except OSError: pass
+		raise
+	return warnings
+
+
+def main():
+	cli = argparse.ArgumentParser(description='Build a Gamate cartridge from WhizLang source.')
+	cli.add_argument('source', type=Path)
+	cli.add_argument('-o', '--output', type=Path, required=True)
+	args = cli.parse_args()
+	try:
+		for warning in build(args.source, args.output): print(f'warning: {warning}', file=sys.stderr)
+	except (OSError, UnicodeError, ValueError, subprocess.CalledProcessError) as error:
+		cli.exit(1, f'{cli.prog}: {error}\n')
+
+
+if __name__ == '__main__': main()
