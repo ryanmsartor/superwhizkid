@@ -58,19 +58,55 @@ differ.
 Run the renderer with a cartridge directory and an output directory:
 
 ```sh
-python3 tools/gamate_rom_render_f012.py /path/to/gamate/cartridges analysis-output/f012-glyphs
+python3 tools/gamate_rom_render_f012.py /path/to/gamate/cartridges \
+    analysis-output/f012-glyphs --unique
+
+# Compare every ROM mapping against the same CPU-address axis.
+python3 tools/gamate_rom_render_f012.py /path/to/gamate/cartridges \
+    analysis-output/f012-glyphs --matrix
 ```
 
-It creates one 256-selector PNG atlas per ordinary cartridge. For the recognized 4-in-1 image, it
-creates eight atlases, one for each possible lower bank. Each cell is labeled with the selector and
-the CPU glyph address used by `$F012`.
+It creates one unique-glyph PNG atlas per ordinary cartridge. For the recognized 4-in-1 image, it
+creates eight atlases, one for each possible lower bank. With `--unique`, glyphs are deduplicated
+by their eight output bytes, so selectors reading the same address and selectors reading distinct
+but byte-identical glyph data collapse into one cell. Each cell lists every selector value that
+produces that glyph and every CPU glyph start address supplying those bytes. Address runs use
+`/08` to mean successive glyph starts eight bytes apart. Without `--unique`, all 256 selector
+values are shown separately with their CPU glyph addresses.
 
-Each atlas depicts selectors as separate one-tile `$F012` calls placed in a 16-by-16 grid. A set
-glyph bit is shown as LCD shade 2, matching a one-tile call's initial plane-1 destination with the
-other plane cleared; an unset bit is shade 0. This is an inspection layout, not a claim that one
-long 256-selector F012 call would leave all 256 glyphs visible: the service wraps its 32-byte
-column address and overwrites earlier locations. The outputs also do not show control-mode effects,
-intervening LCD state, or game-specific runtime bank changes.
+With `--matrix`, the tool writes one `f012-rom-address-matrix.png` instead of the per-cartridge
+atlases. Its X axis contains glyph start addresses `$6029`, `$6031`, …, `$6249`, stepping by `$08`;
+its Y axis contains one row per cartridge mapping, with labels right-aligned against the grid. Each
+Y-axis title omits parenthetical filename metadata and mapper/bank suffixes. The alternate Bomb
+Blaster dump is omitted because it is byte-for-byte identical to the standard dump across the examined
+range: 69 glyphs and 552 bytes, with zero differences. Each X column also labels the lowest selector that addresses
+that glyph; `$6029` uses `$20` to keep that
+label sequence contiguous with the following columns. A `U#` label above each column gives the count
+of distinct eight-byte glyph patterns across the included rows. The rows are arranged roughly by
+glyph similarity, using their glyph bytes at `$6031` as a grouping guide. The final
+glyph starts at `$6249` and its eight bytes end at `$6250`. The matrix omits QuizFighter and The
+Golden Pyramid because neither showed a recognizable font in the examined range. It also omits the
+4-in-1: its lower banks 0, 2, 4, and 6 match Cube Up, Mini Golf, Brick Blaster, and Vindicators,
+respectively, byte for byte at every examined glyph start from `$6029` through `$6249` (552 bytes
+per mapping). Its odd lower banks 1, 3, 5, and 7 showed no recognizable font in this range. These
+omissions apply only to the comparative matrix; the per-cartridge atlas mode still includes all
+cartridge images and all eight 4-in-1 banks. Every matrix entry occupies a fixed
+square cell outlined in black, keeping adjacent glyphs separate. The matrix keeps all address
+columns, even when a ROM has duplicate glyph contents, so it can be used to spot byte-identical
+glyphs across addresses and cartridges. `--matrix-scale` controls the glyph pixel scale while
+preserving the square grid cells. Each glyph bitmap is shifted up and left by one logical glyph
+pixel from the cell's centered position; the address labels, ROM labels, and black grid remain
+anchored. The cell padding leaves the complete glyph and border visible.
+
+Each displayed glyph is rendered as if produced by a separate one-tile `$F012` call. In the default
+mode, cells follow selector order in a 16-by-16 grid. `--unique` sorts byte-distinct glyphs by their
+lowest source glyph address and packs them into a smaller grid, labeling each with its selectors and
+source addresses. A set glyph bit is LCD shade 2, matching a
+one-tile call's initial plane-1 destination with the other plane cleared; an unset bit is shade 0.
+This is an inspection layout, not a claim that one long 256-selector F012 call would leave all 256
+glyphs visible: the service wraps its 32-byte column address and overwrites earlier locations. The
+outputs also do not show control-mode effects, intervening LCD state, or game-specific runtime bank
+changes.
 
 The renderer applies the measured selector lookup, 8-byte glyph rows, MSB-left bit order, and the
 core's ordinary versus 4-in-1 lower-window mapping. It only reads ROM files and writes PNG output;
