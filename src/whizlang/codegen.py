@@ -266,7 +266,7 @@ class Generator:
 				self.string_labels[id(node)] = label
 			self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
 			return
-		if node['kind'] == 'index' and node['base'].get('inferred_type') == 'arr':
+		if node['kind'] == 'index' and (node.get('access') in ('lo', 'hi') or node['base'].get('inferred_type') == 'arr'):
 			self.index_pointer(node)
 			self.emit(f'\tlda ${self.scratch + byte:02X}')
 			return
@@ -297,7 +297,7 @@ class Generator:
 			for byte in range(SIZES[node['inferred_type']]):
 				self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y', f'\tsta ${address + byte:04X}')
 			self.emit(f'\tlda #${address & 255:02X}', f'\tldx #${address >> 8:02X}')
-		elif node['kind'] == 'index' and node['base'].get('inferred_type') == 'arr':
+		elif node['kind'] == 'index' and (node.get('access') in ('lo', 'hi') or node['base'].get('inferred_type') == 'arr'):
 			self.index_pointer(node)
 			self.emit(f'\tlda ${self.scratch:02X}', f'\tldx ${self.scratch + 1:02X}')
 		else:
@@ -327,16 +327,18 @@ class Generator:
 		elif kind == 'unary' and node['operator'] in ('+', '-') and node['operand']['kind'] == 'literal':
 			value = self.literal(node['operand']) * (-1 if node['operator'] == '-' else 1)
 			self.emit(f'\tlda #${(value >> (8 * byte)) & 255:02X}')
-		elif kind == 'call' and node['callee'].get('symbol', '').startswith('builtin:'):
-			name = node['callee']['symbol'][8:]
-			if name not in ('low_byte', 'high_byte') or byte: self.fail(node, 'unsupported built-in')
-			argument = node['arguments'][0]
-			if name == 'high_byte' and argument.get('inferred_type') in ('u8', 's8', 'p8', 'c8', 'b8', 'b1', 'f8'):
-				self.load(argument)
-				self.emit('\tlda #$00')
-			else: self.load(argument, 0 if name == 'low_byte' else 1)
 		elif kind == 'index':
-			if node['base'].get('inferred_type') == 'f8': self.load_bit(node)
+			if node.get('access') in ('lo', 'hi'):
+				base = node['base']
+				offset = int(node['access'] == 'hi')
+				if base['kind'] == 'name': self.load(base, offset)
+				elif base['kind'] == 'index' and base['base'].get('inferred_type') == 'arr':
+					self.index_pointer(base)
+					self.emit(f'\tldy #${offset:02X}', f'\tlda (${self.scratch:02X}),y')
+				else:
+					self.load_word(base, base['inferred_type'])
+					if offset: self.emit('\ttxa')
+			elif node['base'].get('inferred_type') == 'f8': self.load_bit(node)
 			else:
 				self.index_pointer(node)
 				self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y')
@@ -501,6 +503,17 @@ class Generator:
 	def index_pointer(self, node, writing=False):
 		"""Evaluate a collection index once and put its effective address in scratch."""
 		base = node['base']
+		if node.get('access') in ('lo', 'hi'):
+			if base['kind'] == 'name':
+				self.load_address_word(base)
+				self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
+			elif base['kind'] == 'index' and base['base'].get('inferred_type') == 'arr':
+				self.index_pointer(base, writing=writing)
+			else: self.fail(node, 'byte assignment requires a variable or array element')
+			if node['access'] == 'hi':
+				no_carry = self.label('byte_no_carry')
+				self.emit(f'\tinc ${self.scratch:02X}', f'\tbne {no_carry}', f'\tinc ${self.scratch + 1:02X}', no_carry + ':')
+			return
 		if base['kind'] == 'name': decl = self.symbols[base['symbol']]
 		else: self.fail(node, 'indexing requires a named array or string')
 		kind = canonical(decl['type'])
@@ -626,6 +639,9 @@ class Generator:
 			if value is None: self.fail(node, f"constant '{decl['name']}' needs an initializer")
 			fixed = self.fixed_literal(value, type_name)
 			if fixed is not None: return fixed
+			if value['kind'] == 'index' and value.get('access') in ('lo', 'hi'):
+				byte_decl = {'name': decl['name'], 'symbol': decl['symbol'] + ':byte', 'type': 'u8', 'value': value}
+				return self.constant_number(byte_decl, node, active)
 			if value['kind'] == 'name':
 				other = self.symbols[value['symbol']]
 				if not other.get('constant'): self.fail(node, 'constant expression requires constant values')
@@ -665,6 +681,19 @@ class Generator:
 				if canonical(other['type']) in ('p8', 'p16') or value.get('conversion', {}).get('kind') == 'zero_extend':
 					return self.scalar_constant(other, node, active)
 				return self.constant_number(other, node, active)
+			if kind == 'index' and value.get('access') in ('lo', 'hi'):
+				return (evaluate(value['base']) >> (8 if value['access'] == 'hi' else 0)) & 0xFF
+			if kind == 'index' and value.get('access') is None and value['base']['kind'] == 'name':
+				collection = self.symbols[value['base']['symbol']]
+				if not collection.get('constant') or canonical(collection['type']) != 'arr':
+					self.fail(node, 'constant expression requires a constant array')
+				_, items = self.constant_collection_value(collection, node)
+				if not items or items['kind'] != 'list': self.fail(node, 'constant array requires a list initializer')
+				index = evaluate(value['index'])
+				if not 0 <= index < len(items['items']): self.fail(value, 'collection index is out of bounds')
+				item_decl = {'name': collection['name'], 'symbol': collection['symbol'] + ':element:' + str(index),
+					'type': canonical(collection['element_type']), 'value': items['items'][index]}
+				return self.scalar_constant(item_decl, node, active)
 			if kind == 'list' and canonical(decl['type']) == 'f8':
 				if len(value['items']) > 8: self.fail(node, 'bitfield exceeds eight named bits')
 				bits = 0
@@ -725,6 +754,19 @@ class Generator:
 				if comment: self.emit(comment)
 				continue
 			operands = instruction.group(2)
+			def replace_byte(match):
+				if match.group(1) is None: return match.group(0)
+				name, part = match.group(1), match.group(2).lower()
+				decl = self.locals.get(name.lower())
+				if decl is None: self.fail(node, f"unknown byte accessor value '{name}' in inline assembly")
+				if canonical(decl['type']) not in ('u16', 's16', 'p16'):
+					self.fail(node, 'lo and hi require a 16-bit value')
+				offset = int(part == 'hi')
+				if decl.get('constant'):
+					return f"${(self.scalar_constant(decl, node) >> (8 * offset)) & 255:02X}"
+				return f'${self.address(decl) + offset:04X}'
+			operands = re.sub(r'''"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<![\w$])([A-Za-z_][A-Za-z_0-9]*)\s*\[\s*(lo|hi)\s*\]''',
+				replace_byte, operands, flags=re.IGNORECASE)
 			def replace(match):
 				name = match.group(0)
 				if name[0] in ('"', "'"):

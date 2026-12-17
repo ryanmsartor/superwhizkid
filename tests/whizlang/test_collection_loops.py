@@ -43,8 +43,8 @@ class CollectionLoopTests(unittest.TestCase):
 			'func void tile_report(tile image):\n asm(\n lda image\n sta $000\n lda image+1\n sta $001\n'
 			' ldy #0\n lda ($000),y\n sta $00B\n jsr $F009\n )\nendfunc\n'
 			'func void show_words(arr u16 data):\n for word_value in data:\n'
-			' report(low_byte(word_value))\n report(high_byte(word_value))\n word_value = 0\n endfor\nendfunc\n'
-			'show_words(words)\nreport(low_byte(words[0]))\nreport(high_byte(words[1]))\n'
+			' report(word_value[lo])\n report(word_value[hi])\n word_value = 0\n endfor\nendfunc\n'
+			'show_words(words)\nreport(words[0][lo])\nreport(words[1][hi])\n'
 			'for image in icons:\n glyph_report(image)\n image = empty\nendfor\n'
 			'glyph_report(icons[0])\nfor picture in tiles:\n tile_report(picture)\nendfor\n')
 		tree, _ = analyze_tree(parse(source))

@@ -22,7 +22,6 @@ ALIASES = {'byte': 'u8', 'uint': 'u8', 'sbyte': 's8', 'sint': 's8',
 	'fixed8': 'p8', 'fp8': 'p8', 'point8': 'p8', 'fixed': 'p16',
 	'fp': 'p16', 'point': 'p16', 'a': 'arr', 'array': 'arr',
 	's': 'str', 'string': 'str', 't128': 'tile'}
-BUILTINS = {'low_byte': 1, 'high_byte': 1}
 
 
 def canonical(name):
@@ -62,8 +61,6 @@ class Resolver:
 			if kind == 'function':
 				name = node['name'].lower()
 				sig = tuple((canonical(p['type']), canonical(p['element_type']) if p['element_type'] else None) for p in node['parameters'])
-				if name in BUILTINS:
-					self.fail(node, f"function '{node['name']}' conflicts with a built-in")
 				group = self.functions.setdefault(name, {})
 				if sig in group:
 					self.fail(node, f"duplicate function overload '{node['name']}'")
@@ -98,6 +95,9 @@ class Resolver:
 			if (base is None or canonical(base['type']) in ('str', 'arr')) and index['kind'] == 'name' and index['name'].lower() == 'len':
 				node['access'] = 'length'
 				return {'type': 'u8'}
+			if (base is None or canonical(base['type']) not in ('arr', 'str', 'f8')) and index['kind'] == 'name' and index['name'].lower() in ('lo', 'hi'):
+				node['access'] = index['name'].lower()
+				return {'type': 'u8'}
 			if base and canonical(base['type']) == 'f8' and index['kind'] == 'name':
 				field = base.get('_fields', {}).get(index['name'].lower())
 				if field is None:
@@ -116,11 +116,7 @@ class Resolver:
 				self.fail(node, 'expected function name')
 			name = callee['name'].lower()
 			args = node['arguments']
-			if name in BUILTINS:
-				if len(args) != BUILTINS[name]:
-					self.fail(callee, f"wrong argument count for '{callee['name']}'")
-				callee['symbol'] = 'builtin:' + name
-			elif name in self.functions:
+			if name in self.functions:
 				candidates = [f for sig, f in self.functions[name].items() if len(sig) == len(args)]
 				if not candidates:
 					self.fail(callee, f"no overload of '{callee['name']}' takes {len(args)} arguments")
@@ -200,7 +196,7 @@ class Resolver:
 				self.fail(node, 'imports require file-based parsing')
 		self.collect(tree['body'])
 		for name, node in self.globals.items():
-			if name in self.functions or name in BUILTINS:
+			if name in self.functions:
 				self.fail(node, f"variable '{node['name']}' conflicts with a function")
 		for node in self.globals.values(): self.fields(node)
 		self.resolve_block(tree['body'], [])

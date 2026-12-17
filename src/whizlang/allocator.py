@@ -65,7 +65,9 @@ class Allocator:
 					target = value['callee'].get('symbol')
 					if target in functions: edges[owner].add(target)
 				elif kind == 'unary' and value.get('operator') == '@':
-					symbol = value['operand'].get('symbol')
+					operand = value['operand']
+					if operand.get('access') in ('lo', 'hi') and operand['base']['kind'] == 'name': operand = operand['base']
+					symbol = operand.get('symbol')
 					if symbol in self.parameter_functions: self.exclusive_parameters.add(symbol)
 				elif kind == 'asm':
 					if unknown_assembly(value['body']):

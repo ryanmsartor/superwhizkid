@@ -109,7 +109,10 @@ class TypeChecker:
 		elif kind == 'index':
 			base = self.expr(node['base'])
 			index = node['index']
-			if node.get('access') == 'length':
+			if node.get('access') in ('lo', 'hi'):
+				if base[0] not in ('u16', 's16', 'p16'): self.fail(node, 'lo and hi require a 16-bit value')
+				result = ('u8', None)
+			elif node.get('access') == 'length':
 				if base[0] not in ('str', 'arr'): self.fail(node, 'len requires a string or array')
 				result = ('u8', None)
 			elif node.get('access') == 'field':
@@ -124,8 +127,10 @@ class TypeChecker:
 		elif kind == 'unary':
 			operand = self.expr(node['operand'])
 			if node['operator'] == '@':
-				if node['operand']['kind'] != 'name' and not (node['operand']['kind'] == 'index' and node['operand']['base'].get('inferred_type') == 'arr' and node['operand'].get('access') != 'length'):
-					self.fail(node, 'address-of requires a named variable, constant, or array element')
+				addressed = node['operand']
+				byte_view = addressed.get('access') in ('lo', 'hi') and (addressed['base']['kind'] == 'name' or (addressed['base']['kind'] == 'index' and addressed['base']['base'].get('inferred_type') == 'arr'))
+				if addressed['kind'] != 'name' and not byte_view and not (addressed['kind'] == 'index' and addressed['base'].get('inferred_type') == 'arr' and addressed.get('access') != 'length'):
+					self.fail(node, 'address-of requires a named variable, constant, array element, or byte view')
 				result = ('u16', None)
 			elif operand[0] in NUMERIC | {'integer', 'fixed_literal'}: result = operand
 			else: self.fail(node, 'unary arithmetic requires a numeric value')
@@ -145,28 +150,23 @@ class TypeChecker:
 			callee = node['callee']
 			args = node['arguments']
 			argtypes = [self.expr(arg) for arg in args]
-			if callee.get('symbol', '').startswith('builtin:'):
-				name = callee['symbol'][8:]
-				if name in ('low_byte', 'high_byte') and argtypes[0][0] not in NUMERIC | {'integer'}: self.fail(node, f'{name} requires a numeric value')
-				result = ('u8', None)
-			else:
-				matches = []
-				for symbol in callee['candidates']:
-					func = self.symbols[symbol]
-					params = [self.decl_type(p) for p in func['parameters']]
-					if all(self.compatible(p, a, n, warn=False) for p, a, n in zip(params, argtypes, args)):
-						score = sum((WIDTH[p[0]] if a[0] in ('integer', 'fixed_literal') and p[0] in WIDTH else
-							0 if p == a else 32) for p, a in zip(params, argtypes))
-						matches.append((score, symbol, func))
-				if not matches: self.fail(node, f"no matching overload for '{callee['name']}'")
-				matches.sort(key=lambda match: match[0])
-				if len(matches) > 1 and matches[0][0] == matches[1][0]: self.fail(node, f"ambiguous overload for '{callee['name']}'")
-				_, symbol, func = matches[0]
-				callee['symbol'] = symbol
-				for param, actual, arg in zip(func['parameters'], argtypes, args):
-					self.require(self.decl_type(param), actual, arg)
-					if param.get('reference'): self.require_reference(param, arg)
-				result = (canonical(func['return_type'] or 'void'), None)
+			matches = []
+			for symbol in callee['candidates']:
+				func = self.symbols[symbol]
+				params = [self.decl_type(p) for p in func['parameters']]
+				if all(self.compatible(p, a, n, warn=False) for p, a, n in zip(params, argtypes, args)):
+					score = sum((WIDTH[p[0]] if a[0] in ('integer', 'fixed_literal') and p[0] in WIDTH else
+						0 if p == a else 32) for p, a in zip(params, argtypes))
+					matches.append((score, symbol, func))
+			if not matches: self.fail(node, f"no matching overload for '{callee['name']}'")
+			matches.sort(key=lambda match: match[0])
+			if len(matches) > 1 and matches[0][0] == matches[1][0]: self.fail(node, f"ambiguous overload for '{callee['name']}'")
+			_, symbol, func = matches[0]
+			callee['symbol'] = symbol
+			for param, actual, arg in zip(func['parameters'], argtypes, args):
+				self.require(self.decl_type(param), actual, arg)
+				if param.get('reference'): self.require_reference(param, arg)
+			result = (canonical(func['return_type'] or 'void'), None)
 		elif kind == 'tile': result = ('tile', None)
 		elif kind == 'glyph': result = ('glyph', None)
 		elif kind == 'list': result = ('list', None)
@@ -201,6 +201,9 @@ class TypeChecker:
 			elif kind in ('assignment', 'update'):
 				target = self.expr(node['target'])
 				self.check_mutable(node['target'])
+				part = node['target']
+				if part.get('access') in ('lo', 'hi') and not (part['base']['kind'] == 'name' or (part['base']['kind'] == 'index' and part['base']['base'].get('inferred_type') == 'arr')):
+					self.fail(part, 'byte assignment requires a variable or array element')
 				if kind == 'assignment':
 					value = self.expr(node['value'])
 					self.require(target, value, node['value'])

@@ -872,22 +872,39 @@ display_text("Hello", 10, 5)
 display_text('A', 10, 5)
 ```
 
-## Built-in Functions and Libraries
+## 16-bit byte accessors
 
-WhizLang includes a set of built-in functions associated with certain data types, as well as libraries that provide additional functionality for common tasks.
-
-EXAMPLE:
-
-```whizlang
-str hello = "Hello World!"
-u8 hello_length = hello[len] ; hello_length is now 12
-```
+Use `[lo]` and `[hi]` to access the low and high bytes of a `u16`, `s16`, or `p16` value.
+Each accessor has type `u8` and exposes the raw little-endian representation. For `p16` this
+means the encoded fixed-point bytes, without a numeric conversion.
 
 ```whizlang
 u16 value = $3456
-u8 hi = high_byte(value)   ; hi is now $34
-u8 lo = low_byte(value)    ; lo is now $56
+u8 high = value[hi]   ; $34
+u8 low = value[lo]     ; $56
+value[hi] = $12        ; value is now $1256
 ```
+
+The accessors also work on 16-bit expressions and array elements; an expression or index is
+evaluated once per access. A byte of a mutable variable or array element can be assigned or used
+with compound assignment, and `@value[hi]` gives its address. Bytes of constants and temporary
+expression results cannot be assigned. `lo` and `hi` are contextual: when indexing an array,
+they can still name ordinary index variables.
+
+Inside `asm(...)`, use the same notation for a named 16-bit variable or constant:
+
+```whizlang
+asm(
+    lda value[lo]      ; load the low byte from its RAM slot
+    sta $000
+    lda value[hi]
+    sta $001
+)
+```
+
+For a constant, the accessor supplies the byte value as an assembler operand; use `#` when an
+immediate value is needed. For a variable, the accessor supplies the address of its byte. Inline
+assembly does not evaluate arbitrary WhizLang expressions or dynamic array indexes.
 
 
 # Assembly

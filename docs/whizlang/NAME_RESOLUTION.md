@@ -9,11 +9,12 @@ python3 src/whizlang/semantic.py src/whizlang/lib/bios_calls.wl
 The output is JSON with source locations, symbol identifiers on declarations and references, and
 candidate symbol identifiers on calls. Names are case insensitive. The pass collects ordinary
 variables globally, associates parameters with their function, and restricts loop iterators and
-`temp` names to their blocks. Record and named bitfield members are resolved against their owner.
+`temp` names to their blocks. Named bitfield members are resolved against their owner.
 It reports duplicate declarations, duplicate function signatures (including type aliases), unknown
 names and fields, and function calls with an unknown name or incompatible argument count.
-`low_byte` and `high_byte` are recognized built-ins. In an array or string index, `len` denotes
-the prefix byte instead of a variable lookup.
+In an array or string index, `len` denotes the prefix byte instead of a variable lookup. The
+contextual indexes `lo` and `hi` select bytes on 16-bit values; on arrays they remain ordinary
+index-variable names.
 
 This pass collects global declarations before resolving uses, including forward references. It
 retains all overloads with the requested argument count; selecting an overload by argument type is

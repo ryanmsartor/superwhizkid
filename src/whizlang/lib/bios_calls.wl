@@ -8,6 +8,23 @@ const u8 MAX_TEXT_LENGTH = 32
 arr u8 _glyph_descriptor = [0]
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; $F000 - draw_bios_logo()
+
+;( This is used on some title screens, and writes a
+    32x8-pixel area of the framebuffer, starting at pixel
+    column 64 and framebuffer row 140, on both display
+    planes. The artwork stamped comes from inside the BIOS
+    itself, and for UMC and Bit BIOSes, it says {c}BIT. On
+    the SWK BIOS, it says SWK*.
+)
+
+func void draw_bios_logo():
+    asm(
+        jsr $F000
+    )
+endfunc
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; $F003, $F006, $F009 - wait_n_irqs()
 
 ; wait for (at least) n IRQs, between 0 and 255.
@@ -50,13 +67,10 @@ func void _draw_glyph_run( u16 descriptor_address,
                            u8 dest_x,
                            u8 dest_y
                         ):
-    t u8 low = low_byte(descriptor_address)
-    t u8 high = high_byte(descriptor_address)
-
     asm(
-        lda low
+        lda descriptor_address[lo]
         sta $000
-        lda high
+        lda descriptor_address[hi]
         sta $001
         ldx dest_x
         ldy dest_y
@@ -96,3 +110,42 @@ func void display_text( c8 character,
 endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; F015 - display_tile(), etc.
+
+
+;(
+- start_x is in pixels; $F015 uses start_x >> 3 as the
+    first byte column. start_y is the starting row.
+- width is a pixel extent, converted to byte columns with
+    width >> 3; height is a row count. A resulting zero
+    column count--or a zero height--means 256 iterations,
+    not an empty copy.
+- Each plane's source is column-major, with columns x
+    height bytes. The call overwrites both VRAM planes
+    and uses the cached LCD-control value at $015.
+)
+func void _two_plane_bitmap_copy( u8 start_x,            ; X
+                                 u8 start_y,             ; Y
+                                 u8 width,               ; $01C
+                                 u8 height,              ; $01D
+                                 u16 plane_zero_pointer, ; $000-$001
+                                 u16 plane_one_pointer   ; $002-$003
+                             ):
+    asm(
+        ldx start_x
+        ldy start_y
+        lda width
+        sta $01C
+        lda height
+        sta $01D
+        lda plane_zero_pointer[lo]
+        sta $000
+        lda plane_zero_pointer[hi]
+        sta $001
+        lda plane_one_pointer[lo]
+        sta $002
+        lda plane_one_pointer[hi]
+        sta $003
+        jsr $F015
+    )
+endfunc

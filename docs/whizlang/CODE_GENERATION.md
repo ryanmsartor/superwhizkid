@@ -78,11 +78,13 @@ character values, selected
 8-bit and 16-bit arithmetic expressions and assignments, signed and unsigned comparisons,
 short-circuit logical expressions, conditionals, `while` and `for` loops, 8-bit and 16-bit compound
 arithmetic assignments,
-functions, returns, `low_byte` and
-`high_byte`, and inline assembly. Inline assembly is emitted in ca65 syntax; in operands, names of
+functions, returns, `[lo]` and `[hi]` byte accessors, and inline assembly. Inline assembly is emitted in ca65 syntax; in operands, names of
 visible WhizLang variables are replaced with their allocated RAM addresses. Numeric and character
 constants are substituted as values: `#` in the assembly operand selects immediate addressing,
-while omitting it uses the value as an address or other assembler operand. Literal and integer
+while omitting it uses the value as an address or other assembler operand. For a named 16-bit
+variable, `value[lo]` and `value[hi]` in assembly operands refer to the addresses of its low and
+high bytes. For a 16-bit constant, they substitute the corresponding byte value; assembly `#`
+still selects immediate addressing. Literal and integer
 arithmetic constant expressions are supported, with the result represented at the declared width.
 Address-taken scalar constants, constant tiles and glyphs, and referenced constant arrays are emitted
 once in ROM, with
