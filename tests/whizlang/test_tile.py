@@ -34,7 +34,7 @@ class TileTests(unittest.TestCase):
 		source = (f'const tile frozen = {PATTERN}\nconst tile alias = frozen\n'
 			'const tile blank = [00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]\n'
 			f'tile sprite = {PATTERN}\ntile duplicate = frozen\ntile target = {PATTERN}\n'
-			f'struct player = [tile art = {PATTERN}]\ntile snapshot = player[art]\n'
+			f'tile art = {PATTERN}\ntile snapshot = art\n'
 			'func void report(u16 ptr):\n asm(\n lda ptr\n sta $000\n lda ptr+1\n sta $001\n'
 			+ read_bytes + ')\nendfunc\n'
 			'func void clear(tile image):\n image = blank\nendfunc\n'
@@ -44,7 +44,7 @@ class TileTests(unittest.TestCase):
 			' asm(\n lda before\n sta $00B\n jsr $F009\n lda after\n sta $00B\n jsr $F009\n)\nendfunc\n'
 			'target = sprite\ncopy(sprite, sprite)\nreport(@sprite)\nreport(@frozen)\nreport(@duplicate)\n'
 			'report(@target)\nreport(@alias)\ninspect(frozen)\nshow(4, sprite, 9)\nreport(@sprite)\n'
-			'report(@snapshot)\nplayer[art] = blank\nsnapshot = player[art]\nreport(@snapshot)\n')
+			'report(@snapshot)\nart = blank\nsnapshot = art\nreport(@snapshot)\n')
 		tree, _ = analyze_tree(parse(source))
 		assembly = generate(tree)
 		self.assertEqual(assembly, generate(tree))

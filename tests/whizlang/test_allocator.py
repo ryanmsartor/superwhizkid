@@ -107,13 +107,12 @@ class AllocatorTests(unittest.TestCase):
 		self.assertEqual((text['category'], text['size']), ('parameter', 2))
 		self.assertNotIn('MAX_TEXT_LENGTH', [e['name'] for e in entries])
 
-	def test_example_record_layout(self):
-		entries, _ = allocate((ROOT / 'src/whizlang/examples/example1.wl').read_text())
-		player = next(e for e in entries if e['name'] == 'player')
-		fields = [e for e in entries if e.get('parent') == player['symbol']]
-		self.assertEqual(player['size'], 12)
-		self.assertEqual([(e['name'], e['address'] - player['address']) for e in fields],
-			[('name', 0), ('score', 8), ('x_pos', 9), ('y_pos', 10), ('cur_health', 11)])
+	def test_example_variables(self):
+		source = (ROOT / 'src/whizlang/examples/example1.wl').read_text()
+		entries, _ = allocate(source + '\nasm(\n lda player_score\n lda player_cur_health\n)\n')
+		by_name = {entry['name']: entry for entry in entries}
+		self.assertEqual(by_name['player_score']['size'], 1)
+		self.assertEqual(by_name['player_cur_health']['size'], 1)
 
 	def test_zero_page_and_nonoverlap(self):
 		entries, _ = allocate('u8 normal = 1\nzp u16 ptr = 2\nt zp u8 count = 0\nasm(\n lda normal\n lda ptr\n lda count\n)\n')

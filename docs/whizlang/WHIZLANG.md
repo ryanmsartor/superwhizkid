@@ -229,7 +229,6 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 |------|---------|-------------|---------|
 | `arr`  | `a`, `array` | Length-prefixed sequence of elements of the same type | `arr u8 numbers = [1, 2, 3]` |
 | `str`  | `s`, `string` | Length-prefixed sequence of F012-selector-encoded `c8` values | `str name = "Hello"` |
-| `struct`  | `dict`, `d` | Fixed record of named fields with compile-time-known types and offsets | `struct playerStats = [u8 health = 100, p16 speed = 50.5, str name = "Alice"]` |
 | `glyph` | — | One-bit 8×8 image stored as eight bytes | `glyph icon = [10000001 01000010 00100100 00011000 00011000 00100100 01000010 10000001]` |
 | `tile`  | `t128` | A sequence of 16 bytes, which can be represented using eight eight-digit quartal numbers | `tile pattern_a = [ 30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123 ]` |
 
@@ -346,7 +345,7 @@ fixed cartridge-font selector layout; it does not accept an arbitrary `@glyph` p
 
 The `arr` type represents a sequence of elements of the same type, stored as `[length][element 0][element 1]...`. The one-byte prefix contains the number of elements, not the number of payload bytes, and supports 0–255 elements. Arrays have fixed storage determined at declaration. `numbers[len]` accesses the prefix as a `u8`; numeric indexing starts at zero and skips the prefix. For multi-byte elements, the payload uses each element's full storage size. `@numbers` addresses the prefix byte. A `const` array of scalar elements uses this same layout in ROM; its elements must be constant expressions and its storage is emitted when referenced.
 
-`len` is contextual: inside an array or string index it selects the prefix, even if a variable named `len` exists. A struct field named `len` retains its usual meaning. The prefix can be written directly; doing so does not resize the allocated storage, so the program must keep the value within the available capacity.
+`len` is contextual: inside an array or string index it selects the prefix, even if a variable named `len` exists. The prefix can be written directly; doing so does not resize the allocated storage, so the program must keep the value within the available capacity.
 
 EXAMPLE:
 
@@ -764,8 +763,7 @@ when the caller supplies a constant in ROM. A WhizLang assignment to a parameter
 caller's mutable value. The compiler follows WhizLang calls to identify parameter writes and rejects
 passing a constant to a function that may write it. An explicit `const tile` or `const glyph`
 parameter additionally rejects writes in the function itself. Inline assembly and raw numeric
-addresses remain opaque to this checking. A graphic argument can be a named value, struct field,
-array element, or graphic returned by a function; references cannot currently be declared as
+addresses remain opaque to this checking. A graphic argument can be a named value, array element, or graphic returned by a function; references cannot currently be declared as
 independent variables. Assigning through a graphic parameter temporarily uses eight or 16 stack bytes. In inline
 assembly, a graphic parameter name denotes its two-byte address slot; use `@image` in WhizLang to
 obtain the referred-to address.

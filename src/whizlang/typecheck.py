@@ -93,8 +93,8 @@ class TypeChecker:
 			self.fail(node, f"cannot use {actual[0]} as {expected[0]}")
 
 	def require_reference(self, param, arg):
-		if arg['kind'] not in ('name', 'call') and not (arg['kind'] == 'index' and (arg.get('access') == 'field' or arg['base'].get('inferred_type') == 'arr')):
-			self.fail(arg, 'reference argument must be a named value, struct field, array element, or graphic return value')
+		if arg['kind'] not in ('name', 'call') and not (arg['kind'] == 'index' and arg['base'].get('inferred_type') == 'arr'):
+			self.fail(arg, 'reference argument must be a named value, array element, or graphic return value')
 
 	def expr(self, node):
 		kind = node['kind']
@@ -182,10 +182,6 @@ class TypeChecker:
 			if target[0] == 'arr':
 				if len(value['items']) > 255: self.fail(value, 'array exceeds 255 elements')
 				for item in value['items']: self.require((target[1], None), self.expr(item), item)
-			elif target[0] == 'struct':
-				for item in value['items']:
-					if item['kind'] != 'declaration': self.fail(item, 'struct initializer requires fields')
-					self.initializer(item)
 			elif target[0] == 'f8':
 				for item in value['items']:
 					if item['kind'] != 'named_value': self.fail(item, 'bitfield initializer requires named bits')
@@ -286,7 +282,7 @@ class TypeChecker:
 
 		for symbol, function in functions.items():
 			parameters = {p['symbol']: i for i, p in enumerate(function['parameters'])
-				if canonical(p['type']) in ('str', 'arr', 'struct', 'tile', 'glyph')}
+				if canonical(p['type']) in ('str', 'arr', 'tile', 'glyph')}
 			for item in walk(function['body']):
 				if item.get('kind') in ('assignment', 'update'):
 					root = root_symbol(item['target'])
@@ -297,7 +293,7 @@ class TypeChecker:
 			changed = False
 			for symbol, function in functions.items():
 				parameters = {p['symbol']: i for i, p in enumerate(function['parameters'])
-					if canonical(p['type']) in ('str', 'arr', 'struct', 'tile', 'glyph')}
+					if canonical(p['type']) in ('str', 'arr', 'tile', 'glyph')}
 				for item in walk(function['body']):
 					if item.get('kind') != 'call': continue
 					for index in effects.get(item['callee'].get('symbol'), ()):

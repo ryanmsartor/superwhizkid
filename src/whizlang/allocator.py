@@ -141,10 +141,6 @@ class Allocator:
 				self.fail(node, f"array '{node['name']}' requires an initializer to determine its size")
 			if len(value['items']) > 255: self.fail(node, 'array exceeds 255 elements')
 			return 1 + len(value['items']) * SIZES[element]
-		if type_name == 'struct':
-			if not value or value['kind'] != 'list' or not value['items']:
-				self.fail(node, f"struct '{node['name']}' requires fields to determine its size")
-			return sum(self.size(field) for field in value['items'])
 		self.fail(node, f"unsupported storage type '{type_name}'")
 
 	def collect(self, body):
@@ -158,7 +154,7 @@ class Allocator:
 				for param in node['parameters']:
 					if param.get('unused'): continue
 					kind_name = canonical(param['type'])
-					if param.get('reference') or kind_name in ('str', 'arr', 'struct'):
+					if param.get('reference') or kind_name in ('str', 'arr'):
 						size = 2
 					else:
 						size = self.size(param)
@@ -190,15 +186,7 @@ class Allocator:
 		value = node.get('value')
 		if not value or value['kind'] != 'list': return
 		type_name = canonical(node['type'])
-		if type_name == 'struct':
-			offset = 0
-			for field in value['items']:
-				size = self.size(field)
-				self.entries.append({'name': field['name'], 'symbol': field['symbol'], 'category': 'field',
-					'address': address + offset, 'size': size, 'parent': parent, 'location': field['location']})
-				self.add_fields(field, address + offset, field['symbol'])
-				offset += size
-		elif type_name == 'f8':
+		if type_name == 'f8':
 			if len(value['items']) > 8: self.fail(node, 'bitfield exceeds eight named bits')
 			for bit, field in enumerate(value['items']):
 				self.entries.append({'name': field['name'], 'symbol': field['symbol'], 'category': 'bit',

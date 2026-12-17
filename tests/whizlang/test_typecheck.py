@@ -34,8 +34,6 @@ class TypeAnalysisTests(unittest.TestCase):
 			'const arr u8 values = [1]\nvalues[0] = 2\n',
 			'const str text = "AB"\ntext[len] = 0\n',
 			'const f8 flags = [jump = 1]\nflags[jump] = 0\n',
-			'struct player = [const u8 health = 1]\nplayer[health] = 2\n',
-			'const struct player = [arr u8 values = [1]]\nplayer[values][0] = 2\n',
 		):
 			with self.subTest(source=source), self.assertRaisesRegex(SemanticError, 'cannot modify constant'):
 				analyze(source)

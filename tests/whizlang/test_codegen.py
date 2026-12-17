@@ -65,13 +65,11 @@ class CodegenTests(unittest.TestCase):
 			('for idx in 0..257:\nendfor\n', 'range bound is outside'),
 			('for idx in -1..2:\nendfor\n', 'range bound is outside'),
 			('arr u16 values = [1000]\nfor item in values:\nendfor\n', 'array elements must be one byte'),
-			('struct group = [arr u16 data = [1000]]\nfor item in group[data]:\nendfor\n', 'array elements must be one byte'),
 			('f8 flags = [jump = 1]\nu8 value = flags[8]\n', 'bit index must be between 0 and 7'),
 			('f8 flags = [jump = 1]\nu16 idx = 1\nu8 value = flags[idx]\n', 'dynamic bit index must be an 8-bit value'),
-			('struct group = [const u8 value = 1]\n', 'constant struct fields are not supported yet'),
 		):
 			with self.subTest(source=source), self.assertRaisesRegex(CodegenError, message):
-				tree, _ = analyze_tree(parse(source + ('asm(\n lda value\n)\n' if 'u8 value =' in source else 'asm(\n lda group\n)\n' if source.startswith('struct group = [const') else '')))
+				tree, _ = analyze_tree(parse(source + ('asm(\n lda value\n)\n' if 'u8 value =' in source else '')))
 				generate(tree)
 
 	def test_constant_collection_cannot_be_written(self):

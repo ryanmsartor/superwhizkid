@@ -19,7 +19,7 @@ class ParseError(ValueError):
 	"""A syntax error with its source location."""
 
 
-TYPES = set('a arr array b1 b8 bool byte c8 char char8 d dict f8 field fixed fixed8 fp fp8 glyph long p8 p16 point point8 s s8 s16 sbyte sint slong str string struct sword t128 tile u8 u16 uint void word'.split())
+TYPES = set('a arr array b1 b8 bool byte c8 char char8 f8 field fixed fixed8 fp fp8 glyph long p8 p16 point point8 s s8 s16 sbyte sint slong str string sword t128 tile u8 u16 uint void word'.split())
 MODIFIERS = {'const': 'const', 'zp': 'zeropage', 'zeropage': 'zeropage',
 	'temp': 'temp', 't': 'temp', 'local': 'temp', 'scratch': 'temp'}
 PRECEDENCE = {'||': 1, '&&': 2, '==': 3, '!=': 3, '<>': 3, '<': 3, '>': 3, '<=': 3, '>=': 3, '+': 4, '-': 4, '*': 5, '/': 5, '%': 5}
@@ -315,7 +315,7 @@ class Parser:
 					self.newlines()
 					items.append({'kind': 'named_value', 'name': name, 'value': self.expression()})
 				else:
-					items.append(self.declaration() if self.token.text.lower() in TYPES or self.token.text.lower() in MODIFIERS else self.expression())
+					items.append(self.expression())
 				if not self.accept(',') and self.token.kind != TokenType.NEWLINE and self.token.text != ']':
 					self.error("expected ',' or newline")
 				self.newlines()

@@ -21,7 +21,7 @@ ALIASES = {'byte': 'u8', 'uint': 'u8', 'sbyte': 's8', 'sint': 's8',
 	'char': 'c8', 'char8': 'c8', 'bool': 'b8', 'field': 'f8',
 	'fixed8': 'p8', 'fp8': 'p8', 'point8': 'p8', 'fixed': 'p16',
 	'fp': 'p16', 'point': 'p16', 'a': 'arr', 'array': 'arr',
-	's': 'str', 'string': 'str', 'd': 'struct', 'dict': 'struct', 't128': 'tile'}
+	's': 'str', 'string': 'str', 't128': 'tile'}
 BUILTINS = {'low_byte': 1, 'high_byte': 1}
 
 
@@ -98,10 +98,10 @@ class Resolver:
 			if (base is None or canonical(base['type']) in ('str', 'arr')) and index['kind'] == 'name' and index['name'].lower() == 'len':
 				node['access'] = 'length'
 				return {'type': 'u8'}
-			if base and canonical(base['type']) in ('struct', 'f8') and index['kind'] == 'name':
+			if base and canonical(base['type']) == 'f8' and index['kind'] == 'name':
 				field = base.get('_fields', {}).get(index['name'].lower())
 				if field is None:
-					if canonical(base['type']) == 'f8' and self.lookup(index['name'], scopes) is not None:
+					if self.lookup(index['name'], scopes) is not None:
 						self.expression(index, scopes)
 						return None
 					self.fail(index, f"unknown field '{index['name']}' in '{base['name']}'")
@@ -136,9 +136,7 @@ class Resolver:
 			self.expression(node['operand'], scopes)
 		elif kind == 'list':
 			for item in node['items']:
-				if item['kind'] == 'declaration':
-					self.expression(item['value'], scopes)
-				elif item['kind'] == 'named_value':
+				if item['kind'] == 'named_value':
 					self.expression(item['value'], scopes)
 				else:
 					self.expression(item, scopes)
@@ -146,14 +144,11 @@ class Resolver:
 
 	def fields(self, node):
 		value = node['value']
-		if canonical(node['type']) not in ('struct', 'f8') or not value or value['kind'] != 'list':
+		if canonical(node['type']) != 'f8' or not value or value['kind'] != 'list':
 			return
 		fields = {}
 		for item in value['items']:
-			if item['kind'] == 'declaration':
-				self.declare(fields, item, 'field')
-				self.fields(item)
-			elif canonical(node['type']) == 'f8' and item['kind'] == 'named_value':
+			if item['kind'] == 'named_value':
 				item['type'] = 'b1'
 				item.setdefault('location', node['location'])
 				self.declare(fields, item, 'field')

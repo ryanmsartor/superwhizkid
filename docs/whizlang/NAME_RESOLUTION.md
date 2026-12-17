@@ -13,7 +13,7 @@ variables globally, associates parameters with their function, and restricts loo
 It reports duplicate declarations, duplicate function signatures (including type aliases), unknown
 names and fields, and function calls with an unknown name or incompatible argument count.
 `low_byte` and `high_byte` are recognized built-ins. In an array or string index, `len` denotes
-the prefix byte instead of a variable lookup; record fields named `len` retain their normal meaning.
+the prefix byte instead of a variable lookup.
 
 This pass collects global declarations before resolving uses, including forward references. It
 retains all overloads with the requested argument count; selecting an overload by argument type is

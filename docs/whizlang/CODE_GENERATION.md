@@ -47,8 +47,8 @@ convention; the scratch allocation is internal to the generator and is not shown
 allocator command.
 
 Other supported constructs are limited to those needed by this path: 8-bit and 16-bit scalar variables, scalar-array
-literal initialization, indexed reads and writes to scalar arrays and strings, initialized structs
-and their fields, RAM and ROM tile and glyph values, named and numeric bitfield access, literal integer and
+literal initialization, indexed reads and writes to scalar arrays and strings, RAM and ROM tile and
+glyph values, named and numeric bitfield access, literal integer and
 character values, selected
 8-bit and 16-bit arithmetic expressions and assignments, signed and unsigned comparisons,
 short-circuit logical expressions, conditionals, `while` and `for` loops, 8-bit and 16-bit compound
@@ -79,9 +79,7 @@ Literal conditions and branches are not generally folded by this pass.
 
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
 particular, collection loops over multi-byte elements,
-constant struct fields, adding bit names after declaration, and signed/fixed-point mixed
-comparisons are not implemented. Struct parameters do not yet
-carry a field layout for field access.
+adding bit names after declaration, and signed/fixed-point mixed comparisons are not implemented.
 Literal indexes into locally declared collections are checked at compile time. Dynamic indexes and
 indexes through collection parameters have no runtime bounds check; callers must keep them within
 the allocated capacity. The analyzer rejects known writes through parameters that receive a ROM string literal or constant,

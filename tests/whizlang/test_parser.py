@@ -27,7 +27,8 @@ class ParserTests(unittest.TestCase):
 	def test_example(self):
 		program = parse((ROOT / 'src/whizlang/examples/example1.wl').read_text())
 		self.assertEqual(program['body'][0]['type'], 'u8')
-		self.assertEqual(program['body'][3]['body'][1]['kind'], 'while')
+		main = next(node for node in program['body'] if node.get('kind') == 'function' and node['name'] == 'main')
+		self.assertEqual(main['body'][1]['kind'], 'while')
 
 	def test_else_and_return_value(self):
 		program = parse('func u8 check(u8 value):\nif value:\nreturn 1\nelse:\nreturn 0\nfi\nendfunc\n')
@@ -39,6 +40,13 @@ class ParserTests(unittest.TestCase):
 			'if 1:\nreturn\nendwhile\n', 'if 1:\nelse:\nelse:\nfi\n'):
 			with self.subTest(source=source), self.assertRaises(ParseError):
 				parse(source)
+
+	def test_removed_struct_spellings_are_identifiers(self):
+		for word in ('struct', 'dict', 'd'):
+			with self.subTest(word=word):
+				program = parse(f'u8 {word} = 1\n{word} += 1\n')
+				self.assertEqual(program['body'][0]['name'], word)
+				with self.assertRaises(ParseError): parse(f'{word} player = [u8 score = 1]\n')
 
 	def test_for_ranges_and_collection(self):
 		program = parse('for idx in 0..5:\nfor item in numbers:\nitem++\ndone\nendfor\n')

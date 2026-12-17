@@ -79,7 +79,7 @@ class Generator:
 		def needs_graphic_snapshot(value):
 			if isinstance(value, dict):
 				target = value.get('target', {})
-				return (value.get('kind') == 'assignment' and target.get('kind') == 'index' and target.get('access') != 'field' and target.get('inferred_type') in ('tile', 'glyph')) or any(needs_graphic_snapshot(v) for v in value.values())
+				return (value.get('kind') == 'assignment' and target.get('kind') == 'index' and target.get('inferred_type') in ('tile', 'glyph')) or any(needs_graphic_snapshot(v) for v in value.values())
 			if isinstance(value, list): return any(needs_graphic_snapshot(v) for v in value)
 			return False
 		self.graphic_snapshot = None
@@ -219,11 +219,7 @@ class Generator:
 			self.index_pointer(node)
 			self.emit(f'\tlda ${self.scratch + byte:02X}')
 			return
-		if node['kind'] == 'index' and node['base'].get('inferred_type') == 'struct':
-			addr = self.address(node['index'])
-			self.emit(f'\tlda #${(addr >> (8 * byte)) & 255:02X}')
-			return
-		if node['kind'] != 'name': self.fail(node, 'expected a named compound value, field, or string literal')
+		if node['kind'] != 'name': self.fail(node, 'expected a named compound value or string literal')
 		decl = self.symbols[node['symbol']]
 		if decl.get('reference'):
 			self.emit(f'\tlda ${self.address(node) + byte:04X}')
@@ -236,7 +232,7 @@ class Generator:
 			self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
 			return
 		addr = self.address(node)
-		if decl in self.parameters and canonical(decl['type']) in ('str', 'arr', 'struct'):
+		if decl in self.parameters and canonical(decl['type']) in ('str', 'arr'):
 			self.emit(f'\tlda ${addr + byte:04X}')
 		else:
 			self.emit(f'\tlda #${(addr >> (8 * byte)) & 255:02X}')
@@ -406,7 +402,7 @@ class Generator:
 		params = function['parameters']
 		for arg, param in zip(node['arguments'], params):
 			type_name = canonical(param['type'])
-			size = 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr', 'struct') else 1
+			size = 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr') else 1
 			if param.get('reference'):
 				self.load_address_word(arg)
 				self.emit('\tpha', '\ttxa', '\tpha')
@@ -424,13 +420,13 @@ class Generator:
 				self.emit('\tpha', '\ttxa', '\tpha')
 				continue
 			for byte in range(size):
-				if type_name in ('str', 'arr', 'struct'): self.load_address(arg, byte)
+				if type_name in ('str', 'arr'): self.load_address(arg, byte)
 				elif byte and arg.get('conversion', {}).get('kind') == 'zero_extend': self.emit('\tlda #$00')
 				else: self.arithmetic_load(arg, byte, type_name)
 				self.emit('\tpha')
 		for param in reversed(params):
 			type_name = canonical(param['type'])
-			size = 2 if param.get('reference') else SIZES[type_name] if type_name in ('tile', 'glyph') else 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr', 'struct') else 1
+			size = 2 if param.get('reference') else SIZES[type_name] if type_name in ('tile', 'glyph') else 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr') else 1
 			for byte in reversed(range(size)):
 				self.emit('\tpla')
 				if not param.get('unused'): self.emit(f'\tsta ${self.address(param) + byte:04X}')
@@ -454,15 +450,8 @@ class Generator:
 	def index_pointer(self, node, writing=False):
 		"""Evaluate a collection index once and put its effective address in scratch."""
 		base = node['base']
-		if base.get('inferred_type') == 'struct':
-			addr = self.address(node['index'])
-			self.emit(f'\tlda #${addr & 255:02X}', f'\tsta ${self.scratch:02X}',
-				f'\tlda #${addr >> 8:02X}', f'\tsta ${self.scratch + 1:02X}')
-			return
 		if base['kind'] == 'name': decl = self.symbols[base['symbol']]
-		elif base['kind'] == 'index' and base['base'].get('inferred_type') == 'struct':
-			decl = self.symbols[base['index']['symbol']]
-		else: self.fail(node, 'indexing requires a named array, string, or struct field')
+		else: self.fail(node, 'indexing requires a named array or string')
 		kind = canonical(decl['type'])
 		if kind not in ('arr', 'str'): self.fail(node, 'only array and string indexing is supported')
 		if writing and decl.get('constant'): self.fail(node, 'cannot write to a constant collection')
@@ -499,9 +488,7 @@ class Generator:
 	def bit_address(self, node):
 		base = node['base']
 		if base['kind'] == 'name': return self.address(base)
-		if base['kind'] == 'index' and base['base'].get('inferred_type') == 'struct':
-			return self.address(base['index'])
-		self.fail(node, 'bitfield must be a named value or struct field')
+		self.fail(node, 'bitfield must be a named value')
 
 	def bit_mask(self, node):
 		index = node['index']
@@ -939,8 +926,6 @@ class Generator:
 					self.fail(iterable, 'for loop requires a range, array, string, or literal list')
 				if iterable['kind'] == 'name':
 					decl = self.symbols[iterable['symbol']]
-				elif iterable['kind'] == 'index' and iterable['base'].get('inferred_type') == 'struct':
-					decl = self.symbols[iterable['index']['symbol']]
 				else: decl = None
 				if decl and canonical(decl['type']) == 'arr' and SIZES.get(canonical(decl['element_type'])) != 1:
 					self.fail(iterable, 'for loop array elements must be one byte')
@@ -971,11 +956,7 @@ class Generator:
 			if node['constant'] or node['value'] is None: return
 			decl_type = canonical(node['type'])
 			value = node['value']
-			if decl_type == 'struct' and value['kind'] == 'list':
-				for field in value['items']:
-					if field['constant']: self.fail(field, 'constant struct fields are not supported yet')
-					self.statement(field)
-			elif decl_type == 'f8' and value['kind'] == 'list':
+			if decl_type == 'f8' and value['kind'] == 'list':
 				self.emit('\tlda #$00', f'\tsta ${self.address(node):04X}')
 				for bit, field in enumerate(value['items']):
 					skip = self.label('bit_init_skip')
@@ -1032,9 +1013,7 @@ class Generator:
 						self.copy_graphic_to_reference(node['value'], target, target_type)
 						return
 					if target['kind'] == 'name': address = self.address(target)
-					elif target['kind'] == 'index' and target['base'].get('inferred_type') == 'struct':
-						address = self.address(target['index'])
-					else: self.fail(target, f'{target_type} assignment requires a named value or struct field')
+					else: self.fail(target, f'{target_type} assignment requires a named value')
 					self.copy_graphic(node['value'], address, target_type)
 				elif node['target']['kind'] == 'index' and node['target']['base'].get('inferred_type') == 'f8':
 					self.store_bit(node['target'], node['value'])

@@ -63,12 +63,12 @@ class GlyphTests(unittest.TestCase):
 				generate(tree)
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
-	def test_ram_rom_copy_fields_and_reference_parameter(self):
+	def test_ram_rom_copy_and_reference_parameter(self):
 		read_bytes = ''.join(f' ldy #${i:02X}\n lda ($000),y\n sta $00B\n jsr $F009\n' for i in range(8))
 		source = (f'const glyph frozen = {VISUAL}\nconst glyph alias = frozen\n'
 			'const glyph blank = [00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]\n'
 			f'glyph sprite = {PATTERN}\nglyph duplicate = frozen\nglyph target = {PATTERN}\n'
-			f'struct player = [glyph art = {PATTERN}]\nglyph snapshot = player[art]\n'
+			f'glyph art = {PATTERN}\nglyph snapshot = art\n'
 			'func void report(u16 ptr):\n asm(\n lda ptr\n sta $000\n lda ptr+1\n sta $001\n'
 			+ read_bytes + ')\nendfunc\n'
 			'func void clear(glyph image):\n image = blank\nendfunc\n'
@@ -77,7 +77,7 @@ class GlyphTests(unittest.TestCase):
 			' asm(\n lda before\n sta $00B\n jsr $F009\n lda after\n sta $00B\n jsr $F009\n)\nendfunc\n'
 			'target = sprite\nreport(@sprite)\nreport(@frozen)\nreport(@duplicate)\n'
 			'report(@target)\nreport(@alias)\ninspect(frozen)\nshow(4, sprite, 9)\nreport(@sprite)\n'
-			'report(@snapshot)\nplayer[art] = blank\nsnapshot = player[art]\nreport(@snapshot)\n')
+			'report(@snapshot)\nart = blank\nsnapshot = art\nreport(@snapshot)\n')
 		tree, _ = analyze_tree(parse(source))
 		assembly = generate(tree)
 		self.assertEqual(assembly, generate(tree))

@@ -63,21 +63,19 @@ The command runs parsing, name resolution, and type analysis, then prints a JSON
 Addresses in the command's JSON map are physical RAM offsets in the `address` field, written as
 `$`-prefixed, four-digit hexadecimal strings. The Python allocator API returns integer addresses
 for arithmetic. The map identifies each allocation
-by its resolved symbol; struct fields share the containing allocation and include its symbol as
-`parent`. Named bitfield entries have a `field_index` corresponding to bit positions from least to most
+by its resolved symbol. Named bitfield entries have a `field_index` corresponding to bit positions from least to most
 significant. The map covers RAM; constants stored in ROM are omitted.
 
 After removing unreachable functions and unreferenced declarations, the allocator places `zp`
 declarations first, then uses remaining zero page for other variables
 when they fit, followed by general RAM.
 Each object must fit contiguously within one candidate range. It sizes primitive values and tiles
-directly, arrays from their initializer plus one length byte, strings from their literal length plus the prefix,
-and structs by packing their fields in declaration order. It reports a source location when a
+directly, arrays from their initializer plus one length byte, and strings from their literal length plus the prefix. It reports a source location when a
 size cannot be determined or a suitable contiguous block is unavailable. No temporary storage is
 reused except for same-named temporary declarations, which share storage as specified by the
 language; those declarations must have equal sizes. Loop iterators receive one byte each.
 
-Referenced scalar parameters use static slots, while referenced `str`, `arr`, `struct`, `tile`,
+Referenced scalar parameters use static slots, while referenced `str`, `arr`, `tile`,
 and `glyph` parameters use two-byte address slots. Unused parameters require no slots, though their arguments
 are still evaluated. Parameters belonging to different functions may overlap when the resolved call graph
 shows neither function can run while the other is active. Parameters of the same function and of

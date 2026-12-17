@@ -58,8 +58,6 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `char` | Type alias | Alternative for `c8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `char8` | Type alias | Alternative for `c8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `const` | Declaration keyword | Declares a compile-time constant. | [Variables and Constants](WHIZLANG.md#variables-and-constants) |
-| `d` | Type alias | Alternative spelling for `struct`. | [Compound Types](WHIZLANG.md#compound-types) |
-| `dict` | Type alias | Alternative spelling for `struct`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `display_text` | BIOS library function | Overloaded F012 wrapper for a `str` or one `c8` glyph. | [F012 BIOS library symbols](#f012-bios-library-symbols) |
 | `done` | Control-flow keyword | Ends the active `while` or `for` loop. | [while Loop](WHIZLANG.md#while-loop), [for Loop](WHIZLANG.md#for-loop) |
 | `elif` | Control-flow keyword | Begins an additional condition after `if` or a previous `elif`. | [if Statement](WHIZLANG.md#if-statement) |
@@ -101,7 +99,6 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `slong` | Type alias | Alternative for `s16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `str` | Compound type | Length-prefixed sequence of F012-selector-encoded `c8` values. | [Compound Types](WHIZLANG.md#compound-types), [str Type](WHIZLANG.md#str-type) |
 | `string` | Type alias | Alternative for `str`. | [Compound Types](WHIZLANG.md#compound-types) |
-| `struct` | Compound type | Fixed record of named fields with compile-time-known types and offsets. | [Compound Types](WHIZLANG.md#compound-types) |
 | `sword` | Type alias | Alternative for `s16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `t` | Keyword alias | Alternative spelling for `temp`; declares a temporary variable. | [Temporary Variables](WHIZLANG.md#temporary-variables) |
 | `temp` | Declaration keyword | Declares a variable intended for block-local use; same-named temporary variables in separate blocks share storage. | [Temporary Variables](WHIZLANG.md#temporary-variables) |

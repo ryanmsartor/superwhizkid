@@ -135,8 +135,7 @@ def optimize(tree):
 		if value['kind'] == 'list':
 			result = []
 			for item in value['items']:
-				if item['kind'] == 'declaration': result.extend(effects(item.get('value'), canonical(item['type'])))
-				elif item['kind'] == 'named_value': result.extend(effects(item['value'], 'b8'))
+				if item['kind'] == 'named_value': result.extend(effects(item['value'], 'b8'))
 				else: result.extend(effects(item, type_name))
 			return result
 		if has_effect(value): return [{'kind': 'discard', 'value': value, 'type': type_name, 'location': value.get('location', {})}]
