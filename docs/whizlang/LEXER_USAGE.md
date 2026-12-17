@@ -25,7 +25,9 @@ skipped.
 
 Inside a glyph literal, each unprefixed row is returned as a `GLYPH_ROW` token. Its `text` retains
 the original `0`, `1`, `.`, and `#` characters; its `value` normalizes them to binary digits.
-`%`-prefixed binary rows remain `BINARY_INTEGER` tokens.
+`%`-prefixed binary rows remain `BINARY_INTEGER` tokens. Tile rows are returned as `TILE_ROW`
+tokens; their `text` retains the original `0`–`3` digits and dots, while `value` replaces dots
+with zeroes.
 
 An `asm(...)` block is returned as one `ASM_BLOCK` token. Its `text` contains the complete block;
 its `value` contains the raw body between the outer parentheses. The lexer preserves assembly

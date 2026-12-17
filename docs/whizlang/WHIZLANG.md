@@ -235,7 +235,8 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 ### `tile` Type
 
 A `tile` is an 8×8, four-level pixel image stored in 16 bytes. Its literal has eight rows of
-eight quartal digits, ordered top to bottom and left to right. Each digit is a two-bit pixel value:
+eight pixels, ordered top to bottom and left to right. Use `0`, `1`, `2`, or `3` for each pixel;
+`.` is an alternate spelling for `0` and can be mixed with the digits. Each value is a two-bit pixel:
 bit 0 belongs to plane 0 and bit 1 belongs to plane 1. Within each plane byte, bit 7 is the
 leftmost pixel. The normal LCD plane weights make `0` the least activated level and `3` the most;
 the LCD plane-swap setting exchanges the relative weights of `1` and `2`.
@@ -252,13 +253,13 @@ or assigning a tile from another tile copies all 16 bytes.
 
 ```whizlang
 const tile icon = [
-    01230123
-    10000000
-    20000000
-    30000000
-    00000001
-    00000002
-    00000003
+    .123.123
+    1.......
+    2.......
+    3.......
+    .......1
+    .......2
+    .......3
     33333333
 ]
 tile working_icon = icon

@@ -32,6 +32,7 @@ class TokenType(str, Enum):
 	HEX_INTEGER = "HEX_INTEGER"
 	BINARY_INTEGER = "BINARY_INTEGER"
 	GLYPH_ROW = "GLYPH_ROW"
+	TILE_ROW = "TILE_ROW"
 	CHARACTER = "CHARACTER"
 	STRING = "STRING"
 	OPERATOR = "OPERATOR"
@@ -147,10 +148,12 @@ class Lexer:
 		self.line = 1
 		self.column = 1
 		self.raise_errors = raise_errors
-		self._glyph_stage = 0
-		self._glyph_array_stage = 0
-		self._glyph_array_depth = 0
-		self._glyph_array_item = False
+		self._graphic_stage = 0
+		self._graphic_type = None
+		self._graphic_array_type = None
+		self._graphic_array_stage = 0
+		self._graphic_array_depth = 0
+		self._graphic_array_item = False
 		self._previous_token = None
 
 	def lex(self) -> list[Token]:
@@ -171,41 +174,44 @@ class Lexer:
 
 	def next_token(self) -> Token:
 		token = self._next_token()
-		if self._glyph_array_stage == 4:
-			if token.text == ']': self._glyph_array_stage = 3
-		elif self._glyph_array_stage == 3:
+		if self._graphic_array_stage == 4:
+			if token.text == ']': self._graphic_array_stage = 3
+		elif self._graphic_array_stage == 3:
 			if token.text == '[':
-				if self._glyph_array_depth == 0 and self._glyph_array_item:
-					self._glyph_array_stage = 4
-					self._glyph_stage = 3
-				else: self._glyph_array_depth += 1
-				self._glyph_array_item = False
+				if self._graphic_array_depth == 0 and self._graphic_array_item:
+					self._graphic_array_stage = 4
+					self._graphic_stage = 3
+					self._graphic_type = self._graphic_array_type
+				else: self._graphic_array_depth += 1
+				self._graphic_array_item = False
 			elif token.text == ']':
-				if self._glyph_array_depth: self._glyph_array_depth -= 1
-				else: self._glyph_array_stage = 0
-			elif self._glyph_array_depth == 0:
-				self._glyph_array_item = token.text == ',' or token.kind is TokenType.NEWLINE
-		elif self._glyph_array_stage == 2:
+				if self._graphic_array_depth: self._graphic_array_depth -= 1
+				else: self._graphic_array_stage = 0
+			elif self._graphic_array_depth == 0:
+				self._graphic_array_item = token.text == ',' or token.kind is TokenType.NEWLINE
+		elif self._graphic_array_stage == 2:
 			if token.text == '[':
-				self._glyph_array_stage = 3
-				self._glyph_array_item = True
-			else: self._glyph_array_stage = 0
-		elif self._glyph_array_stage == 1:
-			if token.text == '=': self._glyph_array_stage = 2
-			elif token.kind is TokenType.NEWLINE or token.text in ('(', ')', ':', ','): self._glyph_array_stage = 0
-		elif token.kind is TokenType.KEYWORD and token.text.lower() == 'glyph' and self._previous_token in ('arr', 'array', 'a'):
-			self._glyph_array_stage = 1
-		if self._glyph_stage == 3:
-			if token.text == ']': self._glyph_stage = 0
+				self._graphic_array_stage = 3
+				self._graphic_array_item = True
+			else: self._graphic_array_stage = 0
+		elif self._graphic_array_stage == 1:
+			if token.text == '=': self._graphic_array_stage = 2
+			elif token.kind is TokenType.NEWLINE or token.text in ('(', ')', ':', ','): self._graphic_array_stage = 0
+		elif token.kind is TokenType.KEYWORD and token.text.lower() in ('glyph', 'tile', 't128') and self._previous_token in ('arr', 'array', 'a'):
+			self._graphic_array_stage = 1
+			self._graphic_array_type = 'glyph' if token.text.lower() == 'glyph' else 'tile'
+		if self._graphic_stage == 3:
+			if token.text == ']': self._graphic_stage = 0
 		elif token.kind is TokenType.NEWLINE:
-			self._glyph_stage = 0
-		elif self._glyph_stage == 2:
-			self._glyph_stage = 3 if token.text == '[' else 0
-		elif self._glyph_stage == 1:
-			if token.text == '=': self._glyph_stage = 2
-			elif token.text in ('(', ')', ':', ','): self._glyph_stage = 0
-		elif token.kind is TokenType.KEYWORD and token.text.lower() == 'glyph' and self._previous_token not in ('arr', 'array', 'a'):
-			self._glyph_stage = 1
+			self._graphic_stage = 0
+		elif self._graphic_stage == 2:
+			self._graphic_stage = 3 if token.text == '[' else 0
+		elif self._graphic_stage == 1:
+			if token.text == '=': self._graphic_stage = 2
+			elif token.text in ('(', ')', ':', ','): self._graphic_stage = 0
+		elif token.kind is TokenType.KEYWORD and token.text.lower() in ('glyph', 'tile', 't128') and self._previous_token not in ('arr', 'array', 'a'):
+			self._graphic_stage = 1
+			self._graphic_type = 'glyph' if token.text.lower() == 'glyph' else 'tile'
 		if token.kind is not TokenType.NEWLINE: self._previous_token = token.text.lower()
 		else: self._previous_token = None
 		return token
@@ -213,12 +219,14 @@ class Lexer:
 	def _next_token(self) -> Token:
 		while self.position < self.length:
 			char = self.source[self.position]
-			if self._glyph_stage == 3 and char in '01.#':
+			row_chars = '01.#' if self._graphic_type == 'glyph' else '0123.'
+			if self._graphic_stage == 3 and char in row_chars:
 				line, column, offset = self.line, self.column, self.position
 				start = self.position
-				while self.position < self.length and self.source[self.position] in '01.#': self._advance()
+				while self.position < self.length and self.source[self.position] in row_chars: self._advance()
 				text = self.source[start:self.position]
-				return Token(TokenType.GLYPH_ROW, text, line, column, offset, text.translate(str.maketrans('.#', '01')))
+				kind = TokenType.GLYPH_ROW if self._graphic_type == 'glyph' else TokenType.TILE_ROW
+				return Token(kind, text, line, column, offset, text.translate(str.maketrans('.#', '01')))
 
 			if char in " \t\f\v":
 				self._advance()

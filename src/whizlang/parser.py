@@ -263,9 +263,10 @@ class Parser:
 		self.newlines()
 		while not self.accept(']'):
 			token = self.token
-			if token.kind != TokenType.INTEGER or len(token.text) != 8 or any(c not in '0123' for c in token.text):
-				self.error('expected eight quartal digits in tile row')
-			rows.append(token.text)
+			row = token.value if token.kind == TokenType.TILE_ROW else token.text
+			if token.kind not in (TokenType.TILE_ROW, TokenType.INTEGER) or len(row) != 8 or any(c not in '0123' for c in row):
+				self.error('expected eight tile pixels using 0-3 or dots')
+			rows.append(row)
 			self.pos += 1
 			self.newlines()
 		if len(rows) != 8:

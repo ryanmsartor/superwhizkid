@@ -8,16 +8,31 @@ import unittest
 from pathlib import Path
 
 from src.whizlang.codegen import CodegenError, generate
-from src.whizlang.parser import parse
+from src.whizlang.parser import ParseError, parse
 from src.whizlang.typecheck import analyze_tree
 
 ROOT = Path(__file__).resolve().parents[2]
 PATTERN = '[01230123 10000000 20000000 30000000 00000001 00000002 00000003 33333333]'
+VISUAL = '[.1230123 1....... 2....... 3....... .......1 .......2 .......3 33333333]'
 EXPECTED = [0x55, 0x80, 0x00, 0x80, 0x01, 0x00, 0x01, 0xFF,
 	0x33, 0x00, 0x80, 0x80, 0x00, 0x01, 0x01, 0xFF]
 
 
 class TileTests(unittest.TestCase):
+	def test_dots_match_zero_in_tiles_and_arrays(self):
+		source = (f't128 picture = {VISUAL}\nconst arr tile icons = [{VISUAL}]\n'
+			'arr t128 copies = [icons[0], ' + VISUAL + ']\n')
+		tree, _ = analyze_tree(parse(source))
+		numeric, _ = analyze_tree(parse(f'tile picture = {PATTERN}\n'))
+		rows = numeric['body'][0]['value']['rows']
+		self.assertEqual(tree['body'][0]['value']['rows'], rows)
+		self.assertEqual(tree['body'][1]['value']['items'][0]['rows'], rows)
+		self.assertEqual(tree['body'][2]['value']['items'][1]['rows'], rows)
+		for bad in ('[....... ' + '........ ' * 7 + ']', '[...4.... ' + '........ ' * 7 + ']',
+			'[#....... ' + '........ ' * 7 + ']'):
+			with self.subTest(bad=bad), self.assertRaises((ParseError, ValueError)):
+				parse('tile picture = ' + bad + '\n')
+
 	def test_constant_tile_requires_a_constant_initializer(self):
 		for source, message in (
 			(f'tile mutable = {PATTERN}\nconst tile solid = mutable\nu16 ptr = @solid\n', 'requires a constant tile'),
@@ -33,7 +48,7 @@ class TileTests(unittest.TestCase):
 		read_bytes = ''.join(f' ldy #${i:02X}\n lda ($000),y\n sta $00B\n jsr $F009\n' for i in range(16))
 		source = (f'const tile frozen = {PATTERN}\nconst tile alias = frozen\n'
 			'const tile blank = [00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]\n'
-			f'tile sprite = {PATTERN}\ntile duplicate = frozen\ntile target = {PATTERN}\n'
+			f'tile sprite = {VISUAL}\ntile duplicate = frozen\ntile target = {PATTERN}\n'
 			f'tile art = {PATTERN}\ntile snapshot = art\n'
 			'func void report(u16 ptr):\n asm(\n lda ptr\n sta $000\n lda ptr+1\n sta $001\n'
 			+ read_bytes + ')\nendfunc\n'

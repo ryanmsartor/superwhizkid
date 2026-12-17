@@ -14,7 +14,7 @@ the standard library directory and the main source file's directory as described
 It handles the constructs used by `example1.wl` and `bios_calls.wl`, including typed arrays,
 function parameters, conditionals, returns, and opaque assembly blocks. It also accepts list literals,
 unary expressions, call arguments, range and collection `for` loops, increment and decrement,
-named bitfield initializers, tile rows, and multiline block headers and parenthesized expressions.
+named bitfield initializers, tile rows (including `.` for zero pixels), and multiline block headers and parenthesized expressions.
 Declaration modifiers `const`,
 `zp`/`zeropage`, and `temp`/`t`/`local`/`scratch` require an explicit data type. A function
 without an explicit return type is accepted for compatibility with the example; its meaning has
