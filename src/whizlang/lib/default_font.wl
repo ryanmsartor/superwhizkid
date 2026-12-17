@@ -1,6 +1,9 @@
 ; Copyright (c) 2026 Ry
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; Derived from the project standalone 5x6 menu glyphs; lowercase uses uppercase shapes.
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;           Default font library for WhizLang           ;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 const glyph font_space @ ' ' = [
     ........

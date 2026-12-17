@@ -362,6 +362,60 @@ measurements take precedence where they conflict with an emulator.
 Gamate-specific clocking and channel routing continue to come from Kevtris's physical measurements:
 the PSG runs at 4.433 MHz / 4; channel A goes left, B right, and C to both sides.
 
+The AY-3-8910 manual defines registers 14 and 15 as general-purpose I/O ports, with direction
+controlled by register 7. Their physical connections and use on the Gamate have not been established
+by the project; do not infer that they are disconnected. The core currently stores writes to registers
+14 and 15 but models no external port connections, masks register 7 to its six sound-mixer bits,
+and returns open-bus behavior for reads from the mapped AY range. These are implementation policies,
+not verified physical port behavior. Cartridge execution can reveal observed accesses, but cannot
+by itself establish the electrical wiring or behavior of unexercised hardware.
+
+### AY I/O-port access audit in the cartridge catalog
+
+- Source and status: local read-only cartridge collection and user-supplied UMC/NCR BIOS, executed
+  as black boxes in Superwhizkid. This is an emulator-based execution experiment, not a physical
+  measurement of AY port connections. Cartridge instruction classes were classified locally; no
+  commercial ROM/BIOS bytes or register-write values were retained.
+- Scope: all 62 cartridge images, including 4-in-1, each ran for 2,000 post-entry frames twice: once
+  with all controls released and once with the standard controller-cycle schedule. Its 15 events
+  start at frames `80, 120, 160, 200, 240, 280, 320, 400, 460, 500, 540, 580, 700, 800, 840`,
+  using masks `$01, $02, $04, $08, $10, $20, $40, $80, $11, $18, $21, $28, $40, $10, $20`
+  and durations `12, 12, 12, 12, 12, 12, 60, 20, 12, 12, 12, 12, 60, 12, 20`; the same schedule
+  repeats 1,000 frames later. Masks are active-high in the diagnostic schedule. All 124 runs reached
+  frame 2,000 without unsupported opcodes; every input run recorded pressed controller reads. No
+  external link traffic was supplied. Startup activity before cartridge entry is excluded.
+- Method: a temporary diagnostic runner watched reads and writes to every address in `$4000-$43FF`
+  whose low nibble is `$E` or `$F`. It counted register, access direction, CPU dummy-read status,
+  owner, and first post-entry frame/address/PC; it did not record data values. Synthetic direct and
+  mirrored read/write checks validated the watcher, and a 100-frame Bomb Blaster comparison matched
+  the normal runner's reported execution output. All write counts independently matched the core's
+  per-register write counters after subtracting boot counts. A 12-run follow-up of the six affected
+  titles under the same two schedules recorded derived cartridge instruction classes for every hit.
+
+| Campaign | R14 writes | R15 writes | R14 ordinary / dummy reads | R15 ordinary / dummy reads |
+| --- | ---: | ---: | ---: | ---: |
+| No input | 3 | 10 | 0 / 1 | 0 / 8 |
+| Controller cycle | 22 | 27 | 0 / 13 | 0 / 18 |
+
+All accesses were attributed to cartridge instruction PCs; no BIOS-owned accesses were observed
+within these post-entry windows. Writes by title are shown as R14/R15 counts:
+
+| Cartridge | No input | Controller cycle | Observed cartridge write sites |
+| --- | ---: | ---: | --- |
+| Kung-Fu Fighter | 1 / 1 | 3 / 3 | Direct writes at `$9C4B` / `$9C4E` to `$400E` / `$400F`. |
+| Marauder | 1 / 0 | 1 / 0 | Indexed store at `$C11A` writes `$400E`. |
+| Mighty Tank | 0 / 0 | 10 / 10 | Indexed store at `$AF4F` writes `$400E` / `$400F`. |
+| Pharaoh Revenger | 0 / 8 | 0 / 6 | Indexed store at `$DA4C` writes `$403F`, a register-15 mirror in the core. |
+| Tough Guy | 1 / 1 | 6 / 6 | Direct writes at `$80F9` / `$80FC` to `$400E` / `$400F`. |
+| Vindicators | 0 / 0 | 2 / 2 | Indexed store at `$AF84` writes `$400E` / `$400F`. |
+
+All observed reads were the modeled NMOS CPU's discarded reads associated with those indexed
+stores; they are not evidence of a program consuming port input. The direct stores are genuine CPU
+writes, but their purpose and the physical effect of the port pins were not established. No writes
+were observed in the other 56 images during these schedules. These bounded results do not prove that
+other game paths never access the registers, or whether the physical Gamate connects the AY ports.
+The current implementation remains unchanged pending physical or other independent evidence.
+
 ### Audio Output core option
 
 - Source basis: Kevtris's measured Gamate channel routing recorded above. No additional emulator

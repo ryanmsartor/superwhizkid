@@ -1,3 +1,6 @@
+; Copyright (c) 2026 Ry
+; SPDX-License-Identifier: GPL-2.0-or-later
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;            BIOS calls library for WhizLang            ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
