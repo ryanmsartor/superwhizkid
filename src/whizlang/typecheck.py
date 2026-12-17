@@ -93,8 +93,8 @@ class TypeChecker:
 			self.fail(node, f"cannot use {actual[0]} as {expected[0]}")
 
 	def require_reference(self, param, arg):
-		if arg['kind'] != 'name' and not (arg['kind'] == 'index' and (arg.get('access') == 'field' or arg['base'].get('inferred_type') == 'arr')):
-			self.fail(arg, 'reference argument must be a named value, struct field, or array element')
+		if arg['kind'] not in ('name', 'call') and not (arg['kind'] == 'index' and (arg.get('access') == 'field' or arg['base'].get('inferred_type') == 'arr')):
+			self.fail(arg, 'reference argument must be a named value, struct field, array element, or graphic return value')
 
 	def expr(self, node):
 		kind = node['kind']

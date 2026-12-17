@@ -36,6 +36,20 @@ class Generator:
 		entries = allocator.allocate(tree)
 		self.addresses = {e['symbol']: e['address'] for e in entries}
 		self.bits = {e['symbol']: e['field_index'] for e in entries if e['category'] == 'bit'}
+		self.graphic_results = {}
+		def allocate_graphic_results(value, discard=False):
+			if isinstance(value, dict):
+				if value.get('kind') == 'call' and value.get('inferred_type') in ('tile', 'glyph') and not discard:
+					type_name = value['inferred_type']
+					entry = {'name': 'graphic call result', 'symbol': 'graphic_result_' + str(len(self.graphic_results)),
+						'modifiers': [], 'location': value.get('location', {'line': 1, 'column': 1})}
+					self.graphic_results[id(value)] = allocator.place(entry, SIZES[type_name], 'internal')['address']
+				for key, child in value.items():
+					ignored = (value.get('kind') == 'expression_statement' and key == 'expression') or (value.get('kind') == 'discard' and key == 'value')
+					allocate_graphic_results(child, ignored)
+			elif isinstance(value, list):
+				for child in value: allocate_graphic_results(child)
+		allocate_graphic_results(tree)
 		self.loop_state = {}
 		def allocate_loops(value):
 			if isinstance(value, dict):
@@ -228,7 +242,14 @@ class Generator:
 			self.emit(f'\tlda #${(addr >> (8 * byte)) & 255:02X}')
 
 	def load_address_word(self, node):
-		if node['kind'] == 'index' and node['base'].get('inferred_type') == 'arr':
+		if node['kind'] == 'call' and node.get('inferred_type') in ('tile', 'glyph'):
+			self.call(node)
+			address = self.graphic_results[id(node)]
+			self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
+			for byte in range(SIZES[node['inferred_type']]):
+				self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y', f'\tsta ${address + byte:04X}')
+			self.emit(f'\tlda #${address & 255:02X}', f'\tldx #${address >> 8:02X}')
+		elif node['kind'] == 'index' and node['base'].get('inferred_type') == 'arr':
 			self.index_pointer(node)
 			self.emit(f'\tlda ${self.scratch:02X}', f'\tldx ${self.scratch + 1:02X}')
 		else:
@@ -1048,10 +1069,11 @@ class Generator:
 		elif kind == 'asm': self.assembly(node)
 		elif kind == 'return':
 			if self.return_label is None: self.fail(node, 'return outside function')
-			if self.return_type not in ('void', 'u8', 's8', 'p8', 'c8', 'b8', 'f8', 'u16', 's16', 'p16'):
+			if self.return_type not in ('void', 'u8', 's8', 'p8', 'c8', 'b8', 'f8', 'u16', 's16', 'p16', 'tile', 'glyph'):
 				self.fail(node, 'only scalar return values are supported yet')
 			if node['value'] is not None:
-				if self.return_type in ('u16', 's16', 'p16'): self.load_word(node['value'], self.return_type)
+				if self.return_type in ('tile', 'glyph'): self.load_address_word(node['value'])
+				elif self.return_type in ('u16', 's16', 'p16'): self.load_word(node['value'], self.return_type)
 				else: self.arithmetic_load(node['value'], 0, self.return_type)
 			self.emit(f'\tjmp {self.return_label}')
 		elif kind == 'if':

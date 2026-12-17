@@ -249,7 +249,7 @@ it is not a claim about a universal commercial cartridge graphics format. See th
 [BIOS runtime API](../bios/BIOS_RUNTIME_API_ANALYSIS.md) and [video hardware](../VIDEO_HARDWARE.md).
 
 Mutable tiles occupy 16 bytes of RAM; constant tiles are stored in ROM when referenced. Initializing
-or assigning a tile from another tile copies all 16 bytes. Tile return values are not yet supported.
+or assigning a tile from another tile copies all 16 bytes.
 
 ```whizlang
 const tile icon = [
@@ -288,7 +288,6 @@ glyph working_icon = icon
 
 Mutable glyphs occupy eight RAM bytes; constant glyphs are stored in ROM when referenced.
 Initialization and assignment copy all eight bytes, and `@working_icon` points to the first row.
-Glyph return values are not yet supported.
 
 Arrays of tiles and glyphs have the same one-byte element count prefix as other arrays, followed
 by contiguous 16-byte tiles or eight-byte glyphs. Elements can be named values or inline literals;
@@ -765,11 +764,27 @@ when the caller supplies a constant in ROM. A WhizLang assignment to a parameter
 caller's mutable value. The compiler follows WhizLang calls to identify parameter writes and rejects
 passing a constant to a function that may write it. An explicit `const tile` or `const glyph`
 parameter additionally rejects writes in the function itself. Inline assembly and raw numeric
-addresses remain opaque to this checking. A referenced argument must be a named tile or glyph, or a
-struct field; references cannot currently be declared as independent variables or returned as typed
-values. Assigning through a graphic parameter temporarily uses eight or 16 stack bytes. In inline
+addresses remain opaque to this checking. A graphic argument can be a named value, struct field,
+array element, or graphic returned by a function; references cannot currently be declared as
+independent variables. Assigning through a graphic parameter temporarily uses eight or 16 stack bytes. In inline
 assembly, a graphic parameter name denotes its two-byte address slot; use `@image` in WhizLang to
 obtain the referred-to address.
+
+A function may return a `tile` or `glyph` by value. The returned graphic is copied into a
+compiler-managed temporary, so later calls or changes to the original cannot change that result.
+It can initialize or be assigned to a graphic, initialize an array element, or be passed directly
+to another function. If that function modifies its parameter, it modifies the temporary rather
+than the original value. Each used graphic call site reserves 16 bytes for a tile or eight bytes
+for a glyph in RAM; ignored return values need no such temporary.
+
+```whizlang
+func glyph choose_icon(u8 index):
+    return icons[index]
+endfunc
+
+glyph selected = choose_icon(0)
+draw(choose_icon(1))
+```
 
 Functions may call other functions. Direct or indirect recursion is a compile-time error, including
 recursive cycles involving overloaded functions. The compiler checks calls after selecting the
@@ -781,7 +796,9 @@ parameter's address makes its slot exclusive. See the [allocation and interrupt 
 
 WhizLang functions do not promise to preserve CPU registers across calls. The compiler is
 responsible for keeping live WhizLang values available across a call. Generated functions return
-8-bit scalar values in A, and 16-bit scalar values with the low byte in A and the high byte in X. BIOS wrappers supply each
+8-bit scalar values in A, and 16-bit scalar values with the low byte in A and the high byte in X.
+Graphic returns use A and X to pass the source address to the caller, which copies the value before
+it can be overwritten. BIOS wrappers supply each
 service's required register and RAM inputs explicitly. Interrupt callbacks follow the separate
 [interrupt convention](MEMORY_ALLOCATION.md#interrupt-convention).
 

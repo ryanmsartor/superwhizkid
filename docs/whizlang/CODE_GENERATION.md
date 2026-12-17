@@ -39,7 +39,9 @@ convention](MEMORY_ALLOCATION.md) for address-taking and inline-assembly restric
 Arguments are evaluated and temporarily pushed before being copied into those slots. The generator
 reserves an additional two-byte zero-page scratch area and uses the CPU stack for expression and
 argument evaluation. Scalar functions return an 8-bit result in A, or a 16-bit result with the low
-byte in A and the high byte in X. Programs with arithmetic expressions or compound assignments also reserve 13 bytes of arithmetic scratch; programs with indexing reserve two additional bytes. Each range loop reserves two bytes and each
+byte in A and the high byte in X. A tile or glyph return uses A and X for the source address;
+the caller immediately copies the value into a private eight- or 16-byte RAM buffer for each used
+graphic call site. Ignored results do not require a buffer. Programs with arithmetic expressions or compound assignments also reserve 13 bytes of arithmetic scratch; programs with indexing reserve two additional bytes. Each range loop reserves two bytes and each
 collection loop four bytes of private loop state. Callers must provision stack depth and follow the documented interrupt
 convention; the scratch allocation is internal to the generator and is not shown by the standalone
 allocator command.
@@ -76,7 +78,7 @@ macros, and potentially arbitrary RAM access cause conservative retention of aff
 Literal conditions and branches are not generally folded by this pass.
 
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
-particular, tile and glyph return values, collection loops over multi-byte elements,
+particular, collection loops over multi-byte elements,
 constant struct fields, adding bit names after declaration, and signed/fixed-point mixed
 comparisons are not implemented. Struct parameters do not yet
 carry a field layout for field access.
