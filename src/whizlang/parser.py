@@ -81,8 +81,8 @@ class Parser:
 			if self.token.text.lower() == 'import':
 				start = self.token
 				self.pos += 1
-				if self.token.kind != TokenType.STRING:
-					self.error('expected quoted import path')
+				if self.token.kind not in (TokenType.STRING, TokenType.IMPORT_PATH):
+					self.error('expected import path')
 				path = self.token.value
 				self.pos += 1
 				self.line_end()
@@ -417,10 +417,9 @@ def parse_file(path):
 				loc = node['location']
 				if not requested or Path(requested).is_absolute():
 					raise ParseError(f"{filename}:{loc['line']}:{loc['column']}: import path must be relative")
-				if requested.startswith(('./', '../')):
-					candidates = [main_path.parent / requested]
-				else:
-					candidates = [library / requested, main_path.parent / requested]
+				roots = [main_path.parent] if requested.startswith(('./', '../')) else [library, main_path.parent]
+				names = [requested] if requested.endswith('.wl') else [requested, requested + '.wl']
+				candidates = [root / name for root in roots for name in names]
 				target = next((candidate for candidate in candidates if candidate.is_file()), None)
 				if target is None:
 					raise ParseError(f"{filename}:{loc['line']}:{loc['column']}: import not found: {requested!r}")

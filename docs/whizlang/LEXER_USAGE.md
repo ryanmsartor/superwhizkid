@@ -23,6 +23,9 @@ or other token-specific value. The command prints `text` and `value` with Python
 line breaks and escape characters remain visible. Comments and non-newline whitespace are
 skipped.
 
+An unquoted path following `import` is returned as a single `IMPORT_PATH` token, including
+slashes, dots, and hyphens. A quoted import path remains a `STRING` token.
+
 Inside a glyph literal, each unprefixed row is returned as a `GLYPH_ROW` token. Its `text` retains
 the original `0`, `1`, `.`, and `#` characters; its `value` normalizes them to binary digits.
 `%`-prefixed binary rows remain `BINARY_INTEGER` tokens. Tile rows are returned as `TILE_ROW`

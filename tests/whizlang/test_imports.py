@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from src.whizlang.lexer import Lexer, TokenType
 from src.whizlang.parser import ParseError, parse, parse_file
 from src.whizlang.semantic import SemanticError, resolve
 from src.whizlang.typecheck import analyze_tree
@@ -42,6 +43,45 @@ class ImportTests(unittest.TestCase):
 			tree = resolve(parse_file(main))
 			self.assertEqual([n['name'] for n in tree['body']], ['base', 'library_value', 'score'])
 			self.assertEqual(tree['body'][0]['location']['source'], str(root / 'dep.wl'))
+
+	def test_quoted_unquoted_and_optional_extension(self):
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'sub-dir').mkdir()
+			(root / 'sub-dir' / 'helpers.wl').write_text('const u8 imported = 7\n')
+			main = root / 'main.wl'
+			for path in ('"./sub-dir/helpers.wl"', '"./sub-dir/helpers"',
+					'./sub-dir/helpers.wl', './sub-dir/helpers'):
+				with self.subTest(path=path):
+					main.write_text('import ' + path + ' ; comment\nu8 value = imported\n')
+					tree, _ = analyze_tree(parse_file(main))
+					self.assertEqual([node['name'] for node in tree['body']], ['imported', 'value'])
+			main.write_text('import ./sub-dir/helpers\nimport "./sub-dir/helpers.wl"\n')
+			self.assertEqual(len(parse_file(main)['body']), 1)
+			(root / 'file with spaces.wl').write_text('u8 spaced = 1\n')
+			main.write_text('import "./file with spaces"\n')
+			self.assertEqual(parse_file(main)['body'][0]['name'], 'spaced')
+			(root / 'bare').write_text('u8 exact = 1\n')
+			(root / 'bare.wl').write_text('u8 suffixed = 1\n')
+			main.write_text('import ./bare\n')
+			self.assertEqual(parse_file(main)['body'][0]['name'], 'exact')
+			(root / 'bios_calls').write_text('u8 shadow = 1\n')
+			main.write_text('import bios_calls\n')
+			self.assertNotIn('shadow', [n.get('name') for n in parse_file(main)['body']])
+
+	def test_import_path_tokens(self):
+		tokens = Lexer('import ./sub-dir/file123.wl\nimport "audio"\n').lex()
+		self.assertEqual(tokens[1].kind, TokenType.IMPORT_PATH)
+		self.assertEqual(tokens[1].value, './sub-dir/file123.wl')
+		self.assertEqual(tokens[4].kind, TokenType.STRING)
+
+	def test_unquoted_import_diagnostics(self):
+		for source in ('import\n', 'import name extra\n', 'import ./bad@name\n'):
+			with self.subTest(source=source), self.assertRaises(ParseError): parse(source)
+		with tempfile.TemporaryDirectory() as directory:
+			main = Path(directory) / 'main.wl'
+			main.write_text('import /absolute/path\n')
+			with self.assertRaisesRegex(ParseError, 'must be relative'): parse_file(main)
 
 	def test_missing_cycle_and_inline_import(self):
 		with tempfile.TemporaryDirectory() as directory:

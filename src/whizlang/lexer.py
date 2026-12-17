@@ -27,6 +27,7 @@ class TokenType(str, Enum):
 	IDENTIFIER = "IDENTIFIER"
 	KEYWORD = "KEYWORD"
 	ASM_BLOCK = "ASM_BLOCK"
+	IMPORT_PATH = "IMPORT_PATH"
 	INTEGER = "INTEGER"
 	FIXED_POINT = "FIXED_POINT"
 	HEX_INTEGER = "HEX_INTEGER"
@@ -246,6 +247,14 @@ class Lexer:
 					continue
 				self._skip_line_comment()
 				continue
+
+			if self._previous_token == "import" and char not in "\"'":
+				line, column, offset = self.line, self.column, self.position
+				while self.position < self.length and self.source[self.position] not in " \t\f\v\r\n;":
+					self._advance()
+				text = self.source[offset:self.position]
+				valid = all(c.isascii() and (c.isalnum() or c in "_./-") for c in text)
+				return Token(TokenType.IMPORT_PATH if valid else TokenType.INVALID, text, line, column, offset, text)
 
 			if char == "'":
 				return self._quoted_literal(TokenType.CHARACTER)

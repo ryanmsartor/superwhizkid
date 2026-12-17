@@ -157,11 +157,14 @@ Multi-line comments can be created using the `;( ... )` syntax, as shown above. 
 
 # Imports
 
-Use `import` with a quoted path at top level to include another WhizLang source file:
+Use `import` at top level to include another WhizLang source file. Paths may be quoted or
+unquoted, and the `.wl` extension may be omitted:
 
 ```whizlang
-import "bios_calls.wl"
-import "./shared/helpers.wl"
+import bios_calls
+import bios_calls.wl
+import "./shared/helpers"
+import ./shared/helpers.wl
 ```
 
 Imported files are expanded before the importing program, like concatenating their contents at
@@ -170,9 +173,12 @@ resolved file is included once, and a circular import is an error.
 
 For a path without `./` or `../`, WhizLang first searches `src/whizlang/lib/`, then the directory
 of the main source file. A path beginning with `./` or `../` is resolved relative to the main
-source file's directory, including when it appears in an imported file. Paths must be relative;
-write the file extension explicitly. Missing files and malformed imports are errors. Compiler
-diagnostics retain the originating filename and location.
+source file's directory, including when it appears in an imported file. Within each search
+directory, the exact path is tried first; if it does not end in `.wl`, the path with `.wl`
+appended is tried next. Paths must be relative. Unquoted paths may contain ASCII letters, digits,
+underscores, hyphens, dots, and slashes; use quotes for paths containing spaces or other characters.
+Missing files and malformed imports are errors. Compiler diagnostics retain the originating
+filename and location.
 
 # Variables and Constants
 
