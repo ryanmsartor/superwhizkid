@@ -579,6 +579,30 @@ Conversions between different types follow the rules outlined in the table below
 
 
 
+
+### String and 8-bit array conversions
+
+A string can be explicitly converted to an array of `u8`, `s8`, `p8`, `c8`, `b8`, or `f8`,
+and any such array can be converted to a string:
+
+```whizlang
+str text = "Hi"
+arr u8 selectors = text[arr u8]
+str restored = selectors[str]
+```
+
+Each element follows the corresponding `c8` conversion rule above. These are F012 selector
+bytes; no ASCII translation occurs. Conversion to or from a `b8` array canonicalizes each
+Boolean byte. Arrays of 16-bit values, tiles, and glyphs cannot be converted to strings.
+
+A conversion copies the live length and elements into a separate length-prefixed value; it does
+not change the source. Initializing or assigning a named destination converts directly into that
+destination. Elsewhere, including as a function argument, the converted value occupies a temporary
+with capacity equal to the source's capacity. A function may modify this temporary without changing
+the source. A source parameter has unknown capacity, so its conversion reserves capacity for 255
+elements and may fail to compile if there is not enough RAM. Assignments still require the source
+capacity to fit the destination. Constant conversions require constant sources and are stored in ROM.
+
 ## Assignment Statements
 
 Assignment statements in WhizLang are used to assign values to variables. The general syntax is:

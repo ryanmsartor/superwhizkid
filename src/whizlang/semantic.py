@@ -91,7 +91,7 @@ class Resolver:
 			return decl
 		if kind == 'conversion':
 			self.expression(node['value'], scopes)
-			return {'type': node['target_type']}
+			return {'type': node['target_type'], 'element_type': node.get('target_element_type')}
 		if kind == 'index':
 			base = self.expression(node['base'], scopes)
 			index = node['index']

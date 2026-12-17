@@ -86,6 +86,22 @@ class Generator:
 		allocate_loops(tree)
 		self.symbols = {}
 		self.collect(tree)
+		self.collection_conversions = {}
+		def allocate_collection_conversions(value, direct=False):
+			if isinstance(value, dict):
+				if value.get('kind') == 'declaration' and value.get('constant'): return
+				if value.get('collection_conversion') and not direct:
+					source = self.symbols[value['value']['symbol']]
+					capacity = 255 if source['symbol'] in allocator.parameter_functions else allocator.size(source) - 1
+					entry = {'name': 'collection conversion', 'symbol': 'collection_conversion_' + str(len(self.collection_conversions)), 'modifiers': [], 'location': value['location']}
+					address = allocator.place(entry, capacity + 1, 'internal')['address']
+					self.collection_conversions[id(value)] = (address, capacity)
+				for key, child in value.items():
+					is_direct = key == 'value' and value.get('kind') in ('declaration', 'assignment') and isinstance(child, dict) and child.get('collection_conversion')
+					allocate_collection_conversions(child, is_direct)
+			elif isinstance(value, list):
+				for child in value: allocate_collection_conversions(child)
+		allocate_collection_conversions(tree)
 		scratch = {'name': 'compiler scratch', 'symbol': 'internal',
 			'modifiers': ['zeropage'], 'location': {'line': 1, 'column': 1}}
 		self.scratch = allocator.place(scratch, 2, 'internal')['address']
@@ -110,7 +126,7 @@ class Generator:
 			self.graphic_snapshot = allocator.place(scratch, 16, 'internal')['address']
 		def needs_collection_copy(value):
 			if isinstance(value, dict):
-				return (value.get('kind') == 'assignment' and value.get('target', {}).get('inferred_type') in ('arr', 'str')) or (value.get('kind') == 'declaration' and not value.get('constant') and canonical(value.get('type', '')) in ('arr', 'str') and (value.get('value') or {}).get('kind') == 'name') or any(needs_collection_copy(v) for v in value.values())
+				return (value.get('kind') == 'assignment' and value.get('target', {}).get('inferred_type') in ('arr', 'str')) or (value.get('kind') == 'declaration' and not value.get('constant') and canonical(value.get('type', '')) in ('arr', 'str') and (value.get('value') or {}).get('kind') in ('name', 'conversion')) or any(needs_collection_copy(v) for v in value.values())
 			if isinstance(value, list): return any(needs_collection_copy(v) for v in value)
 			return False
 		self.collection_count = None
@@ -195,6 +211,9 @@ class Generator:
 		return [byte for plane in planes for byte in plane]
 
 	def collection_capacity(self, node):
+		if node.get('collection_conversion'):
+			source = self.symbols[node['value']['symbol']]
+			return 255 if source['symbol'] in self.allocator.parameter_functions else self.allocator.size(source) - 1
 		if node['kind'] == 'literal' and node.get('type') == 'string': return len(node['value'])
 		if node['kind'] not in ('name', 'declaration'): self.fail(node, 'collection assignment requires a named value or string literal')
 		decl = self.symbols[node['symbol']]
@@ -209,6 +228,9 @@ class Generator:
 		source_capacity = self.collection_capacity(value)
 		if source_capacity > capacity:
 			self.fail(value, f'collection source capacity {source_capacity} exceeds destination capacity {capacity}')
+		if value.get('collection_conversion'):
+			self.convert_collection(value, self.address(target))
+			return
 		decl = self.symbols[target['symbol']]
 		element = canonical(decl['element_type']) if canonical(decl['type']) == 'arr' else 'c8'
 		if element not in SIZES: self.fail(target, 'unsupported collection element type')
@@ -221,6 +243,20 @@ class Generator:
 		for _ in range(SIZES[element]):
 			self.emit('\tiny', f'\tlda (${self.scratch:02X}),y', f'\tsta ${self.address(target) + 1:04X},x', '\tinx')
 		self.emit(f'\tdec ${self.collection_count:04X}', f'\tjmp {loop}', done + ':')
+
+	def convert_collection(self, node, address=None):
+		"""Materialize a length-prefixed 8-bit collection conversion."""
+		if address is None: address = self.collection_conversions[id(node)][0]
+		self.load_address_word(node['value'])
+		self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}',
+			'\tldy #$00', f'\tlda (${self.scratch:02X}),y', f'\tsta ${address:04X}', '\tldx #$00')
+		loop, done = self.label('collection_convert'), self.label('collection_convert_done')
+		self.emit(loop + ':', f'\tcpx ${address:04X}', f'\tbeq {done}', '\tiny', f'\tlda (${self.scratch:02X}),y')
+		if node['source_element_type'] == 'b8' or node.get('inferred_element_type') == 'b8':
+			zero, ready = self.label('collection_zero'), self.label('collection_ready')
+			self.emit(f'\tbeq {zero}', '\tlda #$01', f'\tjmp {ready}', zero + ':', '\tlda #$00', ready + ':')
+		self.emit(f'\tsta ${address + 1:04X},x', '\tinx', f'\tjmp {loop}', done + ':',
+			f'\tlda #${address & 255:02X}', f'\tldx #${address >> 8:02X}')
 
 	def copy_graphic(self, value, address, type_name):
 		self.load_address_word(value)
@@ -295,10 +331,6 @@ class Generator:
 			self.emit(f'\tlda ${self.address(node) + byte:04X}')
 			return
 		if decl.get('constant'):
-			if canonical(decl['type']) == 'str':
-				_, value = self.constant_collection_value(decl, node)
-				if not value or value['kind'] != 'literal' or value['type'] != 'string': self.fail(node, 'string constant requires a literal')
-				return self.load_address(value, byte)
 			label = self.constant_label(decl, node)
 			self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
 			return
@@ -309,7 +341,9 @@ class Generator:
 			self.emit(f'\tlda #${(addr >> (8 * byte)) & 255:02X}')
 
 	def load_address_word(self, node):
-		if node['kind'] == 'call' and node.get('inferred_type') in ('tile', 'glyph'):
+		if node.get('collection_conversion'):
+			self.convert_collection(node)
+		elif node['kind'] == 'call' and node.get('inferred_type') in ('tile', 'glyph'):
 			self.call(node)
 			address = self.graphic_results[id(node)]
 			self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
@@ -559,9 +593,12 @@ class Generator:
 				self.load_word(arg, type_name)
 				self.emit('\tpha', '\ttxa', '\tpha')
 				continue
+			if type_name in ('str', 'arr'):
+				self.load_address_word(arg)
+				self.emit('\tpha', '\ttxa', '\tpha')
+				continue
 			for byte in range(size):
-				if type_name in ('str', 'arr'): self.load_address(arg, byte)
-				elif byte and arg.get('conversion', {}).get('kind') == 'zero_extend': self.emit('\tlda #$00')
+				if byte and arg.get('conversion', {}).get('kind') == 'zero_extend': self.emit('\tlda #$00')
 				else: self.arithmetic_load(arg, byte, type_name)
 				self.emit('\tpha')
 		for param in reversed(params):
@@ -601,7 +638,11 @@ class Generator:
 				no_carry = self.label('byte_no_carry')
 				self.emit(f'\tinc ${self.scratch:02X}', f'\tbne {no_carry}', f'\tinc ${self.scratch + 1:02X}', no_carry + ':')
 			return
+		converted = bool(base.get('collection_conversion'))
 		if base['kind'] == 'name': decl = self.symbols[base['symbol']]
+		elif converted:
+			if writing: self.fail(node, 'cannot write to a collection conversion')
+			decl = {'type': base['inferred_type'], 'element_type': base.get('inferred_element_type')}
 		else: self.fail(node, 'indexing requires a named array or string')
 		kind = canonical(decl['type'])
 		if kind not in ('arr', 'str'): self.fail(node, 'only array and string indexing is supported')
@@ -620,10 +661,16 @@ class Generator:
 			for _ in range(SIZES[element].bit_length() - 1):
 				self.emit('\tasl a', '\ttay', '\ttxa', '\trol a', '\ttax', '\ttya')
 		self.emit(f'\tsta ${self.index_scratch:04X}', f'\tstx ${self.index_scratch + 1:04X}')
-		self.load_address(base, 0)
-		self.emit('\tclc', f'\tadc ${self.index_scratch:04X}', f'\tsta ${self.scratch:02X}')
-		self.load_address(base, 1)
-		self.emit(f'\tadc ${self.index_scratch + 1:04X}', f'\tsta ${self.scratch + 1:02X}')
+		if converted:
+			self.load_address_word(base)
+			self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}',
+				f'\tlda ${self.scratch:02X}', '\tclc', f'\tadc ${self.index_scratch:04X}', f'\tsta ${self.scratch:02X}',
+				f'\tlda ${self.scratch + 1:02X}', f'\tadc ${self.index_scratch + 1:04X}', f'\tsta ${self.scratch + 1:02X}')
+		else:
+			self.load_address(base, 0)
+			self.emit('\tclc', f'\tadc ${self.index_scratch:04X}', f'\tsta ${self.scratch:02X}')
+			self.load_address(base, 1)
+			self.emit(f'\tadc ${self.index_scratch + 1:04X}', f'\tsta ${self.scratch + 1:02X}')
 		if node.get('access') != 'length':
 			no_carry = self.label('index_no_carry')
 			self.emit(f'\tinc ${self.scratch:02X}', f'\tbne {no_carry}', f'\tinc ${self.scratch + 1:02X}', no_carry + ':')
@@ -703,28 +750,46 @@ class Generator:
 		else: value = self.constant_number(decl, node, active)
 		return value & (0xFFFF if type_name in ('u16', 's16', 'p16') else 0xFF)
 
+	def constant_collection_bytes(self, decl, node, active=None):
+		active = set() if active is None else active
+		if decl['symbol'] in active: self.fail(node, f"circular constant '{decl['name']}'")
+		if not decl.get('constant'): self.fail(node, 'constant collection requires a constant initializer')
+		active.add(decl['symbol'])
+		try:
+			value = decl.get('value')
+			if not value: self.fail(node, 'constant collection requires an initializer')
+			if value['kind'] == 'name': return self.constant_collection_bytes(self.symbols[value['symbol']], node, active)
+			if value.get('collection_conversion'):
+				data = self.constant_collection_bytes(self.symbols[value['value']['symbol']], node, active)
+				if value['source_element_type'] == 'b8' or value.get('inferred_element_type') == 'b8':
+					data = data[:1] + [int(byte != 0) for byte in data[1:]]
+				return data
+			if canonical(decl['type']) == 'str':
+				if value['kind'] != 'literal' or value['type'] != 'string': self.fail(node, 'string constant requires a constant initializer')
+				return [len(value['value'])] + [self.char(char, node) for char in value['value']]
+			element = canonical(decl['element_type'])
+			if element not in SIZES or SIZES[element] not in (1, 2, 8, 16): self.fail(node, 'unsupported constant array element type')
+			if value['kind'] != 'list': self.fail(node, 'constant array requires a list initializer')
+			if len(value['items']) > 255: self.fail(node, 'array exceeds 255 elements')
+			data = [len(value['items'])]
+			for index, item in enumerate(value['items']):
+				if element in ('tile', 'glyph'):
+					data.extend(self.graphic_bytes(item, node, element, {decl['symbol']}))
+				else:
+					scalar = {'name': f"{decl['name']}[{index}]", 'symbol': f"{decl['symbol']}:element:{index}", 'type': element, 'value': item}
+					encoded = self.scalar_constant(scalar, item)
+					data.extend((encoded >> (8 * byte)) & 255 for byte in range(SIZES[element]))
+			return data
+		finally: active.remove(decl['symbol'])
+
 	def constant_label(self, decl, node):
 		symbol = decl['symbol']
 		if symbol not in self.constant_labels:
 			type_name = canonical(decl['type'])
 			if type_name in ('tile', 'glyph'):
 				data = self.graphic_bytes(decl.get('value'), node, type_name, {symbol})
-			elif type_name == 'arr':
-				element = canonical(decl['element_type'])
-				_, value = self.constant_collection_value(decl, node)
-				if element not in SIZES or SIZES[element] not in (1, 2, 8, 16):
-					self.fail(node, 'unsupported constant array element type')
-				if not value or value['kind'] != 'list': self.fail(node, 'constant array requires a list initializer')
-				if len(value['items']) > 255: self.fail(node, 'array exceeds 255 elements')
-				data = [len(value['items'])]
-				for index, item in enumerate(value['items']):
-					if element in ('tile', 'glyph'):
-						data.extend(self.graphic_bytes(item, node, element, {symbol}))
-						continue
-					scalar = {'name': f"{decl['name']}[{index}]", 'symbol': f'{symbol}:element:{index}',
-						'type': element, 'value': item}
-					encoded = self.scalar_constant(scalar, item)
-					data.extend((encoded >> (8 * byte)) & 255 for byte in range(SIZES[element]))
+			elif type_name in ('arr', 'str'):
+				data = self.constant_collection_bytes(decl, node)
 			else:
 				value = self.scalar_constant(decl, node)
 				size = SIZES[type_name]
@@ -806,9 +871,19 @@ class Generator:
 				return (evaluate(value['base']) >> position) & 1
 			if kind == 'index' and value.get('access') is None and value['base']['kind'] == 'name':
 				collection = self.symbols[value['base']['symbol']]
-				if not collection.get('constant') or canonical(collection['type']) != 'arr':
-					self.fail(node, 'constant expression requires a constant array')
+				if not collection.get('constant') or canonical(collection['type']) not in ('arr', 'str'):
+					self.fail(node, 'constant expression requires a constant collection')
+				if canonical(collection['type']) == 'str':
+					data = self.constant_collection_bytes(collection, node)
+					index = evaluate(value['index'])
+					if not 0 <= index < data[0]: self.fail(value, 'collection index is out of bounds')
+					return data[1 + index]
 				_, items = self.constant_collection_value(collection, node)
+				if items and items.get('collection_conversion'):
+					data = self.constant_collection_bytes(collection, node)
+					index = evaluate(value['index'])
+					if not 0 <= index < data[0]: self.fail(value, 'collection index is out of bounds')
+					return data[1 + index]
 				if not items or items['kind'] != 'list': self.fail(node, 'constant array requires a list initializer')
 				index = evaluate(value['index'])
 				if not 0 <= index < len(items['items']): self.fail(value, 'collection index is out of bounds')
@@ -1181,7 +1256,7 @@ class Generator:
 					self.arithmetic_load(field['value'], 0, 'b1')
 					self.emit('\tcmp #$00', f'\tbeq {skip}', f'\tlda ${self.address(node):04X}',
 						f'\tora #${1 << bit:02X}', f'\tsta ${self.address(node):04X}', skip + ':')
-			elif decl_type in ('str', 'arr') and value['kind'] == 'name':
+			elif decl_type in ('str', 'arr') and (value['kind'] == 'name' or value.get('collection_conversion')):
 				self.copy_collection(node, value)
 			elif decl_type == 'str' and value['kind'] == 'literal' and value['type'] == 'string':
 				data = [len(value['value'])] + [self.char(c, value) for c in value['value']]

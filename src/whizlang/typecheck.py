@@ -108,8 +108,20 @@ class TypeChecker:
 			result = self.decl_type(self.symbols[node['symbol']])
 		elif kind == 'conversion':
 			value = node['value']
-			source = self.expr(value)[0]
+			source_type = self.expr(value)
+			source = source_type[0]
 			target = canonical(node['target_type'])
+			if source in ('arr', 'str') or target in ('arr', 'str'):
+				element = canonical(node['target_element_type']) if target == 'arr' else source_type[1]
+				if not ((source == 'str' and target == 'arr') or (source == 'arr' and target == 'str')) or element not in ('u8', 's8', 'p8', 'c8', 'b8', 'f8'):
+					self.fail(node, 'collection conversion requires a string and an array of 8-bit values')
+				if value['kind'] != 'name': self.fail(node, 'collection conversion requires a named value')
+				node['collection_conversion'] = True
+				node['source_element_type'] = source_type[1] if source == 'arr' else 'c8'
+				result = (target, element if target == 'arr' else None)
+				node['inferred_type'] = result[0]
+				if result[1] is not None: node['inferred_element_type'] = result[1]
+				return result
 			if target not in NUMERIC or source not in NUMERIC: self.fail(node, 'conversion requires primitive types')
 			if value['kind'] != 'name' and not (value['kind'] == 'index' and (value.get('access') == 'field' or value['base'].get('inferred_type') in ('arr', 'str', 'f8'))):
 				self.fail(node, 'conversion operand must be a variable, constant, collection element, or bitfield member')
@@ -325,6 +337,7 @@ class TypeChecker:
 			if item.get('kind') != 'call': continue
 			for index in effects.get(item['callee'].get('symbol'), ()):
 				arg = item['arguments'][index]
+				if arg.get('collection_conversion'): continue
 				if arg['kind'] == 'literal' and arg.get('type') == 'string':
 					self.fail(arg, 'cannot pass a string literal to a function that writes it')
 				self.check_mutable(arg)

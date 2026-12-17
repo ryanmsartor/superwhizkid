@@ -130,6 +130,9 @@ class Allocator:
 		if type_name in SIZES:
 			return SIZES[type_name]
 		value = node.get('value')
+		if type_name in ('str', 'arr') and value and value['kind'] == 'conversion' and value.get('collection_conversion'):
+			value = value['value']
+			if value.get('symbol') in self.parameter_functions: return 256
 		if type_name in ('str', 'arr') and value and value['kind'] == 'name':
 			active = set() if active is None else active
 			symbol = node['symbol']

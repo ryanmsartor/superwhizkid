@@ -338,12 +338,20 @@ class Parser:
 				self.newlines()
 			if self.accept('['):
 				self.newlines()
-				if self.token.text.lower() in TYPES and self.tokens[self.pos + 1].text == ']':
+				if self.token.text.lower() in TYPES and (self.tokens[self.pos + 1].text == ']' or self.token.text.lower() in ('arr', 'array', 'a')):
 					if grouped: self.error('conversion operand cannot be a parenthesized expression')
 					target = self.token.text.lower()
 					self.pos += 1
+					element = None
+					if target in ('arr', 'array', 'a'):
+						self.newlines()
+						if self.token.text.lower() not in TYPES: self.error('expected array element type')
+						element = self.token.text.lower()
+						self.pos += 1
+					self.newlines()
 					self.expect(']')
 					left = {'kind': 'conversion', 'value': left, 'target_type': target, 'location': left.get('location', {'line': token.line, 'column': token.column})}
+					if element is not None: left['target_element_type'] = element
 				else:
 					index = self.expression(multiline=True)
 					self.expect(']')

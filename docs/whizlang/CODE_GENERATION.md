@@ -94,6 +94,10 @@ once in ROM, with
 16-bit values in little-endian order; value-only scalar constants are inlined. Positioned glyphs are emitted at their F012 slots even when
 their names are not otherwise referenced. Constant arrays use
 the same one-byte element-count prefix as mutable arrays and require constant element expressions. Named collection initialization allocates the source capacity and copies its live length and elements. Constant collection aliases require constant sources. Whole-collection assignment copies the live length and elements when the compiler can prove the source capacity fits the named destination. Collection parameters have unknown capacity and cannot be used for whole-collection copies. A copy uses one byte of compiler scratch; direct length writes must preserve the allocated capacity.
+String and 8-bit array conversions copy their length and elements; Boolean elements are normalized.
+Named destinations receive the conversion directly. Other uses reserve a separate temporary, with
+255-element capacity for a source parameter whose capacity is unknown. Constant conversions are
+emitted in ROM.
 Tile and glyph elements are stored inline; their indexed addresses may be passed to graphic
 parameters. Assignment to an indexed graphic uses a 16-byte compiler scratch area to preserve the
 source while copying, and each index expression is evaluated once. Inline assembly is not
