@@ -16,12 +16,9 @@ class SemanticError(ValueError):
 	"""A name-resolution error with its source location."""
 
 
-ALIASES = {'byte': 'u8', 'uint': 'u8', 'sbyte': 's8', 'sint': 's8',
-	'word': 'u16', 'long': 'u16', 'sword': 's16', 'slong': 's16',
-	'char': 'c8', 'char8': 'c8', 'bool': 'b8', 'field': 'f8',
-	'fixed8': 'p8', 'fp8': 'p8', 'point8': 'p8', 'fixed': 'p16',
-	'fp': 'p16', 'point': 'p16', 'a': 'arr', 'array': 'arr',
-	's': 'str', 'string': 'str', 't128': 'tile'}
+ALIASES = {'byte': 'u8', 'sbyte': 's8', 'word': 'u16', 'sword': 's16',
+	'char': 'c8', 'bool': 'b8', 'field': 'f8', 'point8': 'p8', 'point': 'p16',
+	'array': 'arr', 'string': 'str', 'g64': 'glyph', 't128': 'tile'}
 
 
 def canonical(name):

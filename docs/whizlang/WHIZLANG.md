@@ -201,7 +201,7 @@ Declarations using `const`, `zp`/`zeropage`, or `temp`/`t`/`local` must specify 
 
 There are two broad categories of data types in WL: primitives (always 1 or 2 bytes long) and compound types (combinations of primitives, of arbitrary size).
 
-Types are not strictly enforced by the compiler, as long as the operations performed on them are valid for the underlying byte representation - however, an warning will be issued at compile timeif an operation is potentially unsafe or inconsistent with the declared type. For example, adding a `u8` to a `p8` would trigger a warning, even though the underlying bytes can be added without issue, whereas adding a `u8` to an `s` would throw an error, as an `s` is assumed to 
+The compiler permits some operations across primitive types but warns when they may be unsafe or inconsistent with the declared types. For example, adding a `u8` to a `p8` triggers a warning, while adding a `u8` to a `str` is an error.
 
 Assigning an 8-bit value to a 16-bit numeric variable produces a warning and fills the high byte
 with zeroes, including when the source is signed. Assigning a 16-bit value to an 8-bit numeric
@@ -217,15 +217,15 @@ These types are provided by the language as a convenient way for programmers to 
 
 | Type | Aliases | Size | Description | Range | Example |
 |------|---------|------|-------------|-------|------------|
-| `u8` | `byte`, `uint` | 1 byte | Unsigned 8-bit integer | 0 to 255 | `u8 name = 35` |
-| `s8` | `sbyte`, `sint` | 1 byte | Signed 8-bit integer | -128 to 127 | `s8 name = -12` |
-| `p8` | `fp8`, `fixed8`, `point8` | 1 byte | 4:4-bit fixed point number | 0.00 to 15.9375 | `p8 value = 0.75` |
-| `c8` | `char8`, `char` | 1 byte | Character encoded as an F012 selector byte | 69 mapped values; see the encoding table | `c8 letter = 'A'` |
+| `u8` | `byte` | 1 byte | Unsigned 8-bit integer | 0 to 255 | `u8 name = 35` |
+| `s8` | `sbyte` | 1 byte | Signed 8-bit integer | -128 to 127 | `s8 name = -12` |
+| `p8` | `point8` | 1 byte | 4:4-bit fixed point number | 0.00 to 15.9375 | `p8 value = 0.75` |
+| `c8` | `char` | 1 byte | Character encoded as an F012 selector byte | 69 mapped values; see the encoding table | `c8 letter = 'A'` |
 | `b8` | `bool` | 1 byte | Boolean value | 0 or 1; true or false | `b8 flag = true` |
 | `f8` | `field` | 1 byte | Bitfield of 8 Booleans | %00000000 to %11111111 | `f8 abilities = [jump = 1]` |
-| `u16` | `word`, `long` | 2 bytes | Unsigned 16-bit integer | 0 to 65535 | `u16 value = 500` |
-| `s16` | `sword`, `slong` | 2 bytes | Signed 16-bit integer | -32768 to 32767 | `s16 value = -200` |
-| `p16` | `fp`, `fixed`, `point` | 2 bytes | 8:8-bit fixed point number | 0.00 to ~255.9961 | `p16 value = 12.34` |
+| `u16` | `word` | 2 bytes | Unsigned 16-bit integer | 0 to 65535 | `u16 value = 500` |
+| `s16` | `sword` | 2 bytes | Signed 16-bit integer | -32768 to 32767 | `s16 value = -200` |
+| `p16` | `point` | 2 bytes | 8:8-bit fixed point number | 0.00 to ~255.9961 | `p16 value = 12.34` |
 
 ### Compound Types
 
@@ -233,9 +233,9 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 
 | Type | Aliases | Description | Example |
 |------|---------|-------------|---------|
-| `arr`  | `a`, `array` | Length-prefixed sequence of elements of the same type | `arr u8 numbers = [1, 2, 3]` |
-| `str`  | `s`, `string` | Length-prefixed sequence of F012-selector-encoded `c8` values | `str name = "Hello"` |
-| `glyph` | — | One-bit 8×8 image stored as eight bytes | `glyph icon = [10000001 01000010 00100100 00011000 00011000 00100100 01000010 10000001]` |
+| `arr`  | `array` | Length-prefixed sequence of elements of the same type | `arr u8 numbers = [1, 2, 3]` |
+| `str`  | `string` | Length-prefixed sequence of F012-selector-encoded `c8` values | `str name = "Hello"` |
+| `glyph` | `g64` | One-bit 8×8 image stored as eight bytes | `glyph icon = [10000001 01000010 00100100 00011000 00011000 00100100 01000010 10000001]` |
 | `tile`  | `t128` | A sequence of 16 bytes, which can be represented using eight eight-digit quartal numbers | `tile pattern_a = [ 30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123 ]` |
 
 ### `tile` Type
@@ -273,7 +273,7 @@ tile working_icon = icon
 
 ### `glyph` Type
 
-A `glyph` is a one-bit 8×8 image stored in eight bytes, one byte per row from top to bottom.
+A `glyph` (also spelled `g64`) is a one-bit 8×8 image stored in eight bytes, one byte per row from top to bottom.
 Each row contains eight pixels, with the leftmost pixel stored in bit 7. Use `0` or `.` for an
 unset pixel and `1` or `#` for a set pixel; the forms can be mixed. Binary-digit rows may also use
 a `%` prefix.

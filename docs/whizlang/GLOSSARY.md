@@ -46,7 +46,6 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `\t` | Escape sequence | Represents a horizontal tab in a character or string literal. | [Escape Sequences](WHIZLANG.md#escape-sequences) |
 | `\|\|` | Logical operator | Combines conditions with logical OR. | [Conditional Statements](WHIZLANG.md#conditional-statements), [if Statement](WHIZLANG.md#if-statement) |
 | `0x` | Numeric prefix | Starts a hexadecimal literal, as in `0xFF0A`. | [Character and Number Encodings](WHIZLANG.md#character-and-number-encodings) |
-| `a` | Type alias | Alternative for `arr`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `arr` | Compound type | Length-prefixed, fixed-storage sequence of elements with the same type. | [Compound Types](WHIZLANG.md#compound-types), [arr Type](WHIZLANG.md#arr-type) |
 | `array` | Type alias | Alternative for `arr`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `asm(...)` | Assembly block | Preserves the complete assembly block as one `ASM_BLOCK` lexer token for later compiler/assembler processing. | [Assembly](WHIZLANG.md#assembly) |
@@ -56,7 +55,6 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `byte` | Type alias | Alternative for `u8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `c8` | Primitive type | One-byte character encoded as an F012 selector. | [F012-selector character encoding](WHIZLANG.md#f012-selector-character-encoding), [Primitive Types](WHIZLANG.md#primitive-types) |
 | `char` | Type alias | Alternative for `c8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
-| `char8` | Type alias | Alternative for `c8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `const` | Declaration keyword | Declares a compile-time constant. | [Variables and Constants](WHIZLANG.md#variables-and-constants) |
 | `display_text` | BIOS library function | Overloaded F012 wrapper for a `str` or one `c8` glyph. | [F012 BIOS library symbols](#f012-bios-library-symbols) |
 | `done` | Control-flow keyword | Ends the active `while` or `for` loop. | [while Loop](WHIZLANG.md#while-loop), [for Loop](WHIZLANG.md#for-loop) |
@@ -71,12 +69,9 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `false` | Boolean keyword | Boolean false, represented by 0. | [b8 and b1 Types](WHIZLANG.md#b8-and-b1-types), [if Statement](WHIZLANG.md#if-statement), [while Loop](WHIZLANG.md#while-loop) |
 | `fi` | Control-flow keyword | Ends an `if`, `elif`, or `else` block. | [if Statement](WHIZLANG.md#if-statement) |
 | `field` | Type alias | Alternative for `f8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
-| `fixed` | Type alias | Alternative for `p16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
-| `fixed8` | Type alias | Alternative for `p8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `for` | Control-flow keyword | Begins a loop over a numeric range or collection. | [for Loop](WHIZLANG.md#for-loop) |
-| `fp` | Type alias | Alternative for `p16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
-| `fp8` | Type alias | Alternative for `p8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `func` | Declaration keyword | Declares a function. | [Functions](WHIZLANG.md#functions) |
+| `g64` | Type alias | Alternative for `glyph`. | [glyph Type](WHIZLANG.md#glyph-type) |
 | `glyph` | Compound type | One-bit 8×8 image stored as eight row bytes. | [glyph Type](WHIZLANG.md#glyph-type) |
 | `if` | Control-flow keyword | Begins a conditional block. | [if Statement](WHIZLANG.md#if-statement) |
 | `in` | Control-flow keyword | Connects a loop counter or iterator to a range or collection. | [for Loop](WHIZLANG.md#for-loop) |
@@ -85,19 +80,15 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `lo`, `hi` | Contextual indexes | Access the low or high `u8` byte of a 16-bit value. | [16-bit byte accessors](WHIZLANG.md#16-bit-byte-accessors) |
 | `len` | Contextual index | `value[len]` accesses the one-byte length prefix of an array or string. | [arr Type](WHIZLANG.md#arr-type), [str Type](WHIZLANG.md#str-type) |
 | `local` | Keyword alias | Alternative spelling for `temp`; declares a temporary variable. | [Temporary Variables](WHIZLANG.md#temporary-variables) |
-| `long` | Type alias | Alternative for `u16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `p16` | Primitive type | 8:8-bit fixed-point number. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `p8` | Primitive type | Unsigned 4:4-bit fixed-point number. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `point` | Type alias | Alternative for `p16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `point8` | Type alias | Alternative for `p8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `nmi` | Interrupt modifier | Marks the optional link-byte NMI callback function. | [Interrupt handlers](WHIZLANG.md#interrupt-handlers) |
 | `return` | Control-flow keyword | Returns a value or control from a function. | [Functions](WHIZLANG.md#functions) |
-| `s` | Type alias | Alternative for `str`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `s16` | Primitive type | Signed 16-bit integer: -32768 to 32767. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `s8` | Primitive type | Signed 8-bit integer: -128 to 127. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `sbyte` | Type alias | Alternative for `s8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
-| `sint` | Type alias | Alternative for `s8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
-| `slong` | Type alias | Alternative for `s16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `str` | Compound type | Length-prefixed sequence of F012-selector-encoded `c8` values. | [Compound Types](WHIZLANG.md#compound-types), [str Type](WHIZLANG.md#str-type) |
 | `string` | Type alias | Alternative for `str`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `sword` | Type alias | Alternative for `s16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
@@ -106,7 +97,6 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `true` | Boolean keyword | Boolean true, represented by 1. | [b8 and b1 Types](WHIZLANG.md#b8-and-b1-types), [if Statement](WHIZLANG.md#if-statement), [while Loop](WHIZLANG.md#while-loop) |
 | `u16` | Primitive type | Unsigned 16-bit integer: 0 to 65535. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `u8` | Primitive type | Unsigned 8-bit integer: 0 to 255. | [Primitive Types](WHIZLANG.md#primitive-types), [Assignment Statements](WHIZLANG.md#assignment-statements) |
-| `uint` | Type alias | Alternative for `u8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `void` | Special type | Indicates that a function returns no value. | [Functions](WHIZLANG.md#functions) |
 | `while` | Control-flow keyword | Begins a loop that repeats while its condition is true. | [while Loop](WHIZLANG.md#while-loop) |
 | `word` | Type alias | Alternative for `u16`. | [Primitive Types](WHIZLANG.md#primitive-types) |

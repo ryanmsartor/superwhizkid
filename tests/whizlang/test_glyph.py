@@ -30,6 +30,20 @@ class GlyphTests(unittest.TestCase):
 			'[' + '00000000 ' * 7 + '000000000]', '[' + '00000000 ' * 9 + ']'):
 			with self.subTest(bad=bad), self.assertRaises(ParseError): parse(f'glyph shape = {bad}\n')
 
+	def test_g64_alias_across_glyph_features(self):
+		self.assertEqual(Lexer('g64').lex()[0].kind, TokenType.KEYWORD)
+		source = (f"const g64 letter @ 'A' = {VISUAL}\n"
+			f'g64 sprite = {PATTERN}\n'
+			f'arr g64 icons = [{VISUAL}]\n'
+			'func g64 copy(g64 image):\n return image\nendfunc\n'
+			'g64 result = copy(sprite)\n'
+			'asm(\n lda sprite\n lda icons\n lda result\n)\n')
+		tree, warnings = analyze_tree(parse(source))
+		assembly = generate(tree)
+		self.assertIn('.segment "FONT"', assembly)
+		self.assertIn('$81, $42, $24, $18, $FF, $00, $AA, $55', assembly)
+		self.assertFalse(warnings)
+
 	def test_visual_rows_and_mixed_symbols(self):
 		source = ('glyph shape = [\n#......#\n.#....#.\n..#..#..\n...##...\n'
 			'########\n........\n#0#0#0#0\n.1.1.1.1\n]\n')

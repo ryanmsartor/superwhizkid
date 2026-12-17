@@ -41,6 +41,16 @@ class ParserTests(unittest.TestCase):
 			with self.subTest(source=source), self.assertRaises(ParseError):
 				parse(source)
 
+	def test_removed_type_aliases_are_not_keywords(self):
+		from src.whizlang.lexer import Lexer, TokenType
+		for word in ('uint', 'sint', 'fp8', 'fixed8', 'fp', 'fixed', 'char8', 'long', 'slong', 'a', 's'):
+			with self.subTest(word=word):
+				self.assertNotEqual(Lexer(word).lex()[0].kind, TokenType.KEYWORD)
+				with self.assertRaises(ParseError): parse(f'{word} value = 1\n')
+		for name in ('uint', 'sint', 'fp', 'fixed', 'long', 'slong', 'a', 's'):
+			with self.subTest(name=name):
+				self.assertEqual(parse(f'u8 {name} = 1\n')['body'][0]['name'], name)
+
 	def test_removed_struct_spellings_are_identifiers(self):
 		for word in ('struct', 'dict', 'd'):
 			with self.subTest(word=word):

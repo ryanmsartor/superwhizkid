@@ -2,7 +2,7 @@
 
 const u8 max_health = 100
 
-s player_name = "Player1"
+str player_name = "Player1"
 u8 player_score = 0
 u8 player_x_pos = 0
 u8 player_y_pos = 0

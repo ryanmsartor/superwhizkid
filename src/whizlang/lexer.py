@@ -62,7 +62,6 @@ class Token:
 
 
 KEYWORDS = frozenset({
-	"a",
 	"asm",
 	"arr",
 	"array",
@@ -72,7 +71,6 @@ KEYWORDS = frozenset({
 	"byte",
 	"c8",
 	"char",
-	"char8",
 	"const",
 	"done",
 	"elif",
@@ -86,12 +84,9 @@ KEYWORDS = frozenset({
 	"false",
 	"fi",
 	"field",
-	"fixed",
-	"fixed8",
 	"for",
-	"fp",
-	"fp8",
 	"func",
+	"g64",
 	"glyph",
 	"if",
 	"import",
@@ -99,19 +94,15 @@ KEYWORDS = frozenset({
 	"nmi",
 	"in",
 	"local",
-	"long",
 	"p8",
 	"p16",
 	"point",
 	"point8",
 	"return",
-	"s",
 	"s8",
 	"s16",
 	"sbyte",
 	"scratch",
-	"sint",
-	"slong",
 	"str",
 	"string",
 	"sword",
@@ -122,7 +113,6 @@ KEYWORDS = frozenset({
 	"true",
 	"u8",
 	"u16",
-	"uint",
 	"void",
 	"while",
 	"word",
@@ -200,9 +190,9 @@ class Lexer:
 		elif self._graphic_array_stage == 1:
 			if token.text == '=': self._graphic_array_stage = 2
 			elif token.kind is TokenType.NEWLINE or token.text in ('(', ')', ':', ','): self._graphic_array_stage = 0
-		elif token.kind is TokenType.KEYWORD and token.text.lower() in ('glyph', 'tile', 't128') and self._previous_token in ('arr', 'array', 'a'):
+		elif token.kind is TokenType.KEYWORD and token.text.lower() in ('glyph', 'g64', 'tile', 't128') and self._previous_token in ('arr', 'array'):
 			self._graphic_array_stage = 1
-			self._graphic_array_type = 'glyph' if token.text.lower() == 'glyph' else 'tile'
+			self._graphic_array_type = 'glyph' if token.text.lower() in ('glyph', 'g64') else 'tile'
 		if self._graphic_stage == 3:
 			if token.text == ']': self._graphic_stage = 0
 		elif token.kind is TokenType.NEWLINE:
@@ -212,9 +202,9 @@ class Lexer:
 		elif self._graphic_stage == 1:
 			if token.text == '=': self._graphic_stage = 2
 			elif token.text in ('(', ')', ':', ','): self._graphic_stage = 0
-		elif token.kind is TokenType.KEYWORD and token.text.lower() in ('glyph', 'tile', 't128') and self._previous_token not in ('arr', 'array', 'a'):
+		elif token.kind is TokenType.KEYWORD and token.text.lower() in ('glyph', 'g64', 'tile', 't128') and self._previous_token not in ('arr', 'array'):
 			self._graphic_stage = 1
-			self._graphic_type = 'glyph' if token.text.lower() == 'glyph' else 'tile'
+			self._graphic_type = 'glyph' if token.text.lower() in ('glyph', 'g64') else 'tile'
 		if token.kind is not TokenType.NEWLINE: self._previous_token = token.text.lower()
 		else: self._previous_token = None
 		return token

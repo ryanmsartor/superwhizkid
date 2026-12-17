@@ -19,7 +19,7 @@ class ParseError(ValueError):
 	"""A syntax error with its source location."""
 
 
-TYPES = set('a arr array b1 b8 bool byte c8 char char8 f8 field fixed fixed8 fp fp8 glyph long p8 p16 point point8 s s8 s16 sbyte sint slong str string sword t128 tile u8 u16 uint void word'.split())
+TYPES = set('arr array b1 b8 bool byte c8 char f8 field g64 glyph p8 p16 point point8 s8 s16 sbyte str string sword t128 tile u8 u16 void word'.split())
 MODIFIERS = {'const': 'const', 'zp': 'zeropage', 'zeropage': 'zeropage',
 	'temp': 'temp', 't': 'temp', 'local': 'temp', 'scratch': 'temp'}
 PRECEDENCE = {'||': 1, '&&': 2, '==': 3, '!=': 3, '<>': 3, '<': 3, '>': 3, '<=': 3, '>=': 3, '+': 4, '-': 4, '*': 5, '/': 5, '%': 5}
@@ -106,7 +106,7 @@ class Parser:
 		type_name = self.token.text.lower()
 		self.pos += 1
 		element_type = None
-		if type_name in ('arr', 'array', 'a'):
+		if type_name in ('arr', 'array'):
 			if self.token.kind != TokenType.KEYWORD or self.token.text.lower() not in TYPES or self.token.text.lower() == 'void':
 				self.error('expected array element type')
 			element_type = self.token.text.lower()
@@ -116,8 +116,8 @@ class Parser:
 		value = None
 		if not parameter and self.accept('='):
 			if type_name in ('tile', 't128') and self.token.text == '[': value = self.tile_literal()
-			elif type_name == 'glyph' and self.token.text == '[': value = self.glyph_literal()
-			elif type_name in ('arr', 'array', 'a') and element_type in ('tile', 't128', 'glyph') and self.token.text == '[': value = self.graphic_array_literal(element_type)
+			elif type_name in ('glyph', 'g64') and self.token.text == '[': value = self.glyph_literal()
+			elif type_name in ('arr', 'array') and element_type in ('tile', 't128', 'glyph', 'g64') and self.token.text == '[': value = self.graphic_array_literal(element_type)
 			else: value = self.expression()
 		result = {'kind': 'declaration', 'name': name, 'type': type_name,
 			'element_type': element_type, 'constant': 'const' in modifiers, 'modifiers': modifiers, 'value': value}
@@ -255,7 +255,7 @@ class Parser:
 			if self.token.kind == TokenType.EOF: self.error("expected ']'")
 			if self.token.text == '[':
 				item_token = self.token
-				item = self.glyph_literal() if element_type == 'glyph' else self.tile_literal()
+				item = self.glyph_literal() if element_type in ('glyph', 'g64') else self.tile_literal()
 				item['location'] = {'line': item_token.line, 'column': item_token.column}
 			else: item = self.expression()
 			items.append(item)
@@ -338,12 +338,12 @@ class Parser:
 				self.newlines()
 			if self.accept('['):
 				self.newlines()
-				if self.token.text.lower() in TYPES and (self.tokens[self.pos + 1].text == ']' or self.token.text.lower() in ('arr', 'array', 'a')):
+				if self.token.text.lower() in TYPES and (self.tokens[self.pos + 1].text == ']' or self.token.text.lower() in ('arr', 'array')):
 					if grouped: self.error('conversion operand cannot be a parenthesized expression')
 					target = self.token.text.lower()
 					self.pos += 1
 					element = None
-					if target in ('arr', 'array', 'a'):
+					if target in ('arr', 'array'):
 						self.newlines()
 						if self.token.text.lower() not in TYPES: self.error('expected array element type')
 						element = self.token.text.lower()
