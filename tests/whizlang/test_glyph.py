@@ -15,6 +15,7 @@ from src.whizlang.typecheck import analyze_tree
 
 ROOT = Path(__file__).resolve().parents[2]
 PATTERN = '[10000001 01000010 00100100 00011000 11111111 00000000 %10101010 %01010101]'
+VISUAL = '[#......# .#....#. ..#..#.. ...##... ######## ........ #0#0#0#0 .1.1.1.1]'
 EXPECTED = [0x81, 0x42, 0x24, 0x18, 0xFF, 0, 0xAA, 0x55]
 
 
@@ -28,6 +29,25 @@ class GlyphTests(unittest.TestCase):
 		for bad in ('[00000000]', '[22222222 ' + '00000000 ' * 7 + ']',
 			'[' + '00000000 ' * 7 + '000000000]', '[' + '00000000 ' * 9 + ']'):
 			with self.subTest(bad=bad), self.assertRaises(ParseError): parse(f'glyph shape = {bad}\n')
+
+	def test_visual_rows_and_mixed_symbols(self):
+		source = ('glyph shape = [\n#......#\n.#....#.\n..#..#..\n...##...\n'
+			'########\n........\n#0#0#0#0\n.1.1.1.1\n]\n')
+		tokens = Lexer(source, raise_errors=True).lex()
+		rows = [token for token in tokens if token.kind == TokenType.GLYPH_ROW]
+		self.assertEqual(len(rows), 8)
+		self.assertEqual((rows[0].line, rows[0].column), (2, 1))
+		tree, _ = analyze_tree(parse(source))
+		self.assertEqual(tree['body'][0]['value']['rows'], [
+			'10000001', '01000010', '00100100', '00011000',
+			'11111111', '00000000', '10101010', '01010101'])
+		for bad in ('[....... ' + '........ ' * 7 + ']',
+			'[......... ' + '........ ' * 7 + ']',
+			'[...#2... ' + '........ ' * 7 + ']'):
+			with self.subTest(bad=bad), self.assertRaises((ParseError, ValueError)):
+				parse('glyph shape = ' + bad + '\n')
+		self.assertEqual([token.text for token in Lexer('for idx in 1..10000:\nendfor\n').lex() if token.text == '..'], ['..'])
+		self.assertEqual(Lexer('#').lex()[0].kind, TokenType.INVALID)
 
 	def test_glyph_types_and_invalid_constants(self):
 		for source in (f'glyph shape = {PATTERN}\ntile wrong = shape\n',
@@ -45,7 +65,7 @@ class GlyphTests(unittest.TestCase):
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_ram_rom_copy_fields_and_by_value_parameter(self):
 		read_bytes = ''.join(f' ldy #${i:02X}\n lda ($000),y\n sta $00B\n jsr $F009\n' for i in range(8))
-		source = (f'const glyph frozen = {PATTERN}\nconst glyph alias = frozen\n'
+		source = (f'const glyph frozen = {VISUAL}\nconst glyph alias = frozen\n'
 			'const glyph blank = [00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]\n'
 			f'glyph sprite = {PATTERN}\nglyph duplicate = frozen\nglyph target = {PATTERN}\n'
 			f'struct player = [glyph art = {PATTERN}]\nglyph snapshot = player[art]\n'

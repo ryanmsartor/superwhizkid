@@ -31,6 +31,7 @@ class TokenType(str, Enum):
 	FIXED_POINT = "FIXED_POINT"
 	HEX_INTEGER = "HEX_INTEGER"
 	BINARY_INTEGER = "BINARY_INTEGER"
+	GLYPH_ROW = "GLYPH_ROW"
 	CHARACTER = "CHARACTER"
 	STRING = "STRING"
 	OPERATOR = "OPERATOR"
@@ -149,6 +150,8 @@ class Lexer:
 		self.line = 1
 		self.column = 1
 		self.raise_errors = raise_errors
+		self._glyph_stage = 0
+		self._previous_token = None
 
 	def lex(self) -> list[Token]:
 		return list(self)
@@ -167,8 +170,31 @@ class Lexer:
 				break
 
 	def next_token(self) -> Token:
+		token = self._next_token()
+		if self._glyph_stage == 3:
+			if token.text == ']': self._glyph_stage = 0
+		elif token.kind is TokenType.NEWLINE:
+			self._glyph_stage = 0
+		elif self._glyph_stage == 2:
+			self._glyph_stage = 3 if token.text == '[' else 0
+		elif self._glyph_stage == 1:
+			if token.text == '=': self._glyph_stage = 2
+			elif token.text in ('(', ')', ':', ','): self._glyph_stage = 0
+		elif token.kind is TokenType.KEYWORD and token.text.lower() == 'glyph' and self._previous_token not in ('arr', 'array', 'a'):
+			self._glyph_stage = 1
+		if token.kind is not TokenType.NEWLINE: self._previous_token = token.text.lower()
+		else: self._previous_token = None
+		return token
+
+	def _next_token(self) -> Token:
 		while self.position < self.length:
 			char = self.source[self.position]
+			if self._glyph_stage == 3 and char in '01.#':
+				line, column, offset = self.line, self.column, self.position
+				start = self.position
+				while self.position < self.length and self.source[self.position] in '01.#': self._advance()
+				text = self.source[start:self.position]
+				return Token(TokenType.GLYPH_ROW, text, line, column, offset, text.translate(str.maketrans('.#', '01')))
 
 			if char in " \t\f\v":
 				self._advance()

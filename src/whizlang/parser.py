@@ -259,9 +259,9 @@ class Parser:
 		self.newlines()
 		while not self.accept(']'):
 			token = self.token
-			row = token.text[1:] if token.kind == TokenType.BINARY_INTEGER and token.text.startswith('%') else token.text
-			if token.kind not in (TokenType.INTEGER, TokenType.BINARY_INTEGER) or len(row) != 8 or any(bit not in '01' for bit in row):
-				self.error('expected eight binary digits in glyph row')
+			row = token.value if token.kind == TokenType.GLYPH_ROW else token.text[1:] if token.kind == TokenType.BINARY_INTEGER and token.text.startswith('%') else token.text
+			if token.kind not in (TokenType.GLYPH_ROW, TokenType.INTEGER, TokenType.BINARY_INTEGER) or len(row) != 8 or any(bit not in '01' for bit in row):
+				self.error('expected eight binary or dot-and-hash pixels in glyph row')
 			rows.append(row)
 			self.pos += 1
 			self.newlines()

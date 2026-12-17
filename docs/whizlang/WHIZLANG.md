@@ -270,19 +270,20 @@ tile working_icon = icon
 ### `glyph` Type
 
 A `glyph` is a one-bit 8×8 image stored in eight bytes, one byte per row from top to bottom.
-Each row is eight binary digits, with the leftmost digit stored in bit 7. Rows may also use a `%`
-prefix. Only `0` and `1` are valid pixel values.
+Each row contains eight pixels, with the leftmost pixel stored in bit 7. Use `0` or `.` for an
+unset pixel and `1` or `#` for a set pixel; the forms can be mixed. Binary-digit rows may also use
+a `%` prefix.
 
 ```whizlang
 const glyph icon = [
-    10000001
-    01000010
-    00100100
-    00011000
-    00011000
-    00100100
-    01000010
-    10000001
+    #......#
+    .#....#.
+    ..#..#..
+    ...##...
+    ...##...
+    ..#..#..
+    .#....#.
+    #......#
 ]
 glyph working_icon = icon
 ```

@@ -39,9 +39,9 @@ class CartridgeImageTests(unittest.TestCase):
 			self.assertEqual(int.from_bytes(image[:2], 'little'), sum(image[0x1000:0x2000]) & 0xffff)
 			self.assertTrue(all(image[i] == 0x4c for i in (0x20, 0x23, 0x26)))
 			self.assertEqual(image[0x29:0x31], bytes(8))  # Space.
-			self.assertNotEqual(image[0xb9:0xc1], bytes(8))  # H.
+			self.assertEqual(image[0xb9:0xc1], bytes.fromhex('00 44 44 44 7c 44 44 00'))  # H.
 			self.assertEqual(hashlib.sha256(image[0x29:0x251]).hexdigest(),
-				'7bc9210185c63de534e45a3e0a25553bde653bb95296602f632260de47e6dc0e')
+				'd942a047f216a6ce4df49ebdf4ca320ed1bbe9d27c0e13ef6e854341498f848e')
 			bad = Path(directory) / 'bad.wl'
 			bad.write_text('u8\n')
 			with self.assertRaises(ParseError): build(bad, output)
@@ -72,7 +72,7 @@ class CartridgeImageTests(unittest.TestCase):
 			source.write_text('import "default_font.wl"\n')
 			build(source, output)
 			self.assertEqual(hashlib.sha256(output.read_bytes()[0x29:0x251]).hexdigest(),
-				'7bc9210185c63de534e45a3e0a25553bde653bb95296602f632260de47e6dc0e')
+				'd942a047f216a6ce4df49ebdf4ca320ed1bbe9d27c0e13ef6e854341498f848e')
 
 	@unittest.skipUnless(shutil.which('ca65') and shutil.which('ld65'), 'cc65 required')
 	def test_reject_invalid_or_duplicate_placements(self):
