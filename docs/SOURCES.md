@@ -366,9 +366,13 @@ The AY-3-8910 manual defines registers 14 and 15 as general-purpose I/O ports, w
 controlled by register 7. Their physical connections and use on the Gamate have not been established
 by the project; do not infer that they are disconnected. The core currently stores writes to registers
 14 and 15 but models no external port connections, masks register 7 to its six sound-mixer bits,
-and returns open-bus behavior for reads from the mapped AY range. These are implementation policies,
-not verified physical port behavior. Cartridge execution can reveal observed accesses, but cannot
-by itself establish the electrical wiring or behavior of unexercised hardware.
+and returns the address high byte for reads from the mapped AY range. Kevtris's physical-hardware
+notes explicitly describe `$4000-$43FF` audio reads as open bus and say open-bus reads usually
+return the address high byte (with `$4100` returning `$41` as an example). His notes do not give a
+per-register readback test procedure or establish the physical connections of the two I/O ports.
+MAME instead routes reads to its AY device. The project's address-high-byte behavior follows the
+hardware notes; it should not be interpreted as a measurement of port wiring or as proof that every
+open-bus read always behaves identically. Cartridge execution alone cannot settle the disagreement.
 
 ### AY I/O-port access audit in the cartridge catalog
 
