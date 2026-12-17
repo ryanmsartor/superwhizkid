@@ -781,6 +781,37 @@ or passing it to a function that modifies it does not change the collection. Its
 matches the element size: for example, 16 bytes for a tile or eight for a glyph. The current
 compiler accepts only byte literals in a directly written list.
 
+# Interrupt handlers
+
+A program may define one IRQ handler and one NMI handler. Both are optional, top-level functions
+with no parameters and a `void` return type:
+
+```whizlang
+u8 music_tick = 0
+
+irq func void on_irq():
+    music_tick += 1
+endfunc
+
+nmi func void on_link_byte():
+    ; Handle a completed link byte.
+endfunc
+```
+
+The BIOS dispatches these through `$6026` and `$6023`, respectively, when its callback-enable
+byte `$000C` is nonzero. An omitted handler returns immediately. The compiler preserves CPU
+registers, status, and compiler workspace around each callback. Ordinary program variables are
+shared, so handlers can communicate with foreground code; coordinate multi-byte accesses and
+other shared state explicitly. Handlers can call WL functions, but must not call BIOS services,
+enable nested interrupts, or use inline assembly to corrupt the stack or interrupted workspace.
+These restrictions are not checked through inline assembly. The BIOS enables callbacks before
+cartridge entry, so a handler must be safe even before top-level initialization completes.
+
+The wrapper saves compiler workspace on the 256-byte hardware stack. Its size grows with the
+program, and callbacks, BIOS code, foreground calls, and a possible link NMI all share that stack;
+ensure the deepest combination fits. A second NMI can interrupt an NMI handler: prevent that at the
+source or design explicitly for reentry. See [interrupt convention](MEMORY_ALLOCATION.md#interrupt-convention).
+
 # Functions
 
 Functions in WhizLang allow you to encapsulate a block of code and reuse it multiple times. Functions can take parameters and return values.

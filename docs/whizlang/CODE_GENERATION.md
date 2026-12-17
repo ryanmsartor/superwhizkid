@@ -17,7 +17,7 @@ python3 src/whizlang/build.py src/whizlang/examples/hello.wl -o hello.bin --no-a
 
 The runtime supplies the header and entry
 stubs, initializes `$0015` and scroll, clears both VRAM planes with `$F00C`, calls `wl_entry`, and
-then idles. Its default IRQ and NMI callbacks return without changing registers. Unless the source
+then idles. Generated IRQ and NMI callbacks dispatch to declared handlers, or return immediately when absent. Unless the source
 declares positioned glyphs, the builder loads `src/whizlang/lib/default_font.wl`: project-authored
 5×6 menu glyphs in eight-row cells, with lowercase currently using uppercase shapes. Positioned
 glyphs use slots in `$6029–$6250`, where `$F012` reads cartridge glyphs. The implicit default

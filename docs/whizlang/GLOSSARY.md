@@ -80,6 +80,7 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `glyph` | Compound type | One-bit 8×8 image stored as eight row bytes. | [glyph Type](WHIZLANG.md#glyph-type) |
 | `if` | Control-flow keyword | Begins a conditional block. | [if Statement](WHIZLANG.md#if-statement) |
 | `in` | Control-flow keyword | Connects a loop counter or iterator to a range or collection. | [for Loop](WHIZLANG.md#for-loop) |
+| `irq` | Interrupt modifier | Marks the optional periodic IRQ callback function. | [Interrupt handlers](WHIZLANG.md#interrupt-handlers) |
 | `import` | Import keyword | Includes a quoted source file before the main program. | [Imports](WHIZLANG.md#imports) |
 | `lo`, `hi` | Contextual indexes | Access the low or high `u8` byte of a 16-bit value. | [16-bit byte accessors](WHIZLANG.md#16-bit-byte-accessors) |
 | `len` | Contextual index | `value[len]` accesses the one-byte length prefix of an array or string. | [arr Type](WHIZLANG.md#arr-type), [str Type](WHIZLANG.md#str-type) |
@@ -89,6 +90,7 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `p8` | Primitive type | Unsigned 4:4-bit fixed-point number. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `point` | Type alias | Alternative for `p16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `point8` | Type alias | Alternative for `p8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
+| `nmi` | Interrupt modifier | Marks the optional link-byte NMI callback function. | [Interrupt handlers](WHIZLANG.md#interrupt-handlers) |
 | `return` | Control-flow keyword | Returns a value or control from a function. | [Functions](WHIZLANG.md#functions) |
 | `s` | Type alias | Alternative for `str`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `s16` | Primitive type | Signed 16-bit integer: -32768 to 32767. | [Primitive Types](WHIZLANG.md#primitive-types) |

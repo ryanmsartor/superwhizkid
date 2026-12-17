@@ -2,7 +2,7 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; Independently written Gamate cartridge bootstrap.
 .setcpu "6502"
-.import wl_entry
+.import wl_entry, wl_irq, wl_nmi
 
 .segment "HEADER"
 .word $0000                     ; Patched after linking.
@@ -26,9 +26,3 @@ wl_start:
     jsr wl_entry
 wl_halt:
     jmp wl_halt
-
-; These callbacks do not alter registers, flags, or game memory.
-wl_nmi:
-    rts
-wl_irq:
-    rts

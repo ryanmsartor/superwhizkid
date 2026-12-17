@@ -127,8 +127,12 @@ class Parser:
 	@located
 	def statement(self):
 		word = self.token.text.lower()
-		if word in ('f', 'func'):
+		if word in ('f', 'func', 'irq', 'nmi'):
+			interrupt = word if word in ('irq', 'nmi') else None
 			self.pos += 1
+			if interrupt:
+				if self.token.text.lower() not in ('f', 'func'): self.error('expected func after interrupt modifier')
+				self.pos += 1
 			self.newlines()
 			return_type = None
 			if self.token.text.lower() in TYPES:
@@ -154,7 +158,9 @@ class Parser:
 			body = self.block(('endf', 'endfunc'))
 			self.pos += 1
 			self.line_end()
-			return {'kind': 'function', 'name': name, 'return_type': return_type, 'parameters': parameters, 'body': body}
+			result = {'kind': 'function', 'name': name, 'return_type': return_type, 'parameters': parameters, 'body': body}
+			if interrupt: result['interrupt'] = interrupt
+			return result
 		if word == 'if':
 			branches = []
 			while True:

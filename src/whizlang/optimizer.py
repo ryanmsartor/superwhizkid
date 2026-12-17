@@ -61,7 +61,7 @@ def optimize(tree):
 			for child in value: collect(child, owner, root)
 	collect(tree)
 
-	live_functions = set()
+	live_functions = {symbol for symbol, function in functions.items() if function.get('interrupt')}
 	live_declarations = {symbol for symbol, declaration in declarations.items() if 'placement' in declaration}
 	all_functions, all_declarations = set(functions), set(declarations)
 

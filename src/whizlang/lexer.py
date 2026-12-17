@@ -94,6 +94,8 @@ KEYWORDS = frozenset({
 	"glyph",
 	"if",
 	"import",
+	"irq",
+	"nmi",
 	"in",
 	"local",
 	"long",

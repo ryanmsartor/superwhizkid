@@ -194,6 +194,21 @@ class Resolver:
 		for node in tree['body']:
 			if node['kind'] == 'import':
 				self.fail(node, 'imports require file-based parsing')
+		interrupts = {}
+		def reject_nested(body):
+			for node in body:
+				for child in self.children(node):
+					for nested in child:
+						if nested.get('interrupt'): self.fail(nested, 'interrupt handlers must be top-level functions')
+					reject_nested(child)
+		reject_nested(tree['body'])
+		for node in tree['body']:
+			if node.get('interrupt'):
+				kind = node['interrupt']
+				if kind in interrupts: self.fail(node, f'duplicate {kind} handler')
+				if node['parameters'] or canonical(node['return_type'] or 'void') != 'void':
+					self.fail(node, f'{kind} handler must have no parameters and return void')
+				interrupts[kind] = node
 		self.collect(tree['body'])
 		for name, node in self.globals.items():
 			if name in self.functions:

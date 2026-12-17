@@ -1199,6 +1199,24 @@ class Generator:
 			self.emit(f"wl_fn_{function['symbol']}:")
 			for node in function['body']: self.statement(node)
 			self.emit(self.return_label + ':', '\trts')
+		# Interrupts may preempt any call, including another invocation of a helper. Save
+		# compiler-owned workspace and reusable parameter/temporary slots on the stack.
+		temps = {n['symbol'] for n in self.symbols.values() if n.get('kind') == 'declaration' and 'temp' in n.get('modifiers', [])}
+		workspace = sorted({address for entry in self.allocator.entries
+			if entry['category'] in ('internal', 'parameter', 'iterator') or entry['symbol'] in temps
+			for address in range(entry['address'], entry['address'] + entry['size'])})
+		if len(workspace) > 240 and any(f.get('interrupt') for f in functions):
+			self.fail(next(f for f in functions if f.get('interrupt')), 'interrupt workspace exceeds stack capacity')
+		for kind in ('irq', 'nmi'):
+			handler = next((f for f in functions if f.get('interrupt') == kind), None)
+			self.emit(f'.export wl_{kind}', f'wl_{kind}:')
+			if handler:
+				self.emit('\tphp', '\tpha', '\ttxa', '\tpha', '\ttya', '\tpha', '\tcld')
+				for address in workspace: self.emit(f'\tlda ${address:04X}', '\tpha')
+				self.emit(f"\tjsr wl_fn_{handler['symbol']}")
+				for address in reversed(workspace): self.emit('\tpla', f'\tsta ${address:04X}')
+				self.emit('\tpla', '\ttay', '\tpla', '\ttax', '\tpla', '\tplp')
+			self.emit('\trts')
 		self.lines.extend(self.data)
 		if self.font_positions or reserve_full_font_space:
 			self.emit('.segment "FONT"')
