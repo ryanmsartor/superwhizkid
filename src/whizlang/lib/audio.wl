@@ -25,3 +25,40 @@ const u16 ENV_PERIOD_FINE_ADDR = 0x400B
 const u16 ENV_PERIOD_COARSE_ADDR = 0x400C
 const u16 ENV_SHAPE_CYCLE_ADDR = 0x400D
 
+; internally, the AY controls pitch by writing a period
+; split across 8-bit fine and 4-bit coarse registers.
+; the noise register only uses 5 bits for the period.
+
+func void _set_channel_a_period(u16 period):
+    asm(
+        lda period[lo]
+        sta CHANNEL_A_TONE_FINE_ADDR
+        lda period[hi]
+        sta CHANNEL_A_TONE_COARSE_ADDR
+    )
+endfunc
+
+func void _set_channel_b_period(u16 period):
+    asm(
+        lda period[lo]
+        sta CHANNEL_B_TONE_FINE_ADDR
+        lda period[hi]
+        sta CHANNEL_B_TONE_COARSE_ADDR
+    )
+endfunc
+
+func void _set_channel_c_period(u16 period):
+    asm(
+        lda period[lo]
+        sta CHANNEL_C_TONE_FINE_ADDR
+        lda period[hi]
+        sta CHANNEL_C_TONE_COARSE_ADDR
+    )
+endfunc
+
+func void _set_noise_period(u8 period):
+    asm(
+        lda period
+        sta NOISE_PERIOD_ADDR
+    )
+endfunc
