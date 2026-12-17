@@ -416,6 +416,49 @@ were observed in the other 56 images during these schedules. These bounded resul
 other game paths never access the registers, or whether the physical Gamate connects the AY ports.
 The current implementation remains unchanged pending physical or other independent evidence.
 
+### AY sound-register read audit in the cartridge catalog
+
+- Source and status: local read-only cartridge collection and UMC/NCR BIOS, executed as black
+  boxes in Superwhizkid. The 62 images were each run for 2,000 post-entry frames both without
+  input and with the controller-cycle schedule documented in the preceding I/O-port audit. All 124
+  runs reached frame 2,000; no external link traffic was supplied. This is an emulator experiment,
+  not a hardware measurement, and does not cover unexecuted paths or pre-entry activity.
+- Method: a temporary watchpoint runner recorded reads from registers 0–13 at all their modeled
+  mirrors in `$4000-$43FF`, separating CPU dummy reads from ordinary reads and counting sites by
+  instruction PC, address, and first frame. A synthetic test exercised all 896 watched addresses
+  and the dummy-read marker. Instruction classes for the ordinary-read sites were identified in
+  follow-up GP Race runs; cartridge data and read values were not retained.
+
+| Schedule | Ordinary reads | Dummy reads | Titles with ordinary reads |
+| --- | ---: | ---: | --- |
+| No input | 225 | 194,998 | GP Race |
+| Controller cycle | 302 | 156,052 | GP Race |
+
+GP Race was the only title with ordinary reads in these windows. It read `$4007` (mixer), `$4008`
+(channel A volume), and `$4009` (channel B volume); no ordinary reads of the other sound registers
+were observed. Counts for registers 7/8/9 were 121/52/52 without input and 156/73/73 with input.
+The first ordinary reads occurred at frames 1112 and 1262 respectively. All 62 images performed
+at least one dummy read; those reads do not supply an operand to the instruction.
+
+| GP Race instruction PCs | Register | Observed instruction |
+| --- | --- | --- |
+| `$65EA`, `$7A7E` | 8 | LDA absolute |
+| `$65F9`, `$7A8D` | 9 | LDA absolute |
+| `$660B`, `$D541`, `$D54A` | 7 | ORA absolute |
+| `$7A9C`, `$B111` | 7 | LDA absolute |
+| `$B0F5` | 8 | CMP absolute |
+| `$B104` | 9 | CMP absolute |
+| `$B145` | 7 | AND absolute |
+
+The instruction classes consume the returned values, and CMP also changes CPU flags. To test
+whether the distinction matters in practice, a temporary variant returned the core's stored AY
+register values instead of its normal address-derived open-bus values. With otherwise identical
+2,000-frame GP Race runs, no-input execution changed the final video hash, audio hash, PC, and
+AY-write count (756 to 630); the input run changed the final audio hash, PC, and AY-write count
+(995 to 951), while its final video hash matched. These are emulator comparisons, not proof of
+which read behavior physical Gamate hardware uses. The temporary variant was not adopted; physical
+measurements or independent evidence are needed to choose the correct behavior.
+
 ### Audio Output core option
 
 - Source basis: Kevtris's measured Gamate channel routing recorded above. No additional emulator
