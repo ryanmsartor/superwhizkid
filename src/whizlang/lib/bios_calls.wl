@@ -8,7 +8,7 @@
 const u16 IRQ_COUNTER_ADDRESS = $00B
 
 const u8 MAX_TEXT_LENGTH = 32
-arr u8 _glyph_descriptor = [0]
+arr c8 _glyph_descriptor = [0]
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; $F000 - draw_bios_logo()

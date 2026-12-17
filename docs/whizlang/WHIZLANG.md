@@ -480,10 +480,104 @@ EXAMPLE:
 declaration and assignment:
 ```whizlang
 p8 smallNumber = 10.5
-p16 largeNumber = 1000.25
+p16 largeNumber = 100.25
 ```
 
 When assigning literal values to `p8` or `p16` variables, the compiler will automatically convert the literal to the appropriate fixed-point representation based on the type's precision, rounding as necessary.
+
+## Type Conversions
+
+Values of one primitive type can be freely assigned to variables of another primitive type, provided they are the same underlying representation. For example, `u8` and `b8` both occupy 8 bits, so a `u8` value can be assigned to a `b8` variable and vice versa. The compiler will throw a warning in these cases to alert the programmer of potential type mismatches.
+
+To make a conversion explicit, use `value[target_type]`, where `target_type` is the type you want to convert to. The value must be a variable, constant, indexed array or string element, or bitfield member. Literals, function results, and other expressions are not supported as conversion operands for now; revisit them if they become useful. An explicit conversion between different types suppresses the conversion warning. An explicit conversion to the same type instead raises a warning.
+
+
+
+EXAMPLE:
+
+```whizlang
+b8 boolValue = true
+u8 intValue = $3F
+
+intValue = boolValue[u8]
+```
+
+The following table proposes explicit conversion behavior for each primitive-type pairing.
+Aliases follow their canonical types. These rules are a proposal and are not yet implemented.
+Character conversions do not validate whether a selector has a glyph. In the table, hexadecimal
+inputs are illustrative underlying values interpreted as the row's source type, not literal operand
+syntax. A `b1` exists only as a bitfield member; there is no standalone `b1` literal. A conversion
+to `b1` produces a temporary value that can be used in an expression or assigned to a bitfield
+member, but cannot be stored in a standalone `b1` variable.
+
+Before any explicit conversion from `b8`, canonicalize its byte if necessary: $00 stays $00 and
+every nonzero value becomes $01. This uses the behavior specified for explicit `u8`-to-`b8`
+conversion as an internal step; it does not invoke the existing implicit assignment conversion.
+
+A new `f8` value produced by conversion has no named fields; its bits are accessible by indices
+0–7. Assigning a converted value to an existing named bitfield keeps the destination's field names.
+
+Explicit conversion from one type to the same type raises a warning at compile time and leaves the value unchanged, except that a `b8` is canonicalized first.
+
+Conversions between different types follow the rules outlined in the table below. When converting integers to fixed point, preserve the integer value within the representable range. Above the largest representable integer, use the closest positive value representable by the target fixed-point type.
+
+| Source | Target | Behavior | Examples |
+| --- | --- | --- | --- |
+| `b1` | `b8` | Use the `b1` as bit 0 of the `b8` byte. Pad with zeroes for the remaining bits. | `flags[ready][b8] -> $01` when `ready` is set; otherwise `$00` |
+| `b1` | `u8`, `s8`, `p8`, `c8`, `f8`, `u16`, `s16`, `p16` | Implicitly convert to `b8`, then follow its conversion rules to the target type. | `flags[ready][u8] -> $01` when `ready` is set; otherwise `$00` |
+| `b8` | `b1` | Use bit 0 of the canonicalized `b8` byte as the `b1` value. | `$01[b1] -> 1`; `$00[b1] -> 0`; `$02[b1] -> 1` |
+| `u8`, `s8`, `p8`, `c8`, `f8`, `u16`, `s16`, `p16` | `b1` | Apply the explicit conversion to `b8` as an internal step, then follow its conversion rules to `b1`. | `$08[b1] -> 1`; `$00[b1] -> 0` |
+|||||
+| `b8` | `p8` | Use the underlying byte value ($0 for `false`, $1 for `true`) as the high nibble; low nibble is $0. | `$01[p8] -> $10`; `$00[p8] -> $00` |
+| `b8` | `u8`, `s8`, `c8`, `f8` | Use the underlying byte value ($00 for `false`, $01 for `true`). | `$01[u8] -> $01`;`$00[c8] -> $00` |
+| `b8` | `p16` | Use the underlying byte value ($00 for `false`, $01 for `true`) as the high byte; low byte is $00. | `$01[p16] -> $0100`; `$00[p16] -> $0000` |
+| `b8` | `u16`, `s16` | Use the underlying byte value ($00 for `false`, $01 for `true`) as the low byte; high byte is $00. | `$01[u16] -> $0001`; `$00[s16] -> $0000` |
+| `u8`, `s8`, `p8`, `c8`, `f8`, `u16`, `s16`, `p16` | `b8` | Return `false` ($00) for zero and `true` ($01) for any nonzero value. | `$08[b8] -> $01`; `$0000[b8] -> $00` |
+|||||
+| `c8` | `u8`, `s8`, `p8`, `f8` | Use the underlying byte value. | `$41[u8] -> $41`; `$41[s8] -> $41` |
+| `c8` | `u16`, `s16`, `p16` | Rejected by the compiler as an error. | `$41[u16] -> error`; `$41[p16] -> error` |
+| `u8`, `s8`, `p8`, `f8` | `c8` | Use the underlying byte value. | `$41[c8] -> $41`; `$08[c8] -> $08` |
+| `u16`, `s16`, `p16` | `c8` | Rejected by the compiler as an error. | `$0041[c8] -> error`; `$2009[c8] -> error` |
+|||||
+| `f8` | `u8`, `s8`, `p8` | Use the underlying byte value. | `$41[u8] -> $41`; `$41[s8] -> $41` |
+| `f8` | `u16`, `s16`, `p16` | Rejected by the compiler as an error. | `$41[u16] -> error`; `$41[p16] -> error` |
+| `u8`, `s8`, `p8` | `f8` | Use the underlying byte value. | `$41[f8] -> $41`; `$08[f8] -> $08` |
+| `u16`, `s16`, `p16` | `f8` | Rejected by the compiler as an error. | `$0041[f8] -> error`; `$2009[f8] -> error` |
+|||||
+| `u8` | `s8` | Preserve the integer value if representable; otherwise 127 ($7F). | `$7F[s8] -> $7F`; `$80[s8] -> $7F` |
+| `u8` | `p8` | Preserve the integer value from 0 to 15; above that, 15.9375 ($FF). | `$0F[p8] -> $F0`; `$10[p8] -> $FF` |
+| `u8` | `u16`, `s16` | Source `u8` becomes the low byte; high byte is $00. | `$41[u16] -> $0041`; `$41[s16] -> $0041` |
+| `u8` | `p16` | Preserve the integer value as `p16` fixed point. Source `u8` becomes the high byte; low byte is $00. | `$01[p16] -> $0100`; `$FF[p16] -> $FF00` |
+|||||
+| `s8` | `u8` | Absolute value (always non-negative). | `$7F[u8] -> $7F`; `$FF[u8] -> $01` |
+| `s8` | `p8` | Absolute value from 0 to 15; 15.9375 ($FF) if out of range. | `$0F[p8] -> $F0`; `$10[p8] -> $FF` |
+| `s8` | `s16` | Preserve the integer value and sign. Use the `s8` byte as the low byte; the high byte is $FF for negative values and $00 otherwise. | `$7F[s16] -> $007F`; `$FF[s16] -> $FFFF`; `$80[s16] -> $FF80` |
+| `s8` | `u16` | Implicitly convert to `u8` for the low byte; high byte is $00. | `$41[u16] -> $0041`; `$FF[u16] -> $0001` |
+| `s8` | `p16` | Use the absolute integer value as `p16` fixed point. The absolute value becomes the high byte; low byte is $00. | `$01[p16] -> $0100`; `$FF[p16] -> $0100`; `$80[p16] -> $8000` |
+|||||
+| `p8` | `u8`, `s8` | Discard the fractional part. | `$0F[u8] -> $00`; `$0F[s8] -> $00` |
+| `p8` | `p16` | Convert the fixed-point scale to `p16` and pad with zeroes. | `$0F[p16] -> $00F0` |
+| `p8` | `u16`, `s16` | Discard the fractional part; the high byte is $00. | `$0F[u16] -> $0000` |
+|||||
+| `u16` | `u8` | Preserve the integer value if representable; otherwise 255 ($FF). | `$0041[u8] -> $41`; `$1234[u8] -> $FF` |
+| `u16` | `s8` | Preserve the integer value if representable; otherwise 127 ($7F). | `$0041[s8] -> $41`; `$1234[s8] -> $7F` |
+| `u16` | `p8` | Preserve the integer value from 0 to 15; above that, 15.9375 ($FF). | `$000A[p8] -> $A0`; `$0041[p8] -> $FF` |
+| `u16` | `s16` | Preserve the integer value if representable; otherwise 32767 ($7FFF). | `$1234[s16] -> $1234`; `$8000[s16] -> $7FFF` |
+| `u16` | `p16` | Preserve the integer value from 0 to 255; above that, 255.99609375 ($FFFF). | `$0041[p16] -> $4100`; `$2345[p16] -> $FFFF` |
+|||||
+| `s16` | `u8` | Absolute value from 0 to 255; 255 ($FF) if out of range. | `$FFBF[u8] -> $41`; `$0100[u8] -> $FF` |
+| `s16` | `s8` | Preserve the integer value from -128 to 127; otherwise -128 ($80) or 127 ($7F), whichever is closest. | `$FF80[s8] -> $80`; `$0080[s8] -> $7F` |
+| `s16` | `p8` | Absolute value from 0 to 15; 15.9375 ($FF) if out of range. | `$FFF6[p8] -> $A0`; `$0010[p8] -> $FF` |
+| `s16` | `u16` | Absolute value (always non-negative). | `$0041[u16] -> $0041`; `$FFBF[u16] -> $0041` |
+| `s16` | `p16` | Absolute value from 0 to 255; 255.99609375 ($FFFF) if out of range. | `$FFBF[p16] -> $4100`; `$0100[p16] -> $FFFF` |
+|||||
+| `p16` | `u8` | Discard the fractional part. | `$4101[u8] -> $41`; `$FFFF[u8] -> $FF` |
+| `p16` | `s8` | Discard the fractional part from 0 to 127; above that, 127 ($7F). | `$7FFF[s8] -> $7F`; `$8000[s8] -> $7F` |
+| `p16` | `p8` | Preserve the value from 0 to 15.9375, discarding fractional precision that does not fit; above 15.9375, 15.9375 ($FF). | `$0A80[p8] -> $A8`; `$1000[p8] -> $FF` |
+| `p16` | `u16`, `s16` | Discard the fractional part; high byte is $00. | `$4101[u16] -> $0041`; `$FFFF[s16] -> $00FF` |
+
+
+
 
 ## Assignment Statements
 
