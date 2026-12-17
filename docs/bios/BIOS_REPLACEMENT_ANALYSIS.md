@@ -178,6 +178,13 @@ padding are not inventoried. The
 [layout inventory baseline](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#layout-and-padding-inventory)
 records the initial candidate measurements and validation needed before reusing any bytes.
 
+Initial size trials left the firmware unchanged: two shortened `$F018` delays changed IRQ acceptance
+and were rejected despite one improving aggregate audio. A nine-byte fragmented padding-data probe
+passed the focused prototype test and reproduced the complete current comparison table, but needs
+further reachability and asset-reader validation before those bytes can be treated as usable storage.
+The [candidate trial results](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#first-layout-size-candidate-trials)
+record the gains, regressions, and scope.
+
 Modern and legacy core options use UMC priority as the default. UMC priority tries UMC, Bit, then
 SWK; Bit priority tries Bit, UMC, then SWK; SWK priority tries SWK, UMC, then Bit. Invalid values
 fall back to UMC priority. Reset retains the BIOS loaded with the content. Loading SWK displays an
@@ -264,7 +271,8 @@ stay under temporary local storage.
 
 This comparison uses the current experimental SWK firmware image with SHA-256
 `6a5fcbe110c63450127e01380e79621662e0560f7d92d67b409ba3fe11624d69` and the same emulator core
-for both BIOSes.
+for both BIOSes. The table was refreshed after the layout-size trials; the restored firmware
+retains the previously reported aggregate totals.
 Each cartridge independently boots to `$6020`, then runs for
 1,000 frame boundaries with the same `controller_cycle` input schedule. Frame 1 is the first
 boundary after entry and can contain part of the boot display. The input masks are active-high:

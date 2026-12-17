@@ -54,6 +54,51 @@ structured output. Its inputs are the project-owned firmware source and linker c
 not authentic BIOS content. This baseline includes no executed comparison or firmware change;
 the standard full-corpus UMC sweep is required after any comparison-affecting firmware change.
 
+## First layout-size candidate trials
+
+Two independently authored substitutions for the 19-NOP `$F018` high-selector delay were tested
+against the same SWK baseline. Each preserves its 38 CPU cycles without interrupts, but changes
+instruction boundaries and stack activity. Both were rejected and the original firmware was restored.
+All four comparisons below use the same rebuilt comparator and the full 62-cartridge corpus, 1,000
+post-entry controller-cycle frames per cartridge. Reports remain temporary. UMC is the canonical
+reference; the ROMs and authentic firmware were read only and the UMC binary was treated as a black box.
+
+- The first trial replaced the 19 NOPs with three calls to the existing return helper and one NOP,
+  producing a nine-byte layout-padding block. Its SHA-256 was
+  `e728f7ef610e83c6309c4f19f3a235c8689b72998764d42b4ceb7b4dcc9992fe`. A focused selector-128,
+  one-row synthetic case accepted an IRQ at 328 master clocks instead of the established 324.
+  In the full sweep, Treasure Hunter lost one raw and controlled VRAM match and one audio match;
+  its maximum VRAM difference increased from two bytes to three. All other table rows matched the
+  baseline. Aggregate raw/controlled VRAM matches fell from 55,361/61,445 to 55,360/61,444;
+  audio fell from 40,644 to 40,643. LCD totals stayed 55,438 raw and 61,307 controlled.
+- The second trial retained the first seven NOPs and replaced the remaining twelve with two calls,
+  producing six bytes of layout padding. Its SHA-256 was
+  `57710d40ba7ad88c42a73a6ff9e80eba5c86da18c728b01580f288c799935a13`. It passed the prior
+  prototype suite, 1,373 masked stream cases, 1,280 open-interrupt cases, and 131,072 flags
+  cases. A denser selector-128, one-row synthetic probe examined 73 IRQ deadlines from 286
+  through 430 master clocks in two-clock steps. Acceptance differed from baseline at 16 deadlines.
+  Against UMC, baseline matched 23 deadlines and the trial matched 20; baseline was closer in ten
+  cases and the trial in three. For example, UMC and baseline accepted deadlines 358 and 362 at
+  360 and 364 respectively, while the trial accepted both at 368. Those two reference-matching
+  cases are now covered by the prototype regression test. The corpus LCD and VRAM tables were
+  unchanged; 4-in-1 gained 87 audio matches, increasing the aggregate from 40,644 to 40,731.
+  That gain does not offset the observed timing regressions, so the change was not retained.
+- A separate probe replaced nine source-identified padding bytes at `$F70F-$F712`, `$F820-$F822`,
+  and `$F8D6-$F8D7` with arbitrary purpose-written data while leaving all addresses and other
+  firmware bytes unchanged. Its SHA-256 was
+  `15465ae92f0d28fab512f56c8701fa1007142b0af44daee0dc762d3df52e296a`. The prototype suite
+  passed and all video, VRAM, audio, and controller-read table entries matched the baseline. This
+  supports those locations as asset candidates for the sampled cases, but does not prove general
+  unreachability, that callers never read them, or that fragmented assets can be consumed without
+  additional code and timing changes. The probe was not retained as firmware.
+
+The restored firmware SHA-256 is
+`6a5fcbe110c63450127e01380e79621662e0560f7d92d67b409ba3fe11624d69`. Its fresh full sweep
+reproduced the previous comparison table exactly: 55,438/61,307 raw/controlled LCD matches,
+55,361/61,445 raw/controlled VRAM matches, and 40,644 audio matches out of 62,000 frames.
+The firmware was rebuilt and its focused prototype test passed after restoration. These are
+emulator-based observations; they do not establish every interrupt phase or physical behavior.
+
 ## Box Forum audio and display phase
 
 ### Frame 45 after large-object selector retiming

@@ -1409,6 +1409,9 @@ static void testPairStreamIrqPhase(struct Gamate* g) {
 	} cases[] = {
 		{ 128, 1, 324, 324 },
 		{ 224, 1, 328, 328 },
+		// UMC also accepts these deadlines at the measured high-index delay boundaries.
+		{ 128, 1, 358, 360 },
+		{ 128, 1, 362, 364 },
 		{ 1, 4, 3432, 3434 },
 		// UMC accepts these deadlines at the column-tail comparison boundary.
 		{ 1, 1, 558, 562 },
