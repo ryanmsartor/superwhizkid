@@ -157,9 +157,26 @@ GAMATEBOOT_EXPERIMENTAL_BIOS=1 build-bios/gamateboot \
 The SWK BIOS image must remain exactly 4 KiB. Its loading policy is frontend-only; reset retains
 the loaded BIOS and content reload applies the selected priority.
 
-The startup mark occupies 32 bytes at `$F823-$F842`. Three contiguous bytes remain at `$F843-$F845`,
-and one byte remains at `$FFF9`. The interval `$F9F9-$F9FF` contains a timing helper. Other padding
-may protect timing or placement and is not automatically available.
+The startup mark occupies 32 bytes at `$F823-$F842`. The three bytes immediately before it,
+`$F820-$F822`, are layout padding within the code segment. `$F843-$F844` hold the `$F01E` skip
+vector and `$F845` starts a helper; they are not spare bytes. The linker leaves one byte at `$FFF9`
+between the last code segment and the vectors. The interval `$F9F9-$F9FF` contains a timing helper.
+Padding and gaps may protect timing or placement and are not automatically available.
+
+To regenerate a source-based layout and candidate inventory, run:
+
+```sh
+python3 tools/gamate-bios-space-audit.py
+python3 tools/gamate-bios-space-audit.py --json
+```
+
+The tool assembles the independently authored SWK source in temporary storage and reports the
+firmware hash, linked segment extents, linker gaps, `.res` blocks, and explicit all-NOP `.repeat`
+blocks, and runs of two or more standalone NOP instructions. It does not establish reachability,
+cycle equivalence, safe storage, or the effect of moving code; isolated NOPs and other potential
+padding are not inventoried. The
+[layout inventory baseline](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#layout-and-padding-inventory)
+records the initial candidate measurements and validation needed before reusing any bytes.
 
 Modern and legacy core options use UMC priority as the default. UMC priority tries UMC, Bit, then
 SWK; Bit priority tries Bit, UMC, then SWK; SWK priority tries SWK, UMC, then Bit. Invalid values

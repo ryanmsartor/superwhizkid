@@ -23,6 +23,37 @@ See the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md) for current status 
   Uninterrupted service timing excludes IRQ and NMI handler work. Live call totals can include
   effects from cartridge callbacks.
 
+## Layout and padding inventory
+
+The independently authored SWK source was assembled and linked without modification using `ca65`
+and `ld65`. The resulting 4,096-byte image has SHA-256
+`6a5fcbe110c63450127e01380e79621662e0560f7d92d67b409ba3fe11624d69`, matching the current
+comparison image in the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md). The linker map shows
+`CODE` at `$F042-$F9B4`, the page-aligned compositor at `$FA00-$FE27`, and one linker gap at
+`$FFF9`. The current 32-byte startup mark is `$F823-$F842`; `$F820-$F822` are preceding `.res`
+padding, whereas `$F843-$F844` are the `$F01E` vector and `$F845` starts executable helper code.
+
+The source-based inventory reports eight nonempty `.res` blocks totaling 17 bytes and 28 explicit
+all-NOP `.repeat` blocks totaling 182 bytes, and 23 runs of consecutive standalone NOPs totaling
+50 bytes. These numbers are *candidates*, not a byte budget:
+repeated NOPs can be executed timing delays, `.res` blocks can protect page layout, and the tool
+has not established reachability or timing. It omits isolated NOPs and other possible padding. For example,
+`$F70F-$F712` follow an unconditional jump in the source, and `$F820-$F822` follow another; neither
+observation proves that all possible control-flow or address consumers leave those bytes unused.
+The two NOPs at `$F8D6-$F8D7` follow a return.
+
+A candidate timing substitution is the 19-NOP run at `$F90F-$F921` in the `$F018` high-index
+path. Three `JSR`/`RTS` pairs plus one NOP would use 10 instruction bytes and 38 CPU cycles,
+compared with 19 bytes and 38 cycles for the run, assuming an existing suitable return target.
+This is arithmetic only, not a tested optimization: stack writes, interrupt acceptance, branch
+pages, downstream addresses, and LCD write timing must be checked. Fixed-size regions can turn
+shrunk code into padding rather than freeing a contiguous asset area.
+
+The inventory is reproducible with `python3 tools/gamate-bios-space-audit.py`; `--json` supplies
+structured output. Its inputs are the project-owned firmware source and linker configuration,
+not authentic BIOS content. This baseline includes no executed comparison or firmware change;
+the standard full-corpus UMC sweep is required after any comparison-affecting firmware change.
+
 ## Box Forum audio and display phase
 
 ### Frame 45 after large-object selector retiming
