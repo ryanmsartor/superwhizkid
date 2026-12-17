@@ -14,6 +14,7 @@ try:
 	from .semantic import SemanticError, canonical
 	from .typecheck import analyze_tree
 	from .optimizer import optimize
+	from .assembly_optimizer import optimize_assembly
 	from .font import CHARS, SELECTORS, ENCODING, FONT_START, positioned_glyphs
 except ImportError:
 	from allocator import Allocator, SIZES
@@ -21,6 +22,7 @@ except ImportError:
 	from semantic import SemanticError, canonical
 	from typecheck import analyze_tree
 	from optimizer import optimize
+	from assembly_optimizer import optimize_assembly
 	from font import CHARS, SELECTORS, ENCODING, FONT_START, positioned_glyphs
 
 
@@ -107,6 +109,7 @@ class Generator:
 				'modifiers': [], 'location': {'line': 1, 'column': 1}}
 			self.arithmetic = allocator.place(scratch, 13, 'internal')['address']
 		self.lines = []
+		self.opaque_lines = set()
 		self.data = []
 		self.string_labels = {}
 		self.font_positions = positioned_glyphs(tree)
@@ -1097,7 +1100,10 @@ class Generator:
 				'location': node['location']})
 		elif kind == 'for': self.for_loop(node)
 		elif kind == 'expression_statement': self.call(node['expression'])
-		elif kind == 'asm': self.assembly(node)
+		elif kind == 'asm':
+			start = len(self.lines)
+			self.assembly(node)
+			self.opaque_lines.update(range(start, len(self.lines)))
 		elif kind == 'return':
 			if self.return_label is None: self.fail(node, 'return outside function')
 			if self.return_type not in ('void', 'u8', 's8', 'p8', 'c8', 'b8', 'f8', 'u16', 's16', 'p16', 'tile', 'glyph'):
@@ -1127,7 +1133,7 @@ class Generator:
 			self.emit(f'\tjmp {start}', end + ':')
 		else: self.fail(node, f'{kind} statements are not supported yet')
 
-	def generate(self):
+	def generate(self, optimize_assembly_output=True):
 		functions = [n for n in self.tree['body'] if n['kind'] == 'function']
 		globals_by_name = {n['name'].lower(): n for n in self.tree['body'] if n['kind'] == 'declaration'}
 		self.parameters = [p for f in functions for p in f['parameters']]
@@ -1161,21 +1167,23 @@ class Generator:
 				self.emit(self.constant_labels[decl['symbol']] + ':',
 					'\t.byte ' + ', '.join(f'${byte:02X}' for byte in data))
 				cursor = address + 8
-		return '\n'.join(self.lines) + '\n'
+		lines = optimize_assembly(self.lines, self.opaque_lines) if optimize_assembly_output else self.lines
+		return '\n'.join(lines) + '\n'
 
 
-def generate(tree):
-	return Generator(tree).generate()
+def generate(tree, optimize_assembly_output=True):
+	return Generator(tree).generate(optimize_assembly_output)
 
 
 def main():
 	cli = argparse.ArgumentParser(description='Generate a ca65 module from WhizLang source.')
 	cli.add_argument('source', type=Path)
 	cli.add_argument('-o', '--output', type=Path)
+	cli.add_argument('--no-assembly-optimization', action='store_true', help='disable generated assembly optimization')
 	args = cli.parse_args()
 	try:
 		tree, warnings = analyze_tree(parse_file(args.source))
-		assembly = generate(tree)
+		assembly = generate(tree, optimize_assembly_output=not args.no_assembly_optimization)
 		for warning in warnings: print(f'warning: {warning}', file=sys.stderr)
 		if args.output: args.output.write_text(assembly, encoding='ascii')
 		else: print(assembly, end='')

@@ -41,7 +41,7 @@ def finalize(image):
 	return bytes(result)
 
 
-def build(source, output):
+def build(source, output, optimize_assembly_output=True):
 	for tool in ('ca65', 'ld65'):
 		if not shutil.which(tool): raise ValueError(f'{tool} is required; install cc65')
 	tree = parse_file(source)
@@ -49,7 +49,7 @@ def build(source, output):
 		default_font = parse_file(DEFAULT_FONT)
 		tree['body'] = default_font['body'] + tree['body']
 	tree, warnings = analyze_tree(tree)
-	assembly = generate(tree)
+	assembly = generate(tree, optimize_assembly_output=optimize_assembly_output)
 	with tempfile.TemporaryDirectory(prefix='whizlang-build-') as directory:
 		temp = Path(directory)
 		program = temp / 'program.s'
@@ -81,9 +81,10 @@ def main():
 	cli = argparse.ArgumentParser(description='Build a Gamate cartridge from WhizLang source.')
 	cli.add_argument('source', type=Path)
 	cli.add_argument('-o', '--output', type=Path, required=True)
+	cli.add_argument('--no-assembly-optimization', action='store_true', help='disable generated assembly optimization')
 	args = cli.parse_args()
 	try:
-		for warning in build(args.source, args.output): print(f'warning: {warning}', file=sys.stderr)
+		for warning in build(args.source, args.output, optimize_assembly_output=not args.no_assembly_optimization): print(f'warning: {warning}', file=sys.stderr)
 	except (OSError, UnicodeError, ValueError, subprocess.CalledProcessError) as error:
 		cli.exit(1, f'{cli.prog}: {error}\n')
 

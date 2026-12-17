@@ -8,7 +8,14 @@ python3 src/whizlang/build.py src/whizlang/examples/hello.wl -o hello.bin
 ```
 
 The build links the generated module, patches the BIOS checksum after linking, and replaces the
-output only after successful compilation and validation. The runtime supplies the header and entry
+output only after successful compilation and validation. By default, it optimizes generated
+assembly. Pass `--no-assembly-optimization` to build without this pass:
+
+```sh
+python3 src/whizlang/build.py src/whizlang/examples/hello.wl -o hello.bin --no-assembly-optimization
+```
+
+The runtime supplies the header and entry
 stubs, initializes `$0015` and scroll, clears both VRAM planes with `$F00C`, calls `wl_entry`, and
 then idles. Its default IRQ and NMI callbacks return without changing registers. Unless the source
 declares positioned glyphs, the builder loads `src/whizlang/lib/default_font.wl`: project-authored
@@ -22,6 +29,17 @@ The generator can also produce a ca65 assembly module on its own:
 python3 src/whizlang/codegen.py src/whizlang/examples/hello.wl -o hello.s
 ca65 hello.s -o hello.o
 ```
+
+`codegen.py` also optimizes by default and accepts `--no-assembly-optimization`; the Python
+`generate` and `build` APIs accept `optimize_assembly_output=False` for the same behavior.
+The current assembly pass removes adjacent generated `pha`/`pla` pairs when their N and Z flag
+effects are redundant or overwritten before use in straight-line code. Labels, branches, calls,
+unknown instructions, and inline assembly stop the forward check. Inline assembly is never
+rewritten; the pass is disabled for the whole program when an inline block could inspect stack
+storage or cannot be classified safely. This pass changes instruction timing and transient stack
+contents, so disable it for code that depends on exact timing or stack contents. It assumes the
+normal WhizLang interrupt convention; it does not analyze external interrupt handlers.
+
 
 The module exports `wl_entry` in the `CODE` segment. A host program linking it independently must
 provide the cartridge runtime and an F012-compatible font. Its initial code clears decimal mode,
