@@ -39,6 +39,7 @@ class Allocator:
 		self.conflicts = {}
 		self.exclusive_parameters = set()
 		self.parameter_functions = {}
+		self.declarations = {}
 
 	def analyze_calls(self, tree):
 		"""Find functions that may have live parameters at the same time."""
@@ -122,11 +123,22 @@ class Allocator:
 		prefix = f"{loc['source']}: " if loc.get('source') else ''
 		raise AllocationError(f"{prefix}{message} at line {loc['line']}, column {loc['column']}")
 
-	def size(self, node):
+	def size(self, node, active=None):
 		type_name = canonical(node['type'])
 		if type_name in SIZES:
 			return SIZES[type_name]
 		value = node.get('value')
+		if type_name in ('str', 'arr') and value and value['kind'] == 'name':
+			active = set() if active is None else active
+			symbol = node['symbol']
+			if symbol in active: self.fail(node, f"circular collection initializer for '{node['name']}'")
+			active.add(symbol)
+			try:
+				other = self.declarations[value['symbol']]
+				if value['symbol'] in self.parameter_functions:
+					self.fail(value, 'collection initializer requires a known capacity; parameter capacity is unknown')
+				return self.size(other, active)
+			finally: active.remove(symbol)
 		if type_name == 'str':
 			if not value or value['kind'] != 'literal' or value['type'] != 'string':
 				self.fail(node, f"string '{node['name']}' requires a string literal to determine capacity")
@@ -194,6 +206,14 @@ class Allocator:
 
 	def allocate(self, tree):
 		tree = optimize(tree)
+		def collect_declarations(value):
+			if isinstance(value, dict):
+				if value.get('kind') == 'declaration' and value.get('symbol'):
+					self.declarations[value['symbol']] = value
+				for child in value.values(): collect_declarations(child)
+			elif isinstance(value, list):
+				for child in value: collect_declarations(child)
+		collect_declarations(tree)
 		self.analyze_calls(tree)
 		self.collect(tree['body'])
 		# Allocate constrained declarations first, independently of source order.

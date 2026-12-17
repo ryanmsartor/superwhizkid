@@ -346,6 +346,19 @@ The `arr` type represents a sequence of elements of the same type, stored as `[l
 
 `len` is contextual: inside an array or string index it selects the prefix, even if a variable named `len` exists. The prefix can be written directly; doing so does not resize the allocated storage, so the program must keep the value within the available capacity.
 
+A mutable string or array can also be initialized from a named collection of the same type. The
+new value gets the source's capacity and an independent copy of its current length and elements;
+later changes to either value do not affect the other. Initializing from a collection parameter is
+rejected because its capacity is unknown. Constant collections may be initialized from other
+constant collections.
+
+```whizlang
+str message = "Hello"
+str message_copy = message
+arr u16 original = [1, 2]
+arr u16 independent = original
+```
+
 Whole-array and whole-string assignments copy the source's current length and elements into the
 existing destination storage. The destination must be a named mutable collection; the source must
 be a named collection or, for strings, a literal. Array element types must match. The compiler

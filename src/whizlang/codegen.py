@@ -34,6 +34,7 @@ class Generator:
 		self.tree = tree
 		allocator = Allocator()
 		entries = allocator.allocate(tree)
+		self.allocator = allocator
 		self.addresses = {e['symbol']: e['address'] for e in entries}
 		self.bits = {e['symbol']: e['field_index'] for e in entries if e['category'] == 'bit'}
 		self.graphic_results = {}
@@ -88,7 +89,7 @@ class Generator:
 			self.graphic_snapshot = allocator.place(scratch, 16, 'internal')['address']
 		def needs_collection_copy(value):
 			if isinstance(value, dict):
-				return (value.get('kind') == 'assignment' and value.get('target', {}).get('inferred_type') in ('arr', 'str')) or any(needs_collection_copy(v) for v in value.values())
+				return (value.get('kind') == 'assignment' and value.get('target', {}).get('inferred_type') in ('arr', 'str')) or (value.get('kind') == 'declaration' and not value.get('constant') and canonical(value.get('type', '')) in ('arr', 'str') and (value.get('value') or {}).get('kind') == 'name') or any(needs_collection_copy(v) for v in value.values())
 			if isinstance(value, list): return any(needs_collection_copy(v) for v in value)
 			return False
 		self.collection_count = None
@@ -173,16 +174,15 @@ class Generator:
 
 	def collection_capacity(self, node):
 		if node['kind'] == 'literal' and node.get('type') == 'string': return len(node['value'])
-		if node['kind'] != 'name': self.fail(node, 'collection assignment requires a named value or string literal')
+		if node['kind'] not in ('name', 'declaration'): self.fail(node, 'collection assignment requires a named value or string literal')
 		decl = self.symbols[node['symbol']]
 		if decl in self.parameters: self.fail(node, 'collection assignment requires a known capacity; parameter capacity is unknown')
-		value = decl.get('value')
-		if value and value['kind'] == 'list': return len(value['items'])
-		if value and value['kind'] == 'literal' and value['type'] == 'string': return len(value['value'])
-		self.fail(node, 'collection assignment requires a known capacity')
+		size = self.allocator.size(decl)
+		element = canonical(decl['element_type']) if canonical(decl['type']) == 'arr' else 'c8'
+		return (size - 1) // SIZES[element]
 
 	def copy_collection(self, target, value):
-		if target['kind'] != 'name': self.fail(target, 'collection assignment requires a named destination')
+		if target['kind'] not in ('name', 'declaration'): self.fail(target, 'collection assignment requires a named destination')
 		capacity = self.collection_capacity(target)
 		source_capacity = self.collection_capacity(value)
 		if source_capacity > capacity:
@@ -245,6 +245,16 @@ class Generator:
 		if isinstance(node['value'], int): return node['value']
 		self.fail(node, 'unsupported literal')
 
+	def constant_collection_value(self, decl, node):
+		active = set()
+		while True:
+			if decl['symbol'] in active: self.fail(node, f"circular constant '{decl['name']}'")
+			active.add(decl['symbol'])
+			value = decl.get('value')
+			if not value or value['kind'] != 'name': return decl, value
+			decl = self.symbols[value['symbol']]
+			if not decl.get('constant'): self.fail(node, 'constant collection requires a constant initializer')
+
 	def load_address(self, node, byte):
 		if node['kind'] == 'literal' and node['type'] == 'string':
 			label = self.string_labels.get(id(node))
@@ -264,8 +274,9 @@ class Generator:
 			return
 		if decl.get('constant'):
 			if canonical(decl['type']) == 'str':
-				if not decl.get('value') or decl['value']['kind'] != 'literal': self.fail(node, 'string constant requires a literal')
-				return self.load_address(decl['value'], byte)
+				_, value = self.constant_collection_value(decl, node)
+				if not value or value['kind'] != 'literal' or value['type'] != 'string': self.fail(node, 'string constant requires a literal')
+				return self.load_address(value, byte)
 			label = self.constant_label(decl, node)
 			self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
 			return
@@ -303,8 +314,7 @@ class Generator:
 			if decl.get('constant'):
 				type_name = canonical(decl['type'])
 				if type_name == 'str':
-					if not decl['value'] or decl['value']['kind'] != 'literal': self.fail(node, 'string constant requires a literal')
-					return self.load(decl['value'], byte)
+					return self.load_address(node, byte)
 				value = self.scalar_constant(decl, node)
 				self.emit(f'\tlda #${(value >> (8 * byte)) & 255:02X}')
 			else:
@@ -501,10 +511,8 @@ class Generator:
 		else:
 			index = node['index']
 			if index['kind'] == 'literal' and decl not in self.parameters:
-				value = decl.get('value')
-				if value and (value['kind'] == 'list' or (value['kind'] == 'literal' and value['type'] == 'string')):
-					count = len(value['items'] if value['kind'] == 'list' else value['value'])
-					if self.literal(index) >= count: self.fail(node, 'collection index is out of bounds')
+				count = self.collection_capacity(base)
+				if self.literal(index) >= count: self.fail(node, 'collection index is out of bounds')
 			self.load_word(index, 'u16')
 			for _ in range(SIZES[element].bit_length() - 1):
 				self.emit('\tasl a', '\ttay', '\ttxa', '\trol a', '\ttax', '\ttya')
@@ -582,7 +590,7 @@ class Generator:
 				data = self.graphic_bytes(decl.get('value'), node, type_name, {symbol})
 			elif type_name == 'arr':
 				element = canonical(decl['element_type'])
-				value = decl.get('value')
+				_, value = self.constant_collection_value(decl, node)
 				if element not in SIZES or SIZES[element] not in (1, 2, 8, 16):
 					self.fail(node, 'unsupported constant array element type')
 				if not value or value['kind'] != 'list': self.fail(node, 'constant array requires a list initializer')
@@ -1003,6 +1011,8 @@ class Generator:
 					self.arithmetic_load(field['value'], 0, 'b1')
 					self.emit('\tcmp #$00', f'\tbeq {skip}', f'\tlda ${self.address(node):04X}',
 						f'\tora #${1 << bit:02X}', f'\tsta ${self.address(node):04X}', skip + ':')
+			elif decl_type in ('str', 'arr') and value['kind'] == 'name':
+				self.copy_collection(node, value)
 			elif decl_type == 'str' and value['kind'] == 'literal' and value['type'] == 'string':
 				data = [len(value['value'])] + [self.char(c, value) for c in value['value']]
 				for offset, item in enumerate(data):

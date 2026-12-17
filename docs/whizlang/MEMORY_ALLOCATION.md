@@ -96,7 +96,8 @@ reentry and requires callbacks to preserve interrupted workspace.
 The compiler preserves side effects from removed initializers and retains declarations conservatively
 when inline assembly may reference them. See [code generation](CODE_GENERATION.md) for the
 reachability pass. The compiler generates argument passing and initializes storage. Its additional scratch and loop
-allocations are not included in this standalone allocator map. The allocator cannot yet size arrays
-of variable-sized elements or strings and arrays without a size-defining initializer.
+allocations are not included in this standalone allocator map. The allocator determines string and array capacity from a literal initializer or a chain of
+named initializers with known capacity. It rejects collection parameters as capacity sources and
+cannot size arrays of variable-sized elements or collections without a size-defining initializer.
 
 Copyright (c) 2026 Ry. SPDX-License-Identifier: GPL-2.0-or-later.
