@@ -4,6 +4,8 @@
 import shutil
 import hashlib
 import tempfile
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -73,6 +75,49 @@ class CartridgeImageTests(unittest.TestCase):
 			build(source, output)
 			self.assertEqual(hashlib.sha256(output.read_bytes()[0x29:0x251]).hexdigest(),
 				'd942a047f216a6ce4df49ebdf4ca320ed1bbe9d27c0e13ef6e854341498f848e')
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_custom_font_extent_and_full_reservation_boot(self):
+		pattern = '[10000000 01000000 00100000 00010000 00001000 00000100 00000010 00000001]'
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			source = root / 'game.wl'
+			source.write_text(f"const glyph custom_a @ 'A' = {pattern}\nasm(\n lda #$4D\n sta $00B\n)\n")
+			runner_source = (ROOT / 'tests/whizlang/codegen_runner.c').read_text()
+			runner_source = runner_source.replace('uint8_t rom[0x4000]', 'uint8_t rom[0x8000]')
+			runner_source = runner_source.replace('bios[0x09] = 0x60;', 'bios[0x0C] = 0x60;\n\tbios[0x09] = 0x60;')
+			runner_source = runner_source.replace('machine.cpu.pc = 0x6000;', 'machine.cpu.pc = 0x6020;')
+			runner_source = runner_source.replace('machine.cpu.pc != 0x5FFF', 'machine.ram[0x0B] != 0x4D')
+			runner_source = runner_source.replace('int completed = machine.cpu.pc == 0x5FFF;', 'int completed = machine.ram[0x0B] == 0x4D;')
+			(root / 'runner.c').write_text(runner_source)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
+				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),
+				str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			for full, entry in ((False, 0x6089), (True, 0x6251)):
+				with self.subTest(full=full):
+					output = root / ('full.bin' if full else 'short.bin')
+					args = [sys.executable, str(ROOT / 'src/whizlang/build.py'), str(source), '-o', str(output)]
+					if full: args.append('--reserve-full-font-space')
+					subprocess.run(args, check=True, capture_output=True, text=True)
+					image = output.read_bytes()
+					self.assertEqual(int.from_bytes(image[0x21:0x23], 'little'), entry)
+					self.assertEqual(image[0x81:0x89], bytes([128, 64, 32, 16, 8, 4, 2, 1]))
+					self.assertEqual(image[entry - 0x6000], 0xD8)  # Runtime begins with CLD.
+					self.assertEqual(int.from_bytes(image[:2], 'little'), sum(image[0x1000:0x2000]) & 0xFFFF)
+					if full: self.assertEqual(image[0x89:0x251], bytes(0x1C8))
+					subprocess.run([str(root / 'runner'), str(output), '0'], check=True, capture_output=True, text=True)
+			source.write_text('u8 value = 1\nasm(\n lda value\n)\n')
+			implicit = root / 'implicit.bin'
+			build(source, implicit)
+			self.assertEqual(int.from_bytes(implicit.read_bytes()[0x21:0x23], 'little'), 0x6251)
+
+	def test_codegen_can_reserve_empty_font_range(self):
+		from src.whizlang.codegen import generate
+		from src.whizlang.parser import parse
+		from src.whizlang.typecheck import analyze_tree
+		tree, _ = analyze_tree(parse('u8 value = 1\n'))
+		self.assertNotIn('.segment "FONT"', generate(tree))
+		self.assertIn('.res $0228, $00', generate(tree, reserve_full_font_space=True))
 
 	@unittest.skipUnless(shutil.which('ca65') and shutil.which('ld65'), 'cc65 required')
 	def test_reject_invalid_or_duplicate_placements(self):

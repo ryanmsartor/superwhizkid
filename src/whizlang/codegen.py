@@ -15,7 +15,7 @@ try:
 	from .typecheck import analyze_tree
 	from .optimizer import optimize
 	from .assembly_optimizer import optimize_assembly
-	from .font import CHARS, SELECTORS, ENCODING, FONT_START, positioned_glyphs
+	from .font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
 except ImportError:
 	from allocator import Allocator, SIZES
 	from parser import parse_file
@@ -23,7 +23,7 @@ except ImportError:
 	from typecheck import analyze_tree
 	from optimizer import optimize
 	from assembly_optimizer import optimize_assembly
-	from font import CHARS, SELECTORS, ENCODING, FONT_START, positioned_glyphs
+	from font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
 
 
 class CodegenError(SemanticError):
@@ -1133,7 +1133,7 @@ class Generator:
 			self.emit(f'\tjmp {start}', end + ':')
 		else: self.fail(node, f'{kind} statements are not supported yet')
 
-	def generate(self, optimize_assembly_output=True):
+	def generate(self, optimize_assembly_output=True, reserve_full_font_space=False):
 		functions = [n for n in self.tree['body'] if n['kind'] == 'function']
 		globals_by_name = {n['name'].lower(): n for n in self.tree['body'] if n['kind'] == 'declaration'}
 		self.parameters = [p for f in functions for p in f['parameters']]
@@ -1158,7 +1158,7 @@ class Generator:
 			for node in function['body']: self.statement(node)
 			self.emit(self.return_label + ':', '\trts')
 		self.lines.extend(self.data)
-		if self.font_positions:
+		if self.font_positions or reserve_full_font_space:
 			self.emit('.segment "FONT"')
 			cursor = FONT_START
 			for address, decl in self.font_positions:
@@ -1167,12 +1167,14 @@ class Generator:
 				self.emit(self.constant_labels[decl['symbol']] + ':',
 					'\t.byte ' + ', '.join(f'${byte:02X}' for byte in data))
 				cursor = address + 8
+			if reserve_full_font_space and cursor <= FONT_END:
+				self.emit(f'\t.res ${FONT_END + 1 - cursor:04X}, $00')
 		lines = optimize_assembly(self.lines, self.opaque_lines) if optimize_assembly_output else self.lines
 		return '\n'.join(lines) + '\n'
 
 
-def generate(tree, optimize_assembly_output=True):
-	return Generator(tree).generate(optimize_assembly_output)
+def generate(tree, optimize_assembly_output=True, reserve_full_font_space=False):
+	return Generator(tree).generate(optimize_assembly_output, reserve_full_font_space)
 
 
 def main():
@@ -1180,10 +1182,12 @@ def main():
 	cli.add_argument('source', type=Path)
 	cli.add_argument('-o', '--output', type=Path)
 	cli.add_argument('--no-assembly-optimization', action='store_true', help='disable generated assembly optimization')
+	cli.add_argument('--reserve-full-font-space', action='store_true', help='reserve the entire F012 font address range')
 	args = cli.parse_args()
 	try:
 		tree, warnings = analyze_tree(parse_file(args.source))
-		assembly = generate(tree, optimize_assembly_output=not args.no_assembly_optimization)
+		assembly = generate(tree, optimize_assembly_output=not args.no_assembly_optimization,
+			reserve_full_font_space=args.reserve_full_font_space)
 		for warning in warnings: print(f'warning: {warning}', file=sys.stderr)
 		if args.output: args.output.write_text(assembly, encoding='ascii')
 		else: print(assembly, end='')

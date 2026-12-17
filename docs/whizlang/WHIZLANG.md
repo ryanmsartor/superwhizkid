@@ -332,9 +332,13 @@ their names are otherwise unused.
 `build.py` uses `src/whizlang/lib/default_font.wl` automatically when the source and its imports
 contain no positioned glyphs. A program can explicitly import that library. To use a custom font,
 declare positioned glyphs in the source or import a library containing them; any custom placement
-selects the custom font, and unspecified slots are filled with zeroes. Importing the default font
-and declaring another glyph for an occupied slot is an error. The standalone `codegen.py` emits
-only the placements in its input; it does not automatically import the default font.
+selects a custom font. Unspecified slots before the last placed glyph are filled with zeroes;
+by default, cartridge code can occupy addresses after that glyph, so later selectors do not
+necessarily read blank glyphs. Pass `--reserve-full-font-space` to `build.py` to reserve and zero
+all remaining slots through `$6250`. The implicit default font reserves the full range. Importing
+the default font and declaring another glyph for an occupied slot is an error. The standalone
+`codegen.py` emits only the placements in its input and does not automatically import the default
+font; it also accepts `--reserve-full-font-space`.
 
 A `glyph` is bitmap data, whereas `c8` is an F012 selector. The BIOS `$F012` service uses its
 fixed cartridge-font selector layout; it does not accept an arbitrary `@glyph` pointer as a font.

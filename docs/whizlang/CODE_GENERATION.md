@@ -20,8 +20,13 @@ stubs, initializes `$0015` and scroll, clears both VRAM planes with `$F00C`, cal
 then idles. Its default IRQ and NMI callbacks return without changing registers. Unless the source
 declares positioned glyphs, the builder loads `src/whizlang/lib/default_font.wl`: project-authored
 5×6 menu glyphs in eight-row cells, with lowercase currently using uppercase shapes. Positioned
-glyphs occupy `$6029–$6250`, where `$F012` reads cartridge glyphs. The resulting cartridge contains
-no commercial font or firmware data.
+glyphs use slots in `$6029–$6250`, where `$F012` reads cartridge glyphs. The implicit default
+font fills and reserves this entire range. For a custom font, gaps before its final glyph are zeroed
+and runtime code starts immediately after that glyph. Unused later slots can therefore contain
+code rather than blank glyphs; only use selectors with defined glyphs. Pass
+`--reserve-full-font-space` to reserve the complete range and zero any unused trailing slots.
+`codegen.py` accepts the same option, and the Python `build` and `generate` APIs accept
+`reserve_full_font_space=True`. The resulting cartridge contains no commercial font or firmware data.
 
 The generator can also produce a ca65 assembly module on its own:
 
