@@ -14,6 +14,7 @@ CONTROL = {'bcc', 'bcs', 'beq', 'bne', 'bmi', 'bpl', 'bvc', 'bvs', 'jmp', 'jsr',
 NEUTRAL = {'sta', 'stx', 'sty', 'pha', 'clc', 'sec', 'cld', 'sed', 'cli', 'sei', 'clv', 'nop'}
 INLINE_OPS = A_FLAGS | NZ_WRITES | NEUTRAL | CONTROL | {'plp', 'txs'}
 BIOS = {f'${addr:04x}' for addr in range(0xF000, 0xF034, 3)}
+TRANSFER_ROUND_TRIPS = {('tax', 'txa'), ('txa', 'tax'), ('tay', 'tya'), ('tya', 'tay')}
 
 
 def instruction(line):
@@ -49,7 +50,7 @@ def inline_may_observe_stack(lines, opaque):
 
 
 def optimize_assembly(lines, opaque=()):
-	"""Remove generated PHA/PLA pairs when their N/Z effects are redundant or dead.
+	"""Remove redundant generated register transfers and safe PHA/PLA pairs.
 
 	Inline assembly is opaque; labels, calls, branches, directives and unknown instructions
 	stop the local liveness scan. Stack-inspecting inline assembly disables the pass.
@@ -59,7 +60,11 @@ def optimize_assembly(lines, opaque=()):
 	remove = set()
 	for index in range(len(lines) - 1):
 		if index in opaque or index + 1 in opaque: continue
-		if instruction(lines[index]) != ('pha', '') or instruction(lines[index + 1]) != ('pla', ''): continue
+		first = instruction(lines[index])
+		second = instruction(lines[index + 1])
+		if first and second and not first[1] and not second[1] and (first[0], second[0]) in TRANSFER_ROUND_TRIPS:
+			remove.add(index + 1)
+		if first != ('pha', '') or second != ('pla', ''): continue
 		previous = instruction(lines[index - 1]) if index and index - 1 not in opaque else None
 		same_flags = previous is not None and (previous[0] in A_FLAGS or
 			previous[0] in {'asl', 'lsr', 'rol', 'ror'} and previous[1] == 'a')

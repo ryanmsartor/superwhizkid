@@ -34,6 +34,17 @@ class AssemblyOptimizerTests(unittest.TestCase):
 				lines = [previous, 'pha', 'pla'] + following
 				self.assertEqual(len(optimize_assembly(lines)), len(lines) - (2 if removed else 0))
 
+	def test_register_transfer_round_trips(self):
+		for first, second in (('tax', 'txa'), ('txa', 'tax'), ('tay', 'tya'), ('tya', 'tay')):
+			with self.subTest(first=first, second=second):
+				lines = ['lda #$80', first, second, 'bmi negative']
+				self.assertEqual(optimize_assembly(lines), [lines[0], first, lines[3]])
+				self.assertEqual(optimize_assembly(lines, {1}), lines)
+				self.assertEqual(optimize_assembly(lines, {2}), lines)
+				self.assertEqual(optimize_assembly([first, 'label:', second]), [first, 'label:', second])
+		for lines in (['tax', 'tya'], ['tax', 'inx', 'txa'], ['tay', 'dey', 'tya'], ['tax', 'txa #1']):
+			with self.subTest(lines=lines): self.assertEqual(optimize_assembly(lines), lines)
+
 	def test_inline_assembly_is_opaque_and_stack_inspection_disables_pass(self):
 		lines = ['lda #$01', 'pha', 'pla', 'sta $04', 'lda $4400']
 		self.assertEqual(optimize_assembly(lines, {1, 2}), lines)
@@ -54,6 +65,37 @@ class AssemblyOptimizerTests(unittest.TestCase):
 		optimized = generate(tree)
 		self.assertIn('\tpha\n\tpla\n', plain)
 		self.assertNotIn('\tpha\n\tpla\n', optimized)
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_register_transfers_preserve_cpu_state_and_flags(self):
+		lines = ['.setcpu "6502"', '.segment "CODE"']
+		expected = []
+		for value in (0, 1, 128, 255):
+			for first, second in (('tax', 'txa'), ('txa', 'tax'), ('tay', 'tya'), ('tya', 'tay')):
+				acc, x, y = value, (value + 1) & 255, (value + 2) & 255
+				lines += [f'ldx #${x:02X}', f'ldy #${y:02X}', f'lda #${acc:02X}', 'sec', first, second,
+					'php', 'sta $00B', 'jsr $F009', 'txa', 'sta $00B', 'jsr $F009',
+					'tya', 'sta $00B', 'jsr $F009', 'pla', 'and #$83', 'sta $00B', 'jsr $F009']
+				if first == 'tax': x = acc
+				elif first == 'txa': acc = x
+				elif first == 'tay': y = acc
+				else: acc = y
+				expected.extend((acc, x, y, 1 | (2 if acc == 0 else 0) | (acc & 0x80)))
+		lines.append('rts')
+		optimized = optimize_assembly(lines)
+		self.assertEqual(len(lines) - len(optimized), 16)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for assembly in (lines, optimized):
+				(root / 'program.s').write_text('\n'.join(assembly) + '\n')
+				subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+				result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], expected)
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_optimized_and_unoptimized_execute_equivalently(self):

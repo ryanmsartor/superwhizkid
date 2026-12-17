@@ -38,7 +38,9 @@ ca65 hello.s -o hello.o
 `codegen.py` also optimizes by default and accepts `--no-assembly-optimization`; the Python
 `generate` and `build` APIs accept `optimize_assembly_output=False` for the same behavior.
 The current assembly pass removes adjacent generated `pha`/`pla` pairs when their N and Z flag
-effects are redundant or overwritten before use in straight-line code. Labels, branches, calls,
+effects are redundant or overwritten before use in straight-line code. It also removes the second
+instruction of adjacent `tax`/`txa`, `txa`/`tax`, `tay`/`tya`, and `tya`/`tay` pairs, preserving
+register values and N/Z flags. Labels, branches, calls,
 unknown instructions, and inline assembly stop the forward check. Inline assembly is never
 rewritten; the pass is disabled for the whole program when an inline block could inspect stack
 storage or cannot be classified safely. This pass changes instruction timing and transient stack
