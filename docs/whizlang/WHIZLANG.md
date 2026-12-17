@@ -346,6 +346,16 @@ The `arr` type represents a sequence of elements of the same type, stored as `[l
 
 `len` is contextual: inside an array or string index it selects the prefix, even if a variable named `len` exists. The prefix can be written directly; doing so does not resize the allocated storage, so the program must keep the value within the available capacity.
 
+Whole-array and whole-string assignments copy the source's current length and elements into the
+existing destination storage. The destination must be a named mutable collection; the source must
+be a named collection or, for strings, a literal. Array element types must match. The compiler
+accepts the copy only when it knows that the source's maximum capacity fits the destination's
+capacity, as determined by their initializers. It rejects assignments involving collection
+parameters because their capacities are not known, even if the current values might fit. Direct
+list-literal assignment is not supported. A shorter copy changes the destination length but does
+not clear the remaining storage. Programs that write a length prefix directly must keep it within
+the allocated capacity; copies rely on that invariant.
+
 EXAMPLE:
 
 declaration and assignment:

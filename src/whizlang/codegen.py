@@ -86,6 +86,15 @@ class Generator:
 		if needs_graphic_snapshot(tree):
 			scratch = {'name': 'graphic snapshot', 'symbol': 'graphic_snapshot', 'modifiers': [], 'location': {'line': 1, 'column': 1}}
 			self.graphic_snapshot = allocator.place(scratch, 16, 'internal')['address']
+		def needs_collection_copy(value):
+			if isinstance(value, dict):
+				return (value.get('kind') == 'assignment' and value.get('target', {}).get('inferred_type') in ('arr', 'str')) or any(needs_collection_copy(v) for v in value.values())
+			if isinstance(value, list): return any(needs_collection_copy(v) for v in value)
+			return False
+		self.collection_count = None
+		if needs_collection_copy(tree):
+			scratch = {'name': 'collection copy count', 'symbol': 'collection_count', 'modifiers': [], 'location': {'line': 1, 'column': 1}}
+			self.collection_count = allocator.place(scratch, 1, 'internal')['address']
 		def needs_arithmetic(value):
 			if isinstance(value, dict):
 				return value.get('kind') == 'update' or (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or (value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%')) or any(needs_arithmetic(v) for v in value.values())
@@ -161,6 +170,35 @@ class Generator:
 				for pixel in row: byte = (byte << 1) | ((int(pixel) >> plane) & 1)
 				planes[plane].append(byte)
 		return [byte for plane in planes for byte in plane]
+
+	def collection_capacity(self, node):
+		if node['kind'] == 'literal' and node.get('type') == 'string': return len(node['value'])
+		if node['kind'] != 'name': self.fail(node, 'collection assignment requires a named value or string literal')
+		decl = self.symbols[node['symbol']]
+		if decl in self.parameters: self.fail(node, 'collection assignment requires a known capacity; parameter capacity is unknown')
+		value = decl.get('value')
+		if value and value['kind'] == 'list': return len(value['items'])
+		if value and value['kind'] == 'literal' and value['type'] == 'string': return len(value['value'])
+		self.fail(node, 'collection assignment requires a known capacity')
+
+	def copy_collection(self, target, value):
+		if target['kind'] != 'name': self.fail(target, 'collection assignment requires a named destination')
+		capacity = self.collection_capacity(target)
+		source_capacity = self.collection_capacity(value)
+		if source_capacity > capacity:
+			self.fail(value, f'collection source capacity {source_capacity} exceeds destination capacity {capacity}')
+		decl = self.symbols[target['symbol']]
+		element = canonical(decl['element_type']) if canonical(decl['type']) == 'arr' else 'c8'
+		if element not in SIZES: self.fail(target, 'unsupported collection element type')
+		self.load_address_word(value)
+		self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}',
+			'\tldy #$00', f'\tlda (${self.scratch:02X}),y', f'\tsta ${self.address(target):04X}',
+			f'\tsta ${self.collection_count:04X}', '\tldx #$00')
+		loop, done = self.label('collection_copy'), self.label('collection_copy_done')
+		self.emit(loop + ':', f'\tlda ${self.collection_count:04X}', f'\tbeq {done}')
+		for _ in range(SIZES[element]):
+			self.emit('\tiny', f'\tlda (${self.scratch:02X}),y', f'\tsta ${self.address(target) + 1:04X},x', '\tinx')
+		self.emit(f'\tdec ${self.collection_count:04X}', f'\tjmp {loop}', done + ':')
 
 	def copy_graphic(self, value, address, type_name):
 		self.load_address_word(value)
@@ -1006,7 +1044,9 @@ class Generator:
 				self.compound(node)
 			else:
 				target_type = node['target'].get('inferred_type')
-				if target_type in ('tile', 'glyph'):
+				if target_type in ('arr', 'str'):
+					self.copy_collection(node['target'], node['value'])
+				elif target_type in ('tile', 'glyph'):
 					target = node['target']
 					if target['kind'] == 'index' and target['base'].get('inferred_type') == 'arr':
 						self.copy_graphic_to_index(node['value'], target, target_type)
