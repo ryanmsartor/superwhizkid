@@ -784,19 +784,22 @@ compiler accepts only byte literals in a directly written list.
 # Interrupt handlers
 
 A program may define one IRQ handler and one NMI handler. Both are optional, top-level functions
-with no parameters and a `void` return type:
+with no parameters and an optional `void` return type:
 
 ```whizlang
 u8 music_tick = 0
 
-irq func void on_irq():
+func irq on_irq():
     music_tick += 1
 endfunc
 
-nmi func void on_link_byte():
+func nmi on_link_byte():
     ; Handle a completed link byte.
 endfunc
 ```
+
+You may write `func irq void on_irq()` or `func nmi void on_link_byte()` if you prefer to
+include the return type. The short `f` spelling also works.
 
 The BIOS dispatches these through `$6026` and `$6023`, respectively, when its callback-enable
 byte `$000C` is nonzero. An omitted handler returns immediately. The compiler preserves CPU

@@ -127,13 +127,14 @@ class Parser:
 	@located
 	def statement(self):
 		word = self.token.text.lower()
-		if word in ('f', 'func', 'irq', 'nmi'):
-			interrupt = word if word in ('irq', 'nmi') else None
+		if word in ('f', 'func'):
 			self.pos += 1
-			if interrupt:
-				if self.token.text.lower() not in ('f', 'func'): self.error('expected func after interrupt modifier')
-				self.pos += 1
 			self.newlines()
+			interrupt = None
+			if self.token.text.lower() in ('irq', 'nmi'):
+				interrupt = self.token.text.lower()
+				self.pos += 1
+				self.newlines()
 			return_type = None
 			if self.token.text.lower() in TYPES:
 				return_type = self.token.text.lower()

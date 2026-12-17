@@ -9,7 +9,7 @@ from pathlib import Path
 
 from src.whizlang.build import build
 from src.whizlang.codegen import generate
-from src.whizlang.parser import parse
+from src.whizlang.parser import ParseError, parse
 from src.whizlang.semantic import SemanticError, resolve
 from src.whizlang.typecheck import analyze
 
@@ -19,24 +19,28 @@ ROOT = Path(__file__).resolve().parents[2]
 class InterruptTests(unittest.TestCase):
 	def test_validation_and_roots(self):
 		for source, message in [
-			('irq func void alpha():\nendfunc\nirq func void beta():\nendfunc\n', 'duplicate irq handler'),
-			('nmi func u8 alpha():\n return 1\nendfunc\n', 'return void'),
-			('irq func void alpha(u8 x):\nendfunc\n', 'no parameters'),
-			('if true:\n irq func void alpha():\n endfunc\nfi\n', 'top-level'),
+			('func irq alpha():\nendfunc\nfunc irq beta():\nendfunc\n', 'duplicate irq handler'),
+			('func nmi u8 alpha():\n return 1\nendfunc\n', 'return void'),
+			('func irq alpha(u8 x):\nendfunc\n', 'no parameters'),
+			('if true:\n func irq alpha():\n endfunc\nfi\n', 'top-level'),
 		]:
 			with self.subTest(source=source), self.assertRaisesRegex(SemanticError, message):
 				resolve(parse(source))
-		tree, _ = analyze('irq func void tick():\nendfunc\n')
+		tree, _ = analyze('func irq tick():\nendfunc\nfunc nmi void link():\nendfunc\n')
 		asm = generate(tree)
 		self.assertIn('.export wl_irq\nwl_irq:\n\tphp', asm)
-		self.assertIn('.export wl_nmi\nwl_nmi:\n\trts', asm)
+		self.assertIn('.export wl_nmi\nwl_nmi:\n\tphp', asm)
+		with self.assertRaises(ParseError): parse('irq func void old_order():\nendfunc\n')
+		analyze('f nmi linked():\nendf\n')
+		empty, _ = analyze('func irq void tick():\nendfunc\n')
+		self.assertIn('.export wl_nmi\nwl_nmi:\n\trts', generate(empty))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_callbacks_preserve_registers_and_workspace(self):
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
 			source, image = root / 'game.wl', root / 'game.bin'
-			source.write_text('u8 counter = 0\nirq func void tick():\n counter += 1\n asm(\n lda counter\n sta $00B\n )\nendfunc\nnmi func void link():\n counter += 1\n asm(\n lda counter\n sta $00B\n )\nendfunc\n')
+			source.write_text('u8 counter = 0\nfunc irq tick():\n counter += 1\n asm(\n lda counter\n sta $00B\n )\nendfunc\nfunc nmi void link():\n counter += 1\n asm(\n lda counter\n sta $00B\n )\nendfunc\n')
 			build(source, image)
 			runner = root / 'runner.c'
 			runner.write_text(r'''#include "core/gamate.h"
