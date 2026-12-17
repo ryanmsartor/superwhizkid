@@ -62,6 +62,16 @@ class Generator:
 			scratch = {'name': 'index scratch', 'symbol': 'index_scratch', 'modifiers': [],
 				'location': {'line': 1, 'column': 1}}
 			self.index_scratch = allocator.place(scratch, 2, 'internal')['address']
+		def needs_graphic_snapshot(value):
+			if isinstance(value, dict):
+				target = value.get('target', {})
+				return (value.get('kind') == 'assignment' and target.get('kind') == 'index' and target.get('access') != 'field' and target.get('inferred_type') in ('tile', 'glyph')) or any(needs_graphic_snapshot(v) for v in value.values())
+			if isinstance(value, list): return any(needs_graphic_snapshot(v) for v in value)
+			return False
+		self.graphic_snapshot = None
+		if needs_graphic_snapshot(tree):
+			scratch = {'name': 'graphic snapshot', 'symbol': 'graphic_snapshot', 'modifiers': [], 'location': {'line': 1, 'column': 1}}
+			self.graphic_snapshot = allocator.place(scratch, 16, 'internal')['address']
 		def needs_arithmetic(value):
 			if isinstance(value, dict):
 				return value.get('kind') == 'update' or (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or (value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%')) or any(needs_arithmetic(v) for v in value.values())
@@ -139,19 +149,15 @@ class Generator:
 		return [byte for plane in planes for byte in plane]
 
 	def copy_graphic(self, value, address, type_name):
-		self.load_address(value, 0)
-		self.emit(f'\tsta ${self.scratch:02X}')
-		self.load_address(value, 1)
-		self.emit(f'\tsta ${self.scratch + 1:02X}')
+		self.load_address_word(value)
+		self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
 		loop = self.label(type_name + '_copy')
 		self.emit('\tldy #$00', loop + ':', f'\tlda (${self.scratch:02X}),y', f'\tsta ${address:04X},y',
 			'\tiny', f'\tcpy #${SIZES[type_name]:02X}', f'\tbne {loop}')
 
 	def copy_graphic_to_reference(self, value, target, type_name):
-		self.load_address(value, 0)
-		self.emit(f'\tsta ${self.scratch:02X}')
-		self.load_address(value, 1)
-		self.emit(f'\tsta ${self.scratch + 1:02X}')
+		self.load_address_word(value)
+		self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
 		for byte in range(SIZES[type_name]):
 			self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y', '\tpha')
 		self.load_address(target, 0)
@@ -160,6 +166,17 @@ class Generator:
 		self.emit(f'\tsta ${self.scratch + 1:02X}')
 		for byte in reversed(range(SIZES[type_name])):
 			self.emit('\tpla', f'\tldy #${byte:02X}', f'\tsta (${self.scratch:02X}),y')
+
+	def copy_graphic_to_index(self, value, target, type_name):
+		self.index_pointer(target, writing=True)
+		self.save_index_pointer()
+		self.load_address_word(value)
+		self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
+		for byte in range(SIZES[type_name]):
+			self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y', f'\tsta ${self.graphic_snapshot + byte:04X}')
+		self.restore_index_pointer()
+		for byte in range(SIZES[type_name]):
+			self.emit(f'\tlda ${self.graphic_snapshot + byte:04X}', f'\tldy #${byte:02X}', f'\tsta (${self.scratch:02X}),y')
 
 	def string_label(self, node):
 		value = node['value']
@@ -184,6 +201,10 @@ class Generator:
 				self.string_labels[id(node)] = label
 			self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
 			return
+		if node['kind'] == 'index' and node['base'].get('inferred_type') == 'arr':
+			self.index_pointer(node)
+			self.emit(f'\tlda ${self.scratch + byte:02X}')
+			return
 		if node['kind'] == 'index' and node['base'].get('inferred_type') == 'struct':
 			addr = self.address(node['index'])
 			self.emit(f'\tlda #${(addr >> (8 * byte)) & 255:02X}')
@@ -205,6 +226,16 @@ class Generator:
 			self.emit(f'\tlda ${addr + byte:04X}')
 		else:
 			self.emit(f'\tlda #${(addr >> (8 * byte)) & 255:02X}')
+
+	def load_address_word(self, node):
+		if node['kind'] == 'index' and node['base'].get('inferred_type') == 'arr':
+			self.index_pointer(node)
+			self.emit(f'\tlda ${self.scratch:02X}', f'\tldx ${self.scratch + 1:02X}')
+		else:
+			self.load_address(node, 0)
+			self.emit('\tpha')
+			self.load_address(node, 1)
+			self.emit('\ttax', '\tpla')
 
 	def load(self, node, byte=0):
 		kind = node['kind']
@@ -356,9 +387,8 @@ class Generator:
 			type_name = canonical(param['type'])
 			size = 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr', 'struct') else 1
 			if param.get('reference'):
-				for byte in range(2):
-					self.load_address(arg, byte)
-					self.emit('\tpha')
+				self.load_address_word(arg)
+				self.emit('\tpha', '\ttxa', '\tpha')
 				continue
 			if type_name in ('tile', 'glyph'):
 				self.load_address(arg, 0)
@@ -416,8 +446,8 @@ class Generator:
 		if kind not in ('arr', 'str'): self.fail(node, 'only array and string indexing is supported')
 		if writing and decl.get('constant'): self.fail(node, 'cannot write to a constant collection')
 		element = canonical(decl['element_type']) if kind == 'arr' else 'c8'
-		if node.get('access') != 'length' and (element not in SIZES or SIZES[element] not in (1, 2)):
-			self.fail(node, 'only scalar array elements are supported')
+		if node.get('access') != 'length' and (element not in SIZES or SIZES[element] not in (1, 2, 8, 16)):
+			self.fail(node, 'unsupported array element type')
 		if node.get('access') == 'length':
 			self.emit('\tlda #$00', '\ttax')
 		else:
@@ -428,7 +458,8 @@ class Generator:
 					count = len(value['items'] if value['kind'] == 'list' else value['value'])
 					if self.literal(index) >= count: self.fail(node, 'collection index is out of bounds')
 			self.load_word(index, 'u16')
-			if SIZES[element] == 2: self.emit('\tasl a', '\ttay', '\ttxa', '\trol a', '\ttax', '\ttya')
+			for _ in range(SIZES[element].bit_length() - 1):
+				self.emit('\tasl a', '\ttay', '\ttxa', '\trol a', '\ttax', '\ttya')
 		self.emit(f'\tsta ${self.index_scratch:04X}', f'\tstx ${self.index_scratch + 1:04X}')
 		self.load_address(base, 0)
 		self.emit('\tclc', f'\tadc ${self.index_scratch:04X}', f'\tsta ${self.scratch:02X}')
@@ -506,12 +537,15 @@ class Generator:
 			elif type_name == 'arr':
 				element = canonical(decl['element_type'])
 				value = decl.get('value')
-				if element not in SIZES or SIZES[element] not in (1, 2):
-					self.fail(node, 'constant arrays require scalar elements')
+				if element not in SIZES or SIZES[element] not in (1, 2, 8, 16):
+					self.fail(node, 'unsupported constant array element type')
 				if not value or value['kind'] != 'list': self.fail(node, 'constant array requires a list initializer')
 				if len(value['items']) > 255: self.fail(node, 'array exceeds 255 elements')
 				data = [len(value['items'])]
 				for index, item in enumerate(value['items']):
+					if element in ('tile', 'glyph'):
+						data.extend(self.graphic_bytes(item, node, element, {symbol}))
+						continue
 					scalar = {'name': f"{decl['name']}[{index}]", 'symbol': f'{symbol}:element:{index}',
 						'type': element, 'value': item}
 					encoded = self.scalar_constant(scalar, item)
@@ -689,6 +723,9 @@ class Generator:
 	def load_word(self, value, target_type):
 		"""Evaluate a word once, returning its low byte in A and high byte in X."""
 		type_name = value.get('inferred_type')
+		if value['kind'] == 'unary' and value['operator'] == '@':
+			self.load_address_word(value['operand'])
+			return
 		if value['kind'] == 'call' and type_name in ('u16', 's16', 'p16'):
 			self.call(value)
 			return
@@ -933,11 +970,18 @@ class Generator:
 					for offset, item in enumerate(self.graphic_bytes(value, node, decl_type)):
 						self.emit(f'\tlda #${item:02X}', f'\tsta ${self.address(node) + offset:04X}')
 				else: self.copy_graphic(value, self.address(node), decl_type)
-			elif decl_type == 'arr' and value['kind'] == 'list' and canonical(node['element_type']) in ('u8', 's8', 'c8', 'b8', 'p8', 'f8', 'u16', 's16', 'p16'):
+			elif decl_type == 'arr' and value['kind'] == 'list' and canonical(node['element_type']) in ('u8', 's8', 'c8', 'b8', 'p8', 'f8', 'u16', 's16', 'p16', 'tile', 'glyph'):
 				element_type = canonical(node['element_type'])
 				size = SIZES[element_type]
 				self.emit(f'\tlda #${len(value["items"]):02X}', f'\tsta ${self.address(node):04X}')
 				for i, item in enumerate(value['items']):
+					if element_type in ('tile', 'glyph'):
+						address = self.address(node) + 1 + i * size
+						if item['kind'] == element_type:
+							for offset, byte in enumerate(self.graphic_bytes(item, item, element_type)):
+								self.emit(f'\tlda #${byte:02X}', f'\tsta ${address + offset:04X}')
+						else: self.copy_graphic(item, address, element_type)
+						continue
 					if size == 2:
 						self.load_word(item, element_type)
 						self.emit(f'\tsta ${self.address(node) + 1 + i * size:04X}',
@@ -960,6 +1004,9 @@ class Generator:
 				target_type = node['target'].get('inferred_type')
 				if target_type in ('tile', 'glyph'):
 					target = node['target']
+					if target['kind'] == 'index' and target['base'].get('inferred_type') == 'arr':
+						self.copy_graphic_to_index(node['value'], target, target_type)
+						return
 					if target['kind'] == 'name' and self.symbols[target['symbol']].get('reference'):
 						self.copy_graphic_to_reference(node['value'], target, target_type)
 						return

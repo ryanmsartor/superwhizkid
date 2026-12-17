@@ -57,11 +57,14 @@ visible WhizLang variables are replaced with their allocated RAM addresses. Nume
 constants are substituted as values: `#` in the assembly operand selects immediate addressing,
 while omitting it uses the value as an address or other assembler operand. Literal and integer
 arithmetic constant expressions are supported, with the result represented at the declared width.
-Address-taken scalar constants, constant tiles and glyphs, and referenced constant scalar arrays are emitted
+Address-taken scalar constants, constant tiles and glyphs, and referenced constant arrays are emitted
 once in ROM, with
 16-bit values in little-endian order; value-only scalar constants are inlined. Positioned glyphs are emitted at their F012 slots even when
 their names are not otherwise referenced. Constant arrays use
-the same one-byte element-count prefix as mutable arrays and require constant element expressions. Inline assembly is not
+the same one-byte element-count prefix as mutable arrays and require constant element expressions.
+Tile and glyph elements are stored inline; their indexed addresses may be passed to graphic
+parameters. Assignment to an indexed graphic uses a 16-byte compiler scratch area to preserve the
+source while copying, and each index expression is evaluated once. Inline assembly is not
 validated or analyzed for register use, recursion, stack balance, or interrupt safety.
 
 Before allocation and generation, the compiler removes functions unreachable from top-level code
@@ -73,8 +76,7 @@ macros, and potentially arbitrary RAM access cause conservative retention of aff
 Literal conditions and branches are not generally folded by this pass.
 
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
-particular, tile and glyph arrays and return values, collection loops over multi-byte elements, indexing
-non-scalar array elements,
+particular, tile and glyph return values, collection loops over multi-byte elements,
 constant struct fields, adding bit names after declaration, and signed/fixed-point mixed
 comparisons are not implemented. Struct parameters do not yet
 carry a field layout for field access.

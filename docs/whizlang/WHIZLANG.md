@@ -249,8 +249,7 @@ it is not a claim about a universal commercial cartridge graphics format. See th
 [BIOS runtime API](../bios/BIOS_RUNTIME_API_ANALYSIS.md) and [video hardware](../VIDEO_HARDWARE.md).
 
 Mutable tiles occupy 16 bytes of RAM; constant tiles are stored in ROM when referenced. Initializing
-or assigning a tile from another tile copies all 16 bytes. Tile arrays and tile return values are
-not yet supported.
+or assigning a tile from another tile copies all 16 bytes. Tile return values are not yet supported.
 
 ```whizlang
 const tile icon = [
@@ -289,7 +288,25 @@ glyph working_icon = icon
 
 Mutable glyphs occupy eight RAM bytes; constant glyphs are stored in ROM when referenced.
 Initialization and assignment copy all eight bytes, and `@working_icon` points to the first row.
-Glyph arrays and return values are not yet supported.
+Glyph return values are not yet supported.
+
+Arrays of tiles and glyphs have the same one-byte element count prefix as other arrays, followed
+by contiguous 16-byte tiles or eight-byte glyphs. Elements can be named values or inline literals;
+constant arrays require constant elements and reside in ROM. For example:
+
+```whizlang
+const glyph blank = [........ ........ ........ ........ ........ ........ ........ ........]
+const arr glyph icons = [blank, [#....... ........ ........ ........ ........ ........ ........ ........]]
+arr glyph working_icons = [icons[0], icons[1]]
+show(icons[1])                 ; A glyph parameter receives the element address.
+working_icons[0] = icons[1]   ; Copies all eight bytes.
+u16 icon_address = @icons[1]  ; Points to the first row, past the array length byte.
+```
+
+Passing an element to a function that modifies its glyph or tile parameter requires a mutable
+array. Each index expression is evaluated once; dynamic indexes are not bounds checked. Array
+storage must fit the available contiguous RAM or ROM. Collection loops over multi-byte elements
+are not yet supported.
 
 A top-level `const glyph` can be placed in the cartridge's F012 font region by writing `@` and
 either a WhizLang character literal or an absolute slot address after its name:

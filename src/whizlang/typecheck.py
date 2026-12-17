@@ -93,8 +93,8 @@ class TypeChecker:
 			self.fail(node, f"cannot use {actual[0]} as {expected[0]}")
 
 	def require_reference(self, param, arg):
-		if arg['kind'] != 'name' and not (arg['kind'] == 'index' and arg.get('access') == 'field'):
-			self.fail(arg, 'reference argument must be a named value or struct field')
+		if arg['kind'] != 'name' and not (arg['kind'] == 'index' and (arg.get('access') == 'field' or arg['base'].get('inferred_type') == 'arr')):
+			self.fail(arg, 'reference argument must be a named value, struct field, or array element')
 
 	def expr(self, node):
 		kind = node['kind']
@@ -124,7 +124,8 @@ class TypeChecker:
 		elif kind == 'unary':
 			operand = self.expr(node['operand'])
 			if node['operator'] == '@':
-				if node['operand']['kind'] != 'name': self.fail(node, 'address-of requires a named variable or constant')
+				if node['operand']['kind'] != 'name' and not (node['operand']['kind'] == 'index' and node['operand']['base'].get('inferred_type') == 'arr' and node['operand'].get('access') != 'length'):
+					self.fail(node, 'address-of requires a named variable, constant, or array element')
 				result = ('u16', None)
 			elif operand[0] in NUMERIC | {'integer', 'fixed_literal'}: result = operand
 			else: self.fail(node, 'unary arithmetic requires a numeric value')

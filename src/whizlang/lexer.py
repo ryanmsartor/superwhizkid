@@ -151,6 +151,9 @@ class Lexer:
 		self.column = 1
 		self.raise_errors = raise_errors
 		self._glyph_stage = 0
+		self._glyph_array_stage = 0
+		self._glyph_array_depth = 0
+		self._glyph_array_item = False
 		self._previous_token = None
 
 	def lex(self) -> list[Token]:
@@ -171,6 +174,30 @@ class Lexer:
 
 	def next_token(self) -> Token:
 		token = self._next_token()
+		if self._glyph_array_stage == 4:
+			if token.text == ']': self._glyph_array_stage = 3
+		elif self._glyph_array_stage == 3:
+			if token.text == '[':
+				if self._glyph_array_depth == 0 and self._glyph_array_item:
+					self._glyph_array_stage = 4
+					self._glyph_stage = 3
+				else: self._glyph_array_depth += 1
+				self._glyph_array_item = False
+			elif token.text == ']':
+				if self._glyph_array_depth: self._glyph_array_depth -= 1
+				else: self._glyph_array_stage = 0
+			elif self._glyph_array_depth == 0:
+				self._glyph_array_item = token.text == ',' or token.kind is TokenType.NEWLINE
+		elif self._glyph_array_stage == 2:
+			if token.text == '[':
+				self._glyph_array_stage = 3
+				self._glyph_array_item = True
+			else: self._glyph_array_stage = 0
+		elif self._glyph_array_stage == 1:
+			if token.text == '=': self._glyph_array_stage = 2
+			elif token.kind is TokenType.NEWLINE or token.text in ('(', ')', ':', ','): self._glyph_array_stage = 0
+		elif token.kind is TokenType.KEYWORD and token.text.lower() == 'glyph' and self._previous_token in ('arr', 'array', 'a'):
+			self._glyph_array_stage = 1
 		if self._glyph_stage == 3:
 			if token.text == ']': self._glyph_stage = 0
 		elif token.kind is TokenType.NEWLINE:

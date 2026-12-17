@@ -117,6 +117,7 @@ class Parser:
 		if not parameter and self.accept('='):
 			if type_name in ('tile', 't128') and self.token.text == '[': value = self.tile_literal()
 			elif type_name == 'glyph' and self.token.text == '[': value = self.glyph_literal()
+			elif type_name in ('arr', 'array', 'a') and element_type in ('tile', 't128', 'glyph') and self.token.text == '[': value = self.graphic_array_literal(element_type)
 			else: value = self.expression()
 		result = {'kind': 'declaration', 'name': name, 'type': type_name,
 			'element_type': element_type, 'constant': 'const' in modifiers, 'modifiers': modifiers, 'value': value}
@@ -237,6 +238,24 @@ class Parser:
 				self.error('expected ' + ' or '.join(endings))
 			body.append(self.statement())
 		return body
+
+	def graphic_array_literal(self, element_type):
+		token = self.token
+		self.expect('[')
+		items = []
+		self.newlines()
+		while not self.accept(']'):
+			if self.token.kind == TokenType.EOF: self.error("expected ']'")
+			if self.token.text == '[':
+				item_token = self.token
+				item = self.glyph_literal() if element_type == 'glyph' else self.tile_literal()
+				item['location'] = {'line': item_token.line, 'column': item_token.column}
+			else: item = self.expression()
+			items.append(item)
+			if not self.accept(',') and self.token.kind != TokenType.NEWLINE and self.token.text != ']':
+				self.error("expected ',' or newline")
+			self.newlines()
+		return {'kind': 'list', 'items': items, 'location': {'line': token.line, 'column': token.column}}
 
 	def tile_literal(self):
 		self.expect('[')
