@@ -4152,9 +4152,15 @@ results throughout the matrix.
 | Preserved hardware state | Scroll X/Y, AY selection, current bank, and first bank. |
 | Other hardware effects | No AY-register, mapper, UART, IRQ, or NMI effects. |
 
-The invariant final VRAM result supports the narrow name **fixed bitmap writer**. It does not identify
-what the bitmap depicts, and the bitmap bytes are deliberately neither retained nor published. A
-clean-room replacement must not copy that firmware-resident asset: it can use an independently
+The invariant final VRAM result established that the service draws a fixed bitmap. A subsequent
+black-box visual check invoked `$F000` separately under the user-supplied UMC/NCR and Bit BIOSes
+in Superwhizkid, using a purpose-written synthetic cartridge, initially clear VRAM, `$015=$00`,
+and masked IRQs. The 32×8 output appeared as a **© BIT** mark under both revisions; each call
+completed in 3,278 master clocks with 64 VRAM writes. This identifies the observed image but does
+not establish how every game positions it on screen or prove physical-hardware appearance. The
+image was inspected temporarily and its bytes and rendered output were not retained in the project.
+
+A clean-room replacement must not copy that firmware-resident asset: it can use an independently
 authored image, or omit the drawing only after compatibility testing demonstrates that callers do not
 depend on the pixels. The observed `$015` dependency and LCD/VRAM side effects remain part of the ABI
 even if the replacement artwork differs.

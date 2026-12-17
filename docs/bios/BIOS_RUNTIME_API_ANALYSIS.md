@@ -76,7 +76,7 @@ each audit.
 
 | Slot | Operation | Primary inputs | Primary outputs | Secondary outputs | Uninterrupted timing | Outputs Refined?
 | --- | --- | --- | --- | --- | --- | --- |
-| [`$F000`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#fixed-bitmap-writer-f000) | Fixed 64-byte bitmap writer | RAM `$015` LCD control | 64 VRAM writes in both planes; LCD display modes from `$015`; preserve D/I and balance stack | A/X/Y=`$38/$40/$20`; C/N/V=0, Z=1; final VRAM address `$128B`, plane and increment mode; RAM and stack residue | 3,278 clocks | Yes |
+| [`$F000`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#fixed-bitmap-writer-f000) | Fixed © BIT mark on authentic BIOSes; independent mark on SWK | RAM `$015` LCD control | 64 VRAM writes in both planes; LCD display modes from `$015`; preserve D/I and balance stack | A/X/Y=`$38/$40/$20`; C/N/V=0, Z=1; final VRAM address `$128B`, plane and increment mode; RAM and stack residue | 3,278 clocks | Yes |
 | [`$F003`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#irq-gated-counter-wait-f003) | Wait until `$00B >= 8` | RAM `$00B` | `$00B=0`, Z=1, preserve X/Y and D/I, balance stack | A=`$00`, C=1, N=0, V preserved | 42-clock ready path; otherwise `8-n` IRQs | Yes |
 | [`$F006`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#irq-gated-counter-wait-f006) | Wait until `$00B >= 5` | RAM `$00B` | `$00B=0`; preserve Y and D/I, balance stack; X follows IRQ callback ABI | A=`$00`, C/Z=1, N=0, V preserved | 42-clock ready path; otherwise `5-n` IRQs | Yes |
 | [`$F009`](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#irq-gated-counter-wait-f009) | Wait until `$00B >= 24` | RAM `$00B` | `$00B=0`; preserve Y and D/I, balance stack; X follows IRQ callback ABI | A=`$00`, C/Z=1, N=0, V preserved | 42-clock ready path; otherwise `24-n` IRQs | Yes |
