@@ -300,6 +300,7 @@ class Parser:
 		if multiline:
 			self.newlines()
 		token = self.token
+		grouped = False
 		if token.text in ('-', '+', '@'):
 			self.pos += 1
 			left = {'kind': 'unary', 'operator': token.text, 'operand': self.expression(6, multiline)}
@@ -311,6 +312,7 @@ class Parser:
 		elif self.accept('('):
 			left = self.expression(multiline=True)
 			self.expect(')')
+			grouped = True
 		elif self.accept('['):
 			items = []
 			self.newlines()
@@ -335,9 +337,18 @@ class Parser:
 			if multiline:
 				self.newlines()
 			if self.accept('['):
-				index = self.expression(multiline=True)
-				self.expect(']')
-				left = {'kind': 'index', 'base': left, 'index': index, 'location': left.get('location', {'line': token.line, 'column': token.column})}
+				self.newlines()
+				if self.token.text.lower() in TYPES and self.tokens[self.pos + 1].text == ']':
+					if grouped: self.error('conversion operand cannot be a parenthesized expression')
+					target = self.token.text.lower()
+					self.pos += 1
+					self.expect(']')
+					left = {'kind': 'conversion', 'value': left, 'target_type': target, 'location': left.get('location', {'line': token.line, 'column': token.column})}
+				else:
+					index = self.expression(multiline=True)
+					self.expect(']')
+					left = {'kind': 'index', 'base': left, 'index': index, 'location': left.get('location', {'line': token.line, 'column': token.column})}
+				grouped = False
 			elif self.accept('('):
 				args = []
 				self.newlines()

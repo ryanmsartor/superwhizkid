@@ -502,8 +502,8 @@ u8 intValue = $3F
 intValue = boolValue[u8]
 ```
 
-The following table proposes explicit conversion behavior for each primitive-type pairing.
-Aliases follow their canonical types. These rules are a proposal and are not yet implemented.
+The following table defines explicit conversion behavior for each primitive-type pairing.
+Aliases follow their canonical types.
 Character conversions do not validate whether a selector has a glyph. In the table, hexadecimal
 inputs are illustrative underlying values interpreted as the row's source type, not literal operand
 syntax. A `b1` exists only as a bitfield member; there is no standalone `b1` literal. A conversion

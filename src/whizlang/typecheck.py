@@ -106,6 +106,17 @@ class TypeChecker:
 			result = (type_name, None)
 		elif kind == 'name':
 			result = self.decl_type(self.symbols[node['symbol']])
+		elif kind == 'conversion':
+			value = node['value']
+			source = self.expr(value)[0]
+			target = canonical(node['target_type'])
+			if target not in NUMERIC or source not in NUMERIC: self.fail(node, 'conversion requires primitive types')
+			if value['kind'] != 'name' and not (value['kind'] == 'index' and (value.get('access') == 'field' or value['base'].get('inferred_type') in ('arr', 'str', 'f8'))):
+				self.fail(node, 'conversion operand must be a variable, constant, collection element, or bitfield member')
+			if (source in ('c8', 'f8') and target in ('u16', 's16', 'p16')) or (target in ('c8', 'f8') and source in ('u16', 's16', 'p16')):
+				self.fail(node, f'cannot convert {source} to {target}')
+			if source == target: self.warn(node, f'conversion from {source} to the same type')
+			result = (target, None)
 		elif kind == 'index':
 			base = self.expr(node['base'])
 			index = node['index']
@@ -240,6 +251,7 @@ class TypeChecker:
 	def check_mutable(self, target):
 		"""Reject direct writes through constant declarations and their fields."""
 		part = target
+		if part['kind'] == 'conversion': self.fail(target, 'cannot assign to a conversion')
 		while part['kind'] == 'index':
 			if part.get('access') == 'field':
 				decl = self.symbols.get(part['index'].get('symbol'), {})

@@ -13,7 +13,7 @@ class ParserTests(unittest.TestCase):
 	def test_library(self):
 		program = parse((ROOT / 'src/whizlang/lib/bios_calls.wl').read_text())
 		array = next(node for node in program['body'] if node.get('name') == '_glyph_descriptor')
-		self.assertEqual((array['type'], array['element_type']), ('arr', 'u8'))
+		self.assertEqual((array['type'], array['element_type']), ('arr', 'c8'))
 		functions = [node for node in program['body'] if node['kind'] == 'function']
 		draw = next(node for node in functions if node['name'] == '_draw_glyph_run')
 		self.assertEqual(len(draw['parameters']), 3)

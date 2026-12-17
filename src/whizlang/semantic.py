@@ -89,6 +89,9 @@ class Resolver:
 				self.fail(node, f"unknown name '{node['name']}'")
 			node['symbol'] = decl['symbol']
 			return decl
+		if kind == 'conversion':
+			self.expression(node['value'], scopes)
+			return {'type': node['target_type']}
 		if kind == 'index':
 			base = self.expression(node['base'], scopes)
 			index = node['index']

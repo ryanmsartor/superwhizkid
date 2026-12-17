@@ -1,0 +1,147 @@
+# Copyright (c) 2026 Ry
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+import subprocess, tempfile, unittest, shutil
+from pathlib import Path
+from src.whizlang.typecheck import analyze
+from src.whizlang.codegen import generate
+root=Path(__file__).resolve().parents[2]; types=['u8','s8','p8','c8','b8','f8','u16','s16','p16'];wide={'u16','s16','p16'}
+def expected(src,dst,v):
+	if src=='b8':v=int(v!=0)
+	if dst in ('b8','b1'):return int(v!=0)
+	if src==dst:return v
+	if src in ('c8','f8') or dst in ('c8','f8'):return v
+	if src=='s8' and v>=128:v-=256
+	if src=='s16' and v>=32768:v-=65536
+	if src=='p8':v=v/16
+	if src=='p16':v=v/256
+	if src in ('s8','s16') and dst not in ('s8','s16'):v=abs(v)
+	if dst=='s16':return max(-32768,min(32767,int(v)))&65535
+	if dst=='u16':return max(0,min(65535,int(v)))
+	if dst=='s8':return max(-128,min(127,int(v)))&255
+	if dst=='u8':return max(0,min(255,int(v)))
+	if dst=='p8':return min(255,int(v*16))
+	if dst=='p16':return min(65535,int(v*256))
+	raise ValueError
+@unittest.skipUnless(all(shutil.which(tool) for tool in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+class ConversionExecutionTests(unittest.TestCase):
+	def test_all_scalar_pairs(self):
+		with tempfile.TemporaryDirectory() as d:
+			p=Path(d);runner=p/'runner';subprocess.run(['cc','-std=c11','-I',str(root/'src'),str(root/'tests/whizlang/codegen_runner.c'),str(root/'src/core/gamate.c'),str(root/'src/core/cpu.c'),str(root/'src/core/disassembler.c'),'-o',str(runner)],check=True)
+			(p/'cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for source in types:
+				init="[flag=0]" if source=='f8' else "'A'" if source=='c8' else 'false' if source=='b8' else '0.0' if source in ('p8','p16') else '0'
+				targets=[t for t in types if not ((source in ('c8','f8') and t in wide) or (source in wide and t in ('c8','f8')))]
+				tests=[]; wl=f'{source} inputvalue = {init}\n'
+				for target in targets:
+					output_name = 'output' + target[0] + ('sixteen' if target in wide else 'eight')
+					ti="[flag=0]" if target=='f8' else "'A'" if target=='c8' else 'false' if target=='b8' else '0.0' if target in ('p8','p16') else '0'
+					wl+=f'{target} {output_name} = {ti}\n'
+				values=[0,1,15,16,127,128,255] if source not in wide else [0,1,255,256,32767,32768,65535]
+				for value in values:
+					wl+=f'asm(\n lda #${value&255:02X}\n sta inputvalue\n'
+					if source in wide:wl+=f' lda #${value>>8:02X}\n sta inputvalue[hi]\n'
+					wl+=')\n'
+					for target in targets:
+						output_name = 'output' + target[0] + ('sixteen' if target in wide else 'eight')
+						wl+=f'{output_name} = inputvalue[{target}]\nasm(\n lda {output_name}\n sta $00B\n jsr $F009\n'
+						e=expected(source,target,value);tests.append(e&255)
+						if target in wide:wl+=f' lda {output_name}[hi]\n sta $00B\n jsr $F009\n';tests.append(e>>8)
+						wl+=')\n'
+				tree,w=analyze(wl);assembly=generate(tree);(p/'test.s').write_text(assembly)
+				subprocess.run(['ca65',str(p/'test.s'),'-o',str(p/'test.o')],check=True,capture_output=True);subprocess.run(['ld65','-C',str(p/'cfg'),str(p/'test.o'),'-o',str(p/'rom')],check=True,capture_output=True)
+				out=subprocess.run([str(runner),str(p/'rom'),'0'],capture_output=True,text=True);got=[int(l.split('=')[1]) for l in out.stdout.splitlines() if l.startswith('wait counter=')]
+				self.assertEqual(out.returncode, 0, source + out.stderr)
+				self.assertEqual(got, tests, source)
+			# Exercise b1 as a temporary result and as a bitfield-member source.
+			wl = """b8 value = false
+f8 flags = [ready=0]
+asm(
+ lda #$02
+ sta value
+)
+flags[ready] = value[b1]
+u8 answer = flags[ready][u8]
+asm(
+ lda answer
+ sta $00B
+ jsr $F009
+)
+"""
+			tree, _ = analyze(wl)
+			(p / 'test.s').write_text(generate(tree))
+			subprocess.run(['ca65', str(p / 'test.s'), '-o', str(p / 'test.o')], check=True)
+			subprocess.run(['ld65', '-C', str(p / 'cfg'), str(p / 'test.o'), '-o', str(p / 'rom')], check=True)
+			out = subprocess.run([str(runner), str(p / 'rom'), '0'], capture_output=True, text=True, check=True)
+			self.assertEqual(out.stdout, 'wait counter=1\n')
+			wl = """f8 flags = [ready=1]
+p8 small = flags[ready][p8]
+p16 large = flags[ready][p16]
+asm(
+ lda small
+ sta $00B
+ jsr $F009
+ lda large
+ sta $00B
+ jsr $F009
+ lda large[hi]
+ sta $00B
+ jsr $F009
+)
+"""
+			tree, _ = analyze(wl)
+			(p / 'test.s').write_text(generate(tree))
+			subprocess.run(['ca65', str(p / 'test.s'), '-o', str(p / 'test.o')], check=True)
+			subprocess.run(['ld65', '-C', str(p / 'cfg'), str(p / 'test.o'), '-o', str(p / 'rom')], check=True)
+			out = subprocess.run([str(runner), str(p / 'rom'), '0'], capture_output=True, text=True, check=True)
+			self.assertEqual(out.stdout, 'wait counter=16\nwait counter=0\nwait counter=1\n')
+
+
+class ConversionSyntaxTests(unittest.TestCase):
+	def test_operand_rules_and_rejected_pairs(self):
+		from src.whizlang.parser import ParseError
+		from src.whizlang.semantic import SemanticError
+		valid = [
+			'const u8 inputvalue = 1\nu16 outputvalue = inputvalue[word]\n',
+			'arr u16 values = [42]\nu8 outputvalue = values[0][u8]\n',
+			'str text = "A"\nu8 outputvalue = text[0][u8]\n',
+			'f8 flags = [ready=1]\nu8 outputvalue = flags[ready][u8]\n',
+		]
+		for source in valid:
+			with self.subTest(source=source): analyze(source)
+		invalid = [
+			"c8 value = 'A'\nu16 outputvalue = value[u16]\n",
+			'u16 value = 1\nf8 outputvalue = value[f8]\n',
+			'u8 value = 1\nvalue[u16] = 2\n',
+			'u8 outputvalue = 1[u8]\n',
+			'u8 value = 1\nu8 outputvalue = (value)[u8]\n',
+			'func u8 getvalue():\n return 1\nendfunc\nu16 outputvalue = getvalue()[u16]\n',
+		]
+		for source in invalid:
+			with self.subTest(source=source), self.assertRaises((SemanticError, ParseError)): analyze(source)
+		_, warnings = analyze('u8 value = 1\nu8 result = value[byte]\n')
+		self.assertTrue(any('same type' in warning for warning in warnings))
+		_, warnings = analyze('u16 value = 1\nu8 result = value[u8]\n')
+		self.assertFalse(warnings)
+
+	def test_constant_bitfield_and_array_elements(self):
+		source = '''const f8 flags = [ready=1]
+const u8 selected = flags[ready][u8]
+const u8 start = 15
+const p16 fixedvalue = start[p16]
+arr u16 numbers = [$1234]
+u8 narrow = numbers[0][u8]
+str wordtext = "Hi"
+u8 selector = wordtext[0][u8]
+asm(
+	lda narrow
+	lda selector
+	lda #selected
+	lda #fixedvalue[hi]
+)
+'''
+		tree, warnings = analyze(source)
+		assembly = generate(tree)
+		self.assertIn('lda #$01', assembly)
+		self.assertIn('lda #$0F', assembly)
+		self.assertFalse(warnings)

@@ -26,6 +26,25 @@ except ImportError:
 	from font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
 
 
+def constant_conversion(value, source, target):
+	"""Apply the explicit scalar conversion rules to a constant bit pattern."""
+	value &= 0xffff if source in ('u16', 's16', 'p16') else 0xff
+	if source == 'b8': value = int(value != 0)
+	if target in ('b8', 'b1'): return int(value != 0)
+	if source == target or source in ('c8', 'f8') or target in ('c8', 'f8'): return value
+	if source == 's8' and value & 0x80: value -= 0x100
+	if source == 's16' and value & 0x8000: value -= 0x10000
+	if source in ('s8', 's16') and target != 's16' and not (source == 's16' and target == 's8'): value = abs(value)
+	scale = 16 if source == 'p8' else 256 if source == 'p16' else 1
+	if target == 'p8': return min(255, value * 16 // scale)
+	if target == 'p16': return min(65535, value * 256 // scale)
+	value //= scale
+	if target == 's8': return max(-128, min(127, value)) & 255
+	if target == 'u8': return min(255, value)
+	if target == 's16': return max(-32768, min(32767, value)) & 65535
+	return value & 65535
+
+
 class CodegenError(SemanticError):
 	"""A feature is not supported by the initial generator."""
 
@@ -327,6 +346,9 @@ class Generator:
 		elif kind == 'unary' and node['operator'] in ('+', '-') and node['operand']['kind'] == 'literal':
 			value = self.literal(node['operand']) * (-1 if node['operator'] == '-' else 1)
 			self.emit(f'\tlda #${(value >> (8 * byte)) & 255:02X}')
+		elif kind == 'conversion':
+			self.convert_value(node)
+			if byte: self.emit('\ttxa')
 		elif kind == 'index':
 			if node.get('access') in ('lo', 'hi'):
 				base = node['base']
@@ -356,6 +378,71 @@ class Generator:
 				self.emit('\ttxa')
 		else:
 			self.fail(node, f'unsupported {kind} expression')
+
+	def convert_value(self, node):
+		"""Convert one already type-checked scalar, returning low in A, high in X."""
+		value = node['value']
+		source, target = value['inferred_type'], canonical(node['target_type'])
+		wide = source in ('u16', 's16', 'p16')
+		if wide: self.load_word(value, source)
+		else: self.load(value); self.emit('\tldx #$00')
+		a, b = self.scratch, self.scratch + 1
+		self.emit(f'\tsta ${a:02X}', f'\tstx ${b:02X}')
+		def label(name): return self.label('convert_' + name)
+		def normalize():
+			zero, done = label('zero'), label('bool_done')
+			self.emit(f'\tlda ${a:02X}', f'\tora ${b:02X}', f'\tbeq {zero}', '\tlda #$01', f'\tjmp {done}', zero + ':', '\tlda #$00', done + ':', f'\tsta ${a:02X}', '\tlda #$00', f'\tsta ${b:02X}')
+		if source == 'b8' or target in ('b8', 'b1'): normalize()
+		if source == target or target in ('b8', 'b1'):
+			pass
+		elif source in ('c8', 'f8') or target in ('c8', 'f8'):
+			pass
+		else:
+			# Signed-to-unsigned conversions use magnitude; s16-to-s8 is signed saturation.
+			if source in ('s8', 's16') and target != 's16' and not (source == 's16' and target == 's8'):
+				positive = label('positive')
+				signbyte = b if wide else a
+				self.emit(f'\tlda ${signbyte:02X}', f'\tbpl {positive}', '\tsec', '\tlda #$00', f'\tsbc ${a:02X}', f'\tsta ${a:02X}')
+				if wide: self.emit('\tlda #$00', f'\tsbc ${b:02X}', f'\tsta ${b:02X}')
+				self.emit(positive + ':')
+			if source == 's8' and target == 's16':
+				positive = label('sign_done')
+				self.emit(f'\tlda ${a:02X}', f'\tbpl {positive}', '\tlda #$FF', f'\tsta ${b:02X}', positive + ':')
+			elif source == 's16' and target == 's8':
+				negative, clampneg, clamppos, done = (label(x) for x in ('negative','clampneg','clamppos','signed_done'))
+				self.emit(f'\tlda ${b:02X}', f'\tbmi {negative}', f'\tbne {clamppos}', f'\tlda ${a:02X}', f'\tbmi {clamppos}', f'\tjmp {done}', negative + ':', '\tcmp #$FF', f'\tbne {clampneg}', f'\tlda ${a:02X}', f'\tbpl {clampneg}', f'\tjmp {done}', clampneg + ':', '\tlda #$80', f'\tsta ${a:02X}', f'\tjmp {done}', clamppos + ':', '\tlda #$7F', f'\tsta ${a:02X}', done + ':')
+			elif source == 'p8' and target == 'p16':
+				for _ in range(4): self.emit(f'\tasl ${a:02X}', f'\trol ${b:02X}')
+			elif source == 'p16' and target == 'p8':
+				ok, done = label('fixed_ok'), label('fixed_done')
+				self.emit(f'\tlda ${b:02X}', '\tcmp #$10', f'\tbcc {ok}', '\tlda #$FF', f'\tsta ${a:02X}', f'\tjmp {done}', ok + ':')
+				for _ in range(4): self.emit(f'\tlsr ${b:02X}', f'\tror ${a:02X}')
+				self.emit(done + ':')
+			else:
+				if source == 'p8':
+					for _ in range(4): self.emit(f'\tlsr ${a:02X}')
+				elif source == 'p16': self.emit(f'\tlda ${b:02X}', f'\tsta ${a:02X}', '\tlda #$00', f'\tsta ${b:02X}')
+				if target == 'p8':
+					ok, clamp, done = (label(x) for x in ('p8_ok','p8_clamp','p8_done'))
+					self.emit(f'\tlda ${b:02X}', f'\tbne {clamp}', f'\tlda ${a:02X}', '\tcmp #$10', f'\tbcc {ok}', clamp + ':', '\tlda #$FF', f'\tsta ${a:02X}', f'\tjmp {done}', ok + ':')
+					for _ in range(4): self.emit(f'\tasl ${a:02X}')
+					self.emit(done + ':')
+				elif target == 'p16':
+					ok, done = label('p16_ok'), label('p16_done')
+					self.emit(f'\tlda ${b:02X}', f'\tbeq {ok}', '\tlda #$FF', f'\tsta ${a:02X}', f'\tsta ${b:02X}', f'\tjmp {done}', ok + ':', f'\tlda ${a:02X}', f'\tsta ${b:02X}', '\tlda #$00', f'\tsta ${a:02X}', done + ':')
+				elif target in ('u8','s8','s16'):
+					maximum = 0x7fff if target == 's16' else 0x7f if target == 's8' else 0xff
+					if source not in ('b1','b8'):
+						ok, clamp, done = (label(x) for x in ('range_ok','range_clamp','range_done'))
+						if target == 's16': self.emit(f'\tlda ${b:02X}', '\tcmp #$80', f'\tbcc {ok}')
+						else:
+							self.emit(f'\tlda ${b:02X}', f'\tbne {clamp}')
+							if target == 's8': self.emit(f'\tlda ${a:02X}', '\tcmp #$80', f'\tbcc {ok}', f'\tjmp {clamp}')
+							else: self.emit(f'\tjmp {ok}')
+						self.emit(clamp + ':', f'\tlda #${maximum & 255:02X}', f'\tsta ${a:02X}')
+						if target == 's16': self.emit('\tlda #$7F', f'\tsta ${b:02X}')
+						self.emit(f'\tjmp {done}', ok + ':', done + ':')
+		self.emit(f'\tldx ${b:02X}', f'\tlda ${a:02X}')
 
 	def binary(self, node):
 		op = node['operator']
@@ -556,6 +643,12 @@ class Generator:
 		index = node['index']
 		if index.get('symbol') in self.bits:
 			self.emit(f'\tlda #${1 << self.bits[index["symbol"]]:02X}')
+		elif node.get('access') == 'field' and node['base'].get('symbol') in self.symbols:
+			decl = self.symbols[node['base']['symbol']]
+			fields = (decl.get('value') or {}).get('items', [])
+			bit = next((i for i, field in enumerate(fields) if field.get('symbol') == index.get('symbol')), None)
+			if bit is None: self.fail(node, 'unknown bitfield member')
+			self.emit(f'\tlda #${1 << bit:02X}')
 		elif index['kind'] == 'literal':
 			bit = self.literal(index)
 			if not 0 <= bit < 8: self.fail(index, 'bit index must be between 0 and 7')
@@ -569,10 +662,22 @@ class Generator:
 				'\tdex', f'\tbne {loop}', done + ':')
 
 	def load_bit(self, node):
-		addr = self.bit_address(node)
+		base = node['base']
+		decl = self.symbols.get(base.get('symbol'), {})
+		constant = decl.get('constant', False)
+		indexed = base['kind'] == 'index' and base['base'].get('inferred_type') == 'arr'
+		addr = None if constant or indexed else self.bit_address(node)
+		if indexed:
+			self.index_pointer(base)
+			self.save_index_pointer()
 		self.bit_mask(node)
+		if indexed:
+			self.emit('\ttax')
+			self.restore_index_pointer()
+			self.emit('\ttxa', '\tldy #$00')
 		zero, done = self.label('bit_zero'), self.label('bit_done')
-		self.emit(f'\tand ${addr:04X}', f'\tbeq {zero}', '\tlda #$01', f'\tjmp {done}',
+		operand = f'(${self.scratch:02X}),y' if indexed else f'#${self.scalar_constant(decl, node):02X}' if constant else f'${addr:04X}'
+		self.emit(f'\tand {operand}', f'\tbeq {zero}', '\tlda #$01', f'\tjmp {done}',
 			zero + ':', '\tlda #$00', done + ':')
 
 	def store_bit(self, node, value):
@@ -639,6 +744,9 @@ class Generator:
 			if value is None: self.fail(node, f"constant '{decl['name']}' needs an initializer")
 			fixed = self.fixed_literal(value, type_name)
 			if fixed is not None: return fixed
+			if value['kind'] == 'conversion':
+				conversion_decl = {'name': decl['name'], 'symbol': decl['symbol'] + ':conversion', 'type': canonical(value['target_type']), 'value': value}
+				return self.constant_number(conversion_decl, node, active)
 			if value['kind'] == 'index' and value.get('access') in ('lo', 'hi'):
 				byte_decl = {'name': decl['name'], 'symbol': decl['symbol'] + ':byte', 'type': 'u8', 'value': value}
 				return self.constant_number(byte_decl, node, active)
@@ -674,6 +782,9 @@ class Generator:
 		def evaluate(value):
 			if value is None: self.fail(node, f"constant '{decl['name']}' needs an initializer")
 			kind = value['kind']
+			if kind == 'conversion':
+				raw = evaluate(value['value'])
+				return constant_conversion(raw, value['value']['inferred_type'], canonical(value['target_type']))
 			if kind == 'literal': return self.literal(value)
 			if kind == 'name':
 				other = self.symbols[value['symbol']]
@@ -683,6 +794,16 @@ class Generator:
 				return self.constant_number(other, node, active)
 			if kind == 'index' and value.get('access') in ('lo', 'hi'):
 				return (evaluate(value['base']) >> (8 if value['access'] == 'hi' else 0)) & 0xFF
+			if kind == 'index' and value['base'].get('inferred_type') == 'f8':
+				bit = value['index']
+				if value.get('access') == 'field':
+					base = self.symbols[value['base']['symbol']]
+					items = (base.get('value') or {}).get('items', [])
+					position = next((i for i, item in enumerate(items) if item.get('symbol') == bit.get('symbol')), None)
+					if position is None: self.fail(value, 'unknown bitfield member')
+				else: position = evaluate(bit)
+				if not 0 <= position < 8: self.fail(value, 'bit index must be between 0 and 7')
+				return (evaluate(value['base']) >> position) & 1
 			if kind == 'index' and value.get('access') is None and value['base']['kind'] == 'name':
 				collection = self.symbols[value['base']['symbol']]
 				if not collection.get('constant') or canonical(collection['type']) != 'arr':
@@ -822,6 +943,10 @@ class Generator:
 	def load_word(self, value, target_type):
 		"""Evaluate a word once, returning its low byte in A and high byte in X."""
 		type_name = value.get('inferred_type')
+		if value['kind'] == 'conversion':
+			self.convert_value(value)
+			if type_name not in ('u16', 's16', 'p16'): self.emit('\tldx #$00')
+			return
 		if value['kind'] == 'unary' and value['operator'] == '@':
 			self.load_address_word(value['operand'])
 			return

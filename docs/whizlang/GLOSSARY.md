@@ -36,7 +36,7 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `!=` | Comparison operator | Tests whether two values are not equal. | [if Statement](WHIZLANG.md#if-statement) |
 | `>` | Comparison operator | Tests whether the left value is greater than the right value. | [if Statement](WHIZLANG.md#if-statement) |
 | `>=` | Comparison operator | Tests whether the left value is greater than or equal to the right value. | [if Statement](WHIZLANG.md#if-statement) |
-| `[]` | Collection and index syntax | Creates or indexes a collection. | [Compound Types](WHIZLANG.md#compound-types), [arr Type](WHIZLANG.md#arr-type), [str Type](WHIZLANG.md#str-type) |
+| `[]` | Collection, index, and conversion syntax | Creates or indexes a collection; `value[type]` explicitly converts a primitive value. | [Compound Types](WHIZLANG.md#compound-types), [Type Conversions](WHIZLANG.md#type-conversions) |
 | `'...'` | Character literal syntax | Delimits a character literal, as in `'A'`; `c8` and `str` literals use the F012 selector encoding. | [F012-selector character encoding](WHIZLANG.md#f012-selector-character-encoding), [Assignment Statements](WHIZLANG.md#assignment-statements) |
 | `"..."` | String literal syntax | Delimits a length-prefixed string literal, as in `"Hello"`. | [str Type](WHIZLANG.md#str-type) |
 | `\\` | Escape sequence | Represents a literal backslash in a character or string literal. | [Escape Sequences](WHIZLANG.md#escape-sequences) |

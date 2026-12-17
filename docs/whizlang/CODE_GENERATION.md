@@ -48,6 +48,9 @@ contents, so disable it for code that depends on exact timing or stack contents.
 normal WhizLang interrupt convention; it does not analyze external interrupt handlers.
 
 
+Explicit primitive conversions use `value[type]` and generate any required normalization,
+scaling, saturation, or sign extension. Constants can also use conversions in constant expressions.
+
 The module exports `wl_entry` in the `CODE` segment. A host program linking it independently must
 provide the cartridge runtime and an F012-compatible font. Its initial code clears decimal mode,
 initializes top-level variables, runs
