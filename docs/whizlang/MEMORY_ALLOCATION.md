@@ -73,7 +73,7 @@ Each object must fit contiguously within one candidate range. It sizes primitive
 directly, arrays from their initializer plus one length byte, and strings from their literal length plus the prefix. It reports a source location when a
 size cannot be determined or a suitable contiguous block is unavailable. No temporary storage is
 reused except for same-named temporary declarations, which share storage as specified by the
-language; those declarations must have equal sizes. Loop iterators receive one byte each.
+language; those declarations must have equal sizes. Range and literal-list iterators receive one byte each; collection iterators occupy the element size.
 
 Referenced scalar parameters use static slots, while referenced `str`, `arr`, `tile`,
 and `glyph` parameters use two-byte address slots. Unused parameters require no slots, though their arguments

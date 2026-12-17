@@ -166,7 +166,7 @@ class Allocator:
 			elif kind in ('while', 'for'):
 				if kind == 'for':
 					self.pending.append(({'name': node['iterator'], 'symbol': node['iterator_symbol'],
-						'modifiers': [], 'location': node['location']}, 1, 'iterator'))
+						'modifiers': [], 'location': node['location']}, SIZES.get(node.get('iterator_type', 'u8'), 1), 'iterator'))
 				self.collect(node['body'])
 
 	def place(self, node, size, category):

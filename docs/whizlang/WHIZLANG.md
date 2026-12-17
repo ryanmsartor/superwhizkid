@@ -303,8 +303,7 @@ u16 icon_address = @icons[1]  ; Points to the first row, past the array length b
 
 Passing an element to a function that modifies its glyph or tile parameter requires a mutable
 array. Each index expression is evaluated once; dynamic indexes are not bounds checked. Array
-storage must fit the available contiguous RAM or ROM. Collection loops over multi-byte elements
-are not yet supported.
+storage must fit the available contiguous RAM or ROM. Collection loops copy each element into an iterator of the same type.
 
 A top-level `const glyph` can be placed in the cartridge's F012 font region by writing `@` and
 either a WhizLang character literal or an absolute slot address after its name:
@@ -719,7 +718,7 @@ Because the counter variable in the above example is treated as a first-class va
 
 The `for` loop in WhizLang is used to iterate over a range of values or elements in a collection. It is particularly useful when the number of iterations is known in advance. Close a `for` loop with `endfor` or `done`.
 
-Temporary variables used as loop counters or iterators are automatically managed by the compiler and do not require explicit allocation or deallocation. They are assumed to be `u8`.
+Loop iterators are automatically allocated by the compiler. Range and literal-list iterators are `u8`; collection iterators use the array element type or `c8` for strings.
 
 EXAMPLE:
 
@@ -747,11 +746,12 @@ exclusive end, allowing `0..256` to visit all 256 values. A start greater than o
 produces no iterations. The iterator is a scoped `u8`; changing it inside a range loop changes its
 subsequent progress.
 
-Collection loops accept strings, arrays of one-byte elements, and literal lists of byte values.
-The collection address and length are captured when the loop begins; elements are read as each
-iteration starts. The iterator holds a copy, so assigning to it does not change the collection.
-The current compiler accepts only byte literals in a directly written list. Arrays with multi-byte
-elements cannot yet be used in collection loops.
+Collection loops accept strings, arrays of fixed-size elements (including words, tiles, and glyphs),
+and literal lists of byte values. The collection address and length are captured when the loop
+begins; elements are read as each iteration starts. The iterator holds a copy, so assigning to it
+or passing it to a function that modifies it does not change the collection. Its RAM allocation
+matches the element size: for example, 16 bytes for a tile or eight for a glyph. The current
+compiler accepts only byte literals in a directly written list.
 
 # Functions
 

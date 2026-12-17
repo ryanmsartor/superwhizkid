@@ -42,7 +42,7 @@ argument evaluation. Scalar functions return an 8-bit result in A, or a 16-bit r
 byte in A and the high byte in X. A tile or glyph return uses A and X for the source address;
 the caller immediately copies the value into a private eight- or 16-byte RAM buffer for each used
 graphic call site. Ignored results do not require a buffer. Programs with arithmetic expressions or compound assignments also reserve 13 bytes of arithmetic scratch; programs with indexing reserve two additional bytes. Each range loop reserves two bytes and each
-collection loop four bytes of private loop state. Callers must provision stack depth and follow the documented interrupt
+collection loop four bytes of private loop state in addition to its element-sized iterator. Callers must provision stack depth and follow the documented interrupt
 convention; the scratch allocation is internal to the generator and is not shown by the standalone
 allocator command.
 
@@ -78,8 +78,7 @@ macros, and potentially arbitrary RAM access cause conservative retention of aff
 Literal conditions and branches are not generally folded by this pass.
 
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
-particular, collection loops over multi-byte elements,
-adding bit names after declaration, and signed/fixed-point mixed comparisons are not implemented.
+particular, adding bit names after declaration, and signed/fixed-point mixed comparisons are not implemented.
 Literal indexes into locally declared collections are checked at compile time. Dynamic indexes and
 indexes through collection parameters have no runtime bounds check; callers must keep them within
 the allocated capacity. The analyzer rejects known writes through parameters that receive a ROM string literal or constant,

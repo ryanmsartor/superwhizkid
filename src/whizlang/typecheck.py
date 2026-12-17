@@ -226,7 +226,12 @@ class TypeChecker:
 				iteration = node['iterable']
 				if iteration['kind'] == 'range':
 					self.expr(iteration['start']); self.expr(iteration['end'])
-				else: self.expr(iteration)
+					iterator_type = 'u8'
+				else:
+					collection_type = self.expr(iteration)
+					iterator_type = collection_type[1] if collection_type[0] == 'arr' else 'c8' if collection_type[0] == 'str' else 'u8'
+				node['iterator_type'] = iterator_type
+				self.symbols[node['iterator_symbol']]['type'] = iterator_type
 				self.block(node['body'], return_type)
 
 	def check_mutable(self, target):

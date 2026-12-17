@@ -110,7 +110,7 @@ class Generator:
 		if isinstance(value, dict):
 			if value.get('iterator_symbol'):
 				self.symbols[value['iterator_symbol']] = {'kind': 'declaration', 'name': value['iterator'],
-					'symbol': value['iterator_symbol'], 'type': 'u8', 'element_type': None}
+					'symbol': value['iterator_symbol'], 'type': value.get('iterator_type', 'u8'), 'element_type': None}
 			if value.get('kind') in ('declaration', 'function') and value.get('symbol'):
 				self.symbols[value['symbol']] = value
 			for child in value.values(): self.collect(child)
@@ -924,22 +924,24 @@ class Generator:
 			else:
 				if iterable.get('inferred_type') not in ('arr', 'str'):
 					self.fail(iterable, 'for loop requires a range, array, string, or literal list')
-				if iterable['kind'] == 'name':
-					decl = self.symbols[iterable['symbol']]
-				else: decl = None
-				if decl and canonical(decl['type']) == 'arr' and SIZES.get(canonical(decl['element_type'])) != 1:
-					self.fail(iterable, 'for loop array elements must be one byte')
 				self.load_address(iterable, 0)
 				self.emit('\tpha')
 				self.load_address(iterable, 1)
+			size = SIZES.get(node.get('iterator_type', 'u8'))
+			if size is None: self.fail(iterable, 'unsupported collection element type')
 			self.emit(f'\tsta ${state + 1:04X}', '\tpla', f'\tsta ${state:04X}',
 				f'\tsta ${self.scratch:02X}', f'\tlda ${state + 1:04X}', f'\tsta ${self.scratch + 1:02X}',
 				'\tldy #$00', f'\tlda (${self.scratch:02X}),y', f'\tsta ${state + 2:04X}',
+				'\tclc', f'\tlda ${state:04X}', '\tadc #$01', f'\tsta ${state:04X}',
+				f'\tlda ${state + 1:04X}', '\tadc #$00', f'\tsta ${state + 1:04X}',
 				'\tlda #$00', f'\tsta ${state + 3:04X}', start + ':', f'\tlda ${state + 3:04X}',
 				f'\tcmp ${state + 2:04X}', f'\tbcc {body}', f'\tjmp {end}', body + ':',
 				f'\tlda ${state:04X}', f'\tsta ${self.scratch:02X}', f'\tlda ${state + 1:04X}',
-				f'\tsta ${self.scratch + 1:02X}', f'\tldy ${state + 3:04X}', '\tiny',
-				f'\tlda (${self.scratch:02X}),y', f'\tsta ${iterator:04X}', f'\tinc ${state + 3:04X}')
+				f'\tsta ${self.scratch + 1:02X}')
+			for byte in range(size):
+				self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y', f'\tsta ${iterator + byte:04X}')
+			self.emit('\tclc', f'\tlda ${state:04X}', f'\tadc #${size:02X}', f'\tsta ${state:04X}',
+				f'\tlda ${state + 1:04X}', '\tadc #$00', f'\tsta ${state + 1:04X}', f'\tinc ${state + 3:04X}')
 		key = node['iterator'].lower()
 		previous = self.locals.get(key)
 		self.locals[key] = self.symbols[node['iterator_symbol']]

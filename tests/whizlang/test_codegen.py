@@ -64,7 +64,6 @@ class CodegenTests(unittest.TestCase):
 		for source, message in (
 			('for idx in 0..257:\nendfor\n', 'range bound is outside'),
 			('for idx in -1..2:\nendfor\n', 'range bound is outside'),
-			('arr u16 values = [1000]\nfor item in values:\nendfor\n', 'array elements must be one byte'),
 			('f8 flags = [jump = 1]\nu8 value = flags[8]\n', 'bit index must be between 0 and 7'),
 			('f8 flags = [jump = 1]\nu16 idx = 1\nu8 value = flags[idx]\n', 'dynamic bit index must be an 8-bit value'),
 		):
