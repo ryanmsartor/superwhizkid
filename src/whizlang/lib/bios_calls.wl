@@ -87,11 +87,11 @@ endfunc
 
 ; single character version
 
-func void display_text( c8 glyph,
+func void display_text( c8 character,
                         u8 dest_x,
                         u8 dest_y
                      ):
-    _glyph_descriptor[0] = glyph
+    _glyph_descriptor[0] = character
     _draw_glyph_run(@_glyph_descriptor, dest_x, dest_y)
 endfunc
 

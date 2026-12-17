@@ -14,12 +14,15 @@ try:
 	from .codegen import generate
 	from .parser import parse_file
 	from .typecheck import analyze_tree
+	from .font import positioned_glyphs
 except ImportError:
 	from codegen import generate
 	from parser import parse_file
 	from typecheck import analyze_tree
+	from font import positioned_glyphs
 
 RUNTIME = Path(__file__).resolve().parent / 'runtime'
+DEFAULT_FONT = Path(__file__).resolve().parent / 'lib' / 'default_font.wl'
 ROM_SIZE = 0x8000
 SIGNATURE = b'COPYRIGHT BIT CORPORATION'
 
@@ -41,15 +44,18 @@ def finalize(image):
 def build(source, output):
 	for tool in ('ca65', 'ld65'):
 		if not shutil.which(tool): raise ValueError(f'{tool} is required; install cc65')
-	tree, warnings = analyze_tree(parse_file(source))
+	tree = parse_file(source)
+	if not positioned_glyphs(tree):
+		default_font = parse_file(DEFAULT_FONT)
+		tree['body'] = default_font['body'] + tree['body']
+	tree, warnings = analyze_tree(tree)
 	assembly = generate(tree)
 	with tempfile.TemporaryDirectory(prefix='whizlang-build-') as directory:
 		temp = Path(directory)
 		program = temp / 'program.s'
 		program.write_text(assembly, encoding='ascii')
 		objects = []
-		for name, source_path in (('program', program), ('cartridge', RUNTIME / 'cartridge.s'),
-			('font', RUNTIME / 'font.s')):
+		for name, source_path in (('program', program), ('cartridge', RUNTIME / 'cartridge.s')):
 			object_path = temp / (name + '.o')
 			subprocess.run(['ca65', str(source_path), '-o', str(object_path)], check=True)
 			objects.append(object_path)

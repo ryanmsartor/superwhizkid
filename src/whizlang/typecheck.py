@@ -11,9 +11,11 @@ from pathlib import Path
 try:
 	from .parser import parse, parse_file
 	from .semantic import SemanticError, canonical, resolve
+	from .font import positioned_glyphs
 except ImportError:
 	from parser import parse, parse_file
 	from semantic import SemanticError, canonical, resolve
+	from font import positioned_glyphs
 
 NUMERIC = {'u8', 's8', 'u16', 's16', 'p8', 'p16', 'c8', 'b8', 'b1', 'f8'}
 RANGES = {'u8': (0, 255), 's8': (-128, 127), 'u16': (0, 65535),
@@ -156,6 +158,7 @@ class TypeChecker:
 				for param, actual, arg in zip(func['parameters'], argtypes, args): self.require(self.decl_type(param), actual, arg)
 				result = (canonical(func['return_type'] or 'void'), None)
 		elif kind == 'tile': result = ('tile', None)
+		elif kind == 'glyph': result = ('glyph', None)
 		elif kind == 'list': result = ('list', None)
 		else: self.fail(node, f'unsupported expression {kind}')
 		node['inferred_type'] = result[0]
@@ -343,6 +346,7 @@ def analyze(source):
 
 def analyze_tree(tree):
 	tree = resolve(tree)
+	positioned_glyphs(tree)
 	checker = TypeChecker(tree)
 	checker.block(tree['body'])
 	checker.check_recursion()

@@ -1,0 +1,78 @@
+# Copyright (c) 2026 Ry
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from src.whizlang.codegen import CodegenError, generate
+from src.whizlang.lexer import Lexer, TokenType
+from src.whizlang.parser import ParseError, parse
+from src.whizlang.semantic import SemanticError
+from src.whizlang.typecheck import analyze_tree
+
+ROOT = Path(__file__).resolve().parents[2]
+PATTERN = '[10000001 01000010 00100100 00011000 11111111 00000000 %10101010 %01010101]'
+EXPECTED = [0x81, 0x42, 0x24, 0x18, 0xFF, 0, 0xAA, 0x55]
+
+
+class GlyphTests(unittest.TestCase):
+	def test_lexing_and_binary_rows(self):
+		self.assertEqual(Lexer('glyph').lex()[0].kind, TokenType.KEYWORD)
+		tree, _ = analyze_tree(parse(f'glyph shape = {PATTERN}\n'))
+		self.assertEqual(tree['body'][0]['value']['rows'], [
+			'10000001', '01000010', '00100100', '00011000',
+			'11111111', '00000000', '10101010', '01010101'])
+		for bad in ('[00000000]', '[22222222 ' + '00000000 ' * 7 + ']',
+			'[' + '00000000 ' * 7 + '000000000]', '[' + '00000000 ' * 9 + ']'):
+			with self.subTest(bad=bad), self.assertRaises(ParseError): parse(f'glyph shape = {bad}\n')
+
+	def test_glyph_types_and_invalid_constants(self):
+		for source in (f'glyph shape = {PATTERN}\ntile wrong = shape\n',
+			f'tile shape = [00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]\nglyph wrong = shape\n'):
+			with self.subTest(source=source), self.assertRaises(SemanticError): analyze_tree(parse(source))
+		for source, message in (
+			(f'glyph mutable = {PATTERN}\nconst glyph solid = mutable\nu16 ptr = @solid\n', 'requires a constant glyph'),
+			('const glyph first = second\nconst glyph second = first\nu16 ptr = @first\n', 'circular constant'),
+			('const glyph solid\nu16 ptr = @solid\n', 'requires an initializer'),
+		):
+			with self.subTest(source=source), self.assertRaisesRegex(CodegenError, message):
+				tree, _ = analyze_tree(parse(source + 'asm(\n lda ptr\n)\n'))
+				generate(tree)
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_ram_rom_copy_fields_and_by_value_parameter(self):
+		read_bytes = ''.join(f' ldy #${i:02X}\n lda ($000),y\n sta $00B\n jsr $F009\n' for i in range(8))
+		source = (f'const glyph frozen = {PATTERN}\nconst glyph alias = frozen\n'
+			'const glyph blank = [00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]\n'
+			f'glyph sprite = {PATTERN}\nglyph duplicate = frozen\nglyph target = {PATTERN}\n'
+			f'struct player = [glyph art = {PATTERN}]\nglyph snapshot = player[art]\n'
+			'func void report(u16 ptr):\n asm(\n lda ptr\n sta $000\n lda ptr+1\n sta $001\n'
+			+ read_bytes + ')\nendfunc\n'
+			'func void show(u8 before, glyph image, u8 after):\n report(@image)\n image = blank\n'
+			' asm(\n lda before\n sta $00B\n jsr $F009\n lda after\n sta $00B\n jsr $F009\n)\nendfunc\n'
+			'target = sprite\nreport(@sprite)\nreport(@frozen)\nreport(@duplicate)\n'
+			'report(@target)\nreport(@alias)\nshow(4, sprite, 9)\nreport(@sprite)\n'
+			'report(@snapshot)\nplayer[art] = blank\nsnapshot = player[art]\nreport(@snapshot)\n')
+		tree, _ = analyze_tree(parse(source))
+		assembly = generate(tree)
+		self.assertEqual(assembly, generate(tree))
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			runner = root / 'runner'
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			config = root / 'link.cfg'
+			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			(root / 'program.s').write_text(assembly)
+			subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+			subprocess.run(['ld65', '-C', str(config), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+			result = subprocess.run([str(runner), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+			actual = [int(line.split('=')[1]) for line in result.stdout.splitlines()]
+			self.assertEqual(actual, EXPECTED * 6 + [4, 9] + EXPECTED * 2 + [0] * 8)
+
+
+if __name__ == '__main__': unittest.main()

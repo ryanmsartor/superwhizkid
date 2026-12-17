@@ -8,7 +8,7 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `%` | Literal prefix | Prefixes a binary bitfield literal, as in `%00000000`. | [f8 Type](WHIZLANG.md#f8-type) |
 | `%=` | Assignment shortcut operator | Modulo assignment. | [Assignment Shortcut Operators](WHIZLANG.md#assignment-shortcut-operators) |
 | `$` | Numeric prefix | Starts a hexadecimal literal, as in `$FF0A`. | [Character and Number Encodings](WHIZLANG.md#character-and-number-encodings) |
-| `@` | Address-of prefix operator | Returns the `u16` address of a variable or constant's storage. | [Address-of operator](WHIZLANG.md#address-of-operator) |
+| `@` | Address and placement operator | Returns a storage address; after a `const glyph` name, selects its F012 slot. | [Address-of operator](WHIZLANG.md#address-of-operator), [glyph Type](WHIZLANG.md#glyph-type) |
 | `_` | Identifier and numeric separator | `_` may begin or occur within an identifier and may separate digits in a numeric literal. | [Underscore use](WHIZLANG.md#underscore-use) |
 | `&&` | Logical operator | Combines conditions with logical AND. | [Conditional Statements](WHIZLANG.md#conditional-statements), [if Statement](WHIZLANG.md#if-statement) |
 | `()` | Grouping syntax | Groups subexpressions to control evaluation order. | [Conditional Statements](WHIZLANG.md#conditional-statements), [if Statement](WHIZLANG.md#if-statement) |
@@ -79,6 +79,7 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `fp` | Type alias | Alternative for `p16`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `fp8` | Type alias | Alternative for `p8`. | [Primitive Types](WHIZLANG.md#primitive-types) |
 | `func` | Declaration keyword | Declares a function. | [Functions](WHIZLANG.md#functions) |
+| `glyph` | Compound type | One-bit 8×8 image stored as eight row bytes. | [glyph Type](WHIZLANG.md#glyph-type) |
 | `if` | Control-flow keyword | Begins a conditional block. | [if Statement](WHIZLANG.md#if-statement) |
 | `high_byte` | Built-in function | Returns the high byte of a `u16` value. | [Built-in Functions and Libraries](WHIZLANG.md#built-in-functions-and-libraries) |
 | `in` | Control-flow keyword | Connects a loop counter or iterator to a range or collection. | [for Loop](WHIZLANG.md#for-loop) |

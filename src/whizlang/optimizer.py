@@ -61,7 +61,8 @@ def optimize(tree):
 			for child in value: collect(child, owner, root)
 	collect(tree)
 
-	live_functions, live_declarations = set(), set()
+	live_functions = set()
+	live_declarations = {symbol for symbol, declaration in declarations.items() if 'placement' in declaration}
 	all_functions, all_declarations = set(functions), set(declarations)
 
 	def has_effect(value):

@@ -1,6 +1,6 @@
 # WhizLang 6502 code generation
 
-Build a 32 KiB cartridge using the static runtime, linker layout, and bundled font. This requires
+Build a 32 KiB cartridge using the static runtime, linker layout, and a WhizLang font library. This requires
 `ca65` and `ld65` from cc65:
 
 ```sh
@@ -10,9 +10,10 @@ python3 src/whizlang/build.py src/whizlang/examples/hello.wl -o hello.bin
 The build links the generated module, patches the BIOS checksum after linking, and replaces the
 output only after successful compilation and validation. The runtime supplies the header and entry
 stubs, initializes `$0015` and scroll, clears both VRAM planes with `$F00C`, calls `wl_entry`, and
-then idles. Its default IRQ and NMI callbacks return without changing registers. The bundled font
-uses project-authored 5×6 menu glyphs in eight-row cells; lowercase currently uses uppercase shapes.
-It occupies `$6029–$6250`, where `$F012` reads cartridge glyphs. The resulting cartridge contains
+then idles. Its default IRQ and NMI callbacks return without changing registers. Unless the source
+declares positioned glyphs, the builder loads `src/whizlang/lib/default_font.wl`: project-authored
+5×6 menu glyphs in eight-row cells, with lowercase currently using uppercase shapes. Positioned
+glyphs occupy `$6029–$6250`, where `$F012` reads cartridge glyphs. The resulting cartridge contains
 no commercial font or firmware data.
 
 The generator can also produce a ca65 assembly module on its own:
@@ -31,8 +32,8 @@ The first supported path imports `bios_calls.wl` and calls `display_text` with a
 `c8` and byte coordinates. String literals are emitted in ROM as a one-byte length followed by
 F012 selector bytes. The descriptor for a single character is initialized in allocated RAM.
 Function parameters use static slots that the allocator can share between functions that cannot be
-active together; string and array parameters receive pointers, while tile parameters are copied by
-value using 16 bytes of temporary stack space per argument. See the [allocation and interrupt
+active together; string and array parameters receive pointers, while tile and glyph parameters are copied by
+value using 16 and eight bytes of temporary stack space per argument, respectively. See the [allocation and interrupt
 convention](MEMORY_ALLOCATION.md) for address-taking and inline-assembly restrictions.
 Arguments are evaluated and temporarily pushed before being copied into those slots. The generator
 reserves an additional two-byte zero-page scratch area and uses the CPU stack for expression and
@@ -44,7 +45,7 @@ allocator command.
 
 Other supported constructs are limited to those needed by this path: 8-bit and 16-bit scalar variables, scalar-array
 literal initialization, indexed reads and writes to scalar arrays and strings, initialized structs
-and their fields, RAM and ROM tile values, named and numeric bitfield access, literal integer and
+and their fields, RAM and ROM tile and glyph values, named and numeric bitfield access, literal integer and
 character values, selected
 8-bit and 16-bit arithmetic expressions and assignments, signed and unsigned comparisons,
 short-circuit logical expressions, conditionals, `while` and `for` loops, 8-bit and 16-bit compound
@@ -55,9 +56,10 @@ visible WhizLang variables are replaced with their allocated RAM addresses. Nume
 constants are substituted as values: `#` in the assembly operand selects immediate addressing,
 while omitting it uses the value as an address or other assembler operand. Literal and integer
 arithmetic constant expressions are supported, with the result represented at the declared width.
-Address-taken scalar constants, constant tiles, and referenced constant scalar arrays are emitted
+Address-taken scalar constants, constant tiles and glyphs, and referenced constant scalar arrays are emitted
 once in ROM, with
-16-bit values in little-endian order; value-only scalar constants are inlined. Constant arrays use
+16-bit values in little-endian order; value-only scalar constants are inlined. Positioned glyphs are emitted at their F012 slots even when
+their names are not otherwise referenced. Constant arrays use
 the same one-byte element-count prefix as mutable arrays and require constant element expressions. Inline assembly is not
 validated or analyzed for register use, recursion, stack balance, or interrupt safety.
 
@@ -70,7 +72,7 @@ macros, and potentially arbitrary RAM access cause conservative retention of aff
 Literal conditions and branches are not generally folded by this pass.
 
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
-particular, tile arrays and tile return values, collection loops over multi-byte elements, indexing
+particular, tile and glyph arrays and return values, collection loops over multi-byte elements, indexing
 non-scalar array elements,
 constant struct fields, adding bit names after declaration, and signed/fixed-point mixed
 comparisons are not implemented. Struct parameters do not yet

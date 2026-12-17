@@ -11,7 +11,7 @@
       { "name": "keyword.mnemonic.assembly", "match": "(?i)\\b(?:adc|and|asl|bcc|bcs|beq|bit|bmi|bne|bpl|brk|bvc|bvs|clc|cld|cli|clv|cmp|cpx|cpy|dec|dex|dey|eor|inc|inx|iny|jmp|jsr|lda|ldx|ldy|lsr|nop|ora|pha|php|pla|plp|rol|ror|rti|rts|sbc|sec|sed|sei|sta|stx|sty|tax|tay|tsx|txa|txs|tya)\\b" },
       { "include": "#numbers" }
     ] },
-    { "name": "storage.type.whizlang", "match": "(?i)\\b(?:a|arr|array|b1|b8|bool|byte|c8|char|char8|d|dict|f8|field|fixed|fixed8|fp|fp8|long|p8|p16|point|point8|s|s8|s16|sbyte|sint|slong|str|string|struct|sword|u8|u16|uint|void|word)\\b" },
+    { "name": "storage.type.whizlang", "match": "(?i)\\b(?:a|arr|array|b1|b8|bool|byte|c8|char|char8|d|dict|f8|field|fixed|fixed8|fp|fp8|glyph|long|p8|p16|point|point8|s|s8|s16|sbyte|sint|slong|str|string|struct|sword|t128|tile|u8|u16|uint|void|word)\\b" },
     { "name": "keyword.control.whizlang", "match": "(?i)\\b(?:const|done|elif|else|endf|endfor|endfunc|endwhile|f|for|func|if|import|in|local|return|scratch|t|temp|while|zeropage|zp|fi)\\b" },
     { "name": "constant.language.boolean.whizlang", "match": "(?i)\\b(?:true|false)\\b" },
     { "include": "#numbers" },

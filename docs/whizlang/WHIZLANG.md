@@ -230,6 +230,7 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 | `arr`  | `a`, `array` | Length-prefixed sequence of elements of the same type | `arr u8 numbers = [1, 2, 3]` |
 | `str`  | `s`, `string` | Length-prefixed sequence of F012-selector-encoded `c8` values | `str name = "Hello"` |
 | `struct`  | `dict`, `d` | Fixed record of named fields with compile-time-known types and offsets | `struct playerStats = [u8 health = 100, p16 speed = 50.5, str name = "Alice"]` |
+| `glyph` | — | One-bit 8×8 image stored as eight bytes | `glyph icon = [10000001 01000010 00100100 00011000 00011000 00100100 01000010 10000001]` |
 | `tile`  | `t128` | A sequence of 16 bytes, which can be represented using eight eight-digit quartal numbers | `tile pattern_a = [ 30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123 ]` |
 
 ### `tile` Type
@@ -265,6 +266,64 @@ const tile icon = [
 ]
 tile working_icon = icon
 ```
+
+### `glyph` Type
+
+A `glyph` is a one-bit 8×8 image stored in eight bytes, one byte per row from top to bottom.
+Each row is eight binary digits, with the leftmost digit stored in bit 7. Rows may also use a `%`
+prefix. Only `0` and `1` are valid pixel values.
+
+```whizlang
+const glyph icon = [
+    10000001
+    01000010
+    00100100
+    00011000
+    00011000
+    00100100
+    01000010
+    10000001
+]
+glyph working_icon = icon
+```
+
+Mutable glyphs occupy eight RAM bytes; constant glyphs are stored in ROM when referenced.
+Initialization and assignment copy all eight bytes, and `@working_icon` points to the first row.
+A glyph parameter is passed by value, using eight temporary stack bytes per argument. Glyph arrays
+and return values are not yet supported.
+
+A top-level `const glyph` can be placed in the cartridge's F012 font region by writing `@` and
+either a WhizLang character literal or an absolute slot address after its name:
+
+```whizlang
+const glyph letter_a @ 'A' = [
+    01110000
+    10001000
+    10001000
+    11111000
+    10001000
+    10001000
+    00000000
+    00000000
+]
+; Equivalent slot: const glyph letter_a @ $6081 = [...]
+```
+
+A character selects its slot from the [F012 encoding table](#f012-selector-character-encoding).
+An absolute address must be a slot start from `$6029` through `$6249` in steps of eight. Duplicate,
+misaligned, and out-of-range placements are errors. `@letter_a` still means the address of the glyph;
+for a placed glyph, it evaluates to the specified ROM slot. Positioned glyphs are retained even if
+their names are otherwise unused.
+
+`build.py` uses `src/whizlang/lib/default_font.wl` automatically when the source and its imports
+contain no positioned glyphs. A program can explicitly import that library. To use a custom font,
+declare positioned glyphs in the source or import a library containing them; any custom placement
+selects the custom font, and unspecified slots are filled with zeroes. Importing the default font
+and declaring another glyph for an occupied slot is an error. The standalone `codegen.py` emits
+only the placements in its input; it does not automatically import the default font.
+
+A `glyph` is bitmap data, whereas `c8` is an F012 selector. The BIOS `$F012` service uses its
+fixed cartridge-font selector layout; it does not accept an arbitrary `@glyph` pointer as a font.
 
 ### Special Characteristics of Types
 
@@ -734,7 +793,7 @@ func void display_text(str text, u8 dest_x, u8 dest_y):
     ; display a string at the specified coordinates
 endfunc
 
-func void display_text(c8 glyph, u8 dest_x, u8 dest_y):
+func void display_text(c8 character, u8 dest_x, u8 dest_y):
     ; display a single character at the specified coordinates
 endfunc
 

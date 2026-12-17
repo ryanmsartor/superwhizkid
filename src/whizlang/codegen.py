@@ -14,16 +14,14 @@ try:
 	from .semantic import SemanticError, canonical
 	from .typecheck import analyze_tree
 	from .optimizer import optimize
+	from .font import CHARS, SELECTORS, ENCODING, FONT_START, positioned_glyphs
 except ImportError:
 	from allocator import Allocator, SIZES
 	from parser import parse_file
 	from semantic import SemanticError, canonical
 	from typecheck import analyze_tree
 	from optimizer import optimize
-
-CHARS = ' 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz@?:,.!'
-SELECTORS = [0x20, *range(0x30, 0x41), *range(0x21, 0x2f), *range(0x56, 0x61), *range(0x67, 0x81)]
-ENCODING = dict(zip(CHARS, SELECTORS))
+	from font import CHARS, SELECTORS, ENCODING, FONT_START, positioned_glyphs
 
 
 class CodegenError(SemanticError):
@@ -77,7 +75,8 @@ class Generator:
 		self.lines = []
 		self.data = []
 		self.string_labels = {}
-		self.constant_labels = {}
+		self.font_positions = positioned_glyphs(tree)
+		self.constant_labels = {decl['symbol']: 'wl_font_' + decl['symbol'] for _, decl in self.font_positions}
 		self.serial = 0
 		self.locals = {}
 		self.return_label = None
@@ -115,38 +114,38 @@ class Generator:
 		if char not in ENCODING: self.fail(node, f'character {char!r} is not in the F012 encoding')
 		return ENCODING[char]
 
-	def tile_bytes(self, value, node, active=None):
-		"""Encode one tile as eight plane-0 rows followed by eight plane-1 rows."""
-		if value is None: self.fail(node, 'tile requires an initializer')
+	def graphic_bytes(self, value, node, type_name, active=None):
+		"""Encode glyph rows or tile rows in their planar storage order."""
+		if value is None: self.fail(node, f'{type_name} requires an initializer')
 		if value['kind'] == 'name':
 			decl = self.symbols[value['symbol']]
-			if not decl.get('constant') or canonical(decl['type']) != 'tile':
-				self.fail(node, 'constant tile requires a constant tile initializer')
+			if not decl.get('constant') or canonical(decl['type']) != type_name:
+				self.fail(node, f'constant {type_name} requires a constant {type_name} initializer')
 			active = set() if active is None else active
 			if decl['symbol'] in active: self.fail(node, f"circular constant '{decl['name']}'")
 			active.add(decl['symbol'])
-			try: return self.tile_bytes(decl.get('value'), node, active)
+			try: return self.graphic_bytes(decl.get('value'), node, type_name, active)
 			finally: active.remove(decl['symbol'])
-		if value['kind'] != 'tile' or len(value.get('rows', [])) != 8:
-			self.fail(node, 'tile initializer requires eight quartal rows')
-		planes = [[], []]
+		if value['kind'] != type_name or len(value.get('rows', [])) != 8:
+			self.fail(node, f'{type_name} initializer requires eight rows')
+		planes = [[] for _ in range(2 if type_name == 'tile' else 1)]
 		for row in value['rows']:
-			if len(row) != 8 or any(pixel not in '0123' for pixel in row):
-				self.fail(node, 'tile row requires eight quartal digits')
-			for plane in range(2):
+			if len(row) != 8 or any(pixel not in ('0123' if type_name == 'tile' else '01') for pixel in row):
+				self.fail(node, f'{type_name} row requires eight valid digits')
+			for plane in range(len(planes)):
 				byte = 0
 				for pixel in row: byte = (byte << 1) | ((int(pixel) >> plane) & 1)
 				planes[plane].append(byte)
-		return planes[0] + planes[1]
+		return [byte for plane in planes for byte in plane]
 
-	def copy_tile(self, value, address):
+	def copy_graphic(self, value, address, type_name):
 		self.load_address(value, 0)
 		self.emit(f'\tsta ${self.scratch:02X}')
 		self.load_address(value, 1)
 		self.emit(f'\tsta ${self.scratch + 1:02X}')
-		loop = self.label('tile_copy')
+		loop = self.label(type_name + '_copy')
 		self.emit('\tldy #$00', loop + ':', f'\tlda (${self.scratch:02X}),y', f'\tsta ${address:04X},y',
-			'\tiny', '\tcpy #$10', f'\tbne {loop}')
+			'\tiny', f'\tcpy #${SIZES[type_name]:02X}', f'\tbne {loop}')
 
 	def string_label(self, node):
 		value = node['value']
@@ -339,12 +338,12 @@ class Generator:
 		for arg, param in zip(node['arguments'], params):
 			type_name = canonical(param['type'])
 			size = 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr', 'struct') else 1
-			if type_name == 'tile':
+			if type_name in ('tile', 'glyph'):
 				self.load_address(arg, 0)
 				self.emit(f'\tsta ${self.scratch:02X}')
 				self.load_address(arg, 1)
 				self.emit(f'\tsta ${self.scratch + 1:02X}')
-				for byte in range(16):
+				for byte in range(SIZES[type_name]):
 					self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y', '\tpha')
 				continue
 			if type_name in ('u16', 's16', 'p16'):
@@ -358,7 +357,7 @@ class Generator:
 				self.emit('\tpha')
 		for param in reversed(params):
 			type_name = canonical(param['type'])
-			size = 16 if type_name == 'tile' else 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr', 'struct') else 1
+			size = SIZES[type_name] if type_name in ('tile', 'glyph') else 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr', 'struct') else 1
 			for byte in reversed(range(size)):
 				self.emit('\tpla')
 				if not param.get('unused'): self.emit(f'\tsta ${self.address(param) + byte:04X}')
@@ -480,8 +479,8 @@ class Generator:
 		symbol = decl['symbol']
 		if symbol not in self.constant_labels:
 			type_name = canonical(decl['type'])
-			if type_name == 'tile':
-				data = self.tile_bytes(decl.get('value'), node, {symbol})
+			if type_name in ('tile', 'glyph'):
+				data = self.graphic_bytes(decl.get('value'), node, type_name, {symbol})
 			elif type_name == 'arr':
 				element = canonical(decl['element_type'])
 				value = decl.get('value')
@@ -907,11 +906,11 @@ class Generator:
 				data = [len(value['value'])] + [self.char(c, value) for c in value['value']]
 				for offset, item in enumerate(data):
 					self.emit(f'\tlda #${item:02X}', f'\tsta ${self.address(node) + offset:04X}')
-			elif decl_type == 'tile':
-				if value['kind'] == 'tile':
-					for offset, item in enumerate(self.tile_bytes(value, node)):
+			elif decl_type in ('tile', 'glyph'):
+				if value['kind'] == decl_type:
+					for offset, item in enumerate(self.graphic_bytes(value, node, decl_type)):
 						self.emit(f'\tlda #${item:02X}', f'\tsta ${self.address(node) + offset:04X}')
-				else: self.copy_tile(value, self.address(node))
+				else: self.copy_graphic(value, self.address(node), decl_type)
 			elif decl_type == 'arr' and value['kind'] == 'list' and canonical(node['element_type']) in ('u8', 's8', 'c8', 'b8', 'p8', 'f8', 'u16', 's16', 'p16'):
 				element_type = canonical(node['element_type'])
 				size = SIZES[element_type]
@@ -937,13 +936,13 @@ class Generator:
 				self.compound(node)
 			else:
 				target_type = node['target'].get('inferred_type')
-				if target_type == 'tile':
+				if target_type in ('tile', 'glyph'):
 					target = node['target']
 					if target['kind'] == 'name': address = self.address(target)
 					elif target['kind'] == 'index' and target['base'].get('inferred_type') == 'struct':
 						address = self.address(target['index'])
-					else: self.fail(target, 'tile assignment requires a named tile or struct field')
-					self.copy_tile(node['value'], address)
+					else: self.fail(target, f'{target_type} assignment requires a named value or struct field')
+					self.copy_graphic(node['value'], address, target_type)
 				elif node['target']['kind'] == 'index' and node['target']['base'].get('inferred_type') == 'f8':
 					self.store_bit(node['target'], node['value'])
 				elif node['target']['kind'] == 'index':
@@ -1028,6 +1027,15 @@ class Generator:
 			for node in function['body']: self.statement(node)
 			self.emit(self.return_label + ':', '\trts')
 		self.lines.extend(self.data)
+		if self.font_positions:
+			self.emit('.segment "FONT"')
+			cursor = FONT_START
+			for address, decl in self.font_positions:
+				if address > cursor: self.emit(f'\t.res ${address - cursor:04X}, $00')
+				data = self.graphic_bytes(decl.get('value'), decl, 'glyph', {decl['symbol']})
+				self.emit(self.constant_labels[decl['symbol']] + ':',
+					'\t.byte ' + ', '.join(f'${byte:02X}' for byte in data))
+				cursor = address + 8
 		return '\n'.join(self.lines) + '\n'
 
 

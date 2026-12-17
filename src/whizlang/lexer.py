@@ -91,6 +91,7 @@ KEYWORDS = frozenset({
 	"fp",
 	"fp8",
 	"func",
+	"glyph",
 	"if",
 	"import",
 	"in",

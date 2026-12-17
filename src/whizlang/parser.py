@@ -19,7 +19,7 @@ class ParseError(ValueError):
 	"""A syntax error with its source location."""
 
 
-TYPES = set('a arr array b1 b8 bool byte c8 char char8 d dict f8 field fixed fixed8 fp fp8 long p8 p16 point point8 s s8 s16 sbyte sint slong str string struct sword t128 tile u8 u16 uint void word'.split())
+TYPES = set('a arr array b1 b8 bool byte c8 char char8 d dict f8 field fixed fixed8 fp fp8 glyph long p8 p16 point point8 s s8 s16 sbyte sint slong str string struct sword t128 tile u8 u16 uint void word'.split())
 MODIFIERS = {'const': 'const', 'zp': 'zeropage', 'zeropage': 'zeropage',
 	'temp': 'temp', 't': 'temp', 'local': 'temp', 'scratch': 'temp'}
 PRECEDENCE = {'||': 1, '&&': 2, '==': 3, '!=': 3, '<>': 3, '<': 3, '>': 3, '<=': 3, '>=': 3, '+': 4, '-': 4, '*': 5, '/': 5, '%': 5}
@@ -112,11 +112,16 @@ class Parser:
 			element_type = self.token.text.lower()
 			self.pos += 1
 		name = self.name()
+		placement = self.expression() if not parameter and self.accept('@') else None
 		value = None
 		if not parameter and self.accept('='):
-			value = self.tile_literal() if type_name in ('tile', 't128') and self.token.text == '[' else self.expression()
-		return {'kind': 'declaration', 'name': name, 'type': type_name,
+			if type_name in ('tile', 't128') and self.token.text == '[': value = self.tile_literal()
+			elif type_name == 'glyph' and self.token.text == '[': value = self.glyph_literal()
+			else: value = self.expression()
+		result = {'kind': 'declaration', 'name': name, 'type': type_name,
 			'element_type': element_type, 'constant': 'const' in modifiers, 'modifiers': modifiers, 'value': value}
+		if placement is not None: result['placement'] = placement
+		return result
 
 	@located
 	def statement(self):
@@ -247,6 +252,21 @@ class Parser:
 		if len(rows) != 8:
 			self.error('expected eight tile rows')
 		return {'kind': 'tile', 'rows': rows}
+
+	def glyph_literal(self):
+		self.expect('[')
+		rows = []
+		self.newlines()
+		while not self.accept(']'):
+			token = self.token
+			row = token.text[1:] if token.kind == TokenType.BINARY_INTEGER and token.text.startswith('%') else token.text
+			if token.kind not in (TokenType.INTEGER, TokenType.BINARY_INTEGER) or len(row) != 8 or any(bit not in '01' for bit in row):
+				self.error('expected eight binary digits in glyph row')
+			rows.append(row)
+			self.pos += 1
+			self.newlines()
+		if len(rows) != 8: self.error('expected eight glyph rows')
+		return {'kind': 'glyph', 'rows': rows}
 
 	@located
 	def expression(self, minimum=0, multiline=False):
