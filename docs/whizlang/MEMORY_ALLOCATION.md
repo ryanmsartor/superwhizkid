@@ -77,8 +77,8 @@ size cannot be determined or a suitable contiguous block is unavailable. No temp
 reused except for same-named temporary declarations, which share storage as specified by the
 language; those declarations must have equal sizes. Loop iterators receive one byte each.
 
-Referenced scalar parameters use static slots, while referenced `str`, `arr`, and `struct`
-parameters use two-byte address slots. Unused parameters require no slots, though their arguments
+Referenced scalar parameters use static slots, while referenced `str`, `arr`, `struct`, `tile`,
+and `glyph` parameters use two-byte address slots. Unused parameters require no slots, though their arguments
 are still evaluated. Parameters belonging to different functions may overlap when the resolved call graph
 shows neither function can run while the other is active. Parameters of the same function and of
 caller/callee pairs, including indirect calls, never overlap. The map identifies a parameter's

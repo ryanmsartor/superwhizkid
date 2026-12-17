@@ -249,9 +249,8 @@ it is not a claim about a universal commercial cartridge graphics format. See th
 [BIOS runtime API](../bios/BIOS_RUNTIME_API_ANALYSIS.md) and [video hardware](../VIDEO_HARDWARE.md).
 
 Mutable tiles occupy 16 bytes of RAM; constant tiles are stored in ROM when referenced. Initializing
-or assigning a tile from another tile copies all 16 bytes. Tile function parameters are also copied
-by value, so changing a parameter does not change the caller's tile; argument evaluation temporarily
-uses 16 stack bytes per tile argument. Tile arrays and tile return values are not yet supported.
+or assigning a tile from another tile copies all 16 bytes. Tile arrays and tile return values are
+not yet supported.
 
 ```whizlang
 const tile icon = [
@@ -290,8 +289,7 @@ glyph working_icon = icon
 
 Mutable glyphs occupy eight RAM bytes; constant glyphs are stored in ROM when referenced.
 Initialization and assignment copy all eight bytes, and `@working_icon` points to the first row.
-A glyph parameter is passed by value, using eight temporary stack bytes per argument. Glyph arrays
-and return values are not yet supported.
+Glyph arrays and return values are not yet supported.
 
 A top-level `const glyph` can be placed in the cartridge's F012 font region by writing `@` and
 either a WhizLang character literal or an absolute slot address after its name:
@@ -743,6 +741,18 @@ elements cannot yet be used in collection loops.
 # Functions
 
 Functions in WhizLang allow you to encapsulate a block of code and reuse it multiple times. Functions can take parameters and return values.
+
+Tile and glyph parameters refer to the caller's existing value: call `draw(sprite)` and the
+compiler passes its address. `@image` inside the function returns the address of that value, including
+when the caller supplies a constant in ROM. A WhizLang assignment to a parameter changes the
+caller's mutable value. The compiler follows WhizLang calls to identify parameter writes and rejects
+passing a constant to a function that may write it. An explicit `const tile` or `const glyph`
+parameter additionally rejects writes in the function itself. Inline assembly and raw numeric
+addresses remain opaque to this checking. A referenced argument must be a named tile or glyph, or a
+struct field; references cannot currently be declared as independent variables or returned as typed
+values. Assigning through a graphic parameter temporarily uses eight or 16 stack bytes. In inline
+assembly, a graphic parameter name denotes its two-byte address slot; use `@image` in WhizLang to
+obtain the referred-to address.
 
 Functions may call other functions. Direct or indirect recursion is a compile-time error, including
 recursive cycles involving overloaded functions. The compiler checks calls after selecting the

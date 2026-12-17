@@ -29,7 +29,7 @@ class TileTests(unittest.TestCase):
 				generate(tree)
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
-	def test_ram_rom_copy_and_by_value_parameter(self):
+	def test_ram_rom_copy_and_reference_parameter(self):
 		read_bytes = ''.join(f' ldy #${i:02X}\n lda ($000),y\n sta $00B\n jsr $F009\n' for i in range(16))
 		source = (f'const tile frozen = {PATTERN}\nconst tile alias = frozen\n'
 			'const tile blank = [00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]\n'
@@ -37,10 +37,13 @@ class TileTests(unittest.TestCase):
 			f'struct player = [tile art = {PATTERN}]\ntile snapshot = player[art]\n'
 			'func void report(u16 ptr):\n asm(\n lda ptr\n sta $000\n lda ptr+1\n sta $001\n'
 			+ read_bytes + ')\nendfunc\n'
-			'func void show(u8 before, tile image, u8 after):\n report(@image)\n image = blank\n'
+			'func void clear(tile image):\n image = blank\nendfunc\n'
+			'func void copy(tile destination, tile source):\n destination = source\nendfunc\n'
+			'func void inspect(tile image):\n report(@image)\nendfunc\n'
+			'func void show(u8 before, tile image, u8 after):\n report(@image)\n clear(image)\n'
 			' asm(\n lda before\n sta $00B\n jsr $F009\n lda after\n sta $00B\n jsr $F009\n)\nendfunc\n'
-			'target = sprite\nreport(@sprite)\nreport(@frozen)\nreport(@duplicate)\n'
-			'report(@target)\nreport(@alias)\nshow(4, sprite, 9)\nreport(@sprite)\n'
+			'target = sprite\ncopy(sprite, sprite)\nreport(@sprite)\nreport(@frozen)\nreport(@duplicate)\n'
+			'report(@target)\nreport(@alias)\ninspect(frozen)\nshow(4, sprite, 9)\nreport(@sprite)\n'
 			'report(@snapshot)\nplayer[art] = blank\nsnapshot = player[art]\nreport(@snapshot)\n')
 		tree, _ = analyze_tree(parse(source))
 		assembly = generate(tree)
@@ -58,7 +61,7 @@ class TileTests(unittest.TestCase):
 			subprocess.run(['ld65', '-C', str(config), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
 			result = subprocess.run([str(runner), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
 			actual = [int(line.split('=')[1]) for line in result.stdout.splitlines()]
-			self.assertEqual(actual, EXPECTED * 6 + [4, 9] + EXPECTED * 2 + [0] * 16)
+			self.assertEqual(actual, EXPECTED * 7 + [4, 9] + [0] * 16 + EXPECTED + [0] * 16)
 
 
 if __name__ == '__main__': unittest.main()

@@ -147,6 +147,20 @@ class Generator:
 		self.emit('\tldy #$00', loop + ':', f'\tlda (${self.scratch:02X}),y', f'\tsta ${address:04X},y',
 			'\tiny', f'\tcpy #${SIZES[type_name]:02X}', f'\tbne {loop}')
 
+	def copy_graphic_to_reference(self, value, target, type_name):
+		self.load_address(value, 0)
+		self.emit(f'\tsta ${self.scratch:02X}')
+		self.load_address(value, 1)
+		self.emit(f'\tsta ${self.scratch + 1:02X}')
+		for byte in range(SIZES[type_name]):
+			self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y', '\tpha')
+		self.load_address(target, 0)
+		self.emit(f'\tsta ${self.scratch:02X}')
+		self.load_address(target, 1)
+		self.emit(f'\tsta ${self.scratch + 1:02X}')
+		for byte in reversed(range(SIZES[type_name])):
+			self.emit('\tpla', f'\tldy #${byte:02X}', f'\tsta (${self.scratch:02X}),y')
+
 	def string_label(self, node):
 		value = node['value']
 		label = self.label('string')
@@ -176,6 +190,9 @@ class Generator:
 			return
 		if node['kind'] != 'name': self.fail(node, 'expected a named compound value, field, or string literal')
 		decl = self.symbols[node['symbol']]
+		if decl.get('reference'):
+			self.emit(f'\tlda ${self.address(node) + byte:04X}')
+			return
 		if decl.get('constant'):
 			if canonical(decl['type']) == 'str':
 				if not decl.get('value') or decl['value']['kind'] != 'literal': self.fail(node, 'string constant requires a literal')
@@ -338,6 +355,11 @@ class Generator:
 		for arg, param in zip(node['arguments'], params):
 			type_name = canonical(param['type'])
 			size = 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr', 'struct') else 1
+			if param.get('reference'):
+				for byte in range(2):
+					self.load_address(arg, byte)
+					self.emit('\tpha')
+				continue
 			if type_name in ('tile', 'glyph'):
 				self.load_address(arg, 0)
 				self.emit(f'\tsta ${self.scratch:02X}')
@@ -357,7 +379,7 @@ class Generator:
 				self.emit('\tpha')
 		for param in reversed(params):
 			type_name = canonical(param['type'])
-			size = SIZES[type_name] if type_name in ('tile', 'glyph') else 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr', 'struct') else 1
+			size = 2 if param.get('reference') else SIZES[type_name] if type_name in ('tile', 'glyph') else 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr', 'struct') else 1
 			for byte in reversed(range(size)):
 				self.emit('\tpla')
 				if not param.get('unused'): self.emit(f'\tsta ${self.address(param) + byte:04X}')
@@ -938,6 +960,9 @@ class Generator:
 				target_type = node['target'].get('inferred_type')
 				if target_type in ('tile', 'glyph'):
 					target = node['target']
+					if target['kind'] == 'name' and self.symbols[target['symbol']].get('reference'):
+						self.copy_graphic_to_reference(node['value'], target, target_type)
+						return
 					if target['kind'] == 'name': address = self.address(target)
 					elif target['kind'] == 'index' and target['base'].get('inferred_type') == 'struct':
 						address = self.address(target['index'])

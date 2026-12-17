@@ -60,6 +60,9 @@ class CompoundArithmeticTests(unittest.TestCase):
 					actual = values[0] | (values[1] << 8 if len(values) > 1 else 0)
 					self.assertEqual(actual, expected)
 			additional = [
+				('tile picture = [00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]\nfunc u16 address(tile image):\n return @image\nendfunc\nu8 value = address(picture) == @picture\n', 'value', 1, 1),
+				('glyph picture = [........ ........ ........ ........ ........ ........ ........ ........]\nfunc u16 address(glyph image):\n return @image\nendfunc\nu8 value = address(picture) == @picture\n', 'value', 1, 1),
+				('const glyph picture = [........ ........ ........ ........ ........ ........ ........ ........]\nfunc u16 address(const glyph image):\n return @image\nendfunc\nu8 value = address(picture) == @picture\n', 'value', 1, 1),
 				('func u16 inner(u16 child):\n return child + 7\nendfunc\nfunc u16 outer(u16 parent):\n return inner(parent) + parent\nendfunc\nu16 value = outer(1000)\n', 'value', 2, 2007),
 				('func u8 first(u8 left_arg):\n return left_arg + 1\nendfunc\nfunc u8 second(u8 right_arg):\n return right_arg + 2\nendfunc\nu8 value = first(2) + second(4)\n', 'value', 1, 9),
 				('func u8 helper(u8 arg):\n return arg + 1\nendfunc\nfunc u8 outer(arr u8 data):\n return helper(3) + data[1]\nendfunc\narr u8 values = [1, 42]\nu8 value = outer(values)\n', 'value', 1, 46),

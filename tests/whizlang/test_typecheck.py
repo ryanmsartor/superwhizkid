@@ -10,6 +10,22 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class TypeAnalysisTests(unittest.TestCase):
+	def test_graphic_parameter_mutability_and_forwarding(self):
+		rows = '[00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]'
+		for type_name in ('tile', 'glyph'):
+			read = f'func u16 address({type_name} image):\n return @image\nendfunc\n'
+			analyze(read + f'const {type_name} picture = {rows}\nu16 ptr = address(picture)\n')
+			mutate = (f'{type_name} blank = {rows}\nfunc void change({type_name} image):\n'
+				'image = blank\nendfunc\n'
+				f'func void forward({type_name} image):\n change(image)\nendfunc\n')
+			analyze(mutate + f'{type_name} picture = {rows}\nforward(picture)\n')
+			with self.subTest(type=type_name), self.assertRaisesRegex(SemanticError, 'cannot modify constant'):
+				analyze(mutate + f'const {type_name} picture = {rows}\nforward(picture)\n')
+			with self.subTest(type=type_name), self.assertRaisesRegex(SemanticError, 'cannot modify constant'):
+				analyze(f'{type_name} blank = {rows}\nfunc void change(const {type_name} image):\n image = blank\nendfunc\n')
+			with self.subTest(type=type_name), self.assertRaisesRegex(SemanticError, 'cannot modify constant'):
+				analyze(mutate + f'func void readonly(const {type_name} image):\n change(image)\nendfunc\n')
+
 	def test_constant_writes(self):
 		for source in (
 			'const u8 value = 1\nvalue = 2\n',

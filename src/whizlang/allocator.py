@@ -158,7 +158,7 @@ class Allocator:
 				for param in node['parameters']:
 					if param.get('unused'): continue
 					kind_name = canonical(param['type'])
-					if kind_name in ('str', 'arr', 'struct'):
+					if param.get('reference') or kind_name in ('str', 'arr', 'struct'):
 						size = 2
 					else:
 						size = self.size(param)

@@ -25,7 +25,7 @@ an error. Same-width conversions such as `c8` to `u8`, and arithmetic combining 
 types, generate warnings. These are not a complete specification of conversion rules.
 
 The analyzer rejects direct assignments and updates to constants, including their fields and
-collection elements. It also tracks writes through collection parameters across WhizLang function
+collection elements. It also tracks writes through collection, tile, and glyph parameters across WhizLang function
 calls and rejects passing a constant or string literal to a function that may write through that
 parameter. Calls hidden in assembly, numeric addresses, and other aliases are opaque to this check.
 

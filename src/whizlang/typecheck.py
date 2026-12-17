@@ -33,6 +33,9 @@ class TypeChecker:
 
 	def collect(self, node):
 		if isinstance(node, dict):
+			if node.get('kind') == 'function':
+				for param in node['parameters']:
+					if canonical(param['type']) in ('tile', 'glyph'): param['reference'] = True
 			if node.get('symbol') and node.get('kind') in ('declaration', 'function', 'named_value'):
 				self.symbols[node['symbol']] = node
 			if node.get('iterator_symbol'):
@@ -88,6 +91,10 @@ class TypeChecker:
 	def require(self, expected, actual, node):
 		if not self.compatible(expected, actual, node):
 			self.fail(node, f"cannot use {actual[0]} as {expected[0]}")
+
+	def require_reference(self, param, arg):
+		if arg['kind'] != 'name' and not (arg['kind'] == 'index' and arg.get('access') == 'field'):
+			self.fail(arg, 'reference argument must be a named value or struct field')
 
 	def expr(self, node):
 		kind = node['kind']
@@ -155,7 +162,9 @@ class TypeChecker:
 				if len(matches) > 1 and matches[0][0] == matches[1][0]: self.fail(node, f"ambiguous overload for '{callee['name']}'")
 				_, symbol, func = matches[0]
 				callee['symbol'] = symbol
-				for param, actual, arg in zip(func['parameters'], argtypes, args): self.require(self.decl_type(param), actual, arg)
+				for param, actual, arg in zip(func['parameters'], argtypes, args):
+					self.require(self.decl_type(param), actual, arg)
+					if param.get('reference'): self.require_reference(param, arg)
 				result = (canonical(func['return_type'] or 'void'), None)
 		elif kind == 'tile': result = ('tile', None)
 		elif kind == 'glyph': result = ('glyph', None)
@@ -276,7 +285,7 @@ class TypeChecker:
 
 		for symbol, function in functions.items():
 			parameters = {p['symbol']: i for i, p in enumerate(function['parameters'])
-				if canonical(p['type']) in ('str', 'arr', 'struct')}
+				if canonical(p['type']) in ('str', 'arr', 'struct', 'tile', 'glyph')}
 			for item in walk(function['body']):
 				if item.get('kind') in ('assignment', 'update'):
 					root = root_symbol(item['target'])
@@ -287,7 +296,7 @@ class TypeChecker:
 			changed = False
 			for symbol, function in functions.items():
 				parameters = {p['symbol']: i for i, p in enumerate(function['parameters'])
-					if canonical(p['type']) in ('str', 'arr', 'struct')}
+					if canonical(p['type']) in ('str', 'arr', 'struct', 'tile', 'glyph')}
 				for item in walk(function['body']):
 					if item.get('kind') != 'call': continue
 					for index in effects.get(item['callee'].get('symbol'), ()):

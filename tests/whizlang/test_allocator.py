@@ -13,6 +13,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class AllocatorTests(unittest.TestCase):
+	def test_graphic_parameters_use_two_byte_reference_slots(self):
+		rows = '[00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]'
+		for type_name in ('tile', 'glyph'):
+			source = (f'func u16 address({type_name} image):\n return @image\nendfunc\n'
+				f'{type_name} picture = {rows}\nu16 ptr = address(picture)\nasm(\n lda ptr\n)\n')
+			entries, _ = allocate(source)
+			param = next(entry for entry in entries if entry['name'] == 'image')
+			self.assertEqual(param['size'], 2)
 	def test_parameter_sharing_respects_call_graph(self):
 		source = ('func void leaf(u16 leaf_arg):\nasm(\n lda leaf_arg\n)\nendfunc\n'
 			'func void middle(u8 middle_arg):\nleaf(middle_arg)\nendfunc\n'
