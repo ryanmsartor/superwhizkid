@@ -124,9 +124,50 @@ def optimize_assembly(lines, opaque=()):
 		parsed = instruction(lines[index])
 		if parsed and parsed[0] == 'jmp' and re.fullmatch(r'wl_[a-z0-9_]+', parsed[1]) and lines[index + 1].strip().lower() == parsed[1] + ':':
 			remove.add(index)
+	# Stage runs of literal arguments directly, retaining the original reverse
+	# store order and final A/X/N/Z state. All operand evaluations are immediate.
+	def immediate(item):
+		return bool(item and item[0] in ('lda', 'ldx') and re.fullmatch(r'#(?:\$[0-9a-f]+|[<>][a-z_][\w.]*)', item[1]))
+	for index in range(len(lines)):
+		if index in opaque or index in remove or index in replacements: continue
+		cursor, values, groups, last_x = index, [], 0, None
+		while cursor < len(lines):
+			if cursor in opaque or cursor in remove: break
+			first = instruction(lines[cursor])
+			if not immediate(first) or first[0] != 'lda': break
+			window = [instruction(line) for line in lines[cursor:cursor + 8]]
+			if (len(window) == 8 and not any(i in opaque or i in remove for i in range(cursor, cursor + 8))
+				and window[1] == ('pha', '') and immediate(window[2]) and window[2][0] == 'lda'
+				and window[3:] == [('tax', ''), ('pla', ''), ('pha', ''), ('txa', ''), ('pha', '')]):
+				values.extend((first[1], window[2][1])); last_x = window[2][1]; cursor += 8
+			elif cursor + 1 < len(lines) and cursor + 1 not in opaque and cursor + 1 not in remove and instruction(lines[cursor + 1]) == ('pha', ''):
+				values.append(first[1]); cursor += 2
+			else: break
+			groups += 1
+		if groups < 2: continue
+		stores = []
+		for _ in values:
+			if cursor >= len(lines) or cursor in opaque or cursor in remove or instruction(lines[cursor]) != ('pla', ''): break
+			cursor += 1
+			target = instruction(lines[cursor]) if cursor < len(lines) and cursor not in opaque and cursor not in remove else None
+			if target and target[0] == 'sta' and re.fullmatch(r'\$[0-9a-f]+', target[1]):
+				address = int(target[1][1:], 16)
+				if address < 0x2000 and address & 0x300 == 0x100: break
+				stores.append(target[1]); cursor += 1
+			else: stores.append(None)
+		if len(stores) != len(values): continue
+		output = [f'\tldx {last_x}'] if last_x is not None else []
+		loaded = None
+		for value, target in zip(reversed(values), stores):
+			if value != loaded:
+				output.append(f'\tlda {value}'); loaded = value
+			if target: output.append(f'\tsta {target}')
+		replacements[index] = output
+		remove.update(range(index + 1, cursor))
 	# Loading two immediate bytes has no memory-read side effects, so load the
 	# high byte into X first and the low byte into A last, preserving N/Z.
 	for index in range(len(lines) - 4):
+		if any(i in remove or i in replacements for i in range(index, index + 5)): continue
 		if any(i in opaque for i in range(index, index + 5)): continue
 		sequence = [instruction(line) for line in lines[index:index + 5]]
 		if not sequence[0] or sequence[0][0] != 'lda' or not re.fullmatch(r'#(?:\$[0-9a-f]+|[<>][a-z_][\w.]*)', sequence[0][1]): continue

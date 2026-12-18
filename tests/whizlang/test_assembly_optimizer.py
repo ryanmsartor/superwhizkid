@@ -101,6 +101,22 @@ class AssemblyOptimizerTests(unittest.TestCase):
 		self.assertIn('\tstx ', generate(tree))
 		self.assertIn('\tpha\n\ttxa\n\tpha\n\tpla\n', generate(tree, optimize_assembly_output=False))
 
+	def test_direct_multiple_literal_arguments(self):
+		lines = ['lda #$01', 'pha', 'lda #$02', 'pha',
+			'lda #$34', 'pha', 'lda #$12', 'tax', 'pla', 'pha', 'txa', 'pha',
+			'pla', 'sta $20', 'pla', 'sta $21', 'pla', 'sta $22', 'pla', 'sta $23',
+			'jsr wl_fn_s1']
+		self.assertEqual(optimize_assembly(lines), ['\tldx #$12', '\tlda #$12', '\tsta $20',
+			'\tlda #$34', '\tsta $21', '\tlda #$02', '\tsta $22', '\tlda #$01', '\tsta $23', lines[-1]])
+		unused = ['lda #$01', 'pha', 'lda #$02', 'pha', 'pla', 'sta $20', 'pla', 'jsr wl_fn_s1']
+		self.assertEqual(optimize_assembly(unused), ['\tlda #$02', '\tsta $20', '\tlda #$01', unused[-1]])
+		self.assertEqual(optimize_assembly(lines + ['tsx'], {len(lines)}), lines + ['tsx'])
+		unsafe = [line.replace('sta $20', 'sta $0100') for line in lines]
+		self.assertNotIn('\tsta $0100', optimize_assembly(unsafe))
+		dynamic = ['lda $04', 'pha', 'lda #$02', 'pha', 'pla', 'sta $05', 'pla', 'sta $06']
+		self.assertEqual(optimize_assembly(dynamic)[:2], dynamic[:2])
+		self.assertEqual(optimize_assembly(dynamic)[-2:], dynamic[-2:])
+
 	def test_indexed_inline_access_stack_analysis(self):
 		prefix = ['lda #$01', 'pha', 'pla', 'sta $04']
 		for operand in ('$0000,x', '$0200,x', '$0300,y', '$03ff,x', '$4000,y', '$ff80,x', '512,x'):
@@ -151,6 +167,12 @@ class AssemblyOptimizerTests(unittest.TestCase):
 				'php', 'sta $00B', 'jsr $F009', 'txa', 'sta $00B', 'jsr $F009',
 				'pla', 'and #$83', 'sta $00B', 'jsr $F009']
 			expected.extend((low, high, 1 | (2 if low == 0 else 0) | (low & 0x80)))
+		lines += ['sec', 'lda #$80', 'pha', 'lda #$34', 'pha', 'lda #$12', 'tax', 'pla', 'pha', 'txa', 'pha',
+			'pla', 'sta $20', 'pla', 'sta $21', 'pla', 'sta $22',
+			'php', 'sta $00B', 'jsr $F009', 'txa', 'sta $00B', 'jsr $F009',
+			'lda $20', 'sta $00B', 'jsr $F009', 'lda $21', 'sta $00B', 'jsr $F009',
+			'lda $22', 'sta $00B', 'jsr $F009', 'pla', 'and #$83', 'sta $00B', 'jsr $F009']
+		expected.extend((128, 18, 18, 52, 128, 129))
 		lines.append('rts')
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
@@ -164,6 +186,43 @@ class AssemblyOptimizerTests(unittest.TestCase):
 				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
 				result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
 				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], expected)
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_literal_argument_staging_executes_equivalently(self):
+		source = '''func void report(u8 first, u16 middle, u8 last):
+ asm(
+  lda first
+  sta $00B
+  jsr $F009
+  lda middle[lo]
+  sta $00B
+  jsr $F009
+  lda middle[hi]
+  sta $00B
+  jsr $F009
+  lda last
+  sta $00B
+  jsr $F009
+ )
+endfunc
+report(11, $1234, 22)
+'''
+		tree, _ = analyze_tree(parse(source))
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for enabled in (False, True):
+				assembly = generate(tree, optimize_assembly_output=enabled)
+				entry = assembly.split('wl_entry:', 1)[1].split('jsr wl_fn_', 1)[0]
+				self.assertEqual('\tpha' in entry, not enabled)
+				(root / 'program.s').write_text(assembly)
+				subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+				result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+				self.assertEqual(result.stdout, 'wait counter=11\nwait counter=52\nwait counter=18\nwait counter=22\n')
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_single_call_inlining_executes_returns_and_nested_calls(self):

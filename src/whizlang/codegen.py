@@ -612,15 +612,31 @@ class Generator:
 		type_name = ('s16' if signed else 'u16') if wide else ('s8' if signed else 'u8')
 		if 'p16' in types: type_name = 'p16'
 		elif 'p8' in types: type_name = 'p8'
+		constant = None
+		if self.optimize_assembly_output and not mixed and type_name not in ('p8', 'p16'):
+			if right['kind'] == 'literal' and right.get('type') != 'fixed_point':
+				constant = self.literal(right)
+			elif right['kind'] == 'unary' and right['operator'] in ('+', '-') and right['operand']['kind'] == 'literal' and right['operand'].get('type') != 'fixed_point':
+				constant = self.literal(right['operand']) * (-1 if right['operator'] == '-' else 1)
+			elif right['kind'] == 'name':
+				decl = self.symbols[right['symbol']]
+				if decl.get('constant') and canonical(decl['type']) in ('u8', 's8', 'u16', 's16', 'c8', 'b8', 'f8'):
+					constant = self.scalar_constant(decl, right)
+		if constant is not None:
+			constant &= 0xffff if wide else 0xff
 		if wide:
 			self.load_word(left, type_name)
-			self.emit('\tpha', '\ttxa', '\tpha')
-			self.load_word(right, type_name)
-			self.emit(f'\tsta ${self.scratch:02X}', '\ttxa')
+			if constant is not None:
+				self.emit('\tpha', '\ttxa', f'\tldx #${constant >> 8:02X}')
+			else:
+				self.emit('\tpha', '\ttxa', '\tpha')
+				self.load_word(right, type_name)
+				self.emit(f'\tsta ${self.scratch:02X}', '\ttxa')
 		else:
 			self.arithmetic_load(left, 0, type_name)
-			self.emit('\tpha')
-			self.arithmetic_load(right, 0, type_name)
+			if constant is None:
+				self.emit('\tpha')
+				self.arithmetic_load(right, 0, type_name)
 		op = node['operator']
 		if branch_targets:
 			true_result, false_result = self.label('compare_true'), self.label('compare_false')
@@ -630,8 +646,9 @@ class Generator:
 		else:
 			less, equal, greater, done = (self.label('compare_less'), self.label('compare_equal'),
 				self.label('compare_greater'), self.label('compare_done'))
-		if signed and not mixed: self.emit('\teor #$80')
-		self.emit(f'\tsta ${self.scratch + (1 if wide else 0):02X}', '\tpla')
+		if constant is None:
+			if signed and not mixed: self.emit('\teor #$80')
+			self.emit(f'\tsta ${self.scratch + (1 if wide else 0):02X}', '\tpla')
 		if mixed:
 			# Narrow values are zero-extended before a word comparison, as in assignment.
 			left_signed = types[0] == ('s16' if wide else 's8')
@@ -645,12 +662,16 @@ class Generator:
 				self.emit(f"\tjmp {less if left_signed else greater}", nonnegative + ':')
 				if right_signed: self.emit('\ttxa')
 		if signed and not mixed: self.emit('\teor #$80')
-		self.emit(f'\tcmp ${self.scratch + (1 if wide else 0):02X}')
+		if constant is not None:
+			byte = (constant >> 8) if wide else constant
+			self.emit(f'\tcmp #${byte ^ (0x80 if signed else 0):02X}')
+		else: self.emit(f'\tcmp ${self.scratch + (1 if wide else 0):02X}')
 		if wide:
 			high_less, high_greater, high_equal = self.label('high_less'), self.label('high_greater'), self.label('high_equal')
+			low_compare = f'\tcmp #${constant & 0xff:02X}' if constant is not None else f'\tcmp ${self.scratch:02X}'
 			self.emit(f'\tbcc {high_less}', f'\tbeq {high_equal}', f'\tjmp {high_greater}',
 				high_less + ':', '\tpla', f'\tjmp {less}', high_greater + ':', '\tpla', f'\tjmp {greater}',
-				high_equal + ':', '\tpla', f'\tcmp ${self.scratch:02X}')
+				high_equal + ':', '\tpla', low_compare)
 		self.emit(f'\tbcc {less}', f'\tbeq {equal}', f'\tjmp {greater}')
 		if branch_targets:
 			# The ordinary Boolean path leaves A=0/1, C=1, and N/Z from A.

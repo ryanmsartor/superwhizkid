@@ -113,8 +113,7 @@ func void display_text( c8 character,
 endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F015 - draw_tile(), etc.
-
+; F015 - draw_tile(), draw_sprite(), draw_bitmap()
 
 ;(
 - start_x is in pixels; $F015 uses start_x >> 3 as the
