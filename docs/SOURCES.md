@@ -341,6 +341,11 @@ measurements take precedence where they conflict with an emulator.
 - Used for: register layout and masks, tone/noise/mixer signal paths, amplitude/envelope controls,
   period widths, envelope shape bits, reset state, and the relationship between the input clock and
   the tone, noise, and envelope dividers.
+- Envelope timing remains uncertain: the manual describes a further 16-step division after its
+  envelope frequency, while common AY references describe a 16-step ramp at `clock / (256 × E)`.
+  The current emulator's ramp is 16 times slower than that latter formula. The reference table in
+  [AY tone frequencies](AY_TONE_FREQUENCIES.md) uses the latter formula and labels the discrepancy;
+  neither interpretation has been confirmed by physical Gamate measurements here.
 
 ### Ayumi
 
@@ -349,6 +354,10 @@ measurements take precedence where they conflict with an emulator.
 - Status: independent high-accuracy AY-3-8910/YM2149 implementation.
 - Used for: comparison of counter organization, mixer gating, envelope restart/hold/alternate
   semantics, sample-rate conversion, and DC-removal strategy. No Ayumi source was copied.
+- Envelope timing survey: [implementation](https://github.com/true-grue/ayumi/blob/master/ayumi.c)
+  advances a 32-position envelope every `8 × E` input clocks; its AY output table repeats each
+  amplitude twice. Thus 16 audible levels take `256 × E` input clocks per ramp. Source consulted
+  for comparison only; it was not copied. This is emulator behavior, not a physical measurement.
 
 ### emu2149
 
@@ -358,6 +367,37 @@ measurements take precedence where they conflict with an emulator.
 - Used for: cross-checking the AY rather than YM logarithmic 16-level amplitude curve and zero-period
   handling. The compact level table in `gamate.c` is an independently scaled integer expression of
   the documented AY curve, not imported code.
+- Envelope timing survey: [emu2149 v1.42](https://github.com/digital-sound-antiques/emu2149/blob/master/emu2149.c),
+  MIT license, advances its 32-position envelope at the input clock divided by `8 × E` and repeats
+  each AY amplitude twice, giving `256 × E` clocks per ramp. Its source credits earlier MAME code
+  among other references, so it is not fully independent of that lineage. Source consulted for
+  comparison only and not copied; this is not a physical measurement.
+
+### openMSX AY implementation
+
+- URL: <https://github.com/openMSX/openMSX/blob/master/src/sound/AY8910.cc>
+- Status: MSX emulator, GPL-2; its source identifies an xmame origin. Distribution metadata
+  differs on whether later GPL versions are permitted, so no reuse license conclusion is implied.
+- Used for: envelope timing comparison. The AY path repeats each of 16 levels over two of its 32
+  internal positions; the internal position advances every `8 × E` chip clocks, so a ramp takes
+  `256 × E` clocks. The source cites a YM2149 measurement for related counter behavior and assumes
+  it applies to the AY; this is not a Gamate or AY hardware timing measurement. The implementation
+  was consulted for comparison only, not copied.
+
+### arqMOS Gamate AY implementation
+
+- Source: Magnominus, [arqMOS Gamate AY](https://github.com/Arqulation/arqMOS/blob/51528a40ea377584d9f504f8cbf7a595f797ec95/src/gamate/ay8910.c),
+  GPL-2.0-or-later; [caller and output](https://github.com/Arqulation/arqMOS/blob/51528a40ea377584d9f504f8cbf7a595f797ec95/src/gamate/gamate.c)
+  and [clock definition](https://github.com/Arqulation/arqMOS/blob/51528a40ea377584d9f504f8cbf7a595f797ec95/src/gamate/gamate.h).
+- Status: independent emulator comparison, not a hardware measurement. Its README attributes the
+  Gamate sound implementation to its earlier arqNES Sunsoft 5B implementation and cites Kevtris's
+  Gamate notes for envelope research; independence from other AY implementations is unverified.
+- Used for: investigating the envelope timing discrepancy. Its AY routine receives the CPU clock
+  (master / 2), divides by 16, advances one of 32 internal envelope positions per `E` ticks, and
+  maps each pair of positions to one AY level. A complete ramp therefore lasts `1024 × E` master
+  clocks, the same as `256 × E` at the Gamate AY clock (master / 4). This agrees with the other
+  surveyed implementations and is 16 times faster than the current core. Source was read for
+  comparison only and not copied; no implementation changes were made.
 
 Gamate-specific clocking and channel routing continue to come from Kevtris's physical measurements:
 the PSG runs at 4.433 MHz / 4; channel A goes left, B right, and C to both sides.

@@ -250,8 +250,7 @@ endfunc
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Envelope control functions
 
-; back to 12-bit periods for the envelope.
-; expects values from 0 to 4095 ($000 to $FFF)
+; actually a 16-bit value for once.
 ; runs 1/16th the frequency of the tone channels.
 func void _set_envelope_period(u16 period):
     asm(
