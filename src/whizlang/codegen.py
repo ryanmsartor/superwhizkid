@@ -834,7 +834,7 @@ class Generator:
 				elif op == '-': result = left - right
 				elif op == '*': result = (left * right) >> fraction
 				else:
-					if not right: self.fail(node, 'division by zero in constant expression')
+					if not right: return 0
 					result = (left << fraction) // right if op == '/' else left % right
 				return result & (0xFF if operation_type == 'p8' else 0xFFFF)
 			self.fail(node, f"unsupported constant expression for '{decl['name']}'")
@@ -913,9 +913,9 @@ class Generator:
 				if op == '+': return left + right
 				if op == '-': return left - right
 				if op == '*': return left * right
-				if not right: self.fail(node, 'division by zero in constant expression')
+				if not right: return 0
 				quotient = (abs(left) // abs(right)) * (-1 if (left < 0) != (right < 0) else 1)
-				return quotient if op == '/' else left - quotient * right
+				return left // right if op == '/' else left - quotient * right
 			self.fail(node, f"unsupported constant expression for '{decl['name']}'")
 
 		try:
@@ -1066,6 +1066,36 @@ class Generator:
 
 	def expression_arithmetic(self, node, type_name):
 		width = 2 if type_name in ('u16', 's16', 'p16') else 1
+		# A literal on the right has no side effects and need not be staged when
+		# arithmetic_op can use it directly. Evaluate the left exactly once.
+		right = node['right']
+		shortcut = False
+		if right.get('kind') == 'literal' and node['operator'] in ('*', '/', '%'):
+			if type_name in ('p8', 'p16'):
+				factor = self.fixed_literal(right, type_name)
+				shortcut = factor == 0 or node['operator'] in ('*', '/') and factor == (16 if type_name == 'p8' else 256)
+			elif right.get('type') in ('integer', 'hex_integer', 'binary_integer'):
+				factor = right.get('value')
+				if isinstance(factor, int) and 0 <= factor < 1 << (8 * width):
+					power = factor > 0 and factor & (factor - 1) == 0
+					unsigned = type_name not in ('s8', 's16', 'p8', 'p16')
+					shortcut = (type_name not in ('p8', 'p16') and
+						(node['operator'] == '*' and (factor == 0 or power or factor in (3, 5, 10)) or
+						node['operator'] in ('/', '%') and factor == 0 or
+						node['operator'] == '/' and not unsigned and power and factor < 1 << (8 * width - 1) or
+						unsigned and node['operator'] in ('/', '%') and (power or factor in (3, 5, 10))))
+		if shortcut:
+			a = self.arithmetic
+			if width == 2:
+				self.load_word(node['left'], type_name)
+				self.emit(f'\tsta ${a:04X}', f'\tstx ${a + 1:04X}')
+			else:
+				self.arithmetic_load(node['left'], 0, type_name)
+				self.emit(f'\tsta ${a:04X}')
+			self.arithmetic_op(node['operator'] + '=', type_name, a, node)
+			if width == 2: self.emit(f'\tldx ${a + 1:04X}')
+			self.emit(f'\tlda ${a:04X}')
+			return
 		for operand in (node['left'], node['right']):
 			if width == 2:
 				self.load_word(operand, type_name)
@@ -1118,8 +1148,30 @@ class Generator:
 	def arithmetic_op(self, op, type_name, address, node):
 		width = 2 if type_name in ('u16', 's16', 'p16') else 1
 		a, b, result, flags = self.arithmetic, self.arithmetic + 4, self.arithmetic + 8, self.arithmetic + 12
-		# These identities operate on integer bit patterns. Fixed-point arithmetic
-		# requires scaling, and signed division must round toward zero.
+		# Fixed-point identities use the encoded scale, not integer literal bits.
+		if type_name in ('p8', 'p16') and op in ('*=', '/=', '%='):
+			right = node.get('right') if node.get('kind') == 'binary' else node.get('value')
+			left = node.get('left') if node.get('kind') == 'binary' else None
+			def fixed_factor(value):
+				if not isinstance(value, dict): return None
+				factor = self.fixed_literal(value, type_name)
+				if value.get('kind') == 'name':
+					decl = self.symbols.get(value.get('symbol'), {})
+					if decl.get('constant') and canonical(decl.get('type', '')) == type_name:
+						factor = self.scalar_constant(decl, value)
+				return factor
+			factor = fixed_factor(right)
+			swap = False
+			if op == '*=' and factor not in (0, 16 if type_name == 'p8' else 256):
+				factor, swap = fixed_factor(left), True
+			if factor == 0 or op in ('*=', '/=') and factor == (16 if type_name == 'p8' else 256):
+				if swap:
+					for i in range(width): self.emit(f'\tlda ${b + i:04X}', f'\tsta ${a + i:04X}')
+				if factor == 0: self.emit('\tlda #$00')
+				for i in range(width):
+					if factor != 0: self.emit(f'\tlda ${a + i:04X}')
+					self.emit(f'\tsta ${address + i:04X}')
+				return
 		if type_name not in ('p8', 'p16') and op in ('*=', '/=', '%='):
 			right = node.get('right') if node.get('kind') == 'binary' else node.get('value')
 			left = node.get('left') if node.get('kind') == 'binary' else None
@@ -1139,33 +1191,44 @@ class Generator:
 				factor, swap = literal(left), True
 			unsigned = type_name not in ('s8', 's16')
 			power = factor is not None and factor > 0 and factor & (factor - 1) == 0
-			if factor is not None and (op == '*=' and (factor == 0 or power) or
-					unsigned and op in ('/=', '%=') and (factor in (0, 3) or power)):
+			signed_shift = not unsigned and op == '/=' and power and factor < (1 << (8 * width - 1))
+			if factor is not None and (op == '*=' and (factor == 0 or power or factor in (3, 5, 10)) or
+					op in ('/=', '%=') and factor == 0 or signed_shift or
+					unsigned and op in ('/=', '%=') and (factor in (3, 5, 10) or power)):
 				if swap:
 					for i in range(width): self.emit(f'\tlda ${b + i:04X}', f'\tsta ${a + i:04X}')
 				if factor == 0:
 					self.emit('\tlda #$00')
 					for i in range(width): self.emit(f'\tsta ${address + i:04X}')
 					return
-				if op in ('/=', '%=') and factor == 3:
-					loop, skip = self.label('div3_loop'), self.label('div3_skip')
+				if op in ('/=', '%=') and factor in (3, 5, 10):
+					loop, skip = self.label('div_small_loop'), self.label('div_small_skip')
 					self.emit('\tlda #$00', f'\tsta ${result:04X}', f'\tldx #${width * 8:02X}', loop + ':', f'\tasl ${a:04X}')
 					if width == 2: self.emit(f'\trol ${a + 1:04X}')
-					self.emit(f'\trol ${result:04X}', f'\tlda ${result:04X}', '\tcmp #$03', f'\tbcc {skip}',
-						'\tsbc #$03', f'\tsta ${result:04X}', f'\tinc ${a:04X}', skip + ':', '\tdex', f'\tbne {loop}')
+					self.emit(f'\trol ${result:04X}', f'\tlda ${result:04X}', f'\tcmp #${factor:02X}', f'\tbcc {skip}',
+						f'\tsbc #${factor:02X}', f'\tsta ${result:04X}', f'\tinc ${a:04X}', skip + ':', '\tdex', f'\tbne {loop}')
 					if op == '%=':
 						self.emit(f'\tlda ${result:04X}', f'\tsta ${a:04X}')
 						if width == 2: self.emit('\tlda #$00', f'\tsta ${a + 1:04X}')
 				elif op == '%=':
 					mask = factor - 1
 					for i in range(width): self.emit(f'\tlda ${a + i:04X}', f'\tand #${(mask >> (8 * i)) & 255:02X}', f'\tsta ${a + i:04X}')
+				elif op == '*=' and factor in (3, 5, 10):
+					for i in range(width): self.emit(f'\tlda ${a + i:04X}', f'\tsta ${result + i:04X}')
+					for bit in bin(factor)[3:]:
+						self.emit(f'\tasl ${a:04X}')
+						if width == 2: self.emit(f'\trol ${a + 1:04X}')
+						if bit == '1':
+							self.emit('\tclc')
+							for i in range(width): self.emit(f'\tlda ${a + i:04X}', f'\tadc ${result + i:04X}', f'\tsta ${a + i:04X}')
 				else:
 					for _ in range(factor.bit_length() - 1):
 						if op == '*=':
 							self.emit(f'\tasl ${a:04X}')
 							if width == 2: self.emit(f'\trol ${a + 1:04X}')
 						else:
-							self.emit(f'\tlsr ${a + width - 1:04X}')
+							if signed_shift: self.emit(f'\tlda ${a + width - 1:04X}', '\tcmp #$80', f'\tror ${a + width - 1:04X}')
+							else: self.emit(f'\tlsr ${a + width - 1:04X}')
 							if width == 2: self.emit(f'\tror ${a:04X}')
 				for i in range(width):
 					if a + i != address + i: self.emit(f'\tlda ${a + i:04X}', f'\tsta ${address + i:04X}')
@@ -1224,6 +1287,12 @@ class Generator:
 		self.emit(f'\tinc ${a:04X}', skip + ':', '\tdex', f'\tbeq {divided}', f'\tjmp {loop}', divided + ':')
 		answer = a if op == '/=' else result
 		if type_name in ('s8', 's16'):
+			if op == '/=':
+				exact = self.label('div_floor_exact')
+				self.emit(f'\tlda ${flags:04X}', '\tand #$01', f'\tbeq {exact}',
+					f'\tlda ${result:04X}', f'\tora ${result + 1:04X}',
+					f'\tora ${result + 2:04X}', f'\tora ${result + 3:04X}', f'\tbeq {exact}',
+					f'\tinc ${a:04X}', f'\tbne {exact}', f'\tinc ${a + 1:04X}', exact + ':')
 			positive = self.label('div_positive_result')
 			self.emit(f'\tlda ${flags:04X}', f"\tand #${1 if op == '/=' else 2:02X}", f'\tbeq {positive}')
 			self.negate_word(answer)

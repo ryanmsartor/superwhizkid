@@ -315,7 +315,7 @@ func u16 _convert_ms_to_period(u16 ms):
     fi
 endfunc
 
-func u16 set_envelope_ramp_ms(u16 ms):
+func void set_envelope_ramp_ms(u16 ms):
     t u16 period = _convert_ms_to_period(ms)
     set_envelope_period(period)
 endfunc

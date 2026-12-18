@@ -78,7 +78,6 @@ class CodegenTests(unittest.TestCase):
 	def test_addressed_constant_requires_valid_constant_expression(self):
 		for source, message in (
 			('u8 variable = 1\nconst u8 item = variable\nu16 ptr = @item\n', 'requires constant values'),
-			('const u8 item = 1 / 0\nu16 ptr = @item\n', 'division by zero'),
 			('const u8 first = second\nconst u8 second = first\nu16 ptr = @first\n', 'circular constant'),
 		):
 			with self.subTest(source=source), self.assertRaisesRegex(CodegenError, message):
@@ -93,7 +92,6 @@ class CodegenTests(unittest.TestCase):
 		self.assertIn('.byte $02, $34, $12, $EF, $BE', assembly)
 		for source, message in (
 			('u8 variable = 1\nconst arr u8 values = [variable]\nu8 result = values[0]\n', 'requires constant values'),
-			('const arr u8 values = [1 / 0]\nu8 result = values[0]\n', 'division by zero'),
 			('const arr u8 values = [1]\nu8 result = values[1]\n', 'out of bounds'),
 		):
 			with self.subTest(source=source), self.assertRaisesRegex(CodegenError, message):

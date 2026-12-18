@@ -773,8 +773,10 @@ The assignment shortcut operators include:
 - `%=` : modulo assignment
 
 These operators support 8-bit and 16-bit numeric destinations. Results wrap to the destination
-width. Signed integer division truncates toward zero, and the remainder has the dividend's sign.
-Division or remainder by zero sets the destination to zero. For `p8` and `p16`, multiplication
+width. Signed integer division rounds toward negative infinity: `-7 / 2` is `-4` and `7 / -2` is
+`-4`. Signed remainder retains the dividend's sign: `-7 % 2` is `-1`. Consequently, for negative
+non-exact quotients, `a == (a / b) * b + a % b` does not necessarily hold.
+Division or remainder by zero produces zero, including in constant expressions. For `p8` and `p16`, multiplication
 and division preserve the fixed-point scale and discard any fractional precision that does not fit;
 remainder uses the same scale. An 8-bit value assigned to a 16-bit destination follows the existing
 zero-extension policy.
