@@ -23,7 +23,17 @@ const u16 MIXER_ADDR = 0x4007
 
 const u16 ENV_PERIOD_FINE_ADDR = 0x400B
 const u16 ENV_PERIOD_COARSE_ADDR = 0x400C
-const u16 ENV_SHAPE_CYCLE_ADDR = 0x400D
+const u16 ENV_SHAPE_ADDR = 0x400D
+
+const f8 ENV_FALL_SAW      = $08
+const f8 ENV_FALL_LOW      = $09
+const f8 ENV_FALL_TRIANGLE = $0A
+const f8 ENV_FALL_HIGH     = $0B
+const f8 ENV_RISE_SAW      = $0C
+const f8 ENV_RISE_HIGH     = $0D
+const f8 ENV_RISE_TRIANGLE = $0E
+const f8 ENV_RISE_LOW      = $0F
+
 
 ; internally, the AY controls pitch by writing a period
 ; split across 8-bit fine and 4-bit coarse registers.
@@ -57,24 +67,24 @@ func void _set_channel_c_period(u16 period):
     )
 endfunc
 
-; these expect values from 0 to 15 ($0 to $F) for the envelope/volume control.
-func void _set_channel_a_volume(u8 volume):
+; these expect values from 0 to 31 ($00 to $1F) for the envelope/volume control.
+func void _set_channel_a_env_and_volume(u8 env_and_volume):
     asm(
-        lda volume
+        lda env_and_volume
         sta CHANNEL_A_ENV_VOL_ADDR
     )
 endfunc
 
-func void _set_channel_b_volume(u8 volume):
+func void _set_channel_b_env_and_volume(u8 env_and_volume):
     asm(
-        lda volume
+        lda env_and_volume
         sta CHANNEL_B_ENV_VOL_ADDR
     )
 endfunc
 
-func void _set_channel_c_volume(u8 volume):
+func void _set_channel_c_env_and_volume(u8 env_and_volume):
     asm(
-        lda volume
+        lda env_and_volume
         sta CHANNEL_C_ENV_VOL_ADDR
     )
 endfunc
@@ -90,12 +100,38 @@ func void _set_noise_period(u8 period):
 endfunc
 
 ; low-active mixer configuration. only the low 6 bits 
-; matter for our implementation. %00000000 = all enabled
+; matter for our implementation. %xx000000 = all enabled
 ;     noise|tone
 ;    xx CBA|CBA
 func void _configure_mixer(f8 mixer_field):
     asm(
         lda mixer_field
         sta MIXER_ADDR
+    )
+endfunc
+
+
+; back to 12-bit periods for the envelope.
+; expects values from 0 to 4095 ($000 to $FFF)
+; runs 1/16th the frequency of the tone channels.
+func void _set_envelope_period(u16 period):
+    asm(
+        lda period[lo]
+        sta ENV_PERIOD_FINE_ADDR
+        lda period[hi]
+        sta ENV_PERIOD_COARSE_ADDR
+    )
+endfunc
+
+; 4-bit shape control for the envelope.
+; expects values from 0 to 15 ($0 to $F).
+; only values 8-15 are unique though.
+; b0 = hold ; b1 = alternate
+; b2 = attack ; b3 = continue
+
+func void set_envelope_shape(f8 env_shape):
+    asm(
+        lda env_shape
+        sta ENV_SHAPE_ADDR
     )
 endfunc
