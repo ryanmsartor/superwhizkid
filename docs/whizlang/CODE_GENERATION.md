@@ -37,6 +37,12 @@ ca65 hello.s -o hello.o
 
 `codegen.py` also optimizes by default and accepts `--no-assembly-optimization`; the Python
 `generate` and `build` APIs accept `optimize_assembly_output=False` for the same behavior.
+The optimizer moves an eligible function body to its sole generated call site, eliminating the
+`JSR` and `RTS` while retaining argument evaluation and return behavior. This first pass leaves
+interrupt handlers, functions containing inline assembly, functions with multiple call sites,
+and functions with other code references out of line. It also leaves calls intact when inline
+assembly elsewhere might observe the stack. Call-site counting is static: a single call inside a
+loop is eligible. Parameter and temporary RAM allocation is unchanged.
 The current assembly pass removes adjacent generated `pha`/`pla` pairs when their N and Z flag
 effects are redundant or overwritten before use in straight-line code. It also removes the second
 instruction of adjacent `tax`/`txa`, `txa`/`tax`, `tay`/`tya`, and `tya`/`tay` pairs, preserving

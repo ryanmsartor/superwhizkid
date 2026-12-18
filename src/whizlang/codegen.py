@@ -14,7 +14,7 @@ try:
 	from .semantic import SemanticError, canonical
 	from .typecheck import analyze_tree
 	from .optimizer import optimize
-	from .assembly_optimizer import optimize_assembly, INLINE_OPS
+	from .assembly_optimizer import inline_single_call_functions, optimize_assembly, INLINE_OPS
 	from .font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
 except ImportError:
 	from allocator import Allocator, SIZES, collection_limit
@@ -22,7 +22,7 @@ except ImportError:
 	from semantic import SemanticError, canonical
 	from typecheck import analyze_tree
 	from optimizer import optimize
-	from assembly_optimizer import optimize_assembly, INLINE_OPS
+	from assembly_optimizer import inline_single_call_functions, optimize_assembly, INLINE_OPS
 	from font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
 
 
@@ -1691,7 +1691,12 @@ class Generator:
 				cursor = address + 8
 			if reserve_full_font_space and cursor <= FONT_END:
 				self.emit(f'\t.res ${FONT_END + 1 - cursor:04X}, $00')
-		lines = optimize_assembly(self.lines, self.opaque_lines) if optimize_assembly_output else self.lines
+		if optimize_assembly_output:
+			candidates = [(f"wl_fn_{f['symbol']}", self.lines[ranges[f['symbol']][1] - 2][:-1])
+				for f in functions if not f.get('interrupt')]
+			lines, opaque = inline_single_call_functions(self.lines, self.opaque_lines, candidates)
+			lines = optimize_assembly(lines, opaque)
+		else: lines = self.lines
 		return '\n'.join(lines) + '\n'
 
 

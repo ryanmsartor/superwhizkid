@@ -59,13 +59,53 @@ def inline_may_observe_stack(lines, opaque):
 					if sum(target > index if forward else target < index for target in targets) >= len(operand) - 1: continue
 			return True
 		if not operand or operand == 'a' or operand.startswith('#'): continue
-		if '(' in operand or ',' in operand: return True
-		try:
-			address = int(operand[1:], 16) if operand.startswith('$') else int(operand, 10)
-		except ValueError:
-			return True
-		if 0 <= address < 0x2000 and address & 0x300 == 0x100: return True
+		match = re.fullmatch(r'(\$[0-9a-f]+|[0-9]+)(?:,([xy]))?', operand)
+		if not match: return True
+		address_text, register = match.groups()
+		address = int(address_text[1:], 16) if address_text.startswith('$') else int(address_text, 10)
+		if not 0 <= address <= 0xffff: return True
+		# Check every possible index, including 16-bit wraparound. Checking the
+		# whole base page also covers indexed 6502 dummy reads. For zero-page
+		# addressing, the actual wrapped addresses are a subset of this check.
+		for offset in range(256 if register else 1):
+			target = (address + offset) & 0xffff
+			if target < 0x2000 and target & 0x300 == 0x100: return True
 	return False
+
+
+def inline_single_call_functions(lines, opaque, candidates):
+	"""Move eligible generated function bodies to their unique call sites."""
+	lines = list(lines)
+	opaque = set(opaque)
+	if inline_may_observe_stack(lines, opaque): return lines, opaque
+	marks = [i in opaque for i in range(len(lines))]
+	for entry, exit_label in candidates:
+		try:
+			start = lines.index(entry + ':')
+			end = lines.index(exit_label + ':', start) + 2
+		except ValueError:
+			continue
+		if end > len(lines) or instruction(lines[end - 1]) != ('rts', '') or any(marks[start:end]): continue
+		# Any non-call reference could be a code pointer or assembly transfer.
+		pattern = re.compile(r'(?<![\w.])' + re.escape(entry) + r'(?![\w.])', re.IGNORECASE)
+		references = [i for i, line in enumerate(lines) if pattern.search(line.split(';', 1)[0])]
+		calls = [i for i in references if instruction(lines[i]) == ('jsr', entry.lower())]
+		if len(calls) != 1 or len(references) != 2 or start not in references: continue
+		call = calls[0]
+		if marks[call] or start <= call < end: continue
+		# No other code may jump to one of the function's internal labels.
+		internal = [line.strip()[:-1] for line in lines[start + 1:end - 1]
+			if re.fullmatch(r'wl_[\w]+:', line.strip())]
+		outside = '\n'.join(lines[:start] + lines[end:])
+		if any(re.search(r'(?<![\w.])' + re.escape(label) + r'(?![\w.])', outside) for label in internal): continue
+		body = lines[start + 1:end - 1]
+		body_marks = marks[start + 1:end - 1]
+		del lines[start:end]
+		del marks[start:end]
+		if call > start: call -= end - start
+		lines[call:call + 1] = body
+		marks[call:call + 1] = body_marks
+	return lines, {i for i, marked in enumerate(marks) if marked}
 
 
 def optimize_assembly(lines, opaque=()):

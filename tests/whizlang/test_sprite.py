@@ -29,7 +29,8 @@ class SpriteTests(unittest.TestCase):
 		):
 			with self.subTest(source=source):
 				tree, _ = analyze(source)
-				self.assertIn('wl_fn_', generate(tree))
+				self.assertIn('wl_fn_', generate(tree, optimize_assembly_output=False))
+				self.assertIn('wl_entry:', generate(tree))
 
 	def test_rejects_bad_sprite_literals(self):
 		for literal in ('[0 1]', '[' + ' '.join(['................'] * 15) + ']',
