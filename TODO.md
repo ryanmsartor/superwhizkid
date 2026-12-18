@@ -19,5 +19,15 @@ native  160x150
 ```
 - follow up on group1 absolute addressing mode optimization if I ever want to chase 0.2% speedup
 
+## WhizLang ideas to revisit
 
+- Consider sharing ROM storage for identical address-taken constants, and possibly reusing matching
+  byte sequences within other ROM data. Decide whether constant addresses may compare equal and
+  preserve explicit font placements.
+- Consider allowing new named bitfield members to be declared after the initial declaration.
+- Revisit explicit conversions of literals, function results, and other expressions if useful.
+- Consider supporting whole-collection initialization and assignment from parameters when their
+  capacity can be established safely.
+- Explore compile-time stack usage estimates for foreground calls and interrupt handlers, including
+  an NMI interrupting an IRQ.
 
