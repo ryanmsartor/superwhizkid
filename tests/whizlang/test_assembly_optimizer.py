@@ -17,6 +17,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class AssemblyOptimizerTests(unittest.TestCase):
+	def test_jump_to_next_generated_label(self):
+		lines = ['\tjmp wl_done_1', 'wl_done_1:', '\tlda #$01']
+		self.assertEqual(optimize_assembly(lines), lines[1:])
+		self.assertEqual(optimize_assembly(lines, {0}), lines)
+		self.assertEqual(optimize_assembly(lines, {1}), lines)
+		for candidate in (['jmp wl_other', 'wl_done_1:'], ['jmp user_label', 'user_label:'],
+			['jmp wl_done_1', 'nop', 'wl_done_1:']):
+			self.assertEqual(optimize_assembly(candidate), candidate)
+
 	def test_single_call_inlining_boundaries(self):
 		body = ['wl_fn_s1:', '\tlda #$2A', 'wl_return_1:', '\trts']
 		call = '\tjsr wl_fn_s1'

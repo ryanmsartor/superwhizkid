@@ -118,6 +118,12 @@ def optimize_assembly(lines, opaque=()):
 	if inline_may_observe_stack(lines, opaque): return list(lines)
 	remove = set()
 	replacements = {}
+	# A jump to the immediately following generated label changes no state.
+	for index in range(len(lines) - 1):
+		if index in opaque or index + 1 in opaque: continue
+		parsed = instruction(lines[index])
+		if parsed and parsed[0] == 'jmp' and re.fullmatch(r'wl_[a-z0-9_]+', parsed[1]) and lines[index + 1].strip().lower() == parsed[1] + ':':
+			remove.add(index)
 	# Loading two immediate bytes has no memory-read side effects, so load the
 	# high byte into X first and the low byte into A last, preserving N/Z.
 	for index in range(len(lines) - 4):

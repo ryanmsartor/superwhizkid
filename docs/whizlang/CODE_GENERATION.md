@@ -53,6 +53,12 @@ storage or cannot be classified safely. This pass changes instruction timing and
 contents, so disable it for code that depends on exact timing or stack contents. It assumes the
 normal WhizLang interrupt convention; it does not analyze external interrupt handlers.
 
+The optimized generator branches directly from comparisons used as `if` and `while` conditions,
+without first constructing a Boolean through the general expression path. It preserves the
+accumulator and status flags at the start of the chosen branch. The assembly pass also removes
+generated jumps to the immediately following generated label. Both are disabled by
+`--no-assembly-optimization`.
+
 
 Explicit primitive conversions use `value[type]` and generate any required normalization,
 scaling, saturation, or sign extension. Constants can also use conversions in constant expressions.
