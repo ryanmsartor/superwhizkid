@@ -290,8 +290,16 @@ class Generator:
 	def copy_graphic(self, value, address, type_name):
 		self.load_address_word(value)
 		self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
+		source = f'(${self.scratch:02X}),y'
+		if self.optimize_assembly_output and value['kind'] == 'name':
+			decl = self.symbols[value['symbol']]
+			if not decl.get('reference'):
+				if decl.get('constant'):
+					source = self.constant_label(decl, value) + ',y'
+				else:
+					source = f'${self.address(value):04X},y'
 		loop = self.label(type_name + '_copy')
-		self.emit('\tldy #$00', loop + ':', f'\tlda (${self.scratch:02X}),y', f'\tsta ${address:04X},y',
+		self.emit('\tldy #$00', loop + ':', f'\tlda {source}', f'\tsta ${address:04X},y',
 			'\tiny', f'\tcpy #${SIZES[type_name]:02X}', f'\tbne {loop}')
 
 	def bitmap_shape(self, node, active=None):

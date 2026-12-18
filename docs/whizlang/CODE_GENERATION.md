@@ -59,6 +59,11 @@ accumulator and status flags at the start of the chosen branch. The assembly pas
 generated jumps to the immediately following generated label. Both are disabled by
 `--no-assembly-optimization`.
 
+For a glyph, tile, or sprite copy from a named value at a known RAM or ROM address, the optimized
+generator reads directly from that address in the copy loop. This costs one extra ROM byte per
+loop and saves one CPU cycle per copied byte. Copies through parameters and other dynamically
+determined addresses retain the indirect loop. The option also disables this specialization.
+
 
 Explicit primitive conversions use `value[type]` and generate any required normalization,
 scaling, saturation, or sign extension. Constants can also use conversions in constant expressions.
