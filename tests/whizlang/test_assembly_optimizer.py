@@ -53,6 +53,24 @@ class AssemblyOptimizerTests(unittest.TestCase):
 			with self.subTest(probe=probe):
 				candidate = lines[:4] + [probe]
 				self.assertEqual(optimize_assembly(candidate, {4}), candidate)
+		for block in (['bcc :+', 'lda #$01', ':'], ['beq done', 'lda #$01', 'done:']):
+			candidate = lines[:4] + block
+			self.assertEqual(optimize_assembly(candidate, set(range(4, len(candidate)))), [lines[0], *lines[3:4], *block])
+		for block in (['jmp external'], ['beq missing', ':'], ['jmp :+', ':', 'tsx']):
+			candidate = lines[:4] + block
+			self.assertEqual(optimize_assembly(candidate, set(range(4, len(candidate)))), candidate)
+
+	def test_direct_word_argument_staging(self):
+		lines = ['lda #$80', 'ldx #$12', 'pha', 'txa', 'pha', 'pla',
+			'sta $04', 'pla', 'sta $05', 'jsr target']
+		self.assertEqual(optimize_assembly(lines), ['lda #$80', 'ldx #$12',
+			'\tora #$00', '\tstx $04', 'sta $05', 'jsr target'])
+		self.assertEqual(optimize_assembly(lines, {4}), lines)
+		stack_write = [line.replace('$04', '$0100') for line in lines]
+		self.assertNotIn('\tstx $0100', optimize_assembly(stack_write))
+		tree, _ = analyze_tree(parse('func void helper(u16 value):\n asm(\n lda value[lo]\n sta $00B\n )\nendfunc\nhelper($1234)\n'))
+		self.assertIn('\tstx ', generate(tree))
+		self.assertIn('\tpha\n\ttxa\n\tpha\n\tpla\n', generate(tree, optimize_assembly_output=False))
 
 	def test_default_codegen_and_opt_out_preserve_inline_assembly(self):
 		source = ('func void helper(u8 value):\n asm(\n lda value\n pha\n pla\n )\nendfunc\nhelper(7)\n')
@@ -65,6 +83,31 @@ class AssemblyOptimizerTests(unittest.TestCase):
 		optimized = generate(tree)
 		self.assertIn('\tpha\n\tpla\n', plain)
 		self.assertNotIn('\tpha\n\tpla\n', optimized)
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_direct_word_staging_preserves_execution_state(self):
+		lines = ['.setcpu "6502"', '.segment "CODE"']
+		expected = []
+		for low, high in ((0, 255), (128, 0), (1, 2), (255, 128)):
+			lines += [f'lda #${low:02X}', f'ldx #${high:02X}', 'sec',
+				'pha', 'txa', 'pha', 'pla', 'sta $20', 'pla', 'sta $21',
+				'php', 'sta $00B', 'jsr $F009', 'txa', 'sta $00B', 'jsr $F009',
+				'lda $20', 'sta $00B', 'jsr $F009', 'lda $21', 'sta $00B', 'jsr $F009',
+				'pla', 'and #$83', 'sta $00B', 'jsr $F009']
+			expected.extend((low, high, high, low, 1 | (2 if low == 0 else 0) | (low & 0x80)))
+		lines.append('rts')
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for assembly in (lines, optimize_assembly(lines)):
+				(root / 'program.s').write_text('\n'.join(assembly) + '\n')
+				subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+				result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], expected)
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_register_transfers_preserve_cpu_state_and_flags(self):

@@ -27,9 +27,21 @@ def instruction(line):
 
 def inline_may_observe_stack(lines, opaque):
 	"""Decline optimization when inline assembly could inspect stack storage."""
+	blocks = {}
+	for index in sorted(opaque):
+		if index - 1 not in opaque: block = index
+		blocks.setdefault(block, []).append(index)
+	labels = {}
+	for block, indexes in blocks.items():
+		for index in indexes:
+			code = lines[index].split(';', 1)[0].strip()
+			if code == ':': labels.setdefault((block, ':'), []).append(index)
+			elif re.fullmatch(r'[A-Za-z_@.][\w@.]*:', code): labels.setdefault((block, code[:-1].lower()), []).append(index)
+	owners = {index: block for block, indexes in blocks.items() for index in indexes}
 	for index in opaque:
 		line = lines[index]
-		if not line.split(';', 1)[0].strip(): continue
+		code = line.split(';', 1)[0].strip()
+		if not code or code == ':' or re.fullmatch(r'[A-Za-z_@.][\w@.]*:', code): continue
 		parsed = instruction(line)
 		if not parsed: return True
 		op, operand = parsed
@@ -38,7 +50,14 @@ def inline_may_observe_stack(lines, opaque):
 		if op == 'jsr':
 			if operand not in BIOS: return True
 			continue
-		if op in CONTROL: return True
+		if op in CONTROL:
+			if op in {'bcc', 'bcs', 'beq', 'bne', 'bmi', 'bpl', 'bvc', 'bvs', 'jmp'}:
+				if (owners[index], operand) in labels: continue
+				if re.fullmatch(r':(?:\++|-+)', operand):
+					targets = labels.get((owners[index], ':'), [])
+					forward = operand[1] == '+'
+					if sum(target > index if forward else target < index for target in targets) >= len(operand) - 1: continue
+			return True
 		if not operand or operand == 'a' or operand.startswith('#'): continue
 		if '(' in operand or ',' in operand: return True
 		try:
@@ -58,7 +77,20 @@ def optimize_assembly(lines, opaque=()):
 	opaque = set(opaque)
 	if inline_may_observe_stack(lines, opaque): return list(lines)
 	remove = set()
+	replacements = {}
+	# A word argument is in A (low) and X (high). The generated stack staging
+	# can be replaced after evaluation, preserving A, X, flags and store order.
+	for index in range(len(lines) - 6):
+		if any(i in opaque for i in range(index, index + 7)): continue
+		sequence = [instruction(line) for line in lines[index:index + 7]]
+		if sequence[:4] != [('pha', ''), ('txa', ''), ('pha', ''), ('pla', '')]: continue
+		if not sequence[4] or sequence[4][0] != 'sta' or sequence[5] != ('pla', '') or not sequence[6] or sequence[6][0] != 'sta': continue
+		if not all(re.fullmatch(r'\$[0-9a-f]+', sequence[i][1]) for i in (4, 6)): continue
+		if any((address := int(sequence[i][1][1:], 16)) < 0x2000 and address & 0x300 == 0x100 for i in (4, 6)): continue
+		replacements[index] = ['\tora #$00', '\tstx ' + sequence[4][1], lines[index + 6]]
+		remove.update(range(index + 1, index + 7))
 	for index in range(len(lines) - 1):
+		if index in remove or index + 1 in remove or index in replacements: continue
 		if index in opaque or index + 1 in opaque: continue
 		first = instruction(lines[index])
 		second = instruction(lines[index + 1])
@@ -81,4 +113,5 @@ def optimize_assembly(lines, opaque=()):
 					break
 				if op not in NEUTRAL: break
 		if same_flags or dead: remove.update((index, index + 1))
-	return [line for index, line in enumerate(lines) if index not in remove]
+	return [line for index, original in enumerate(lines) if index not in remove
+		for line in replacements.get(index, [original])]
