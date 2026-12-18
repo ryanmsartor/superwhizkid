@@ -20,6 +20,18 @@ EXPECTED = [0x81, 0x42, 0x24, 0x18, 0xFF, 0, 0xAA, 0x55]
 
 
 class GlyphTests(unittest.TestCase):
+	def test_whitespace_separates_graphic_bytes_and_array_elements(self):
+		source = ('const glyph icon = [$81 66 %00100100 24 255 0 170 85]\n'
+			'arr u8 numbers = [1 2, 3]\n'
+			'arr glyph icons = [[$81 66 36 24 255 0 170 85] '
+			'[$81 66 36 24 255 0 170 85]]\n'
+			'u16 ptr = @icon\nasm(\n lda ptr\n lda numbers\n lda icons\n)\n')
+		tree, _ = analyze_tree(parse(source))
+		assembly = generate(tree)
+		self.assertIn('$81, $42, $24, $18, $FF, $00, $AA, $55', assembly)
+		self.assertEqual(len(tree['body'][1]['value']['items']), 3)
+		self.assertEqual(len(tree['body'][2]['value']['items']), 2)
+
 	def test_packed_glyph_bytes(self):
 		source = 'const glyph icon = [$81, 66, %00100100, 24, 255, 0, 170, 85]\nu16 ptr = @icon\nasm(\n lda ptr\n)\n'
 		tree, _ = analyze_tree(parse(source))

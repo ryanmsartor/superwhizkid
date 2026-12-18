@@ -259,7 +259,7 @@ supply the two contiguous plane pointers used by the BIOS `$F015` service for a 
 it is not a claim about a universal commercial cartridge graphics format. See the
 [BIOS runtime API](../bios/BIOS_RUNTIME_API_ANALYSIS.md) and [video hardware](../VIDEO_HARDWARE.md).
 
-Tiles may also be initialized with 16 comma-separated byte literals. List all eight plane-0 row
+Tiles may also be initialized with 16 byte literals. List all eight plane-0 row
 bytes first, then all eight plane-1 row bytes. Each byte is written directly in storage order;
 use decimal, `$`/`0x` hexadecimal, or `%` binary notation. The leftmost pixel is bit 7, as in
 the row form. For example, `[ $55, $80, ... ]` starts plane 0 with the packed form of row
@@ -298,7 +298,7 @@ Each row contains eight pixels, with the leftmost pixel stored in bit 7. Use `0`
 unset pixel and `1` or `#` for a set pixel; the forms can be mixed. Binary-digit rows may also use
 a `%` prefix.
 
-Glyphs also accept eight comma-separated byte literals in top-to-bottom row order. Each byte is
+Glyphs also accept eight byte literals in top-to-bottom row order. Each byte is
 stored directly, with the leftmost pixel in bit 7. Decimal, `$`/`0x` hexadecimal, and `%` binary
 notation are supported. For example, `$81` represents `#......#`.
 
@@ -384,6 +384,11 @@ fixed cartridge-font selector layout; it does not accept an arbitrary `@glyph` p
 #### `arr` Type
 
 The `arr` type represents a sequence of elements of the same type, stored as `[length][element 0][element 1]...`. The one-byte prefix contains the number of elements, not the number of payload bytes, and supports 0–255 elements. Arrays have fixed storage determined at declaration. `numbers[len]` accesses the prefix as a `u8`; numeric indexing starts at zero and skips the prefix. For multi-byte elements, the payload uses each element's full storage size. `@numbers` addresses the prefix byte. A `const` array of scalar elements uses this same layout in ROM; its elements must be constant expressions and its storage is emitted when referenced.
+
+Collection literals may separate elements with whitespace, commas, or both. Expressions are
+parsed normally: `[1 - 2]` contains one expression, while `[1, -2]` contains two elements. Use a
+comma where an operator or postfix expression would otherwise join adjacent elements. This also
+applies to packed tile and glyph literals.
 
 `len` is contextual: inside an array or string index it selects the prefix, even if a variable named `len` exists. The prefix can be written directly; doing so does not resize the allocated storage, so the program must keep the value within the available capacity.
 
