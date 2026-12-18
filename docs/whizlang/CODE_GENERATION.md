@@ -112,6 +112,12 @@ parameters. Assignment to an indexed graphic uses a 16-byte compiler scratch are
 source while copying, and each index expression is evaluated once. Inline assembly is not
 validated or analyzed for register use, recursion, stack balance, or interrupt safety.
 
+Bitmap values carry their width and height before the two column-major planes. Bitmap parameters
+are addresses; copies check dimensions before transferring the plane bytes and reserve four
+additional zero-page scratch bytes. Known dimension mismatches are compile errors; runtime
+mismatches leave the destination unchanged. See [bitmap](WHIZLANG.md#bitmap-type) for literals,
+indexing, and limits.
+
 Before allocation and generation, the compiler removes functions unreachable from top-level code
 and declarations with no remaining references, including unused parameters. It keeps calls and
 other side effects in unused variable initializers, in their original order, and still evaluates

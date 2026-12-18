@@ -19,7 +19,7 @@ class ParseError(ValueError):
 	"""A syntax error with its source location."""
 
 
-TYPES = set('arr array b1 b8 bool byte c8 char f8 field g64 glyph p8 p16 point point8 s8 s16 sbyte str string sword t128 tile u8 u16 void word'.split())
+TYPES = set('arr array b1 b8 bitmap bmp bool byte c8 char f8 field g64 glyph p8 p16 point point8 s8 s16 sbyte str string sword t128 tile u8 u16 void word'.split())
 MODIFIERS = {'const': 'const', 'zp': 'zeropage', 'zeropage': 'zeropage',
 	'temp': 'temp', 't': 'temp', 'local': 'temp', 'scratch': 'temp'}
 PRECEDENCE = {'||': 1, '&&': 2, '==': 3, '!=': 3, '<>': 3, '<': 3, '>': 3, '<=': 3, '>=': 3, '+': 4, '-': 4, '*': 5, '/': 5, '%': 5}
@@ -115,7 +115,8 @@ class Parser:
 		placement = self.expression() if not parameter and self.accept('@') else None
 		value = None
 		if not parameter and self.accept('='):
-			if type_name in ('tile', 't128') and self.token.text == '[': value = self.tile_literal()
+			if type_name in ('bitmap', 'bmp') and self.token.text == '[': value = self.bitmap_literal()
+			elif type_name in ('tile', 't128') and self.token.text == '[': value = self.tile_literal()
 			elif type_name in ('glyph', 'g64') and self.token.text == '[': value = self.glyph_literal()
 			elif type_name in ('arr', 'array') and element_type in ('tile', 't128', 'glyph', 'g64') and self.token.text == '[': value = self.graphic_array_literal(element_type)
 			else: value = self.expression()
@@ -262,6 +263,42 @@ class Parser:
 			self.accept(',')
 			self.newlines()
 		return {'kind': 'list', 'items': items, 'location': {'line': token.line, 'column': token.column}}
+
+	def bitmap_literal(self):
+		self.expect('[')
+		self.newlines()
+		dimensions = []
+		for _ in range(2):
+			token = self.token
+			if token.kind not in (TokenType.INTEGER, TokenType.HEX_INTEGER, TokenType.BINARY_INTEGER) or not isinstance(token.value, int):
+				self.error('bitmap dimensions must be integer literals')
+			dimensions.append(token.value)
+			self.pos += 1
+			self.accept(',')
+			self.newlines()
+		width, height = dimensions
+		if width < 8 or width > 248 or width % 8 or not 1 <= height <= 255:
+			self.error('bitmap width must be 8–248 and a multiple of 8; height must be 1–255')
+		items = []
+		while not self.accept(']'):
+			if self.token.kind == TokenType.EOF: self.error("expected ']'")
+			items.append(self.token)
+			self.pos += 1
+			self.accept(',')
+			self.newlines()
+		if len(items) == height and all(t.kind in (TokenType.TILE_ROW, TokenType.INTEGER) and len(t.text) == width and all(c in '0123.' for c in t.text) for t in items):
+			return {'kind': 'bitmap', 'width': width, 'height': height,
+				'rows': [t.text.replace('.', '0') for t in items]}
+		count = 2 * (width // 8) * height
+		if len(items) != count: self.error(f'bitmap requires {height} visual rows or {count} packed bytes')
+		packed = []
+		for token in items:
+			if token.kind not in (TokenType.INTEGER, TokenType.HEX_INTEGER, TokenType.BINARY_INTEGER, TokenType.TILE_ROW):
+				self.error('bitmap packed data must contain byte literals')
+			value = int(token.text) if token.kind == TokenType.TILE_ROW and token.text.isdigit() else token.value
+			if not isinstance(value, int) or not 0 <= value <= 255: self.error('bitmap packed values must be bytes')
+			packed.append(value)
+		return {'kind': 'bitmap', 'width': width, 'height': height, 'packed': packed}
 
 	def tile_literal(self):
 		self.expect('[')

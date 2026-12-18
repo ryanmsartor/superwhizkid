@@ -35,7 +35,7 @@ class TypeChecker:
 		if isinstance(node, dict):
 			if node.get('kind') == 'function':
 				for param in node['parameters']:
-					if canonical(param['type']) in ('tile', 'glyph'): param['reference'] = True
+					if canonical(param['type']) in ('tile', 'glyph', 'bitmap'): param['reference'] = True
 			if node.get('symbol') and node.get('kind') in ('declaration', 'function', 'named_value'):
 				self.symbols[node['symbol']] = node
 			if node.get('iterator_symbol'):
@@ -123,7 +123,7 @@ class TypeChecker:
 				if result[1] is not None: node['inferred_element_type'] = result[1]
 				return result
 			if target not in NUMERIC or source not in NUMERIC: self.fail(node, 'conversion requires primitive types')
-			if value['kind'] != 'name' and not (value['kind'] == 'index' and (value.get('access') == 'field' or value['base'].get('inferred_type') in ('arr', 'str', 'f8'))):
+			if value['kind'] != 'name' and not (value['kind'] == 'index' and (value.get('access') == 'field' or value['base'].get('inferred_type') in ('arr', 'str', 'f8', 'bitmap'))):
 				self.fail(node, 'conversion operand must be a variable, constant, collection element, or bitfield member')
 			if (source in ('c8', 'f8') and target in ('u16', 's16', 'p16')) or (target in ('c8', 'f8') and source in ('u16', 's16', 'p16')):
 				self.fail(node, f'cannot convert {source} to {target}')
@@ -132,7 +132,10 @@ class TypeChecker:
 		elif kind == 'index':
 			base = self.expr(node['base'])
 			index = node['index']
-			if node.get('access') in ('lo', 'hi'):
+			if node.get('access') in ('width', 'height'):
+				if base[0] != 'bitmap': self.fail(node, 'width and height require a bitmap')
+				result = ('u8', None)
+			elif node.get('access') in ('lo', 'hi'):
 				if base[0] not in ('u16', 's16', 'p16'): self.fail(node, 'lo and hi require a 16-bit value')
 				result = ('u8', None)
 			elif node.get('access') == 'length':
@@ -145,6 +148,7 @@ class TypeChecker:
 				if it[0] not in NUMERIC | {'integer'}: self.fail(index, 'index must be numeric')
 				if base[0] == 'arr': result = (base[1], None)
 				elif base[0] == 'str': result = ('c8', None)
+				elif base[0] == 'bitmap': result = ('u8', None)
 				elif base[0] == 'f8': result = ('b1', None)
 				else: self.fail(node, f"cannot index {base[0]}")
 		elif kind == 'unary':
@@ -152,7 +156,7 @@ class TypeChecker:
 			if node['operator'] == '@':
 				addressed = node['operand']
 				byte_view = addressed.get('access') in ('lo', 'hi') and (addressed['base']['kind'] == 'name' or (addressed['base']['kind'] == 'index' and addressed['base']['base'].get('inferred_type') == 'arr'))
-				if addressed['kind'] != 'name' and not byte_view and not (addressed['kind'] == 'index' and addressed['base'].get('inferred_type') == 'arr' and addressed.get('access') != 'length'):
+				if addressed['kind'] != 'name' and not byte_view and not (addressed['kind'] == 'index' and addressed['base'].get('inferred_type') in ('arr', 'bitmap') and addressed.get('access') not in ('length', 'width', 'height')):
 					self.fail(node, 'address-of requires a named variable, constant, array element, or byte view')
 				result = ('u16', None)
 			elif operand[0] in NUMERIC | {'integer', 'fixed_literal'}: result = operand
@@ -192,6 +196,7 @@ class TypeChecker:
 			result = (canonical(func['return_type'] or 'void'), None)
 		elif kind == 'tile': result = ('tile', None)
 		elif kind == 'glyph': result = ('glyph', None)
+		elif kind == 'bitmap': result = ('bitmap', None)
 		elif kind == 'list': result = ('list', None)
 		else: self.fail(node, f'unsupported expression {kind}')
 		node['inferred_type'] = result[0]
@@ -215,13 +220,18 @@ class TypeChecker:
 	def block(self, body, return_type=None):
 		for node in body:
 			kind = node['kind']
-			if kind == 'declaration': self.initializer(node)
+			if kind == 'declaration':
+				if canonical(node['type']) == 'bitmap' and (not node.get('value') or node['value']['kind'] not in ('bitmap', 'name')):
+					self.fail(node, 'bitmap requires a bitmap literal or a named bitmap with known dimensions')
+				self.initializer(node)
 			elif kind == 'function':
 				function_type = canonical(node['return_type'] or 'void')
+				if function_type == 'bitmap': self.fail(node, 'bitmap return values are not supported')
 				self.block(node['body'], (function_type, None))
 				if function_type != 'void' and not self.block_terminates(node['body']):
 					self.fail(node, f"function '{node['name']}' can reach its end without returning a value")
 			elif kind in ('assignment', 'update'):
+				if node['target'].get('access') in ('width', 'height'): self.fail(node['target'], 'bitmap dimensions cannot be changed')
 				target = self.expr(node['target'])
 				self.check_mutable(node['target'])
 				part = node['target']
@@ -314,7 +324,7 @@ class TypeChecker:
 
 		for symbol, function in functions.items():
 			parameters = {p['symbol']: i for i, p in enumerate(function['parameters'])
-				if canonical(p['type']) in ('str', 'arr', 'tile', 'glyph')}
+				if canonical(p['type']) in ('str', 'arr', 'tile', 'glyph', 'bitmap')}
 			for item in walk(function['body']):
 				if item.get('kind') in ('assignment', 'update'):
 					root = root_symbol(item['target'])
@@ -325,7 +335,7 @@ class TypeChecker:
 			changed = False
 			for symbol, function in functions.items():
 				parameters = {p['symbol']: i for i, p in enumerate(function['parameters'])
-					if canonical(p['type']) in ('str', 'arr', 'tile', 'glyph')}
+					if canonical(p['type']) in ('str', 'arr', 'tile', 'glyph', 'bitmap')}
 				for item in walk(function['body']):
 					if item.get('kind') != 'call': continue
 					for index in effects.get(item['callee'].get('symbol'), ()):

@@ -242,6 +242,54 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 | `str`  | `string` | Length-prefixed sequence of F012-selector-encoded `c8` values | `str name = "Hello"` |
 | `glyph` | `g64` | One-bit 8×8 image stored as eight bytes | `glyph icon = [10000001 01000010 00100100 00011000 00011000 00100100 01000010 10000001]` |
 | `tile`  | `t128` | A sequence of 16 bytes, which can be represented using eight eight-digit quartal numbers | `tile pattern_a = [ 30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123 ]` |
+| `bitmap` | `bmp` | Fixed-dimension, two-plane image with a width and height header | `bitmap image = [8, 1, 01230123]` |
+
+### `bitmap` Type
+
+A `bitmap` (also spelled `bmp`) stores two-plane graphics for `$F015`. Its literal begins with its width in pixels and
+height in rows, followed by either visual rows or packed bytes. Width and height are integer
+literals: width must be a multiple of 8 from 8 through 248, and height must be from 1 through 255.
+They are fixed for the lifetime of the value.
+
+Visual rows use `0`–`3` and `.` for zero, just like `tile`. Each row must have exactly `width`
+pixels, and there must be exactly `height` rows:
+
+```whizlang
+const bitmap picture = [16, 3,
+    0123012301230123
+    1.......2.......
+    3333333300000000
+]
+draw_bitmap(picture, 8, 10)
+```
+
+The equivalent packed form supplies `2 * (width / 8) * height` byte literals, plane 0 first and
+plane 1 second. Within each plane, bytes are column-major: all rows of the leftmost eight-pixel
+column, then all rows of the next column. Bit 7 is the leftmost pixel in a byte. Commas are optional.
+
+```whizlang
+const bitmap picture = [16, 3,
+    $55, $80, $FF, $55, $00, $00, ; plane 0
+    $33, $00, $FF, $33, $80, $00  ; plane 1
+]
+```
+
+In memory, the first two bytes hold width and height; the packed plane bytes follow. The two-byte
+header allows a bitmap larger than 255 bytes, subject to available cartridge or contiguous RAM
+space. `@picture` addresses the header. `picture[width]` and `picture[height]` read its dimensions;
+they cannot be assigned to. Numeric indexing, beginning at `picture[0]`, accesses the packed
+plane bytes after the header. Mutable bitmaps can change these bytes; `const` bitmaps are stored in
+ROM. A compile-time numeric index outside a named bitmap's payload is an error. Dynamic indexes
+must remain within that payload.
+
+Bitmap parameters receive the caller's address. Initialization from another named bitmap and
+whole-bitmap assignment copy the plane data while retaining the fixed dimensions. The compiler
+rejects copies with known, mismatched dimensions. When a parameter's dimensions are only known at
+runtime, a mismatch leaves the destination unchanged. Initializing a new bitmap from a parameter
+is rejected because its storage size is unknown at compile time. Bitmap return values and arrays
+of bitmaps are not supported. The BIOS library's `draw_bitmap` uses the stored dimensions and
+passes the two plane addresses to `$F015`. Its X coordinate is in pixels; `$F015` rounds it down
+to the containing eight-pixel byte column. The call writes both LCD planes.
 
 ### `tile` Type
 
@@ -530,7 +578,7 @@ When assigning literal values to `p8` or `p16` variables, the compiler will auto
 
 Values of one primitive type can be freely assigned to variables of another primitive type, provided they are the same underlying representation. For example, `u8` and `b8` both occupy 8 bits, so a `u8` value can be assigned to a `b8` variable and vice versa. The compiler will throw a warning in these cases to alert the programmer of potential type mismatches.
 
-To make a conversion explicit, use `value[target_type]`, where `target_type` is the type you want to convert to. The value must be a variable, constant, indexed array or string element, or bitfield member. Literals, function results, and other expressions are not supported as conversion operands for now; revisit them if they become useful. An explicit conversion between different types suppresses the conversion warning. An explicit conversion to the same type instead raises a warning.
+To make a conversion explicit, use `value[target_type]`, where `target_type` is the type you want to convert to. The value must be a variable, constant, indexed array or string element, bitmap byte or dimension, or bitfield member. Literals, function results, and other expressions are not supported as conversion operands for now; revisit them if they become useful. An explicit conversion between different types suppresses the conversion warning. An explicit conversion to the same type instead raises a warning.
 
 
 

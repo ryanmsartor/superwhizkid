@@ -116,7 +116,7 @@ class Allocator:
 					if target in functions:
 						if owner is not None: edges[owner].add(target)
 						for argument, parameter in zip(value['arguments'], functions[target]['parameters']):
-							if canonical(parameter['type']) not in ('str', 'arr', 'tile', 'glyph'): continue
+							if canonical(parameter['type']) not in ('str', 'arr', 'tile', 'glyph', 'bitmap'): continue
 							while argument.get('kind') == 'index': argument = argument['base']
 							symbol = argument.get('symbol')
 							if symbol in self.slot_functions: self.exclusive_slots.add(symbol)
@@ -186,6 +186,17 @@ class Allocator:
 		if type_name in SIZES:
 			return SIZES[type_name]
 		value = node.get('value')
+		if type_name == 'bitmap':
+			if value and value['kind'] == 'bitmap':
+				return 2 + 2 * (value['width'] // 8) * value['height']
+			if value and value['kind'] == 'name':
+				active = set() if active is None else active
+				if node['symbol'] in active: self.fail(node, 'circular bitmap initializer')
+				if value['symbol'] in self.parameter_functions: self.fail(value, 'bitmap initializer requires known dimensions')
+				active.add(node['symbol'])
+				try: return self.size(self.declarations[value['symbol']], active)
+				finally: active.remove(node['symbol'])
+			self.fail(node, 'bitmap requires known dimensions')
 		if type_name in ('str', 'arr') and value and value['kind'] == 'conversion' and value.get('collection_conversion'):
 			value = value['value']
 			if value.get('symbol') in self.parameter_functions: return self.max_collection_length + 1

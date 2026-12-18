@@ -18,7 +18,7 @@ class SemanticError(ValueError):
 
 ALIASES = {'byte': 'u8', 'sbyte': 's8', 'word': 'u16', 'sword': 's16',
 	'char': 'c8', 'bool': 'b8', 'field': 'f8', 'point8': 'p8', 'point': 'p16',
-	'array': 'arr', 'string': 'str', 'g64': 'glyph', 't128': 'tile'}
+	'array': 'arr', 'string': 'str', 'g64': 'glyph', 't128': 'tile', 'bmp': 'bitmap'}
 
 
 def canonical(name):
@@ -92,6 +92,9 @@ class Resolver:
 		if kind == 'index':
 			base = self.expression(node['base'], scopes)
 			index = node['index']
+			if base and canonical(base['type']) == 'bitmap' and index['kind'] == 'name' and index['name'].lower() in ('width', 'height'):
+				node['access'] = index['name'].lower()
+				return {'type': 'u8'}
 			if (base is None or canonical(base['type']) in ('str', 'arr')) and index['kind'] == 'name' and index['name'].lower() == 'len':
 				node['access'] = 'length'
 				return {'type': 'u8'}

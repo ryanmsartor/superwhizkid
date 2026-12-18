@@ -88,6 +88,8 @@ KEYWORDS = frozenset({
 	"func",
 	"g64",
 	"glyph",
+	"bitmap",
+	"bmp",
 	"if",
 	"import",
 	"irq",
@@ -202,9 +204,9 @@ class Lexer:
 		elif self._graphic_stage == 1:
 			if token.text == '=': self._graphic_stage = 2
 			elif token.text in ('(', ')', ':', ','): self._graphic_stage = 0
-		elif token.kind is TokenType.KEYWORD and token.text.lower() in ('glyph', 'g64', 'tile', 't128') and self._previous_token not in ('arr', 'array'):
+		elif token.kind is TokenType.KEYWORD and token.text.lower() in ('glyph', 'g64', 'tile', 't128', 'bitmap', 'bmp') and self._previous_token not in ('arr', 'array'):
 			self._graphic_stage = 1
-			self._graphic_type = 'glyph' if token.text.lower() in ('glyph', 'g64') else 'tile'
+			self._graphic_type = 'glyph' if token.text.lower() in ('glyph', 'g64') else 'bitmap' if token.text.lower() in ('bitmap', 'bmp') else 'tile'
 		if token.kind is not TokenType.NEWLINE: self._previous_token = token.text.lower()
 		else: self._previous_token = None
 		return token
@@ -216,7 +218,7 @@ class Lexer:
 			end = self.position
 			while end < self.length and self.source[end] in row_chars: end += 1
 			row = self.source[self.position:end]
-			if self._graphic_stage == 3 and char in row_chars and ('.' in row or '#' in row or len(row) == 8) and (end == self.length or not self.source[end].isdigit()):
+			if self._graphic_stage == 3 and char in row_chars and ('.' in row or '#' in row or len(row) == 8 or self._graphic_type == 'bitmap' and len(row) > 8 and len(row) % 8 == 0) and (end == self.length or not self.source[end].isdigit()):
 				line, column, offset = self.line, self.column, self.position
 				start = self.position
 				while self.position < self.length and self.source[self.position] in row_chars: self._advance()

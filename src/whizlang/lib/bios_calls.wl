@@ -164,3 +164,13 @@ func void draw_tile ( tile graphic,
                            @graphic + 8
     )
 endfunc
+
+func void draw_bitmap( bitmap graphic, 
+                           u8 start_x, 
+                           u8 start_y
+                    ):
+    t u16 plane_bytes = graphic[width][u16] / 8
+    plane_bytes *= graphic[height][u16]
+    _two_plane_bitmap_copy(start_x, start_y, graphic[width], graphic[height],
+                           @graphic + 2, @graphic + 2 + plane_bytes)
+endfunc
