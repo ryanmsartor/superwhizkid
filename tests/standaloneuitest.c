@@ -174,7 +174,7 @@ static void testMenubar(void) {
 	assert(!menubarIsOpen(&menu));
 	menubarSetVideoSelection(&menu, 2, 9, 3, 1);
 	menubarSetAudioSelection(&menu, 70, 1, true);
-	menubarSetDebugSelection(&menu, true, true, true, true, true, true);
+	menubarSetDebugSelection(&menu, true, true, true, true, true, true, 2);
 	assert(menu.selectedPalette == 2 && menu.selectedContrast == 9 &&
 		menu.selectedGhosting == 3 && menu.selectedFlicker == 1);
 	assert(menu.selectedVolume == 70 && menu.selectedAudioOutput == 1 && menu.muted);
@@ -184,6 +184,7 @@ static void testMenubar(void) {
 	assert(menu.vramMap);
 	assert(menu.systemState);
 	assert(menu.lcdUartAy);
+	assert(menu.selectedFont == 2);
 
 	menubarHandleClick(&menu, tileX(0), 5, 800, false);
 	assert(menubarIsOpen(&menu));
