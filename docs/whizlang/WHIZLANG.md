@@ -753,7 +753,8 @@ u8 remainder = a % b  ; remainder is 1
 Arithmetic expressions wrap at their inferred expression width and use the same division-by-zero
 behavior, signed quotient and remainder rules, and fixed-point scaling as the assignment shortcuts
 below. A narrower expression assigned to a wider destination is zero-extended after evaluation. Mixed
-numeric types currently produce a warning; consult the type-analysis documentation for the initial
+numeric types currently produce a warning. Integer literals do not trigger that mixed-type warning;
+for example, `u16` arithmetic with `8` uses the `u16` width. Consult the type-analysis documentation for the initial
 conversion rules. Signed and unsigned integer comparisons compare their numeric values after any
 required zero-extension of the narrower operand; signed/fixed-point mixed comparisons are not yet
 implemented.

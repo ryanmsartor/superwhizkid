@@ -101,6 +101,17 @@ class TypeAnalysisTests(unittest.TestCase):
 			'func u8 get():\nu16 wide = 1\nreturn wide\nendfunc\n'):
 			with self.subTest(source=source), self.assertRaises(SemanticError): analyze(source)
 
+	def test_u16_arithmetic_with_integer_literals(self):
+		for expression in ('wide + 8', '8 + wide', 'wide + $FFFF', 'wide - %00001000'):
+			with self.subTest(expression=expression):
+				tree, warnings = analyze(f'u16 wide = 1\nu16 result = {expression}\n')
+				self.assertEqual(tree['body'][1]['value']['inferred_type'], 'u16')
+				self.assertFalse(warnings)
+		_, warnings = analyze('u16 wide = 1\nu8 offset = 8\nu16 result = wide + offset\n')
+		self.assertTrue(any('operation combines u16 and u8' in warning for warning in warnings))
+		_, warnings = analyze('u8 small = 1\nu16 wide = small\n')
+		self.assertTrue(any('zero-extends' in warning for warning in warnings))
+
 	def test_same_width_literal_overloads_remain_ambiguous(self):
 		source = 'func void show(u8 value):\nendfunc\nfunc void show(s8 value):\nendfunc\nshow(1)\n'
 		with self.assertRaisesRegex(SemanticError, 'ambiguous overload'): analyze(source)

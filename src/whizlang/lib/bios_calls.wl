@@ -113,7 +113,7 @@ func void display_text( c8 character,
 endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F015 - display_tile(), etc.
+; F015 - draw_tile(), etc.
 
 
 ;(
@@ -127,12 +127,12 @@ endfunc
     height bytes. The call overwrites both VRAM planes
     and uses the cached LCD-control value at $015.
 )
-func void _two_plane_bitmap_copy( u8 start_x,            ; X
-                                 u8 start_y,             ; Y
-                                 u8 width,               ; $01C
-                                 u8 height,              ; $01D
-                                 u16 plane_zero_pointer, ; $000-$001
-                                 u16 plane_one_pointer   ; $002-$003
+func void _two_plane_bitmap_copy( u8 start_x,             ; X
+                                  u8 start_y,             ; Y
+                                  u8 width,               ; $01C
+                                  u8 height,              ; $01D
+                                  u16 plane_zero_pointer, ; $000-$001
+                                  u16 plane_one_pointer   ; $002-$003
                              ):
     asm(
         ldx start_x
@@ -150,5 +150,17 @@ func void _two_plane_bitmap_copy( u8 start_x,            ; X
         lda plane_one_pointer[hi]
         sta $003
         jsr $F015
+    )
+endfunc
+
+func void draw_tile ( tile graphic,
+                        u8 start_x,
+                        u8 start_y
+                    ):
+    _two_plane_bitmap_copy(start_x, 
+                           start_y, 
+                           8, 8, 
+                           @graphic, 
+                           @graphic + 8
     )
 endfunc
