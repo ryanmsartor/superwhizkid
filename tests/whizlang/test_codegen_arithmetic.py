@@ -24,6 +24,13 @@ class CompoundArithmeticTests(unittest.TestCase):
 			('u8', 254, '/=', 3, 84), ('u16', 65535, '/=', 255, 257),
 			('u8', 254, '%=', 3, 2), ('u16', 65535, '%=', 256, 255),
 			('u8', 7, '/=', 0, 0), ('u16', 7, '%=', 0, 0),
+			('u8', 255, '*=', 8, 248), ('u16', 50000, '*=', 4, 3392),
+			('u8', 255, '/=', 3, 85), ('u16', 65535, '/=', 3, 21845),
+			('u8', 255, '%=', 3, 0), ('u16', 65534, '%=', 3, 2),
+			('u8', 255, '/=', 8, 31), ('u16', 65535, '/=', 256, 255),
+			('u8', 255, '%=', 8, 7), ('u16', 65535, '%=', 256, 255),
+			('u16', 1234, '*=', 0, 0), ('u16', 1234, '/=', 1, 1234),
+			('s16', -7, '/=', 2, 65533), ('s16', -7, '%=', 2, 65535),
 			('s8', -7, '/=', 3, 254), ('s8', -7, '%=', 3, 255),
 			('s16', -7, '/=', -3, 2), ('s16', -7, '%=', -3, 65535),
 			('s16', -32768, '/=', -1, 32768),
@@ -60,6 +67,10 @@ class CompoundArithmeticTests(unittest.TestCase):
 					actual = values[0] | (values[1] << 8 if len(values) > 1 else 0)
 					self.assertEqual(actual, expected)
 			additional = [
+				('const u8 divisor = 3\nu16 source = 65535\nu16 value = source / divisor\n', 'value', 2, 21845),
+				('u16 value = 0\nfunc u16 next():\n value++\n return 12345\nendfunc\nu16 result = 4 * next()\n', 'value', 2, 1),
+				('u16 source = 12345\nu16 value = 4 * source + source / 3\n', 'value', 2, 53495),
+				('arr u16 values = [65534]\nvalues[0] %= 3\nu16 value = values[0]\n', 'value', 2, 2),
 				('tile picture = [00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]\nfunc u16 address(tile image):\n return @image\nendfunc\nu8 value = address(picture) == @picture\n', 'value', 1, 1),
 				('glyph picture = [........ ........ ........ ........ ........ ........ ........ ........]\nfunc u16 address(glyph image):\n return @image\nendfunc\nu8 value = address(picture) == @picture\n', 'value', 1, 1),
 				('const glyph picture = [........ ........ ........ ........ ........ ........ ........ ........]\nfunc u16 address(const glyph image):\n return @image\nendfunc\nu8 value = address(picture) == @picture\n', 'value', 1, 1),

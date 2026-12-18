@@ -343,7 +343,7 @@ measurements take precedence where they conflict with an emulator.
   the tone, noise, and envelope dividers.
 - Envelope timing remains uncertain: the manual describes a further 16-step division after its
   envelope frequency, while common AY references describe a 16-step ramp at `clock / (256 × E)`.
-  The core and the reference table in [AY tone frequencies](AY_TONE_FREQUENCIES.md) use the latter
+  The core and the [AY envelope frequency reference](AY_ENVELOPE_FREQUENCIES.md) use the latter
   formula, supported by the implementation comparisons below. This corrects an earlier core ramp
   rate that was 16 times slower. Physical Gamate measurements remain outstanding.
 

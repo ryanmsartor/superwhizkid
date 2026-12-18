@@ -1118,6 +1118,58 @@ class Generator:
 	def arithmetic_op(self, op, type_name, address, node):
 		width = 2 if type_name in ('u16', 's16', 'p16') else 1
 		a, b, result, flags = self.arithmetic, self.arithmetic + 4, self.arithmetic + 8, self.arithmetic + 12
+		# These identities operate on integer bit patterns. Fixed-point arithmetic
+		# requires scaling, and signed division must round toward zero.
+		if type_name not in ('p8', 'p16') and op in ('*=', '/=', '%='):
+			right = node.get('right') if node.get('kind') == 'binary' else node.get('value')
+			left = node.get('left') if node.get('kind') == 'binary' else None
+			def literal(value):
+				if not isinstance(value, dict): return None
+				if value.get('kind') == 'name':
+					decl = self.symbols.get(value.get('symbol'), {})
+					if not decl.get('constant') or canonical(decl.get('type', '')) not in ('u8', 'u16', 's8', 's16'): return None
+					number = self.scalar_constant(decl, value)
+				elif value.get('kind') == 'literal' and value.get('type') in ('integer', 'hex_integer', 'binary_integer'):
+					number = value.get('value')
+				else: return None
+				return number if isinstance(number, int) and 0 <= number < (1 << (8 * width)) else None
+			factor = literal(right)
+			swap = False
+			if factor is None and op == '*=':
+				factor, swap = literal(left), True
+			unsigned = type_name not in ('s8', 's16')
+			power = factor is not None and factor > 0 and factor & (factor - 1) == 0
+			if factor is not None and (op == '*=' and (factor == 0 or power) or
+					unsigned and op in ('/=', '%=') and (factor in (0, 3) or power)):
+				if swap:
+					for i in range(width): self.emit(f'\tlda ${b + i:04X}', f'\tsta ${a + i:04X}')
+				if factor == 0:
+					self.emit('\tlda #$00')
+					for i in range(width): self.emit(f'\tsta ${address + i:04X}')
+					return
+				if op in ('/=', '%=') and factor == 3:
+					loop, skip = self.label('div3_loop'), self.label('div3_skip')
+					self.emit('\tlda #$00', f'\tsta ${result:04X}', f'\tldx #${width * 8:02X}', loop + ':', f'\tasl ${a:04X}')
+					if width == 2: self.emit(f'\trol ${a + 1:04X}')
+					self.emit(f'\trol ${result:04X}', f'\tlda ${result:04X}', '\tcmp #$03', f'\tbcc {skip}',
+						'\tsbc #$03', f'\tsta ${result:04X}', f'\tinc ${a:04X}', skip + ':', '\tdex', f'\tbne {loop}')
+					if op == '%=':
+						self.emit(f'\tlda ${result:04X}', f'\tsta ${a:04X}')
+						if width == 2: self.emit('\tlda #$00', f'\tsta ${a + 1:04X}')
+				elif op == '%=':
+					mask = factor - 1
+					for i in range(width): self.emit(f'\tlda ${a + i:04X}', f'\tand #${(mask >> (8 * i)) & 255:02X}', f'\tsta ${a + i:04X}')
+				else:
+					for _ in range(factor.bit_length() - 1):
+						if op == '*=':
+							self.emit(f'\tasl ${a:04X}')
+							if width == 2: self.emit(f'\trol ${a + 1:04X}')
+						else:
+							self.emit(f'\tlsr ${a + width - 1:04X}')
+							if width == 2: self.emit(f'\tror ${a:04X}')
+				for i in range(width):
+					if a + i != address + i: self.emit(f'\tlda ${a + i:04X}', f'\tsta ${address + i:04X}')
+				return
 		self.emit('\tlda #$00')
 		for i in range(width, 4): self.emit(f'\tsta ${a + i:04X}', f'\tsta ${b + i:04X}')
 		if op in ('+=', '-='):

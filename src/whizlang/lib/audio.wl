@@ -28,6 +28,9 @@ const u16 ENV_PERIOD_FINE_ADDR = 0x400B
 const u16 ENV_PERIOD_COARSE_ADDR = 0x400C
 const u16 ENV_SHAPE_ADDR = 0x400D
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Persistent mixer state and envelope shape
+
 ; all disabled by default.
 f8 mixer = [
     tone_a = 1,
@@ -47,17 +50,39 @@ const f8 ENV_RISE_HI  = $0D
 const f8 ENV_RISE_TRI = $0E
 const f8 ENV_RISE_LO  = $0F
 
-f8 current_envelope = $00
+f8 current_envelope = ENV_FALL_TRI
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; internal channel period ( = pitch control) functions
+; Period lookup table for notes
+
+; C0 and notes in the 8th octave are inaccurate.
+                  ; octave = [   0,    1,    2,   3,   4,   5,  6,  7,  8]
+const arr u16 NOTE_C       = [4095, 2118, 1059, 530, 265, 132, 66, 33, 17]
+const arr u16 NOTE_C_SHARP = [3998, 1999, 1000, 500, 250, 125, 62, 31, 16]
+const arr u16 NOTE_D       = [3774, 1887,  943, 472, 236, 118, 59, 29, 15]
+const arr u16 NOTE_D_SHARP = [3562, 1781,  891, 445, 223, 111, 56, 28, 14]
+const arr u16 NOTE_E       = [3362, 1681,  841, 420, 210, 105, 53, 26, 13]
+const arr u16 NOTE_F       = [3173, 1587,  793, 397, 198,  99, 50, 25, 12]
+const arr u16 NOTE_F_SHARP = [2995, 1498,  749, 374, 187,  94, 47, 23, 12]
+const arr u16 NOTE_G       = [2827, 1414,  707, 353, 177,  88, 44, 22, 11]
+const arr u16 NOTE_G_SHARP = [2669, 1334,  667, 334, 167,  83, 42, 21, 10]
+const arr u16 NOTE_A       = [2519, 1259,  630, 315, 157,  79, 39, 20, 10]
+const arr u16 NOTE_A_SHARP = [2377, 1189,  594, 297, 149,  74, 37, 19,  9]
+const arr u16 NOTE_B       = [2244, 1122,  561, 280, 140,  70, 35, 18,  9]
+
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Per-channel pitch (period) functions
 
 ; internally, the AY controls pitch by writing a period
 ; split across 8-bit fine and 4-bit coarse registers.
 ; the noise register only uses 5 bits for the period.
 
-; expects values from 0 to 4095 ($000 to $FFF)
-func void _set_channel_a_period(u16 period):
+; Expects values from 0 to 4095 ($000 to $FFF).
+; You can pass these bracketed note names, 
+; such as NOTE_C[4] for middle C.
+func void set_channel_a_pitch(u16 period):
     asm(
         lda period[hi]
         cmp #$10
@@ -75,7 +100,7 @@ func void _set_channel_a_period(u16 period):
     )
 endfunc
 
-func void _set_channel_b_period(u16 period):
+func void set_channel_b_pitch(u16 period):
     asm(
         lda period[hi]
         cmp #$10
@@ -93,7 +118,7 @@ func void _set_channel_b_period(u16 period):
     )
 endfunc
 
-func void _set_channel_c_period(u16 period):
+func void set_channel_c_pitch(u16 period):
     asm(
         lda period[hi]
         cmp #$10
@@ -110,7 +135,6 @@ func void _set_channel_c_period(u16 period):
         :
     )
 endfunc
-
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Per-channel envelope/volume functions
@@ -272,7 +296,7 @@ endfunc
 
 ; actually a 16-bit value for once.
 ; runs 1/16th the frequency of the tone channels.
-func void _set_envelope_period(u16 period):
+func void set_envelope_period(u16 period):
     asm(
         lda period[lo]
         sta ENV_PERIOD_FINE_ADDR
@@ -281,6 +305,15 @@ func void _set_envelope_period(u16 period):
     )
 endfunc
 
+func u16 convert_ms_to_period(u16 ms):
+    if ms >= 15124:
+        return $FFFF ; maximum AY period
+    elif ms == 0:
+        return 1
+    else:
+        return (4 * ms) + (ms / 3)
+    fi
+endfunc
 
 
 ; 4-bit shape control for the envelope.

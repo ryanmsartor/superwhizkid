@@ -51,6 +51,11 @@ normal WhizLang interrupt convention; it does not analyze external interrupt han
 Explicit primitive conversions use `value[type]` and generate any required normalization,
 scaling, saturation, or sign extension. Constants can also use conversions in constant expressions.
 
+Integer arithmetic with literal or named constant operands uses shorter code for multiplication by zero or powers
+of two, and for unsigned division or remainder by zero, powers of two, or three. This also applies
+to compound assignments. Signed division and fixed-point operations retain their general paths to
+preserve their rounding and scale. Operand expressions are still evaluated in their original order.
+
 The module exports `wl_entry` in the `CODE` segment. A host program linking it independently must
 provide the cartridge runtime and an F012-compatible font. Its initial code clears decimal mode,
 initializes top-level variables, runs
