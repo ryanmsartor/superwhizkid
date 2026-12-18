@@ -51,11 +51,11 @@ class GlyphTests(unittest.TestCase):
 	def test_g64_alias_across_glyph_features(self):
 		self.assertEqual(Lexer('g64').lex()[0].kind, TokenType.KEYWORD)
 		source = (f"const g64 letter @ 'A' = {VISUAL}\n"
-			f'g64 sprite = {PATTERN}\n'
+			f'g64 picture = {PATTERN}\n'
 			f'arr g64 icons = [{VISUAL}]\n'
 			'func g64 copy(g64 image):\n return image\nendfunc\n'
-			'g64 result = copy(sprite)\n'
-			'asm(\n lda sprite\n lda icons\n lda result\n)\n')
+			'g64 result = copy(picture)\n'
+			'asm(\n lda picture\n lda icons\n lda result\n)\n')
 		tree, warnings = analyze_tree(parse(source))
 		assembly = generate(tree)
 		self.assertIn('.segment "FONT"', assembly)
@@ -99,7 +99,7 @@ class GlyphTests(unittest.TestCase):
 		read_bytes = ''.join(f' ldy #${i:02X}\n lda ($000),y\n sta $00B\n jsr $F009\n' for i in range(8))
 		source = (f'const glyph frozen = {VISUAL}\nconst glyph alias = frozen\n'
 			'const glyph blank = [00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]\n'
-			f'glyph sprite = {PATTERN}\nglyph duplicate = frozen\nglyph target = {PATTERN}\n'
+			f'glyph picture = {PATTERN}\nglyph duplicate = frozen\nglyph target = {PATTERN}\n'
 			f'glyph art = {PATTERN}\nglyph snapshot = art\n'
 			'func void report(u16 ptr):\n asm(\n lda ptr\n sta $000\n lda ptr+1\n sta $001\n'
 			+ read_bytes + ')\nendfunc\n'
@@ -107,8 +107,8 @@ class GlyphTests(unittest.TestCase):
 			'func void inspect(glyph image):\n report(@image)\nendfunc\n'
 			'func void show(u8 before, glyph image, u8 after):\n report(@image)\n clear(image)\n'
 			' asm(\n lda before\n sta $00B\n jsr $F009\n lda after\n sta $00B\n jsr $F009\n)\nendfunc\n'
-			'target = sprite\nreport(@sprite)\nreport(@frozen)\nreport(@duplicate)\n'
-			'report(@target)\nreport(@alias)\ninspect(frozen)\nshow(4, sprite, 9)\nreport(@sprite)\n'
+			'target = picture\nreport(@picture)\nreport(@frozen)\nreport(@duplicate)\n'
+			'report(@target)\nreport(@alias)\ninspect(frozen)\nshow(4, picture, 9)\nreport(@picture)\n'
 			'report(@snapshot)\nart = blank\nsnapshot = art\nreport(@snapshot)\n')
 		tree, _ = analyze_tree(parse(source))
 		assembly = generate(tree)

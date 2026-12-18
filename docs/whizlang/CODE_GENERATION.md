@@ -67,14 +67,14 @@ The first supported path imports `bios_calls.wl` and calls `display_text` with a
 `c8` and byte coordinates. String literals are emitted in ROM as a one-byte length followed by
 F012 selector bytes. The descriptor for a single character is initialized in allocated RAM.
 Function parameters and temporaries use static slots that the allocator can share between functions
-that cannot be active together; string, array, tile, and glyph parameters receive pointers to the caller's data.
-Passing a tile or glyph therefore uses a two-byte parameter slot; assigning through one temporarily
+that cannot be active together; string, array, tile, glyph, sprite, and bitmap parameters receive pointers to the caller's data.
+Passing a tile, glyph, sprite, or bitmap therefore uses a two-byte parameter slot; assigning through one temporarily
 uses 16 or eight stack bytes, respectively. See the [allocation and interrupt
 convention](MEMORY_ALLOCATION.md) for address-taking and inline-assembly restrictions.
 Arguments are evaluated and temporarily pushed before being copied into those slots. The generator
 reserves an additional two-byte zero-page scratch area and uses the CPU stack for expression and
 argument evaluation. Scalar functions return an 8-bit result in A, or a 16-bit result with the low
-byte in A and the high byte in X. A tile or glyph return uses A and X for the source address;
+byte in A and the high byte in X. A tile, glyph, or sprite return uses A and X for the source address;
 the caller immediately copies the value into a private eight- or 16-byte RAM buffer for each used
 graphic call site. Ignored results do not require a buffer. Programs with arithmetic expressions or compound assignments also reserve 13 bytes of arithmetic scratch; programs with indexing reserve two additional bytes. Each range loop reserves two bytes and each
 collection loop four bytes of private loop state in addition to its element-sized iterator. Callers must provision stack depth and follow the documented interrupt

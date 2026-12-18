@@ -22,7 +22,7 @@ except ImportError:
 ZERO_PAGE = ((0x004, 0x005), (0x016, 0x017), (0x020, 0x020), (0x0A9, 0x0FF))
 GENERAL = ((0x200, 0x2FF), (0x3C8, 0x3FF))
 SIZES = {'u8': 1, 's8': 1, 'p8': 1, 'c8': 1, 'b8': 1, 'f8': 1,
-	'u16': 2, 's16': 2, 'p16': 2, 'tile': 16, 'glyph': 8}
+	'u16': 2, 's16': 2, 'p16': 2, 'tile': 16, 'glyph': 8, 'sprite': 64}
 
 
 def collection_limit(tree):
@@ -116,7 +116,7 @@ class Allocator:
 					if target in functions:
 						if owner is not None: edges[owner].add(target)
 						for argument, parameter in zip(value['arguments'], functions[target]['parameters']):
-							if canonical(parameter['type']) not in ('str', 'arr', 'tile', 'glyph', 'bitmap'): continue
+							if canonical(parameter['type']) not in ('str', 'arr', 'tile', 'glyph', 'sprite', 'bitmap'): continue
 							while argument.get('kind') == 'index': argument = argument['base']
 							symbol = argument.get('symbol')
 							if symbol in self.slot_functions: self.exclusive_slots.add(symbol)

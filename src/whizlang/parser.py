@@ -19,7 +19,7 @@ class ParseError(ValueError):
 	"""A syntax error with its source location."""
 
 
-TYPES = set('arr array b1 b8 bitmap bmp bool byte c8 char f8 field g64 glyph p8 p16 point point8 s8 s16 sbyte str string sword t128 tile u8 u16 void word'.split())
+TYPES = set('arr array b1 b8 bitmap bmp bool byte c8 char f8 field g64 glyph p8 p16 point point8 s8 s16 sbyte str string sword sprite t128 tile u8 u16 void word'.split())
 MODIFIERS = {'const': 'const', 'zp': 'zeropage', 'zeropage': 'zeropage',
 	'temp': 'temp', 't': 'temp', 'local': 'temp', 'scratch': 'temp'}
 PRECEDENCE = {'||': 1, '&&': 2, '==': 3, '!=': 3, '<>': 3, '<': 3, '>': 3, '<=': 3, '>=': 3, '+': 4, '-': 4, '*': 5, '/': 5, '%': 5}
@@ -116,9 +116,10 @@ class Parser:
 		value = None
 		if not parameter and self.accept('='):
 			if type_name in ('bitmap', 'bmp') and self.token.text == '[': value = self.bitmap_literal()
+			elif type_name == 'sprite' and self.token.text == '[': value = self.sprite_literal()
 			elif type_name in ('tile', 't128') and self.token.text == '[': value = self.tile_literal()
 			elif type_name in ('glyph', 'g64') and self.token.text == '[': value = self.glyph_literal()
-			elif type_name in ('arr', 'array') and element_type in ('tile', 't128', 'glyph', 'g64') and self.token.text == '[': value = self.graphic_array_literal(element_type)
+			elif type_name in ('arr', 'array') and element_type in ('tile', 't128', 'glyph', 'g64', 'sprite') and self.token.text == '[': value = self.graphic_array_literal(element_type)
 			else: value = self.expression()
 		result = {'kind': 'declaration', 'name': name, 'type': type_name,
 			'element_type': element_type, 'constant': 'const' in modifiers, 'modifiers': modifiers, 'value': value}
@@ -256,7 +257,7 @@ class Parser:
 			if self.token.kind == TokenType.EOF: self.error("expected ']'")
 			if self.token.text == '[':
 				item_token = self.token
-				item = self.glyph_literal() if element_type in ('glyph', 'g64') else self.tile_literal()
+				item = self.glyph_literal() if element_type in ('glyph', 'g64') else self.sprite_literal() if element_type == 'sprite' else self.tile_literal()
 				item['location'] = {'line': item_token.line, 'column': item_token.column}
 			else: item = self.expression()
 			items.append(item)
@@ -299,6 +300,27 @@ class Parser:
 			if not isinstance(value, int) or not 0 <= value <= 255: self.error('bitmap packed values must be bytes')
 			packed.append(value)
 		return {'kind': 'bitmap', 'width': width, 'height': height, 'packed': packed}
+
+	def sprite_literal(self):
+		self.expect('[')
+		self.newlines()
+		items = []
+		while not self.accept(']'):
+			if self.token.kind == TokenType.EOF: self.error("expected ']'")
+			items.append(self.token)
+			self.pos += 1
+			self.accept(',')
+			self.newlines()
+		if len(items) == 16 and all(t.kind in (TokenType.TILE_ROW, TokenType.INTEGER) and len(t.text) == 16 and all(c in '0123.' for c in t.text) for t in items):
+			return {'kind': 'sprite', 'rows': [t.text.replace('.', '0') for t in items]}
+		if len(items) != 64: self.error('sprite requires 16 visual rows or 64 packed bytes')
+		packed = []
+		for token in items:
+			if token.kind not in (TokenType.INTEGER, TokenType.HEX_INTEGER, TokenType.BINARY_INTEGER, TokenType.TILE_ROW): self.error('sprite packed data must contain byte literals')
+			value = int(token.text) if token.kind == TokenType.TILE_ROW and token.text.isdigit() else token.value
+			if not isinstance(value, int) or not 0 <= value <= 255: self.error('sprite packed values must be bytes')
+			packed.append({'kind': 'literal', 'type': token.kind.value.lower(), 'value': value, 'location': {'line': token.line, 'column': token.column}})
+		return {'kind': 'sprite', 'packed': packed}
 
 	def tile_literal(self):
 		self.expect('[')

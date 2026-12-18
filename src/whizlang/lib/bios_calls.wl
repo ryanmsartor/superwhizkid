@@ -165,6 +165,18 @@ func void draw_tile ( tile graphic,
     )
 endfunc
 
+func void draw_sprite( sprite graphic,
+                       u8 start_x,
+                       u8 start_y
+                     ):
+    _two_plane_bitmap_copy(start_x,
+                           start_y,
+                           16, 16,
+                           @graphic,
+                           @graphic + 32
+    )
+endfunc
+
 func void draw_bitmap( bitmap graphic, 
                            u8 start_x, 
                            u8 start_y

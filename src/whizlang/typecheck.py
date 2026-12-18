@@ -35,7 +35,7 @@ class TypeChecker:
 		if isinstance(node, dict):
 			if node.get('kind') == 'function':
 				for param in node['parameters']:
-					if canonical(param['type']) in ('tile', 'glyph', 'bitmap'): param['reference'] = True
+					if canonical(param['type']) in ('tile', 'glyph', 'sprite', 'bitmap'): param['reference'] = True
 			if node.get('symbol') and node.get('kind') in ('declaration', 'function', 'named_value'):
 				self.symbols[node['symbol']] = node
 			if node.get('iterator_symbol'):
@@ -195,6 +195,7 @@ class TypeChecker:
 				if param.get('reference'): self.require_reference(param, arg)
 			result = (canonical(func['return_type'] or 'void'), None)
 		elif kind == 'tile': result = ('tile', None)
+		elif kind == 'sprite': result = ('sprite', None)
 		elif kind == 'glyph': result = ('glyph', None)
 		elif kind == 'bitmap': result = ('bitmap', None)
 		elif kind == 'list': result = ('list', None)
@@ -324,7 +325,7 @@ class TypeChecker:
 
 		for symbol, function in functions.items():
 			parameters = {p['symbol']: i for i, p in enumerate(function['parameters'])
-				if canonical(p['type']) in ('str', 'arr', 'tile', 'glyph', 'bitmap')}
+				if canonical(p['type']) in ('str', 'arr', 'tile', 'glyph', 'sprite', 'bitmap')}
 			for item in walk(function['body']):
 				if item.get('kind') in ('assignment', 'update'):
 					root = root_symbol(item['target'])
@@ -335,7 +336,7 @@ class TypeChecker:
 			changed = False
 			for symbol, function in functions.items():
 				parameters = {p['symbol']: i for i, p in enumerate(function['parameters'])
-					if canonical(p['type']) in ('str', 'arr', 'tile', 'glyph', 'bitmap')}
+					if canonical(p['type']) in ('str', 'arr', 'tile', 'glyph', 'sprite', 'bitmap')}
 				for item in walk(function['body']):
 					if item.get('kind') != 'call': continue
 					for index in effects.get(item['callee'].get('symbol'), ()):

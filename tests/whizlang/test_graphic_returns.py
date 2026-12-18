@@ -30,9 +30,9 @@ const glyph blank = [........ ........ ........ ........ ........ ........ .....
 const tile picture = [01230123 00000000 00000000 00000000 00000000 00000000 00000000 00000000]
 u8 count = 0
 func glyph make(u8 index):
- glyph sprite = icons[index]
+ glyph selected_glyph = icons[index]
  count += 1
- return sprite
+ return selected_glyph
 endfunc
 func glyph forward(u8 index):
  return make(index)

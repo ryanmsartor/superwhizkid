@@ -242,6 +242,7 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 | `str`  | `string` | Length-prefixed sequence of F012-selector-encoded `c8` values | `str name = "Hello"` |
 | `glyph` | `g64` | One-bit 8×8 image stored as eight bytes | `glyph icon = [10000001 01000010 00100100 00011000 00011000 00100100 01000010 10000001]` |
 | `tile`  | `t128` | A sequence of 16 bytes, which can be represented using eight eight-digit quartal numbers | `tile pattern_a = [ 30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123 ]` |
+| `sprite` | — | 16×16 two-plane image stored as 64 bytes | `sprite hero = [ ... ]` |
 | `bitmap` | `bmp` | Fixed-dimension, two-plane image with a width and height header | `bitmap image = [8, 1, 01230123]` |
 
 ### `bitmap` Type
@@ -290,6 +291,32 @@ is rejected because its storage size is unknown at compile time. Bitmap return v
 of bitmaps are not supported. The BIOS library's `draw_bitmap` uses the stored dimensions and
 passes the two plane addresses to `$F015`. Its X coordinate is in pixels; `$F015` rounds it down
 to the containing eight-pixel byte column. The call writes both LCD planes.
+
+### `sprite` Type
+
+A `sprite` is a 16×16, four-level pixel image. It occupies 64 bytes with no dimension
+prefix: 32 bytes for plane 0 followed by 32 for plane 1. Within each plane, the first
+16 bytes are the left eight-pixel column from top to bottom, followed by the 16 bytes
+of the right column. The leftmost pixel is the most significant bit of each byte.
+
+A literal contains sixteen 16-pixel rows using `0`–`3`, with `.` as another spelling
+of zero, or 64 packed byte literals in that same plane and column order. Commas are
+optional. For example:
+
+```whizlang
+const sprite block = [
+    ................  ................  ................  ................
+    ................  ................  ................  ................
+    ................  ................  ................  ................
+    ................  ................  ................  ................
+]
+draw_sprite(block, 16, 24)
+```
+
+Mutable sprites occupy 64 bytes of RAM; referenced constant sprites remain in ROM.
+Assignment copies the image. Sprite parameters receive the caller's address, and sprite
+return values are copied by value. Arrays store sprites inline. The `draw_sprite` BIOS
+helper supplies the fixed 16×16 dimensions and plane addresses to `$F015`.
 
 ### `tile` Type
 
@@ -1030,7 +1057,7 @@ source or design explicitly for reentry. See [interrupt convention](MEMORY_ALLOC
 
 Functions in WhizLang allow you to encapsulate a block of code and reuse it multiple times. Functions can take parameters and return values.
 
-Tile and glyph parameters refer to the caller's existing value: call `draw(sprite)` and the
+Tile, glyph, and sprite parameters refer to the caller's existing value: call `draw(image)` and the
 compiler passes its address. `@image` inside the function returns the address of that value, including
 when the caller supplies a constant in ROM. A WhizLang assignment to a parameter changes the
 caller's mutable value. The compiler follows WhizLang calls to identify parameter writes and rejects
@@ -1041,12 +1068,12 @@ independent variables. Assigning through a graphic parameter temporarily uses ei
 assembly, a graphic parameter name denotes its two-byte address slot; use `@image` in WhizLang to
 obtain the referred-to address.
 
-A function may return a `tile` or `glyph` by value. The returned graphic is copied into a
+A function may return a `tile`, `glyph`, or `sprite` by value. The returned graphic is copied into a
 compiler-managed temporary, so later calls or changes to the original cannot change that result.
 It can initialize or be assigned to a graphic, initialize an array element, or be passed directly
 to another function. If that function modifies its parameter, it modifies the temporary rather
 than the original value. Each used graphic call site reserves 16 bytes for a tile or eight bytes
-for a glyph in RAM; ignored return values need no such temporary.
+for a glyph, or 64 bytes for a sprite in RAM; ignored return values need no such temporary.
 
 ```whizlang
 func glyph choose_icon(u8 index):

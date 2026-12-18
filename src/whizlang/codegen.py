@@ -62,7 +62,7 @@ class Generator:
 		self.graphic_results = {}
 		def allocate_graphic_results(value, discard=False):
 			if isinstance(value, dict):
-				if value.get('kind') == 'call' and value.get('inferred_type') in ('tile', 'glyph') and not discard:
+				if value.get('kind') == 'call' and value.get('inferred_type') in ('tile', 'glyph', 'sprite') and not discard:
 					type_name = value['inferred_type']
 					entry = {'name': 'graphic call result', 'symbol': 'graphic_result_' + str(len(self.graphic_results)),
 						'modifiers': [], 'location': value.get('location', {'line': 1, 'column': 1})}
@@ -115,16 +115,18 @@ class Generator:
 			scratch = {'name': 'index scratch', 'symbol': 'index_scratch', 'modifiers': [],
 				'location': {'line': 1, 'column': 1}}
 			self.index_scratch = allocator.place(scratch, 2, 'internal')['address']
-		def needs_graphic_snapshot(value):
+		def graphic_snapshot_size(value):
 			if isinstance(value, dict):
 				target = value.get('target', {})
-				return (value.get('kind') == 'assignment' and target.get('kind') == 'index' and target.get('inferred_type') in ('tile', 'glyph')) or any(needs_graphic_snapshot(v) for v in value.values())
-			if isinstance(value, list): return any(needs_graphic_snapshot(v) for v in value)
-			return False
+				size = SIZES.get(target.get('inferred_type'), 0) if value.get('kind') == 'assignment' and target.get('kind') == 'index' and target.get('inferred_type') in ('tile', 'glyph', 'sprite') else 0
+				return max([size] + [graphic_snapshot_size(v) for v in value.values()])
+			if isinstance(value, list): return max([0] + [graphic_snapshot_size(v) for v in value])
+			return 0
 		self.graphic_snapshot = None
-		if needs_graphic_snapshot(tree):
+		snapshot_size = graphic_snapshot_size(tree)
+		if snapshot_size:
 			scratch = {'name': 'graphic snapshot', 'symbol': 'graphic_snapshot', 'modifiers': [], 'location': {'line': 1, 'column': 1}}
-			self.graphic_snapshot = allocator.place(scratch, 16, 'internal')['address']
+			self.graphic_snapshot = allocator.place(scratch, snapshot_size, 'internal')['address']
 		def needs_bitmap_copy(value):
 			if isinstance(value, dict):
 				return (value.get('kind') == 'assignment' and value.get('target', {}).get('inferred_type') == 'bitmap') or (value.get('kind') == 'declaration' and canonical(value.get('type', '')) == 'bitmap' and (value.get('value') or {}).get('kind') == 'name') or any(needs_bitmap_copy(v) for v in value.values())
@@ -220,8 +222,10 @@ class Generator:
 						for pixel in row[column * 8:column * 8 + 8]: byte = (byte << 1) | ((int(pixel) >> plane) & 1)
 						data.append(byte)
 			return data
+		if type_name == 'sprite' and 'rows' in value:
+			return self.graphic_bytes({'kind': 'bitmap', 'width': 16, 'height': 16, 'rows': value['rows']}, node, 'bitmap')[2:]
 		if 'packed' in value:
-			if len(value['packed']) != (16 if type_name == 'tile' else 8):
+			if len(value['packed']) != SIZES[type_name]:
 				self.fail(node, f'packed {type_name} initializer has the wrong byte count')
 			return [self.literal(byte) for byte in value['packed']]
 		if len(value.get('rows', [])) != 8: self.fail(node, f'{type_name} initializer requires eight rows')
@@ -406,7 +410,7 @@ class Generator:
 	def load_address_word(self, node):
 		if node.get('collection_conversion'):
 			self.convert_collection(node)
-		elif node['kind'] == 'call' and node.get('inferred_type') in ('tile', 'glyph'):
+		elif node['kind'] == 'call' and node.get('inferred_type') in ('tile', 'glyph', 'sprite'):
 			self.call(node)
 			address = self.graphic_results[id(node)]
 			self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
@@ -644,7 +648,7 @@ class Generator:
 				self.load_address_word(arg)
 				self.emit('\tpha', '\ttxa', '\tpha')
 				continue
-			if type_name in ('tile', 'glyph'):
+			if type_name in ('tile', 'glyph', 'sprite'):
 				self.load_address(arg, 0)
 				self.emit(f'\tsta ${self.scratch:02X}')
 				self.load_address(arg, 1)
@@ -666,7 +670,7 @@ class Generator:
 				self.emit('\tpha')
 		for param in reversed(params):
 			type_name = canonical(param['type'])
-			size = 2 if param.get('reference') else SIZES[type_name] if type_name in ('tile', 'glyph') else 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr') else 1
+			size = 2 if param.get('reference') else SIZES[type_name] if type_name in ('tile', 'glyph', 'sprite') else 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr') else 1
 			for byte in reversed(range(size)):
 				self.emit('\tpla')
 				if not param.get('unused'): self.emit(f'\tsta ${self.address(param) + byte:04X}')
@@ -711,7 +715,7 @@ class Generator:
 		if kind not in ('arr', 'str', 'bitmap'): self.fail(node, 'only array, string, and bitmap indexing is supported')
 		if writing and decl.get('constant'): self.fail(node, 'cannot write to a constant collection')
 		element = canonical(decl['element_type']) if kind == 'arr' else 'u8' if kind == 'bitmap' else 'c8'
-		if node.get('access') not in ('length', 'width', 'height') and (element not in SIZES or SIZES[element] not in (1, 2, 8, 16)):
+		if node.get('access') not in ('length', 'width', 'height') and (element not in SIZES or SIZES[element] not in (1, 2, 8, 16, 64)):
 			self.fail(node, 'unsupported array element type')
 		if node.get('access') in ('length', 'width', 'height'):
 			self.emit(f"\tlda #${int(node.get('access') == 'height'):02X}", '\tldx #$00')
@@ -832,12 +836,12 @@ class Generator:
 				if value['kind'] != 'literal' or value['type'] != 'string': self.fail(node, 'string constant requires a constant initializer')
 				return [len(value['value'])] + [self.char(char, node) for char in value['value']]
 			element = canonical(decl['element_type'])
-			if element not in SIZES or SIZES[element] not in (1, 2, 8, 16): self.fail(node, 'unsupported constant array element type')
+			if element not in SIZES or SIZES[element] not in (1, 2, 8, 16, 64): self.fail(node, 'unsupported constant array element type')
 			if value['kind'] != 'list': self.fail(node, 'constant array requires a list initializer')
 			if len(value['items']) > 255: self.fail(node, 'array exceeds 255 elements')
 			data = [len(value['items'])]
 			for index, item in enumerate(value['items']):
-				if element in ('tile', 'glyph'):
+				if element in ('tile', 'glyph', 'sprite'):
 					data.extend(self.graphic_bytes(item, node, element, {decl['symbol']}))
 				else:
 					scalar = {'name': f"{decl['name']}[{index}]", 'symbol': f"{decl['symbol']}:element:{index}", 'type': element, 'value': item}
@@ -850,7 +854,7 @@ class Generator:
 		symbol = decl['symbol']
 		if symbol not in self.constant_labels:
 			type_name = canonical(decl['type'])
-			if type_name in ('tile', 'glyph', 'bitmap'):
+			if type_name in ('tile', 'glyph', 'sprite', 'bitmap'):
 				data = self.graphic_bytes(decl.get('value'), node, type_name, {symbol})
 			elif type_name in ('arr', 'str'):
 				data = self.constant_collection_bytes(decl, node)
@@ -1460,17 +1464,17 @@ class Generator:
 					for offset, item in enumerate(self.bitmap_shape(node)):
 						self.emit(f'\tlda #${item:02X}', f'\tsta ${self.address(node) + offset:04X}')
 					self.copy_bitmap(value, node)
-			elif decl_type in ('tile', 'glyph'):
+			elif decl_type in ('tile', 'glyph', 'sprite'):
 				if value['kind'] == decl_type:
 					for offset, item in enumerate(self.graphic_bytes(value, node, decl_type)):
 						self.emit(f'\tlda #${item:02X}', f'\tsta ${self.address(node) + offset:04X}')
 				else: self.copy_graphic(value, self.address(node), decl_type)
-			elif decl_type == 'arr' and value['kind'] == 'list' and canonical(node['element_type']) in ('u8', 's8', 'c8', 'b8', 'p8', 'f8', 'u16', 's16', 'p16', 'tile', 'glyph'):
+			elif decl_type == 'arr' and value['kind'] == 'list' and canonical(node['element_type']) in ('u8', 's8', 'c8', 'b8', 'p8', 'f8', 'u16', 's16', 'p16', 'tile', 'glyph', 'sprite'):
 				element_type = canonical(node['element_type'])
 				size = SIZES[element_type]
 				self.emit(f'\tlda #${len(value["items"]):02X}', f'\tsta ${self.address(node):04X}')
 				for i, item in enumerate(value['items']):
-					if element_type in ('tile', 'glyph'):
+					if element_type in ('tile', 'glyph', 'sprite'):
 						address = self.address(node) + 1 + i * size
 						if item['kind'] == element_type:
 							for offset, byte in enumerate(self.graphic_bytes(item, item, element_type)):
@@ -1501,7 +1505,7 @@ class Generator:
 					self.copy_bitmap(node['value'], node['target'])
 				elif target_type in ('arr', 'str'):
 					self.copy_collection(node['target'], node['value'])
-				elif target_type in ('tile', 'glyph'):
+				elif target_type in ('tile', 'glyph', 'sprite'):
 					target = node['target']
 					if target['kind'] == 'index' and target['base'].get('inferred_type') == 'arr':
 						self.copy_graphic_to_index(node['value'], target, target_type)
@@ -1548,10 +1552,10 @@ class Generator:
 			self.opaque_lines.update(range(start, len(self.lines)))
 		elif kind == 'return':
 			if self.return_label is None: self.fail(node, 'return outside function')
-			if self.return_type not in ('void', 'u8', 's8', 'p8', 'c8', 'b8', 'f8', 'u16', 's16', 'p16', 'tile', 'glyph'):
+			if self.return_type not in ('void', 'u8', 's8', 'p8', 'c8', 'b8', 'f8', 'u16', 's16', 'p16', 'tile', 'glyph', 'sprite'):
 				self.fail(node, 'only scalar return values are supported yet')
 			if node['value'] is not None:
-				if self.return_type in ('tile', 'glyph'): self.load_address_word(node['value'])
+				if self.return_type in ('tile', 'glyph', 'sprite'): self.load_address_word(node['value'])
 				elif self.return_type in ('u16', 's16', 'p16'): self.load_word(node['value'], self.return_type)
 				else: self.arithmetic_load(node['value'], 0, self.return_type)
 			self.emit(f'\tjmp {self.return_label}')

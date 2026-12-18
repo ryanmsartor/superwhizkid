@@ -86,7 +86,8 @@ class BitmapTests(unittest.TestCase):
 			'asm(\n lda probe\n sta $00B\n lda probe+1\n sta $00A\n)\ndraw_bitmap(large, 8, 4)\n'
 			'bmp big_copy = [8 127 ' + ' '.join('0' for _ in range(254)) + ']\n'
 			'const bitmap big_source = [8 127 ' + ' '.join('$12' for _ in range(127)) + ' ' +
-			' '.join('$34' for _ in range(127)) + ']\ntransfer(big_copy, big_source)\ndraw_bitmap(big_copy, 0, 0)\n')
+			' '.join('$34' for _ in range(127)) + ']\ntransfer(big_copy, big_source)\ndraw_bitmap(big_copy, 0, 0)\n'
+			'const sprite icon = [' + ' '.join(str(i) for i in range(64)) + ']\ndraw_sprite(icon, 24, 42)\n')
 		tree, _ = analyze(source)
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
@@ -119,12 +120,15 @@ int main(int argc, char **argv) {
    } else if(calls==2) {
     if(g.ram[0x1c]!=8||g.ram[0x1d]!=127||p1-p0!=127)return 7;
     for(int i=0;i<127;i++)if(gamatePeek(&g,p0+i)!=0x12||gamatePeek(&g,p1+i)!=0x34)return 9;
+   } else if(calls==3) {
+    if(g.cpu.x!=24||g.cpu.y!=42||g.ram[0x1c]!=16||g.ram[0x1d]!=16||p1-p0!=32)return 10;
+    for(int i=0;i<32;i++)if(gamatePeek(&g,p0+i)!=i||gamatePeek(&g,p1+i)!=i+32)return 11;
    } else return 7;
    calls++;
   }
   gamateCpuStep(&g);
  }
- gamateFree(&g); return g.cpu.pc==0x5fff && calls==3 ? 0 : 8;
+ gamateFree(&g); return g.cpu.pc==0x5fff && calls==4 ? 0 : 8;
 }''')
 			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
 				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),

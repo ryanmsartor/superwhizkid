@@ -61,7 +61,7 @@ class TileTests(unittest.TestCase):
 		read_bytes = ''.join(f' ldy #${i:02X}\n lda ($000),y\n sta $00B\n jsr $F009\n' for i in range(16))
 		source = (f'const tile frozen = {PATTERN}\nconst tile alias = frozen\n'
 			'const tile blank = [00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]\n'
-			f'tile sprite = {VISUAL}\ntile duplicate = frozen\ntile target = {PATTERN}\n'
+			f'tile picture = {VISUAL}\ntile duplicate = frozen\ntile target = {PATTERN}\n'
 			f'tile art = {PATTERN}\ntile snapshot = art\n'
 			'func void report(u16 ptr):\n asm(\n lda ptr\n sta $000\n lda ptr+1\n sta $001\n'
 			+ read_bytes + ')\nendfunc\n'
@@ -70,8 +70,8 @@ class TileTests(unittest.TestCase):
 			'func void inspect(tile image):\n report(@image)\nendfunc\n'
 			'func void show(u8 before, tile image, u8 after):\n report(@image)\n clear(image)\n'
 			' asm(\n lda before\n sta $00B\n jsr $F009\n lda after\n sta $00B\n jsr $F009\n)\nendfunc\n'
-			'target = sprite\ncopy(sprite, sprite)\nreport(@sprite)\nreport(@frozen)\nreport(@duplicate)\n'
-			'report(@target)\nreport(@alias)\ninspect(frozen)\nshow(4, sprite, 9)\nreport(@sprite)\n'
+			'target = picture\ncopy(picture, picture)\nreport(@picture)\nreport(@frozen)\nreport(@duplicate)\n'
+			'report(@target)\nreport(@alias)\ninspect(frozen)\nshow(4, picture, 9)\nreport(@picture)\n'
 			'report(@snapshot)\nart = blank\nsnapshot = art\nreport(@snapshot)\n')
 		tree, _ = analyze_tree(parse(source))
 		assembly = generate(tree)

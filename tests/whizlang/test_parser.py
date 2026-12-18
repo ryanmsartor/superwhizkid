@@ -68,7 +68,7 @@ class ParserTests(unittest.TestCase):
 
 	def test_bitfield_tile_and_multiline(self):
 		program = parse('f8 flags = [jump = 1, run = 0]\n'
-			't128 sprite = [30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123]\n'
+			't128 picture = [30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123]\n'
 			'if (flags[jump]\n && flags[run])\n ||\n 1:\nflags[jump]--\nfi\n'
 			'u8 result = calc(\n 1,\n 2\n)\n')
 		self.assertEqual(program['body'][0]['value']['items'][0]['name'], 'jump')
@@ -77,8 +77,8 @@ class ParserTests(unittest.TestCase):
 		self.assertEqual(len(program['body'][3]['value']['arguments']), 2)
 
 	def test_bad_tile_and_mismatched_terminator(self):
-		for source in ('tile sprite = [00000000]\n', 'for idx in 0..5:\nendwhile\n',
-			'tile sprite = [99999999]\n', '(1 + 2)++\n'):
+		for source in ('tile picture = [00000000]\n', 'for idx in 0..5:\nendwhile\n',
+			'tile picture = [99999999]\n', '(1 + 2)++\n'):
 			with self.subTest(source=source), self.assertRaises(ParseError):
 				parse(source)
 
