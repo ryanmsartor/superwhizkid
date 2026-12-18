@@ -69,7 +69,7 @@ def inline_may_observe_stack(lines, opaque):
 
 
 def optimize_assembly(lines, opaque=()):
-	"""Remove redundant generated register transfers and safe PHA/PLA pairs.
+	"""Simplify generated register transfers, stack staging and immediate words.
 
 	Inline assembly is opaque; labels, calls, branches, directives and unknown instructions
 	stop the local liveness scan. Stack-inspecting inline assembly disables the pass.
@@ -78,9 +78,20 @@ def optimize_assembly(lines, opaque=()):
 	if inline_may_observe_stack(lines, opaque): return list(lines)
 	remove = set()
 	replacements = {}
+	# Loading two immediate bytes has no memory-read side effects, so load the
+	# high byte into X first and the low byte into A last, preserving N/Z.
+	for index in range(len(lines) - 4):
+		if any(i in opaque for i in range(index, index + 5)): continue
+		sequence = [instruction(line) for line in lines[index:index + 5]]
+		if not sequence[0] or sequence[0][0] != 'lda' or not re.fullmatch(r'#(?:\$[0-9a-f]+|[<>][a-z_][\w.]*)', sequence[0][1]): continue
+		if sequence[1] != ('pha', '') or not sequence[2] or sequence[2][0] != 'lda' or not re.fullmatch(r'#(?:\$[0-9a-f]+|[<>][a-z_][\w.]*)', sequence[2][1]): continue
+		if sequence[3:] != [('tax', ''), ('pla', '')]: continue
+		replacements[index] = ['\tldx ' + sequence[2][1], lines[index]]
+		remove.update(range(index + 1, index + 5))
 	# A word argument is in A (low) and X (high). The generated stack staging
 	# can be replaced after evaluation, preserving A, X, flags and store order.
 	for index in range(len(lines) - 6):
+		if any(i in remove or i in replacements for i in range(index, index + 7)): continue
 		if any(i in opaque for i in range(index, index + 7)): continue
 		sequence = [instruction(line) for line in lines[index:index + 7]]
 		if sequence[:4] != [('pha', ''), ('txa', ''), ('pha', ''), ('pla', '')]: continue

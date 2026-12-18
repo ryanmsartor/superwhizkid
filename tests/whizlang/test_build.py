@@ -65,7 +65,7 @@ class CartridgeImageTests(unittest.TestCase):
 			self.assertEqual(image[0x81:0x89], expected)
 			self.assertEqual(image[0x249:0x251], expected)
 			self.assertEqual(image[0x31:0x81] + image[0x89:0x249], bytes(552 - 24))
-			self.assertIn(bytes.fromhex('A9 81 48 A9 60 AA 68'), image[0x251:])
+			self.assertTrue(bytes.fromhex('A2 60 A9 81') in image[0x251:])
 			(root / 'custom_font.wl').write_text(f"const glyph custom_a @ 'A' = {pattern}\n")
 			source.write_text('import "./custom_font.wl"\n')
 			build(source, output)

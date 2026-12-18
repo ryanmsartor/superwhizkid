@@ -72,6 +72,17 @@ class AssemblyOptimizerTests(unittest.TestCase):
 		self.assertIn('\tstx ', generate(tree))
 		self.assertIn('\tpha\n\ttxa\n\tpha\n\tpla\n', generate(tree, optimize_assembly_output=False))
 
+	def test_immediate_word_loads(self):
+		for low, high in (('#$80', '#$12'), ('#<font_label', '#>font_label')):
+			lines = [f'lda {low}', 'pha', f'lda {high}', 'tax', 'pla', 'sta $04', 'stx $05']
+			self.assertEqual(optimize_assembly(lines), [f'\tldx {high}', lines[0], *lines[5:]])
+			self.assertEqual(optimize_assembly(lines, {2}), lines)
+			self.assertEqual(optimize_assembly(lines + ['tsx'], {7}), lines + ['tsx'])
+		# Reordering reads from RAM or hardware could observe a different value.
+		for low, high in (('$04', '#$12'), ('#$80', '$5006'), ('#<*', '#$12')):
+			lines = [f'lda {low}', 'pha', f'lda {high}', 'tax', 'pla']
+			self.assertEqual(optimize_assembly(lines), lines)
+
 	def test_default_codegen_and_opt_out_preserve_inline_assembly(self):
 		source = ('func void helper(u8 value):\n asm(\n lda value\n pha\n pla\n )\nendfunc\nhelper(7)\n')
 		tree, _ = analyze_tree(parse(source))
@@ -95,6 +106,11 @@ class AssemblyOptimizerTests(unittest.TestCase):
 				'lda $20', 'sta $00B', 'jsr $F009', 'lda $21', 'sta $00B', 'jsr $F009',
 				'pla', 'and #$83', 'sta $00B', 'jsr $F009']
 			expected.extend((low, high, high, low, 1 | (2 if low == 0 else 0) | (low & 0x80)))
+		for low, high in ((0, 255), (128, 0), (1, 2), (255, 128)):
+			lines += ['sec', f'lda #${low:02X}', 'pha', f'lda #${high:02X}', 'tax', 'pla',
+				'php', 'sta $00B', 'jsr $F009', 'txa', 'sta $00B', 'jsr $F009',
+				'pla', 'and #$83', 'sta $00B', 'jsr $F009']
+			expected.extend((low, high, 1 | (2 if low == 0 else 0) | (low & 0x80)))
 		lines.append('rts')
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
