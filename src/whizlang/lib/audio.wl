@@ -38,6 +38,17 @@ f8 mixer = [
     noise_c = 1,
 ]
 
+const f8 ENV_FALL_SAW = $08
+const f8 ENV_FALL_LO  = $09
+const f8 ENV_FALL_TRI = $0A
+const f8 ENV_FALL_HI  = $0B
+const f8 ENV_RISE_SAW = $0C
+const f8 ENV_RISE_HI  = $0D
+const f8 ENV_RISE_TRI = $0E
+const f8 ENV_RISE_LO  = $0F
+
+f8 current_envelope = $00
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; internal channel period ( = pitch control) functions
 
@@ -48,10 +59,19 @@ f8 mixer = [
 ; expects values from 0 to 4095 ($000 to $FFF)
 func void _set_channel_a_period(u16 period):
     asm(
+        lda period[hi]
+        cmp #$10
+        bcc :+
+        lda #$0F
+        sta CHANNEL_A_TONE_COARSE_ADDR
+        lda #$FF
+        sta CHANNEL_A_TONE_FINE_ADDR
+        jmp :++
+        :
+        sta CHANNEL_A_TONE_COARSE_ADDR
         lda period[lo]
         sta CHANNEL_A_TONE_FINE_ADDR
-        lda period[hi]
-        sta CHANNEL_A_TONE_COARSE_ADDR
+        :
     )
 endfunc
 
@@ -261,24 +281,22 @@ func void _set_envelope_period(u16 period):
     )
 endfunc
 
-const f8 ENV_FALL_SAW = $08
-const f8 ENV_FALL_LO  = $09
-const f8 ENV_FALL_TRI = $0A
-const f8 ENV_FALL_HI  = $0B
-const f8 ENV_RISE_SAW = $0C
-const f8 ENV_RISE_HI  = $0D
-const f8 ENV_RISE_TRI = $0E
-const f8 ENV_RISE_LO  = $0F
+
 
 ; 4-bit shape control for the envelope.
 ; expects values from 0 to 15 ($0 to $F).
 ; only values 8-15 are unique though.
 ; b0 = hold ; b1 = alternate
 ; b2 = attack ; b3 = continue
+; writing the shape also restarts the envelope.
 
-func void set_envelope_shape(f8 env_shape):
+func void trigger_envelope():
     asm(
-        lda env_shape
+        lda current_envelope
         sta ENV_SHAPE_ADDR
     )
+endfunc
+
+func void set_envelope_shape(f8 env_shape):
+    current_envelope = env_shape
 endfunc
