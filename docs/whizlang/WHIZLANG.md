@@ -282,6 +282,15 @@ const tile icon = [
 tile working_icon = icon
 ```
 
+The same tile in packed form:
+
+```whizlang
+const tile icon = [
+    $55, $80, $00, $80, $01, $00, $01, $FF, ; plane 0
+    $33, $00, $80, $80, $00, $01, $01, $FF  ; plane 1
+]
+```
+
 ### `glyph` Type
 
 A `glyph` (also spelled `g64`) is a one-bit 8×8 image stored in eight bytes, one byte per row from top to bottom.
@@ -305,6 +314,12 @@ const glyph icon = [
     #......#
 ]
 glyph working_icon = icon
+```
+
+The same glyph in packed form:
+
+```whizlang
+const glyph icon = [$81, $42, $24, $18, $18, $24, $42, $81]
 ```
 
 Mutable glyphs occupy eight RAM bytes; constant glyphs are stored in ROM when referenced.
