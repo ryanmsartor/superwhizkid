@@ -935,7 +935,28 @@ static void testAudio(void) {
 	gamateWrite(&g, 0x400C, 0);
 	gamateWrite(&g, 0x400D, 0x0C); // repeating rising envelope
 	assert((g.ay.envelopeStep ^ g.ay.envelopeAttack) == 0);
-	gamateRunClocks(&g, 1024);
+	gamateRunClocks(&g, 63);
+	assert((g.ay.envelopeStep ^ g.ay.envelopeAttack) == 0);
+	size_t envelopeStateSize = gamateStateSize(&g);
+	void* envelopeState = malloc(envelopeStateSize);
+	assert(envelopeState && gamateSaveState(&g, envelopeState, envelopeStateSize));
+	gamateRunClocks(&g, 1);
+	assert((g.ay.envelopeStep ^ g.ay.envelopeAttack) == 1);
+	assert(gamateLoadState(&g, envelopeState, envelopeStateSize));
+	free(envelopeState);
+	gamateRunClocks(&g, 1);
+	assert((g.ay.envelopeStep ^ g.ay.envelopeAttack) == 1);
+	gamateRunClocks(&g, 15 * 64);
+	assert((g.ay.envelopeStep ^ g.ay.envelopeAttack) == 0);
+	gamateWrite(&g, 0x400B, 2);
+	gamateWrite(&g, 0x400D, 0x0E); // repeating triangle
+	gamateRunClocks(&g, 16 * 128);
+	assert((g.ay.envelopeStep ^ g.ay.envelopeAttack) == 15);
+	gamateRunClocks(&g, 16 * 128);
+	assert((g.ay.envelopeStep ^ g.ay.envelopeAttack) == 0);
+	gamateWrite(&g, 0x400B, 0);
+	gamateWrite(&g, 0x400D, 0x0C);
+	gamateRunClocks(&g, 64);
 	assert((g.ay.envelopeStep ^ g.ay.envelopeAttack) == 1);
 	gamateWrite(&g, 0x4001, 0xFF);
 	assert(g.ayRegisters[1] == 0x0F); // unused register bits are not stored

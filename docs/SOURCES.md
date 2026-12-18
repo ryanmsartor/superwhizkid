@@ -343,9 +343,9 @@ measurements take precedence where they conflict with an emulator.
   the tone, noise, and envelope dividers.
 - Envelope timing remains uncertain: the manual describes a further 16-step division after its
   envelope frequency, while common AY references describe a 16-step ramp at `clock / (256 × E)`.
-  The current emulator's ramp is 16 times slower than that latter formula. The reference table in
-  [AY tone frequencies](AY_TONE_FREQUENCIES.md) uses the latter formula and labels the discrepancy;
-  neither interpretation has been confirmed by physical Gamate measurements here.
+  The core and the reference table in [AY tone frequencies](AY_TONE_FREQUENCIES.md) use the latter
+  formula, supported by the implementation comparisons below. This corrects an earlier core ramp
+  rate that was 16 times slower. Physical Gamate measurements remain outstanding.
 
 ### Ayumi
 
@@ -396,8 +396,8 @@ measurements take precedence where they conflict with an emulator.
   (master / 2), divides by 16, advances one of 32 internal envelope positions per `E` ticks, and
   maps each pair of positions to one AY level. A complete ramp therefore lasts `1024 × E` master
   clocks, the same as `256 × E` at the Gamate AY clock (master / 4). This agrees with the other
-  surveyed implementations and is 16 times faster than the current core. Source was read for
-  comparison only and not copied; no implementation changes were made.
+  surveyed implementations and informed correction of the core's previously 16-times-slower ramp.
+  Source was read for comparison only and not copied.
 
 Gamate-specific clocking and channel routing continue to come from Kevtris's physical measurements:
 the PSG runs at 4.433 MHz / 4; channel A goes left, B right, and C to both sides.

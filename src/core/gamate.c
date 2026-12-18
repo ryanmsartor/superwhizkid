@@ -11,7 +11,7 @@
 #endif
 
 // The LCD receives 72,900 clocks per frame from the 4.433 MHz master oscillator.
-enum { STATE_MAGIC = 0x54414D47, STATE_VERSION = 4 };
+enum { STATE_MAGIC = 0x54414D47, STATE_VERSION = 5 };
 
 static bool is4In1Rom(const uint8_t* rom, size_t romSize) {
 	static const uint8_t copyright[] = "COPYRIGHT BIT CORPORATION";
@@ -65,7 +65,8 @@ static void updateAyPeriods(struct Gamate* g) {
 	}
 	g->ayNoisePeriod = (g->ayRegisters[6] ? g->ayRegisters[6] : 1) * 64;
 	uint32_t envelope = g->ayRegisters[11] | (uint32_t) g->ayRegisters[12] << 8;
-	g->ayEnvelopePeriod = (envelope ? envelope : 1) * 1024;
+	// Sixteen envelope levels span 256 AY clocks per period; the AY clock is master / 4.
+	g->ayEnvelopePeriod = (envelope ? envelope : 1) * 64;
 }
 
 void gamateInit(struct Gamate* g) {
@@ -580,7 +581,7 @@ void gamateWrite(struct Gamate* g, uint16_t address, uint8_t value) {
 			g->ayNoisePeriod = (g->ayRegisters[6] ? g->ayRegisters[6] : 1) * 64;
 		} else if (g->ayAddress == 11 || g->ayAddress == 12) {
 			uint32_t envelope = g->ayRegisters[11] | (uint32_t) g->ayRegisters[12] << 8;
-			g->ayEnvelopePeriod = (envelope ? envelope : 1) * 1024;
+			g->ayEnvelopePeriod = (envelope ? envelope : 1) * 64;
 		}
 		if (g->ayAddress == 13) {
 			uint8_t shape = value & 0x0F;

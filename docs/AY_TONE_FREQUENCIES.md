@@ -4245,10 +4245,9 @@ formula and the Gamate AY clock of 4,433,000 / 4 Hz:
 For a one-shot envelope the first rate is the reciprocal of the ramp duration; it
 does not repeat. Period zero is treated as one. Values are rounded to six decimal
 places. The [General Instrument data sheet](https://amigan.yatho.com/AY-3-8910.pdf)
-uses ambiguous wording about an additional divide-by-16; common AY descriptions
-use the ramp formula above. The current emulator advances each individual envelope
-step at the rate shown here for a whole ramp, making its ramps 16 times slower
-than this table. This discrepancy requires hardware or independent validation.
+uses ambiguous wording about an additional divide-by-16; several independent AY
+implementations and arqMOS use the ramp formula above, which the core now follows.
+Physical Gamate timing has not yet been measured.
 
 | Period (hex) | Period (decimal) | One-shot / saw ramp (Hz) | Triangle cycle (Hz) |
 | --- | ---: | ---: | ---: |
