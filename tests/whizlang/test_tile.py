@@ -19,6 +19,13 @@ EXPECTED = [0x55, 0x80, 0x00, 0x80, 0x01, 0x00, 0x01, 0xFF,
 
 
 class TileTests(unittest.TestCase):
+	def test_packed_tile_bytes(self):
+		source = ('const tile icon = [$55, 128, 0, 128, 1, 0, 1, 255, '
+			'$33, 0, 128, 128, 0, 1, 1, %11111111]\nu16 ptr = @icon\nasm(\n lda ptr\n)\n')
+		tree, _ = analyze_tree(parse(source))
+		self.assertIn(', '.join(f'${value:02X}' for value in EXPECTED), generate(tree))
+		with self.assertRaises(ParseError): parse('tile x = [0, 1]\n')
+
 	def test_dots_match_zero_in_tiles_and_arrays(self):
 		source = (f't128 picture = {VISUAL}\nconst arr tile icons = [{VISUAL}]\n'
 			'arr t128 copies = [icons[0], ' + VISUAL + ']\n')

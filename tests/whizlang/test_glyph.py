@@ -20,6 +20,12 @@ EXPECTED = [0x81, 0x42, 0x24, 0x18, 0xFF, 0, 0xAA, 0x55]
 
 
 class GlyphTests(unittest.TestCase):
+	def test_packed_glyph_bytes(self):
+		source = 'const glyph icon = [$81, 66, %00100100, 24, 255, 0, 170, 85]\nu16 ptr = @icon\nasm(\n lda ptr\n)\n'
+		tree, _ = analyze_tree(parse(source))
+		self.assertIn('$81, $42, $24, $18, $FF, $00, $AA, $55', generate(tree))
+		with self.assertRaises(ParseError): parse('glyph x = [256, 0, 0, 0, 0, 0, 0, 0]\n')
+
 	def test_lexing_and_binary_rows(self):
 		self.assertEqual(Lexer('glyph').lex()[0].kind, TokenType.KEYWORD)
 		tree, _ = analyze_tree(parse(f'glyph shape = {PATTERN}\n'))

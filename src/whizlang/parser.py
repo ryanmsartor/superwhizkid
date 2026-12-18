@@ -266,6 +266,11 @@ class Parser:
 
 	def tile_literal(self):
 		self.expect('[')
+		self.newlines()
+		packed = self.packed_graphic()
+		if packed:
+			values = self.graphic_bytes(16, 'tile')
+			return {'kind': 'tile', 'packed': values}
 		rows = []
 		self.newlines()
 		while not self.accept(']'):
@@ -282,6 +287,11 @@ class Parser:
 
 	def glyph_literal(self):
 		self.expect('[')
+		self.newlines()
+		packed = self.packed_graphic()
+		if packed:
+			values = self.graphic_bytes(8, 'glyph')
+			return {'kind': 'glyph', 'packed': values}
 		rows = []
 		self.newlines()
 		while not self.accept(']'):
@@ -294,6 +304,32 @@ class Parser:
 			self.newlines()
 		if len(rows) != 8: self.error('expected eight glyph rows')
 		return {'kind': 'glyph', 'rows': rows}
+
+	def packed_graphic(self):
+		index = self.pos + 1
+		while self.tokens[index].kind == TokenType.NEWLINE: index += 1
+		return self.tokens[index].text == ','
+
+	def graphic_bytes(self, count, type_name):
+		values = []
+		while len(values) < count:
+			self.newlines()
+			token = self.token
+			if token.kind not in (TokenType.INTEGER, TokenType.HEX_INTEGER, TokenType.BINARY_INTEGER, TokenType.TILE_ROW, TokenType.GLYPH_ROW):
+				self.error(f'packed {type_name} literal requires {count} byte values')
+			value = int(token.text) if token.kind in (TokenType.TILE_ROW, TokenType.GLYPH_ROW) and token.text.isdigit() else token.value
+			if not isinstance(value, int) or not 0 <= value <= 255:
+				self.error(f'packed {type_name} values must be bytes from 0 to 255')
+			values.append({'kind': 'literal', 'type': token.kind.value.lower(), 'value': value,
+				'location': {'line': token.line, 'column': token.column}})
+			self.pos += 1
+			if len(values) < count:
+				self.newlines()
+				self.expect(',')
+		self.newlines()
+		if self.token.text != ']': self.error(f'packed {type_name} literal accepts exactly {count} bytes')
+		self.expect(']')
+		return values
 
 	@located
 	def expression(self, minimum=0, multiline=False):

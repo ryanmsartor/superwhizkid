@@ -213,7 +213,10 @@ class Lexer:
 		while self.position < self.length:
 			char = self.source[self.position]
 			row_chars = '01.#' if self._graphic_type == 'glyph' else '0123.'
-			if self._graphic_stage == 3 and char in row_chars:
+			end = self.position
+			while end < self.length and self.source[end] in row_chars: end += 1
+			row = self.source[self.position:end]
+			if self._graphic_stage == 3 and char in row_chars and ('.' in row or '#' in row or len(row) == 8) and (end == self.length or not self.source[end].isdigit()):
 				line, column, offset = self.line, self.column, self.position
 				start = self.position
 				while self.position < self.length and self.source[self.position] in row_chars: self._advance()

@@ -190,7 +190,12 @@ Constants are similar, but in ROM, meaning their values must be known at compile
 
 Variable and constant names are identifiers that must begin with, and can only contain, letters and underscores. They are not case-sensitive.
 
-Both must be declared with a type keyword before or at the time of their first use.
+Top-level variable and constant names are resolved across the whole source file, so a function
+or expression may refer to one before its declaration. This does not move variable initialization:
+the initializer runs when execution reaches the declaration, in source order. Reading a variable
+before that point observes whatever is in its RAM location, which has no defined initial value.
+Declare and initialize variables before code that reads them. Constants must have compile-time
+values, so their declaration order does not affect the value seen by a reference.
 
 Constants are declared using the `const` keyword followed by the type, while variables are declared using only the type. Direct writes to constants and their fields or elements are errors. The compiler also rejects passing a constant collection or string literal to a WhizLang function known to write through that parameter; inline assembly and numeric pointers are not analyzed for such writes.
 
@@ -254,6 +259,12 @@ supply the two contiguous plane pointers used by the BIOS `$F015` service for a 
 it is not a claim about a universal commercial cartridge graphics format. See the
 [BIOS runtime API](../bios/BIOS_RUNTIME_API_ANALYSIS.md) and [video hardware](../VIDEO_HARDWARE.md).
 
+Tiles may also be initialized with 16 comma-separated byte literals. List all eight plane-0 row
+bytes first, then all eight plane-1 row bytes. Each byte is written directly in storage order;
+use decimal, `$`/`0x` hexadecimal, or `%` binary notation. The leftmost pixel is bit 7, as in
+the row form. For example, `[ $55, $80, ... ]` starts plane 0 with the packed form of row
+`01230123`.
+
 Mutable tiles occupy 16 bytes of RAM; constant tiles are stored in ROM when referenced. Initializing
 or assigning a tile from another tile copies all 16 bytes.
 
@@ -277,6 +288,10 @@ A `glyph` (also spelled `g64`) is a one-bit 8×8 image stored in eight bytes, on
 Each row contains eight pixels, with the leftmost pixel stored in bit 7. Use `0` or `.` for an
 unset pixel and `1` or `#` for a set pixel; the forms can be mixed. Binary-digit rows may also use
 a `%` prefix.
+
+Glyphs also accept eight comma-separated byte literals in top-to-bottom row order. Each byte is
+stored directly, with the leftmost pixel in bit 7. Decimal, `$`/`0x` hexadecimal, and `%` binary
+notation are supported. For example, `$81` represents `#......#`.
 
 ```whizlang
 const glyph icon = [

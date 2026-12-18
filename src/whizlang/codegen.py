@@ -198,8 +198,13 @@ class Generator:
 			active.add(decl['symbol'])
 			try: return self.graphic_bytes(decl.get('value'), node, type_name, active)
 			finally: active.remove(decl['symbol'])
-		if value['kind'] != type_name or len(value.get('rows', [])) != 8:
+		if value['kind'] != type_name:
 			self.fail(node, f'{type_name} initializer requires eight rows')
+		if 'packed' in value:
+			if len(value['packed']) != (16 if type_name == 'tile' else 8):
+				self.fail(node, f'packed {type_name} initializer has the wrong byte count')
+			return [self.literal(byte) for byte in value['packed']]
+		if len(value.get('rows', [])) != 8: self.fail(node, f'{type_name} initializer requires eight rows')
 		planes = [[] for _ in range(2 if type_name == 'tile' else 1)]
 		for row in value['rows']:
 			if len(row) != 8 or any(pixel not in ('0123' if type_name == 'tile' else '01') for pixel in row):
