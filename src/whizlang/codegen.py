@@ -14,7 +14,7 @@ try:
 	from .semantic import SemanticError, canonical
 	from .typecheck import analyze_tree
 	from .optimizer import optimize
-	from .assembly_optimizer import optimize_assembly
+	from .assembly_optimizer import optimize_assembly, INLINE_OPS
 	from .font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
 except ImportError:
 	from allocator import Allocator, SIZES, collection_limit
@@ -22,7 +22,7 @@ except ImportError:
 	from semantic import SemanticError, canonical
 	from typecheck import analyze_tree
 	from optimizer import optimize
-	from assembly_optimizer import optimize_assembly
+	from assembly_optimizer import optimize_assembly, INLINE_OPS
 	from font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
 
 
@@ -1371,6 +1371,50 @@ class Generator:
 			self.emit(f'\tjmp {start}', end + ':')
 		else: self.fail(node, f'{kind} statements are not supported yet')
 
+	def interrupt_workspace(self, handler, ranges, workspace):
+		"""Find reusable RAM written by a handler and its generated callees.
+
+		Unknown code and indirect or indexed RAM writes can reach arbitrary workspace,
+		so retain the complete snapshot when their targets cannot be established.
+		"""
+		writes = set()
+		pending = [handler['symbol']]
+		visited = set()
+		memory_writes = {'sta', 'stx', 'sty', 'inc', 'dec', 'asl', 'lsr', 'rol', 'ror'}
+		while pending:
+			symbol = pending.pop()
+			if symbol in visited: continue
+			visited.add(symbol)
+			start, end = ranges[symbol]
+			labels = {match.group(1).lower() for line in self.lines[start:end]
+				if (match := re.match(r'^\s*([\w@.]+):', line))}
+			for line in self.lines[start:end]:
+				code = line.split(';', 1)[0].strip()
+				code = re.sub(r'^[\w@.]+:\s*', '', code)
+				if not code: continue
+				match = re.fullmatch(r'([A-Za-z]{3})(?:\s+(.+?))?', code)
+				if not match: return sorted(workspace)
+				op, operand = match.group(1).lower(), (match.group(2) or '').lower().replace(' ', '')
+				if op not in INLINE_OPS: return sorted(workspace)
+				if op == 'jsr':
+					if not operand.startswith('wl_fn_') or operand[6:] not in ranges: return sorted(workspace)
+					pending.append(operand[6:])
+				elif op in ('jmp', 'bcc', 'bcs', 'beq', 'bne', 'bmi', 'bpl', 'bvc', 'bvs') and operand not in labels:
+					return sorted(workspace)
+				elif op in ('rti', 'brk', 'txs'):
+					return sorted(workspace)
+				elif op in memory_writes and operand != 'a':
+					address = re.fullmatch(r'(\$[0-9a-f]+|[0-9]+)(?:,([xy]))?', operand)
+					if not address: return sorted(workspace)
+					value = int(address.group(1)[1:], 16) if operand.startswith('$') else int(address.group(1))
+					if address.group(2):
+						# Indexed I/O or ROM writes cannot wrap into work RAM.
+						if value < 0x2000 or value > 0xff00: return sorted(workspace)
+					elif value < 0x2000:
+						physical = value & 0x3ff
+						if physical in workspace: writes.add(physical)
+		return sorted(writes)
+
 	def generate(self, optimize_assembly_output=True, reserve_full_font_space=False):
 		functions = [n for n in self.tree['body'] if n['kind'] == 'function']
 		self.parameters = [p for f in functions for p in f['parameters']]
@@ -1378,28 +1422,30 @@ class Generator:
 		for node in self.tree['body']:
 			if node['kind'] != 'function': self.statement(node)
 		self.emit('\trts')
+		ranges = {}
 		for function in functions:
+			start = len(self.lines)
 			self.return_label = self.label('return')
 			self.return_type = canonical(function['return_type'] or 'void')
 			self.emit(f"wl_fn_{function['symbol']}:")
 			for node in function['body']: self.statement(node)
 			self.emit(self.return_label + ':', '\trts')
-		# Interrupts may preempt any call, including another invocation of a helper. Save
-		# compiler-owned workspace and reusable parameter/temporary slots on the stack.
+			ranges[function['symbol']] = (start, len(self.lines))
+		# Interrupts may preempt any call, including another invocation of a helper.
 		temps = {n['symbol'] for n in self.symbols.values() if n.get('kind') == 'declaration' and 'temp' in n.get('modifiers', [])}
 		workspace = sorted({address for entry in self.allocator.entries
 			if entry['category'] in ('internal', 'parameter', 'iterator') or entry['symbol'] in temps
 			for address in range(entry['address'], entry['address'] + entry['size'])})
-		if len(workspace) > 240 and any(f.get('interrupt') for f in functions):
-			self.fail(next(f for f in functions if f.get('interrupt')), 'interrupt workspace exceeds stack capacity')
 		for kind in ('irq', 'nmi'):
 			handler = next((f for f in functions if f.get('interrupt') == kind), None)
 			self.emit(f'.export wl_{kind}', f'wl_{kind}:')
 			if handler:
+				snapshot = self.interrupt_workspace(handler, ranges, set(workspace))
+				if len(snapshot) > 240: self.fail(handler, 'interrupt workspace exceeds stack capacity')
 				self.emit('\tphp', '\tpha', '\ttxa', '\tpha', '\ttya', '\tpha', '\tcld')
-				for address in workspace: self.emit(f'\tlda ${address:04X}', '\tpha')
+				for address in snapshot: self.emit(f'\tlda ${address:04X}', '\tpha')
 				self.emit(f"\tjsr wl_fn_{handler['symbol']}")
-				for address in reversed(workspace): self.emit('\tpla', f'\tsta ${address:04X}')
+				for address in reversed(snapshot): self.emit('\tpla', f'\tsta ${address:04X}')
 				self.emit('\tpla', '\ttay', '\tpla', '\ttax', '\tpla', '\tplp')
 			self.emit('\trts')
 		self.lines.extend(self.data)

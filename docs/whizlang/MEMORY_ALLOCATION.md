@@ -31,10 +31,16 @@ or prevent re-entry at the source; disabling IRQs alone does not guarantee this.
 provision stack space for the deepest foreground call chain, BIOS
 service, interrupt wrapper, and callback; reserving the stack page does not prevent overflow.
 
-The generated wrappers save all allocated compiler workspace, parameter slots, iterators, and
-shared temporary slots on the stack before calling a handler, then restore them. Normal variables
-remain shared. This conservative snapshot may be large; the compiler rejects a snapshot larger
-than 240 bytes but cannot guarantee that the remaining stack is sufficient for nested work.
+Each generated wrapper saves the reusable compiler workspace, parameter slots, iterators, and
+temporary slots that its handler or reachable functions can write, then restores them. Normal
+variables remain shared. The analysis includes writes to mirrored RAM addresses. When it cannot
+determine a write target, such as an indirect or indexed RAM write, or cannot analyze a call or
+assembly instruction, it conservatively saves all reusable workspace for that handler. IRQ and
+NMI are analyzed separately, including helpers they share with foreground code or each other.
+
+The compiler rejects a handler snapshot larger than 240 bytes. This is an individual snapshot
+limit, not a guarantee of adequate stack space: registers, return addresses, foreground and BIOS
+calls, and an NMI interrupting an IRQ all need additional stack space.
 
 This convention addresses the observed `$F033` NMI hazard: an NMI callback that leaves Y changed
 can redirect a formatter access outside its normal output buffer. It is an implementation policy,

@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from src.whizlang.build import build
-from src.whizlang.codegen import generate
+from src.whizlang.codegen import Generator, generate
 from src.whizlang.parser import ParseError, parse
 from src.whizlang.semantic import SemanticError, resolve
 from src.whizlang.typecheck import analyze
@@ -17,6 +17,34 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class InterruptTests(unittest.TestCase):
+	def test_handler_workspace_tracks_callees_and_unsafe_writes(self):
+		generator = Generator.__new__(Generator)
+		generator.lines = ['wl_fn_irq:', ' sta $00A9', ' jsr wl_fn_helper', ' rts',
+			'wl_fn_helper:', ' inc $04AA', ' rts', 'wl_fn_other:', ' sta $00AB', ' rts']
+		ranges = {'irq': (0, 4), 'helper': (4, 7), 'other': (7, 10)}
+		workspace = {0xa9, 0xaa, 0xab}
+		self.assertEqual(generator.interrupt_workspace({'symbol': 'irq'}, ranges, workspace), [0xa9, 0xaa])
+		for instruction in ('sta ($04),y', 'sta $00a9,x', 'jsr $f012', '.byte $85, $ab', 'jmp unknown'):
+			with self.subTest(instruction=instruction):
+				generator.lines[5] = instruction
+				self.assertEqual(generator.interrupt_workspace({'symbol': 'irq'}, ranges, workspace), sorted(workspace))
+		generator.lines[5] = 'sta $4000,x'
+		self.assertEqual(generator.interrupt_workspace({'symbol': 'irq'}, ranges, workspace), [0xa9])
+
+	def test_large_foreground_buffer_does_not_block_small_handler(self):
+		source = ('func void consume(arr u8 values):\n asm(\n lda values\n )\nendfunc\n'
+			'func void process(str text):\n consume(text[arr u8])\nendfunc\n'
+			'process("' + 'A' * 255 + '")\nfunc irq tick():\nendfunc\n')
+		tree, _ = analyze(source)
+		generator = Generator(tree)
+		self.assertEqual([capacity for _, capacity in generator.collection_conversions.values()], [255])
+		assembly = generator.generate(optimize_assembly_output=False)
+		wrapper = assembly.split('wl_irq:\n', 1)[1].split('\nrts', 1)[0].split('.export wl_nmi', 1)[0]
+		self.assertEqual(wrapper.count('\tpha'), 3)  # A, X, and Y only
+		unsafe, _ = analyze(source.replace('func irq tick():\nendfunc', 'func irq tick():\n asm(\n sta ($04),y\n )\nendfunc'))
+		with self.assertRaisesRegex(SemanticError, 'interrupt workspace exceeds stack capacity'):
+			generate(unsafe)
+
 	def test_validation_and_roots(self):
 		for source, message in [
 			('func irq alpha():\nendfunc\nfunc irq beta():\nendfunc\n', 'duplicate irq handler'),
@@ -40,7 +68,7 @@ class InterruptTests(unittest.TestCase):
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
 			source, image = root / 'game.wl', root / 'game.bin'
-			source.write_text('u8 counter = 0\nfunc irq tick():\n counter += 1\n asm(\n lda counter\n sta $00B\n )\nendfunc\nfunc nmi void link():\n counter += 1\n asm(\n lda counter\n sta $00B\n )\nendfunc\n')
+			source.write_text('u8 counter = 0\nfunc void add(u8 amount):\n temp u8 copy = amount\n counter += copy\nendfunc\nfunc irq tick():\n add(1)\n asm(\n lda counter\n sta $00B\n )\nendfunc\nfunc nmi void link():\n add(1)\n asm(\n lda counter\n sta $00B\n )\nendfunc\n')
 			build(source, image)
 			runner = root / 'runner.c'
 			runner.write_text(r'''#include "core/gamate.h"
