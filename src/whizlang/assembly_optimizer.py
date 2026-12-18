@@ -85,7 +85,12 @@ def inline_single_call_functions(lines, opaque, candidates):
 			end = lines.index(exit_label + ':', start) + 2
 		except ValueError:
 			continue
-		if end > len(lines) or instruction(lines[end - 1]) != ('rts', '') or any(marks[start:end]): continue
+		if end > len(lines) or instruction(lines[end - 1]) != ('rts', ''): continue
+		# Labels in inline assembly can change binding or collide with labels
+		# outside the function when the body is moved to another address.
+		if any(marks[i] and re.fullmatch(r':|[A-Za-z_@.][\w.@]*\s*:',
+			lines[i].split(';', 1)[0].strip()) for i in range(start, end)):
+			continue
 		# Any non-call reference could be a code pointer or assembly transfer.
 		pattern = re.compile(r'(?<![\w.])' + re.escape(entry) + r'(?![\w.])', re.IGNORECASE)
 		references = [i for i, line in enumerate(lines) if pattern.search(line.split(';', 1)[0])]
@@ -94,8 +99,8 @@ def inline_single_call_functions(lines, opaque, candidates):
 		call = calls[0]
 		if marks[call] or start <= call < end: continue
 		# No other code may jump to one of the function's internal labels.
-		internal = [line.strip()[:-1] for line in lines[start + 1:end - 1]
-			if re.fullmatch(r'wl_[\w]+:', line.strip())]
+		body_code = [line.split(';', 1)[0].strip() for line in lines[start + 1:end - 1]]
+		internal = [line[:-1] for line in body_code if re.fullmatch(r'[A-Za-z_][\w.]*:', line)]
 		outside = '\n'.join(lines[:start] + lines[end:])
 		if any(re.search(r'(?<![\w.])' + re.escape(label) + r'(?![\w.])', outside) for label in internal): continue
 		body = lines[start + 1:end - 1]

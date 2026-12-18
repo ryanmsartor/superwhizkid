@@ -6,10 +6,14 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+import src.whizlang.allocator as allocator_module
+import src.whizlang.optimizer as optimizer_module
 from src.whizlang.allocator import Allocator
 from src.whizlang.codegen import generate
-from src.whizlang.parser import parse
+from src.whizlang.parser import parse, parse_file
+from src.whizlang.optimizer import unknown_assembly
 from src.whizlang.typecheck import analyze_tree
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,6 +22,53 @@ ROOT = Path(__file__).resolve().parents[2]
 class OptimizerTests(unittest.TestCase):
 	def analyzed(self, source):
 		return analyze_tree(parse(source))[0]
+
+	def test_anonymous_assembly_branches_are_local_only(self):
+		for body in ('bcc :+\n lda #$01\n:', ':\n dex\n bne :-',
+			'bcc :++\n :\n nop\n :', ': lda #$01\n bne :-',
+			': : lda #$01\n bne :--', 'lda #$01\n jsr $F009'):
+			with self.subTest(body=body): self.assertFalse(unknown_assembly(body))
+		for body in ('bcc :+', ':\n bne :--', 'bcc :++\n:',
+			'bcc :-\n:', 'jsr :+\n:', 'jmp outside', 'rts', '.byte $00'):
+			with self.subTest(body=body): self.assertTrue(unknown_assembly(body))
+
+	def test_local_anonymous_branches_do_not_retain_unrelated_code(self):
+		source = ('u8 unused = 7\nfunc void dead():\nendfunc\n'
+			'func void live():\n asm(\n lda #$01\n bcc :+\n lda #$02\n :\n )\nendfunc\nlive()\n')
+		tree = self.analyzed(source)
+		entries = Allocator().allocate(tree)
+		self.assertNotIn('unused', {entry['name'] for entry in entries})
+		dead = next(node['symbol'] for node in tree['body'] if node.get('name') == 'dead')
+		self.assertNotIn(f'wl_fn_{dead}:', generate(tree))
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_audio_local_branches_preserve_execution(self):
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			source = root / 'main.wl'
+			source.write_text('import audio\nset_channel_a_pitch($1000)\n')
+			tree, _ = analyze_tree(parse_file(source))
+			original_check = optimizer_module.unknown_assembly
+			def previous_check(body):
+				return original_check(body) or ':+' in body or ':-' in body
+			with patch.object(optimizer_module, 'unknown_assembly', previous_check), patch.object(allocator_module, 'unknown_assembly', previous_check):
+				before = generate(tree)
+			after = generate(tree)
+			self.assertLess(len(after), len(before))
+			runner = (ROOT / 'tests/whizlang/codegen_runner.c').read_text()
+			runner = runner.replace('int completed = machine.cpu.pc == 0x5FFF;',
+				'fprintf(stderr, "ay=%u,%u\\n", machine.ayRegisters[0], machine.ayRegisters[1]);\n\tint completed = machine.cpu.pc == 0x5FFF;')
+			(root / 'runner.c').write_text(runner)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
+				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),
+				str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for assembly in (before, after):
+				(root / 'program.s').write_text(assembly)
+				subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+				result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+				self.assertEqual(result.stderr, 'ay=255,15\n')
 
 	def test_removes_unreferenced_declarations_and_transitive_functions(self):
 		tree = self.analyzed('const u16 unused_const = 1234\nu8 unused_var = 5\n'

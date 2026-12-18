@@ -39,10 +39,11 @@ ca65 hello.s -o hello.o
 `generate` and `build` APIs accept `optimize_assembly_output=False` for the same behavior.
 The optimizer moves an eligible function body to its sole generated call site, eliminating the
 `JSR` and `RTS` while retaining argument evaluation and return behavior. This first pass leaves
-interrupt handlers, functions containing inline assembly, functions with multiple call sites,
-and functions with other code references out of line. It also leaves calls intact when inline
-assembly elsewhere might observe the stack. Call-site counting is static: a single call inside a
-loop is eligible. Parameter and temporary RAM allocation is unchanged.
+interrupt handlers, functions with multiple call sites, functions with inline assembly labels,
+and functions with other code references out of line. Inline assembly without labels can be moved
+when the assembly classifier proves it cannot inspect or transfer through the stack. Calls and
+assembly elsewhere that might observe the stack disable this pass. Call-site counting is static:
+a single call inside a loop is eligible. Parameter and temporary RAM allocation is unchanged.
 The current assembly pass removes adjacent generated `pha`/`pla` pairs when their N and Z flag
 effects are redundant or overwritten before use in straight-line code. It also removes the second
 instruction of adjacent `tax`/`txa`, `txa`/`tax`, `tay`/`tya`, and `tya`/`tay` pairs, preserving

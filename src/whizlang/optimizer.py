@@ -18,16 +18,27 @@ BIOS = {f'${entry:04x}' for entry in range(0xF000, 0xF034, 3)}
 def unknown_assembly(body):
 	lines = [line.split(';', 1)[0] for line in body.splitlines()]
 	labels = set()
-	for line in lines:
-		match = re.match(r'^\s*([.@A-Za-z_][\w.@]*)\s*:', line)
-		if match: labels.add(match.group(1).lower())
-	for line in lines:
-		code = re.sub(r'^\s*(?:[.@A-Za-z_][\w.@]*)?\s*:\s*', '', line).strip().lower()
+	anonymous = []
+	code_lines = []
+	for line_number, line in enumerate(lines):
+		position = 0
+		while match := re.match(r'\s*(?:([.@A-Za-z_][\w.@]*)\s*:|(:))', line[position:]):
+			if match.group(1) and match.group(1).lower() in OPCODES and line[position + match.end():].startswith(('+', '-')):
+				break
+			if match.group(1): labels.add(match.group(1).lower())
+			else: anonymous.append((line_number, position + match.start(2)))
+			position += match.end()
+		code_lines.append((line_number, position, line[position:].strip().lower()))
+	for line_number, position, code in code_lines:
 		if not code: continue
 		match = re.match(r'^(jsr|jmp|rts|rti|brk|bcc|bcs|beq|bmi|bne|bpl|bvc|bvs|bra)\b(?:\s+(.*))?$', code)
 		if match:
 			op, target = match.group(1), (match.group(2) or '').strip()
 			if (op == 'jsr' and target in BIOS) or (op not in ('jsr', 'rts', 'rti', 'brk') and target in labels): continue
+			if op not in ('jsr', 'rts', 'rti', 'brk') and re.fullmatch(r':(?:\++|-+)', target):
+				forward = target[1] == '+'
+				origin = (line_number, position)
+				if sum(label > origin if forward else label < origin for label in anonymous) >= len(target) - 1: continue
 			return True
 		if code.split(None, 1)[0] not in OPCODES: return True
 	return False

@@ -33,11 +33,17 @@ class AssemblyOptimizerTests(unittest.TestCase):
 		inlined, opaque = inline_single_call_functions(lines, set(), [('wl_fn_s1', 'wl_return_1')])
 		self.assertEqual(inlined, ['\tlda #$2A', 'wl_return_1:', '\trts'])
 		self.assertEqual(opaque, set())
+		inlined, opaque = inline_single_call_functions(lines, {3}, [('wl_fn_s1', 'wl_return_1')])
+		self.assertEqual(inlined, ['\tlda #$2A', 'wl_return_1:', '\trts'])
+		self.assertEqual(opaque, {0})
 		for candidate, opaque in (([call, call, '\trts'] + body, set()),
-			([call, '\trts'] + body, {0}), ([call, '\trts'] + body, {3}),
+			([call, '\trts'] + body, {0}),
 			([call, '\trts'] + body + ['.word wl_fn_s1'], set()),
 			([call, '\trts'] + body + ['jmp wl_return_1'], set()),
-			([call, '\trts'] + body + ['tsx'], {6})):
+			([call, '\trts'] + body + ['tsx'], {6}),
+			([call, '\trts', 'wl_fn_s1:', '@local:', 'wl_return_1:', '\trts'], {3}),
+			([call, '\trts', 'wl_fn_s1:', 'bcc :+', 'lda #$01', ':', 'wl_return_1:', '\trts'], {3, 4, 5}),
+			([call, '\trts', 'wl_fn_s1:', 'local:', 'lda #$01', 'wl_return_1:', '\trts'], {3, 4})):
 			with self.subTest(candidate=candidate, opaque=opaque):
 				self.assertEqual(inline_single_call_functions(candidate, opaque, [('wl_fn_s1', 'wl_return_1')])[0], candidate)
 		source = ('func u8 increment(u8 value):\n return value + 1\nendfunc\n'
@@ -45,6 +51,9 @@ class AssemblyOptimizerTests(unittest.TestCase):
 			'asm(\n lda first\n lda second\n)\n')
 		tree, _ = analyze_tree(parse(source))
 		self.assertEqual(generate(tree).count('\tjsr wl_fn_'), 2)
+		source = ('func void helper():\n asm(\n lda #$2A\n )\nendfunc\nhelper()\n')
+		tree, _ = analyze_tree(parse(source))
+		self.assertNotIn('\tjsr wl_fn_', generate(tree))
 
 	def test_removes_only_when_flags_are_safe(self):
 		for previous, following, removed in (
