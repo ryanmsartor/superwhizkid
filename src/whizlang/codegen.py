@@ -797,6 +797,20 @@ class Generator:
 
 	def store_bit(self, node, value):
 		addr = self.bit_address(node)
+		index = node['index']
+		bit = self.bits.get(index.get('symbol'))
+		if bit is None and node.get('access') == 'field':
+			decl = self.symbols[node['base']['symbol']]
+			bit = next((i for i, field in enumerate((decl.get('value') or {}).get('items', []))
+				if field.get('symbol') == index.get('symbol')), None)
+		if bit is None and index['kind'] == 'literal':
+			bit = self.literal(index)
+			if not 0 <= bit < 8: self.fail(index, 'bit index must be between 0 and 7')
+		if bit is not None and value['kind'] == 'literal':
+			mask = 1 << bit
+			set_bit = self.literal(value) != 0
+			self.emit(f'\tlda ${addr:04X}', f'\t{"ora" if set_bit else "and"} #${mask if set_bit else mask ^ 0xFF:02X}', f'\tsta ${addr:04X}')
+			return
 		self.bit_mask(node)
 		self.emit('\tpha')
 		self.arithmetic_load(value, 0, 'b1')
@@ -1444,6 +1458,15 @@ class Generator:
 			decl_type = canonical(node['type'])
 			value = node['value']
 			if decl_type == 'f8' and value['kind'] == 'list':
+				fields = value['items']
+				has_handler = any(n.get('kind') == 'function' and n.get('interrupt') for n in self.tree['body'])
+				if fields and not has_handler and all(field['value']['kind'] == 'literal' for field in fields):
+					initial = sum((1 << bit) for bit, field in enumerate(fields) if self.literal(field['value']) != 0)
+					last = initial if self.literal(fields[-1]['value']) != 0 else 0
+					self.emit(f'\tlda #${initial:02X}', f'\tsta ${self.address(node):04X}')
+					if last != initial: self.emit(f'\tlda #${last:02X}')
+					self.emit('\tcmp #$00')
+					return
 				self.emit('\tlda #$00', f'\tsta ${self.address(node):04X}')
 				for bit, field in enumerate(value['items']):
 					skip = self.label('bit_init_skip')

@@ -42,6 +42,21 @@ class CodegenTests(unittest.TestCase):
 				('wait_n_irqs(25)', 'wait counter=0\nwait counter=23\n'),
 				('wait_n_irqs(48)', 'wait counter=0\nwait counter=0\n'),
 				('wait_n_irqs(255)', 'wait counter=0\n' * 10 + 'wait counter=9\n'),
+				('f8 flags = [first=1 second=0 third=1]\n'
+					'asm(\n sta $00B\n jsr $F009\n lda flags\n sta $00B\n jsr $F009\n)\n'
+					'flags[first] = 0\nflags[1] = 1\nflags[third] = 1\n'
+					'asm(\n lda flags\n sta $00B\n jsr $F009\n)',
+					'wait counter=5\nwait counter=5\nwait counter=6\n'),
+				('f8 flags = [first=1 second=0]\n'
+					'asm(\n sta $00B\n jsr $F009\n lda flags\n sta $00B\n jsr $F009\n)',
+					'wait counter=0\nwait counter=1\n'),
+				('f8 flags = [first=1 second=0]\n'
+					'asm(\n php\n pla\n and #$83\n sta $00B\n jsr $F009\n lda flags\n)', 'wait counter=3\n'),
+				('f8 flags = [alpha=0 beta=0 gamma=0 delta=0 epsilon=0 zeta=0 eta=0 theta=1]\n'
+					'asm(\n php\n pla\n and #$83\n sta $00B\n jsr $F009\n lda flags\n)', 'wait counter=129\n'),
+				('u8 choose = 1\nf8 flags = [first=choose second=0]\n'
+					'flags[second] = choose\nflags[choose] = 0\n'
+					'asm(\n lda flags\n sta $00B\n jsr $F009\n)', 'wait counter=1\n'),
 				('const u8 WAIT_VALUE = 5 + 6\nasm(\n lda #WAIT_VALUE\n sta IRQ_COUNTER_ADDRESS\n jsr $F009\n)',
 					'wait counter=11\n'),
 				('u8 remaining = 3\nwhile remaining > 0:\n remaining -= 1\ndone\n'
@@ -70,6 +85,19 @@ class CodegenTests(unittest.TestCase):
 			with self.subTest(source=source), self.assertRaisesRegex(CodegenError, message):
 				tree, _ = analyze_tree(parse(source + ('asm(\n lda value\n)\n' if 'u8 value =' in source else '')))
 				generate(tree)
+
+	def test_constant_bitfield_fast_paths_and_interrupt_fallback(self):
+		source = ('f8 flags = [first=1 second=0 third=1]\n'
+			'flags[first] = 0\nflags[1] = 1\nasm(\n lda flags\n)\n')
+		tree, _ = analyze_tree(parse(source))
+		assembly = generate(tree)
+		self.assertNotIn('wl_bit_init_skip', assembly)
+		self.assertNotIn('wl_bit_clear', assembly)
+		self.assertIn('and #$FE', assembly)
+		self.assertIn('ora #$02', assembly)
+		irq_source = source + 'func irq observe():\n asm(\n lda flags\n)\nendfunc\n'
+		tree, _ = analyze_tree(parse(irq_source))
+		self.assertIn('wl_bit_init_skip', generate(tree))
 
 	def test_constant_collection_cannot_be_written(self):
 		with self.assertRaisesRegex(SemanticError, 'cannot modify constant'):
