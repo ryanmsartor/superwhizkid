@@ -25,24 +25,63 @@ SIZES = {'u8': 1, 's8': 1, 'p8': 1, 'c8': 1, 'b8': 1, 'f8': 1,
 	'u16': 2, 's16': 2, 'p16': 2, 'tile': 16, 'glyph': 8}
 
 
+def collection_limit(tree):
+	"""Conservatively bound collection lengths in analyzed source code."""
+	parameters = set()
+	def find_parameters(value):
+		if isinstance(value, dict):
+			if value.get('kind') == 'function':
+				parameters.update(p['symbol'] for p in value['parameters'] if canonical(p['type']) in ('arr', 'str'))
+			for child in value.values(): find_parameters(child)
+		elif isinstance(value, list):
+			for child in value: find_parameters(child)
+	find_parameters(tree)
+	maximum = 0
+	unknown = False
+	def visit(value):
+		nonlocal maximum, unknown
+		if isinstance(value, dict):
+			kind = value.get('kind')
+			if kind == 'literal' and value.get('type') == 'string':
+				maximum = max(maximum, len(value['value']))
+			elif kind == 'declaration' and canonical(value['type']) == 'arr':
+				initial = value.get('value') or {}
+				if initial.get('kind') == 'list': maximum = max(maximum, len(initial['items']))
+			elif kind == 'asm':
+				if unknown_assembly(value['body']): unknown = True
+				parameter_names = [name for name, symbol in value.get('bindings', {}).items() if symbol in parameters]
+				for line in value['body'].splitlines():
+					code = line.split(';', 1)[0]
+					code = re.sub(r'^\s*(?:[.@A-Za-z_][\w.@]*)?\s*:\s*', '', code)
+					for name in parameter_names:
+						if re.search(r'^\s*(?:sta|stx|sty|inc|dec|asl|lsr|rol|ror)\s+' + re.escape(name) + r'\b', code, re.IGNORECASE):
+							unknown = True
+			for child in value.values(): visit(child)
+		elif isinstance(value, list):
+			for child in value: visit(child)
+	visit(tree)
+	return 255 if unknown else min(maximum, 255)
+
+
 class AllocationError(SemanticError):
 	"""Storage cannot be sized or placed under the current allocation policy."""
 
 
 class Allocator:
-	def __init__(self):
+	def __init__(self, max_collection_length=None):
+		self.max_collection_length = max_collection_length
 		self.used = set()
 		self.entries = []
 		self.pending = []
-		self.temps = {}
-		self.parameter_owners = {}
+		self.slot_owners = {}
 		self.conflicts = {}
-		self.exclusive_parameters = set()
+		self.exclusive_slots = set()
 		self.parameter_functions = {}
+		self.slot_functions = {}
 		self.declarations = {}
 
 	def analyze_calls(self, tree):
-		"""Find functions that may have live parameters at the same time."""
+		"""Find functions that may have live parameter and temporary slots at once."""
 		functions = {}
 		def collect(value):
 			if isinstance(value, dict):
@@ -52,7 +91,18 @@ class Allocator:
 				for child in value: collect(child)
 		collect(tree)
 		for symbol, function in functions.items():
-			for param in function['parameters']: self.parameter_functions[param['symbol']] = symbol
+			for param in function['parameters']:
+				self.parameter_functions[param['symbol']] = symbol
+				self.slot_functions[param['symbol']] = symbol
+		def collect_temps(value, owner=None):
+			if isinstance(value, dict):
+				if value.get('kind') == 'function': owner = value['symbol']
+				if value.get('kind') == 'declaration' and 'temp' in value.get('modifiers', []):
+					self.slot_functions[value['symbol']] = owner
+				for child in value.values(): collect_temps(child, owner)
+			elif isinstance(value, list):
+				for child in value: collect_temps(child, owner)
+		collect_temps(tree)
 		edges = {symbol: set() for symbol in functions}
 		unknown = set()
 		top_level_unknown = False
@@ -61,27 +111,33 @@ class Allocator:
 			if isinstance(value, dict):
 				kind = value.get('kind')
 				if kind == 'function': owner = value['symbol']
-				elif kind == 'call' and owner is not None:
+				elif kind == 'call':
 					target = value['callee'].get('symbol')
-					if target in functions: edges[owner].add(target)
+					if target in functions:
+						if owner is not None: edges[owner].add(target)
+						for argument, parameter in zip(value['arguments'], functions[target]['parameters']):
+							if canonical(parameter['type']) not in ('str', 'arr', 'tile', 'glyph'): continue
+							while argument.get('kind') == 'index': argument = argument['base']
+							symbol = argument.get('symbol')
+							if symbol in self.slot_functions: self.exclusive_slots.add(symbol)
 				elif kind == 'unary' and value.get('operator') == '@':
 					operand = value['operand']
-					if operand.get('access') in ('lo', 'hi') and operand['base']['kind'] == 'name': operand = operand['base']
+					while operand.get('kind') == 'index': operand = operand['base']
 					symbol = operand.get('symbol')
-					if symbol in self.parameter_functions: self.exclusive_parameters.add(symbol)
+					if symbol in self.slot_functions: self.exclusive_slots.add(symbol)
 				elif kind == 'asm':
 					if unknown_assembly(value['body']):
 						if owner is None: top_level_unknown = True
 						else: unknown.add(owner)
-					if owner is not None:
-						for line in value['body'].splitlines():
-							code = line.split(';', 1)[0]
-							for param in functions[owner]['parameters']:
-								name = re.escape(param['name'])
-								if (re.search(r'#[^;]*\b' + name + r'\b', code, re.IGNORECASE) or
-									(re.search(r'\.(?:byte|word|addr|dword)\b', code, re.IGNORECASE) and
-									 re.search(r'\b' + name + r'\b', code, re.IGNORECASE))):
-									self.exclusive_parameters.add(param['symbol'])
+					for line in value['body'].splitlines():
+						code = line.split(';', 1)[0]
+						for name, symbol in value.get('bindings', {}).items():
+							if symbol not in self.slot_functions: continue
+							word = re.escape(name)
+							if (re.search(r'#[^;]*\b' + word + r'\b', code, re.IGNORECASE) or
+								(re.search(r'\.(?:byte|word|addr|dword)\b', code, re.IGNORECASE) and
+								 re.search(r'\b' + word + r'\b', code, re.IGNORECASE))):
+								self.exclusive_slots.add(symbol)
 				for child in value.values(): scan(child, owner)
 			elif isinstance(value, list):
 				for child in value: scan(child, owner)
@@ -96,24 +152,24 @@ class Allocator:
 				pending.extend(edges[other] - seen)
 			self.conflicts[symbol] = set(functions) if top_level_unknown else seen
 
-	def place_parameter(self, node, size):
-		owner = self.parameter_functions[node['symbol']]
+	def place_reusable(self, node, size, category):
+		owner = self.slot_functions[node['symbol']]
 		ranges = ZERO_PAGE if 'zeropage' in node['modifiers'] else ZERO_PAGE + GENERAL
 		for start, end in ranges:
 			for address in range(start, end - size + 2):
 				overlaps = set()
 				for byte in range(address, address + size):
-					owners = self.parameter_owners.get(byte, set())
+					owners = self.slot_owners.get(byte, set())
 					if byte in self.used and not owners: break
 					if any(other == owner or other in self.conflicts[owner] or owner in self.conflicts[other]
-						or node['symbol'] in self.exclusive_parameters or symbol in self.exclusive_parameters
+						or node['symbol'] in self.exclusive_slots or symbol in self.exclusive_slots
 						for other, symbol in owners): break
 					overlaps.update(symbol for _, symbol in owners)
 				else:
 					self.used.update(range(address, address + size))
 					for byte in range(address, address + size):
-						self.parameter_owners.setdefault(byte, set()).add((owner, node['symbol']))
-					entry = {'name': node['name'], 'symbol': node['symbol'], 'category': 'parameter',
+						self.slot_owners.setdefault(byte, set()).add((owner, node['symbol']))
+					entry = {'name': node['name'], 'symbol': node['symbol'], 'category': category,
 						'address': address, 'size': size, 'location': node['location'], 'function': owner}
 					if overlaps: entry['shared_with'] = sorted(overlaps)[0]
 					self.entries.append(entry)
@@ -132,7 +188,7 @@ class Allocator:
 		value = node.get('value')
 		if type_name in ('str', 'arr') and value and value['kind'] == 'conversion' and value.get('collection_conversion'):
 			value = value['value']
-			if value.get('symbol') in self.parameter_functions: return 256
+			if value.get('symbol') in self.parameter_functions: return self.max_collection_length + 1
 		if type_name in ('str', 'arr') and value and value['kind'] == 'name':
 			active = set() if active is None else active
 			symbol = node['symbol']
@@ -210,6 +266,7 @@ class Allocator:
 					'address': address, 'size': 1, 'field_index': bit, 'parent': parent, 'location': field['location']})
 
 	def allocate(self, tree):
+		if self.max_collection_length is None: self.max_collection_length = collection_limit(tree)
 		tree = optimize(tree)
 		def collect_declarations(value):
 			if isinstance(value, dict):
@@ -224,20 +281,10 @@ class Allocator:
 		# Allocate constrained declarations first, independently of source order.
 		for node, size, category in sorted(self.pending, key=lambda item: 'zeropage' not in item[0]['modifiers']):
 			is_temp = category == 'variable' and 'temp' in node['modifiers']
-			key = node['name'].lower()
-			if is_temp and key in self.temps:
-				entry = self.temps[key]
-				if entry['size'] != size:
-					self.fail(node, f"same-named temporary '{node['name']}' has incompatible storage size")
-				if 'zeropage' in node['modifiers'] and entry['address'] > 0xFF:
-					self.fail(node, f"same-named temporary '{node['name']}' requires zero page")
-				self.entries.append({'name': node['name'], 'symbol': node['symbol'], 'category': category,
-					'address': entry['address'], 'size': size, 'location': node['location'], 'shared_with': entry['symbol']})
-			elif category == 'parameter':
-				entry = self.place_parameter(node, size)
+			if category == 'parameter' or (is_temp and self.slot_functions.get(node['symbol']) is not None):
+				entry = self.place_reusable(node, size, category)
 			else:
 				entry = self.place(node, size, category)
-				if is_temp: self.temps[key] = entry
 			if category == 'variable': self.add_fields(node, entry['address'], node['symbol'])
 		return self.entries
 

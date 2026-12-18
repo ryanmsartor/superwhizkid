@@ -89,8 +89,10 @@ def optimize(tree):
 				if unknown_assembly(body):
 					live_functions.update(all_functions)
 					live_declarations.update(all_declarations)
-				names = dict(global_names)
-				if owner is not None: names.update(function_names[owner])
+				names = value.get('bindings')
+				if names is None:
+					names = dict(global_names)
+					if owner is not None: names.update(function_names[owner])
 				for line in body.splitlines():
 					code = line.split(';', 1)[0]
 					for word in re.findall(r'(?<![\w$])[A-Za-z_][A-Za-z_0-9]*', code):
@@ -114,12 +116,6 @@ def optimize(tree):
 
 	while True:
 		before = (len(live_functions), len(live_declarations))
-		live_temps = {declarations[symbol]['name'].lower() for symbol in live_declarations
-			if symbol in declarations and 'temp' in declarations[symbol].get('modifiers', [])}
-		for symbol, declaration in declarations.items():
-			if ('temp' in declaration.get('modifiers', []) and declaration['name'].lower() in live_temps
-				and (owners[symbol] is None or owners[symbol] in live_functions)):
-				live_declarations.add(roots[symbol])
 		for symbol in list(live_declarations):
 			owner = owners.get(symbol)
 			if owner is not None: live_functions.add(owner)

@@ -597,9 +597,13 @@ A conversion copies the live length and elements into a separate length-prefixed
 not change the source. Initializing or assigning a named destination converts directly into that
 destination. Elsewhere, including as a function argument, the converted value occupies a temporary
 with capacity equal to the source's capacity. A function may modify this temporary without changing
-the source. A source parameter has unknown capacity, so its conversion reserves capacity for 255
-elements and may fail to compile if there is not enough RAM. Assignments still require the source
-capacity to fit the destination. Constant conversions require constant sources and are stored in ROM.
+the source. For a source parameter, the compiler reserves enough elements for the longest array
+declaration or string literal in the program, including imports and direct function arguments.
+If opaque assembly can introduce or replace a collection pointer, it conservatively reserves 255
+elements instead. Either allocation includes one additional length byte and can fail if RAM is
+insufficient. Direct writes to a collection's length must not exceed its allocated capacity.
+Assignments still require the source capacity to fit the destination. Constant conversions require
+constant sources and are stored in ROM.
 
 ## Assignment Statements
 
@@ -637,9 +641,14 @@ Variables declared with `zeropage` are guaranteed to reside in the zeropage, ena
 
 ## Temporary Variables
 
-WhizLang allows you to declare temporary variables using the `temp` keyword or its aliases (`t` or `local`). These variables are are only guaranteed to persist for the duration of the block in which they are declared. Temp variables declared with the same name in different blocks share the same storage.
+Declare a temporary variable with `temp` or its aliases (`t` or `local`). Its name is visible
+within its declaring block, and its value is only guaranteed for that block's execution.
 
-Technically, they are part of the global scope and can be used outside the block, but doing so should be considered unsafe and may lead to undefined behavior. The compiler will reuse the the same storage for multiple temporary variables only if the the program is approaching the maximum allocatable RAM limit.
+The compiler may reuse storage between temporaries and parameters in different functions when
+call analysis shows those functions cannot be active together. Names do not determine whether
+storage is shared. Temporaries in the same function and top-level temporaries are kept separate;
+address-taking and other escape cases can make a slot exclusive. See the
+[allocation and interrupt convention](MEMORY_ALLOCATION.md).
 
 EXAMPLE:
 
@@ -966,8 +975,8 @@ Functions may call other functions. Direct or indirect recursion is a compile-ti
 recursive cycles involving overloaded functions. The compiler checks calls after selecting the
 overload; calls hidden inside inline assembly are not visible to that check.
 
-The compiler may share parameter storage between functions whose calls cannot overlap; taking a
-parameter's address makes its slot exclusive. See the [allocation and interrupt convention]
+The compiler may share parameter and temporary storage between functions whose calls cannot overlap;
+taking a slot's address makes it exclusive. See the [allocation and interrupt convention]
 (MEMORY_ALLOCATION.md) for inline assembly and interrupt restrictions.
 
 WhizLang functions do not promise to preserve CPU registers across calls. The compiler is

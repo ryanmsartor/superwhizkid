@@ -139,13 +139,70 @@ class AllocatorTests(unittest.TestCase):
 				name = 'numbers' if source.startswith('arr ') else 'value' if source.startswith('b1 ') else 'text'
 				allocate(source + f'asm(\n lda {name}\n)\n')
 
-	def test_shared_temp_and_loop_iterator(self):
+	def test_top_level_temps_and_loop_iterator(self):
 		source = 'if true:\ntemp u8 count = 1\ncount += 0\nfi\nif true:\nt u8 count = 2\ncount += 0\nfi\nfor idx in 0..2:\nendfor\n'
 		entries, _ = allocate(source)
 		counts = [e for e in entries if e['name'] == 'count']
-		self.assertEqual(counts[0]['address'], counts[1]['address'])
-		self.assertIn('shared_with', counts[1])
+		self.assertNotEqual(counts[0]['address'], counts[1]['address'])
 		self.assertTrue(any(e['category'] == 'iterator' for e in entries))
+
+	def test_temporary_slots_follow_call_graph_not_names(self):
+		source = (
+			'func void inner(u8 inputvalue):\n temp u8 scratchvalue = inputvalue\n asm(\n lda scratchvalue\n )\nendfunc\n'
+			'func void outer(u8 inputvalue):\n temp u8 scratchvalue = inputvalue\n inner(inputvalue)\n asm(\n lda scratchvalue\n )\nendfunc\n'
+			'func void sibling():\n temp u16 another = 1\n asm(\n lda another\n )\nendfunc\n'
+			'outer(1)\nsibling()\n')
+		entries, _ = allocate(source)
+		inner, outer = [e for e in entries if e['name'] == 'scratchvalue']
+		params = [e for e in entries if e['name'] == 'inputvalue']
+		sibling = next(e for e in entries if e['name'] == 'another')
+		self.assertNotEqual(inner['address'], outer['address'])
+		self.assertEqual(len({inner['address'], outer['address'], *(e['address'] for e in params)}), 4)
+		self.assertTrue(any(sibling['address'] <= e['address'] < sibling['address'] + sibling['size'] for e in (inner, outer, *params)))
+		self.assertIn('shared_with', sibling)
+
+	def test_unrelated_same_named_temps_may_have_different_sizes(self):
+		source = ('func void first():\n temp u8 value = 1\n asm(\n lda value\n )\nendfunc\n'
+			'func void second():\n temp u16 value = 1\n asm(\n lda value\n )\nendfunc\nfirst()\nsecond()\n')
+		entries, _ = allocate(source)
+		values = [e for e in entries if e['name'] == 'value']
+		self.assertEqual([e['size'] for e in values], [1, 2])
+		self.assertEqual(values[0]['address'], values[1]['address'])
+
+	def test_interrupt_shared_temporary_is_saved_by_wrapper(self):
+		from src.whizlang.codegen import generate
+		from src.whizlang.typecheck import analyze
+		source = ('func void work():\n temp u8 foreground = 7\n asm(\n lda foreground\n )\nendfunc\n'
+			'func irq tick():\n temp u8 interruptvalue = 3\n asm(\n lda interruptvalue\n )\nendfunc\nwork()\n')
+		entries, _ = allocate(source)
+		by_name = {entry['name']: entry for entry in entries}
+		address = by_name['foreground']['address']
+		self.assertEqual(address, by_name['interruptvalue']['address'])
+		tree, _ = analyze(source)
+		wrapper = generate(tree).split('wl_irq:', 1)[1].split('.export wl_nmi', 1)[0]
+		self.assertIn(f'lda ${address:04X}\n\tpha', wrapper)
+		self.assertIn(f'pla\n\tsta ${address:04X}', wrapper)
+
+	def test_inline_assembly_taking_temporary_address_is_exclusive(self):
+		source = ('func void first():\n temp u8 value = 1\n asm(\n lda #<value\n )\nendfunc\n'
+			'func void second():\n temp u8 other = 1\n asm(\n lda other\n )\nendfunc\nfirst()\nsecond()\n')
+		entries, _ = allocate(source)
+		values = {e['name']: e['address'] for e in entries}
+		self.assertNotEqual(values['value'], values['other'])
+
+	def test_temporary_addresses_and_opaque_calls_are_exclusive(self):
+		source = (
+			'func u16 address():\n temp u8 escaped = 0\n return @escaped\nendfunc\n'
+			'func void first():\n temp u8 normal = 0\n asm(\n lda normal\n )\nendfunc\n'
+			'func void second():\n temp u8 other = 0\n asm(\n lda other\n )\nendfunc\n'
+			'u16 pointer = address()\nfirst()\nsecond()\n asm(\n lda pointer\n )\n')
+		entries, _ = allocate(source)
+		by_name = {e['name']: e for e in entries}
+		self.assertNotEqual(by_name['escaped']['address'], by_name['normal']['address'])
+		self.assertEqual(by_name['normal']['address'], by_name['other']['address'])
+		entries, _ = allocate(source.replace('lda normal', 'lda normal\n jsr unknown_routine'))
+		by_name = {e['name']: e for e in entries}
+		self.assertNotEqual(by_name['normal']['address'], by_name['other']['address'])
 
 	def test_length_prefixed_arrays(self):
 		entries, _ = allocate('arr u8 bytes = [1, 2, 3]\narr u16 words = [1, 2]\narr u8 empty = []\nasm(\n lda bytes\n lda words\n lda empty\n)\n')

@@ -61,14 +61,14 @@ class OptimizerTests(unittest.TestCase):
 		self.assertIn('wl_fn_' + tree['body'][0]['symbol'] + ':', generate(tree))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
-	def test_unused_initializers_keep_effects_and_shared_temporaries(self):
+	def test_unused_initializers_keep_effects_and_independent_temporaries(self):
 		source = ('u8 counter = 0\nfunc u8 bump():\n counter += 1\n return 9\nendfunc\n'
 			'func void ignore(u16 unused_param):\n counter += 10\nendfunc\n'
 			'u8 unused = bump()\narr u8 unused_array = [bump(), bump()]\n'
 			'u8 unused_short = false && bump()\n'
 			'ignore(bump())\n'
 			'if true:\n temp u8 shared = 17\nfi\n'
-			'if true:\n temp u8 shared\n counter += shared\nfi\n'
+			'if true:\n temp u8 shared = 5\n counter += shared\nfi\n'
 			'asm(\n lda counter\n sta $00B\n jsr $F009\n)\n')
 		tree = self.analyzed(source)
 		names = {entry['name'] for entry in Allocator().allocate(tree)}
@@ -88,7 +88,7 @@ class OptimizerTests(unittest.TestCase):
 			subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
 			subprocess.run(['ld65', '-C', str(config), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
 			result = subprocess.run([str(runner), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
-			self.assertEqual(result.stdout, 'wait counter=31\n')
+			self.assertEqual(result.stdout, 'wait counter=19\n')
 
 
 if __name__ == '__main__': unittest.main()

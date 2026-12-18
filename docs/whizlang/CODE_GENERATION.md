@@ -59,8 +59,8 @@ ordinary top-level statements, and returns with `RTS`.
 The first supported path imports `bios_calls.wl` and calls `display_text` with a literal `str` or
 `c8` and byte coordinates. String literals are emitted in ROM as a one-byte length followed by
 F012 selector bytes. The descriptor for a single character is initialized in allocated RAM.
-Function parameters use static slots that the allocator can share between functions that cannot be
-active together; string, array, tile, and glyph parameters receive pointers to the caller's data.
+Function parameters and temporaries use static slots that the allocator can share between functions
+that cannot be active together; string, array, tile, and glyph parameters receive pointers to the caller's data.
 Passing a tile or glyph therefore uses a two-byte parameter slot; assigning through one temporarily
 uses 16 or eight stack bytes, respectively. See the [allocation and interrupt
 convention](MEMORY_ALLOCATION.md) for address-taking and inline-assembly restrictions.
@@ -93,11 +93,13 @@ Address-taken scalar constants, constant tiles and glyphs, and referenced consta
 once in ROM, with
 16-bit values in little-endian order; value-only scalar constants are inlined. Positioned glyphs are emitted at their F012 slots even when
 their names are not otherwise referenced. Constant arrays use
-the same one-byte element-count prefix as mutable arrays and require constant element expressions. Named collection initialization allocates the source capacity and copies its live length and elements. Constant collection aliases require constant sources. Whole-collection assignment copies the live length and elements when the compiler can prove the source capacity fits the named destination. Collection parameters have unknown capacity and cannot be used for whole-collection copies. A copy uses one byte of compiler scratch; direct length writes must preserve the allocated capacity.
+the same one-byte element-count prefix as mutable arrays and require constant element expressions. Named collection initialization allocates the source capacity and copies its live length and elements. Constant collection aliases require constant sources. Whole-collection assignment copies the live length and elements when the compiler can prove the source capacity fits the named destination. Collection parameters have unknown capacity and cannot be used for ordinary whole-collection copies; explicit conversions use the bound described below. A copy uses one byte of compiler scratch; direct length writes must preserve the allocated capacity.
 String and 8-bit array conversions copy their length and elements; Boolean elements are normalized.
-Named destinations receive the conversion directly. Other uses reserve a separate temporary, with
-255-element capacity for a source parameter whose capacity is unknown. Constant conversions are
-emitted in ROM.
+Named destinations receive the conversion directly. Other uses reserve a separate temporary. A
+source parameter uses the largest array declaration or string literal in the complete source as its
+capacity bound; opaque assembly that could introduce or replace a collection pointer restores the
+255-element bound. Direct length writes must stay within the collection's actual capacity.
+Constant conversions are emitted in ROM.
 Tile and glyph elements are stored inline; their indexed addresses may be passed to graphic
 parameters. Assignment to an indexed graphic uses a 16-byte compiler scratch area to preserve the
 source while copying, and each index expression is evaluated once. Inline assembly is not

@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 try:
-	from .allocator import Allocator, SIZES
+	from .allocator import Allocator, SIZES, collection_limit
 	from .parser import parse_file
 	from .semantic import SemanticError, canonical
 	from .typecheck import analyze_tree
@@ -17,7 +17,7 @@ try:
 	from .assembly_optimizer import optimize_assembly
 	from .font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
 except ImportError:
-	from allocator import Allocator, SIZES
+	from allocator import Allocator, SIZES, collection_limit
 	from parser import parse_file
 	from semantic import SemanticError, canonical
 	from typecheck import analyze_tree
@@ -51,9 +51,10 @@ class CodegenError(SemanticError):
 
 class Generator:
 	def __init__(self, tree):
+		max_collection_length = collection_limit(tree)
 		tree = optimize(tree)
 		self.tree = tree
-		allocator = Allocator()
+		allocator = Allocator(max_collection_length)
 		entries = allocator.allocate(tree)
 		self.allocator = allocator
 		self.addresses = {e['symbol']: e['address'] for e in entries}
@@ -92,7 +93,7 @@ class Generator:
 				if value.get('kind') == 'declaration' and value.get('constant'): return
 				if value.get('collection_conversion') and not direct:
 					source = self.symbols[value['value']['symbol']]
-					capacity = 255 if source['symbol'] in allocator.parameter_functions else allocator.size(source) - 1
+					capacity = allocator.max_collection_length if source['symbol'] in allocator.parameter_functions else allocator.size(source) - 1
 					entry = {'name': 'collection conversion', 'symbol': 'collection_conversion_' + str(len(self.collection_conversions)), 'modifiers': [], 'location': value['location']}
 					address = allocator.place(entry, capacity + 1, 'internal')['address']
 					self.collection_conversions[id(value)] = (address, capacity)
@@ -150,7 +151,6 @@ class Generator:
 		self.font_positions = positioned_glyphs(tree)
 		self.constant_labels = {decl['symbol']: 'wl_font_' + decl['symbol'] for _, decl in self.font_positions}
 		self.serial = 0
-		self.locals = {}
 		self.return_label = None
 		self.return_type = None
 
@@ -213,7 +213,7 @@ class Generator:
 	def collection_capacity(self, node):
 		if node.get('collection_conversion'):
 			source = self.symbols[node['value']['symbol']]
-			return 255 if source['symbol'] in self.allocator.parameter_functions else self.allocator.size(source) - 1
+			return self.allocator.max_collection_length if source['symbol'] in self.allocator.parameter_functions else self.allocator.size(source) - 1
 		if node['kind'] == 'literal' and node.get('type') == 'string': return len(node['value'])
 		if node['kind'] not in ('name', 'declaration'): self.fail(node, 'collection assignment requires a named value or string literal')
 		decl = self.symbols[node['symbol']]
@@ -928,6 +928,7 @@ class Generator:
 		self.fail(node, f"inline assembly constant '{decl['name']}' must be numeric or character")
 
 	def assembly(self, node):
+		bindings = {name: self.symbols[symbol] for name, symbol in node.get('bindings', {}).items() if symbol in self.symbols}
 		for line in node['body'].splitlines():
 			quote = None
 			escaped = False
@@ -953,7 +954,7 @@ class Generator:
 			def replace_byte(match):
 				if match.group(1) is None: return match.group(0)
 				name, part = match.group(1), match.group(2).lower()
-				decl = self.locals.get(name.lower())
+				decl = bindings.get(name.lower())
 				if decl is None: self.fail(node, f"unknown byte accessor value '{name}' in inline assembly")
 				if canonical(decl['type']) not in ('u16', 's16', 'p16'):
 					self.fail(node, 'lo and hi require a 16-bit value')
@@ -969,7 +970,7 @@ class Generator:
 					return name
 				if name.lower() in ('x', 'y') and operands[:match.start()].rstrip().endswith(','):
 					return name
-				decl = self.locals.get(name.lower())
+				decl = bindings.get(name.lower())
 				if decl is None: return name
 				if decl.get('constant'):
 					return self.assembly_constant(decl, node)
@@ -1233,12 +1234,7 @@ class Generator:
 				self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y', f'\tsta ${iterator + byte:04X}')
 			self.emit('\tclc', f'\tlda ${state:04X}', f'\tadc #${size:02X}', f'\tsta ${state:04X}',
 				f'\tlda ${state + 1:04X}', '\tadc #$00', f'\tsta ${state + 1:04X}', f'\tinc ${state + 3:04X}')
-		key = node['iterator'].lower()
-		previous = self.locals.get(key)
-		self.locals[key] = self.symbols[node['iterator_symbol']]
 		for child in node['body']: self.statement(child)
-		if previous is None: del self.locals[key]
-		else: self.locals[key] = previous
 		if iterable['kind'] == 'range':
 			self.emit(f'\tinc ${iterator:04X}', f'\tbne {start}_continue', f'\tjmp {end}', start + '_continue:')
 		self.emit(f'\tjmp {start}', end + ':')
@@ -1377,23 +1373,12 @@ class Generator:
 
 	def generate(self, optimize_assembly_output=True, reserve_full_font_space=False):
 		functions = [n for n in self.tree['body'] if n['kind'] == 'function']
-		globals_by_name = {n['name'].lower(): n for n in self.tree['body'] if n['kind'] == 'declaration'}
 		self.parameters = [p for f in functions for p in f['parameters']]
-		self.locals = dict(globals_by_name)
 		self.emit('; Generated by WhizLang; requires a ca65 CODE segment.', '.setcpu "6502"', '.segment "CODE"', '.export wl_entry', 'wl_entry:', '\tcld')
 		for node in self.tree['body']:
 			if node['kind'] != 'function': self.statement(node)
 		self.emit('\trts')
 		for function in functions:
-			self.locals = dict(globals_by_name)
-			for param in function['parameters']: self.locals[param['name'].lower()] = param
-			def locals_in(value):
-				if isinstance(value, dict):
-					if value.get('kind') == 'declaration': self.locals[value['name'].lower()] = value
-					for child in value.values(): locals_in(child)
-				elif isinstance(value, list):
-					for child in value: locals_in(child)
-			locals_in(function['body'])
 			self.return_label = self.label('return')
 			self.return_type = canonical(function['return_type'] or 'void')
 			self.emit(f"wl_fn_{function['symbol']}:")

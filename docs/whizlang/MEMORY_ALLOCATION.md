@@ -76,24 +76,27 @@ declarations first, then uses remaining zero page for other variables
 when they fit, followed by general RAM.
 Each object must fit contiguously within one candidate range. It sizes primitive values and tiles
 directly, arrays from their initializer plus one length byte, and strings from their literal length plus the prefix. It reports a source location when a
-size cannot be determined or a suitable contiguous block is unavailable. No temporary storage is
-reused except for same-named temporary declarations, which share storage as specified by the
-language; those declarations must have equal sizes. Range and literal-list iterators receive one byte each; collection iterators occupy the element size.
+size cannot be determined or a suitable contiguous block is unavailable. Top-level temporaries
+receive separate storage. Function-local temporary slots may be shared according to the call graph,
+as described below; their names do not determine allocation. Range and literal-list iterators
+receive one byte each; collection iterators occupy the element size.
 
 Referenced scalar parameters use static slots, while referenced `str`, `arr`, `tile`,
 and `glyph` parameters use two-byte address slots. Unused parameters require no slots, though their arguments
-are still evaluated. Parameters belonging to different functions may overlap when the resolved call graph
-shows neither function can run while the other is active. Parameters of the same function and of
-caller/callee pairs, including indirect calls, never overlap. The map identifies a parameter's
-function by symbol and includes `shared_with` when its bytes overlap a previously allocated
-parameter. Parameters whose addresses are taken remain exclusive for the program's lifetime.
+are still evaluated. Parameter and temporary slots belonging to different functions may overlap
+when the resolved call graph shows neither function can run while the other is active. Slots of
+the same function and of caller/callee pairs, including indirect calls, never overlap. The map
+identifies the function by symbol and includes `shared_with` when bytes overlap a previously
+allocated reusable slot. Slots whose addresses are taken remain exclusive for the program's lifetime.
+A temporary collection or graphic passed by reference also remains exclusive because its address
+may escape through the callee.
 
 Inline assembly is opaque to WhizLang call analysis. An unrecognized assembly control transfer,
 macro, or directive in a function makes that function conservatively conflict with every function;
 its callers also conflict with every function. Such a construct at top level disables parameter
-sharing. Direct calls to the documented BIOS service entries and branches or jumps to labels in the
+sharing for parameters and temporaries. Direct calls to the documented BIOS service entries and branches or jumps to labels in the
 same assembly block do not introduce unknown WhizLang calls. Immediate assembly expressions that
-reference a parameter make its slot exclusive. Assembly must not access unrelated compiler-allocated
+reference a parameter or temporary make its slot exclusive. Assembly must not access unrelated compiler-allocated
 slots by hard-coded address, must balance the stack, and must not alter control flow in ways hidden
 from this analysis. The interrupt convention above continues to prohibit uncoordinated
 reentry and requires callbacks to preserve interrupted workspace.

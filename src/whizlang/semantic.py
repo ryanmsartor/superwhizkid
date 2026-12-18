@@ -165,6 +165,10 @@ class Resolver:
 				for parameter in node['parameters']:
 					self.declare(params, parameter, 'parameter')
 				self.resolve_block(node['body'], scopes + [params])
+			elif kind == 'asm':
+				bindings = dict(self.globals)
+				for scope in scopes: bindings.update(scope)
+				node['bindings'] = {name: decl['symbol'] for name, decl in bindings.items()}
 			elif kind in ('assignment', 'update'):
 				self.expression(node['target'], scopes)
 				if kind == 'assignment': self.expression(node['value'], scopes)
