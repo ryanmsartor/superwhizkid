@@ -10,6 +10,7 @@ const u16 IRQ_COUNTER_ADDRESS = $00B
 const u8 MAX_TEXT_LENGTH = 32
 arr c8 _glyph_descriptor = [0]
 
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; $F000 - draw_bios_logo()
 
@@ -26,6 +27,7 @@ func void draw_bios_logo():
         jsr $F000
     )
 endfunc
+
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; $F003, $F006, $F009 - wait_n_irqs()
@@ -62,6 +64,31 @@ func void wait_n_irqs( u8 count ):
         fi
     done
 endfunc
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; F00C - clear_scrollable_area()
+
+func void clear_scrollable_area():
+    asm(
+        lda $015
+        and %10111111 ; clear bit 6
+        sta $015
+        jsr $F00C
+    )
+endfunc
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; F00F
+
+;( Presently unimplemented. This BIOS call clears a fixed 
+    25-row by 31-column area of plane 0 of the framebuffer,
+    but this area is outside both the scrollable area and
+    the fixed window. It only partly overlaps the "special"
+    window modes too, which are unused in any known software
+    anyhow. I'm not convinced yet that this would ever be
+    useful to implement in WL. )
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; $F012 - display_text()
@@ -111,6 +138,7 @@ func void display_text( c8 character,
     _glyph_descriptor[0] = character
     _draw_glyph_run(@_glyph_descriptor, dest_x, dest_y)
 endfunc
+
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; F015 - draw_tile(), draw_sprite(), draw_bitmap()
@@ -185,3 +213,43 @@ func void draw_bitmap( bitmap graphic,
     _two_plane_bitmap_copy(start_x, start_y, graphic[width], graphic[height],
                            @graphic + 2, @graphic + 2 + plane_bytes)
 endfunc
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; F018
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; F01B
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; F01E
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; F021
+
+
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; F024
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; F027
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; F02A
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; F02D
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; F030
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; F033
+
+
