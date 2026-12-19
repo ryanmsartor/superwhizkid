@@ -2,14 +2,54 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 import unittest
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
 
 from src.whizlang.graphics_bank import GraphicsBank
 from src.whizlang.codegen import CodegenError, Generator, generate
 from src.whizlang.typecheck import analyze
 from src.whizlang.semantic import SemanticError
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 class GraphicsBankTests(unittest.TestCase):
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_dynamic_selectors_and_index_side_effects_at_runtime(self):
+		rows = ' '.join(['................'] * 16)
+		source = f'''const sprite image = [{rows}]
+const arr sprite images = [image image]
+u8 counter = 0
+func u8 next_index():
+ counter += 1
+ return 1
+endfunc
+u8 choice = images[next_index()][sel]
+u16 plane = images[next_index()][p0]
+asm(
+ lda choice
+ sta $00B
+ jsr $F009
+ lda counter
+ sta $00B
+ jsr $F009
+ lda plane
+)
+'''
+		tree, _ = analyze(source)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'program.s').write_text(generate(tree))
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+			subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+			self.assertEqual(result.stdout.splitlines(), ['wait counter=4', 'wait counter=2'])
 	def test_constant_array_elements_can_be_banked(self):
 		rows = ' '.join(['11111111'] * 8)
 		source = f'''const tile icon = [{rows}]
@@ -27,14 +67,33 @@ asm(
 		self.assertIn('\t.byte $03, $00, $01, $00', assembly)
 		self.assertIn('lda #<wl_graphics_plane_0', assembly)
 
-	def test_bank_array_index_must_be_constant_and_in_bounds(self):
+	def test_bank_array_literal_index_must_be_in_bounds(self):
 		rows = ' '.join(['11111111'] * 8)
 		prefix = f'const tile icon = [{rows}]\nconst arr tile icons = [icon]\n'
-		with self.assertRaisesRegex(SemanticError, 'index must be a literal'):
-			analyze(prefix + 'u8 i = 0\nu8 result = icons[i][sel]\n')
 		tree, _ = analyze(prefix + 'u8 result = icons[1][sel]\nasm(\n lda result\n)\n')
 		with self.assertRaisesRegex(CodegenError, 'index is out of bounds'):
 			generate(tree)
+
+	def test_dynamic_sprite_array_uses_contiguous_slots(self):
+		rows = ' '.join(['................'] * 16)
+		source = f'''const sprite image = [{rows}]
+const arr sprite images = [image image]
+u8 index = 1
+u8 dynamic = images[index][sel]
+u8 fixed = images[1][sel]
+u16 basezero = images[index][p0]
+asm(
+ lda dynamic
+ lda fixed
+ lda basezero
+)
+'''
+		tree, _ = analyze(source)
+		generator = Generator(tree)
+		assembly = generator.generate(optimize_assembly_output=False)
+		self.assertIn('\tasl a\n\tasl a', assembly)
+		self.assertIn('\tlda #$04', assembly)
+		self.assertEqual(len(generator.graphics_bank.planes[0]), 64)
 	def test_selectors_are_constant_expressions_for_map_arrays(self):
 		rows = ' '.join(['11111111'] * 8)
 		source = f'''const tile first = [{rows}]

@@ -360,7 +360,8 @@ class TypeChecker:
 			if node.get('access') in ('selector', 'plane_zero', 'plane_one'):
 				image = node['base']
 				if image['kind'] == 'index' and image['base']['kind'] == 'name' and image.get('access') is None:
-					if image['index']['kind'] != 'literal': self.fail(node, 'graphics bank array index must be a literal')
+					if image['index'].get('inferred_type') not in ('u8', 's8', 'p8', 'c8', 'b8', 'f8', 'integer'):
+						self.fail(node, 'graphics bank array index must be an 8-bit value')
 					decl = self.symbols[image['base']['symbol']]
 				elif image['kind'] == 'name': decl = self.symbols[image['symbol']]
 				else: self.fail(node, 'graphics bank access requires a named image or constant array element')
