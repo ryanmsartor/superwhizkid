@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.whizlang.codegen import generate
+from src.whizlang.codegen import CodegenError, generate
 from src.whizlang.parser import parse, parse_file
 from src.whizlang.semantic import SemanticError
 from src.whizlang.typecheck import analyze_tree
@@ -155,6 +155,68 @@ report(calls)
 				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
 					[0xff, 0x34, 0x12, 0xff, 0x34, 0x12, 0xff, 0x21, 0x43, 0x65,
 					 0x21, 0x43, 0x65, 1, 1, 0, 6])
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_add_subtract_expressions_on_cpu(self):
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			source = root / 'main.wl'
+			source.write_text('''import bios_calls
+func void report(u8 value):
+ asm(
+  lda value
+  sta $00B
+  jsr $F009
+ )
+endfunc
+func void report_bcd(bcd24 value):
+ report(value[lo])
+ report(value[mid])
+ report(value[hi])
+endfunc
+bcd24 four = 1234FF
+bcd24 ordinary = 999999
+bcd24 small = 10
+bcd24 zero = 0
+const bcd24 const_seed = 100
+const bcd24 const_sum = const_seed + 23
+report_bcd(four + 1)
+report_bcd(four - 1)
+report_bcd(1234FF + 1)
+report_bcd(ordinary + 1)
+report_bcd(zero - 1)
+report_bcd(four + ordinary)
+report_bcd(small + four)
+report_bcd(const_sum)
+bcd24 assigned = four + 1
+report_bcd(assigned)
+''')
+			tree, _ = analyze_tree(parse_file(source))
+			runner = root / 'runner'
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			config = root / 'link.cfg'
+			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for optimize in (True, False):
+				assembly, obj, rom = root / 'program.s', root / 'program.o', root / 'program.bin'
+				assembly.write_text(generate(tree, optimize_assembly_output=optimize))
+				subprocess.run(['ca65', str(assembly), '-o', str(obj)], check=True)
+				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
+				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
+				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
+					[0xff, 0x35, 0x12, 0xff, 0x33, 0x12, 0xff, 0x35, 0x12,
+					 0, 0, 0, 0x99, 0x99, 0x99, 0xff, 0x33, 0x12, 0x44, 0x12, 0,
+					 0x23, 0x01, 0,
+					 0xff, 0x35, 0x12])
+
+	def test_constant_arithmetic_overflow_is_rejected(self):
+		for source in (
+			'const bcd24 seed = 999999\nconst bcd24 overflow = seed + 1\nbcd24 value = overflow\nasm(lda value)\n',
+			'const bcd24 seed = 0\nconst bcd24 underflow = seed - 1\nbcd24 value = underflow\nasm(lda value)\n'):
+			with self.subTest(source=source), self.assertRaises(CodegenError):
+				tree, _ = analyze_tree(parse(source))
+				generate(tree)
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_comparisons_on_cpu(self):

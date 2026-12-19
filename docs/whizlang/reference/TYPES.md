@@ -88,13 +88,16 @@ most-to-least significant order.
 
 Each nibble must be a decimal digit, except that the least significant byte may be `$FF`.
 This suffix is preserved by arithmetic; the other two bytes represent a four-digit value.
-The right operand of arithmetic contributes its numeric value, ignoring its own suffix.
-Results wrap modulo 1000000 normally or modulo 10000 when the destination has a suffix.
-Out-of-range integer and invalid packed-byte initializers are errors. Runtime operations
-wrap; compile-time arithmetic expressions are not supported for this type yet.
+The right operand contributes its numeric value, ignoring its own suffix. `+` and `-` are
+available as expressions with a `bcd24` value or BCD literal on the left, and as `+=`, `-=`,
+`++`, and `--` updates on named variables. Results wrap modulo 1000000 normally or modulo
+10000 when the left value has a suffix. Out-of-range integer and invalid packed-byte
+initializers are errors. Constant `bcd24` addition and subtraction report overflow or
+underflow; runtime operations wrap. Multiplication, division, and remainder are not supported.
 
-The initial implementation supports named variables and constants, copying, `+=`, `-=`,
-`++`, and `--`, with a named `bcd24` or nonnegative integer literal as the right operand.
+The initial implementation supports named variables and constants, copying, `+` and `-`
+expressions, and `+=`, `-=`, `++`, and `--` updates, with a named `bcd24` or nonnegative
+integer literal as the right operand for updates.
 Parameters and arrays are supported. Same-type `bcd24` values support `==`, `!=`, `<`, `>`,
 `<=`, and `>=` comparisons. These compare represented numeric values, so a four-digit value
 using the `$FF` suffix compares numerically with an ordinary six-digit value. Functions can

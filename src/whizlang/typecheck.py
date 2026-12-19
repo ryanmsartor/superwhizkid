@@ -182,10 +182,13 @@ class TypeChecker:
 		elif kind == 'binary':
 			left = self.expr(node['left'])
 			right = self.expr(node['right'])
-			if left[0] == 'bcd24' or right[0] == 'bcd24':
-				if node['operator'] not in ('==', '!=', '<>', '<', '>', '<=', '>=') or left[0] != 'bcd24' or right[0] != 'bcd24':
-					self.fail(node, 'bcd24 supports same-type comparisons')
-				result = ('b8', None)
+			if left[0] in ('bcd24', 'bcd_literal') or right[0] in ('bcd24', 'bcd_literal'):
+				if node['operator'] in ('==', '!=', '<>', '<', '>', '<=', '>=') and left[0] == right[0] == 'bcd24':
+					result = ('b8', None)
+				elif node['operator'] in ('+', '-') and left[0] in ('bcd24', 'bcd_literal') and right[0] in ('bcd24', 'integer', 'bcd_literal'):
+					result = ('bcd24', None)
+				else:
+					self.fail(node, 'bcd24 supports same-type comparisons and left-hand addition or subtraction')
 			else:
 				if left[0] not in NUMERIC | {'integer', 'fixed_literal'} or right[0] not in NUMERIC | {'integer', 'fixed_literal'}:
 					self.fail(node, 'operator requires numeric operands')
@@ -274,7 +277,8 @@ class TypeChecker:
 					self.require(target, value, node['value'])
 					if target[0] == 'bcd24':
 						if node['target']['kind'] == 'index': self.fail(node['target'], 'indexed bcd24 assignment is not supported yet')
-						if node['target']['kind'] != 'name' or node['operator'] not in ('=', '+=', '-=') or node['value']['kind'] not in ('name', 'literal', 'binary'):
+						allowed_values = ('name', 'literal', 'binary') if node['operator'] == '=' else ('name', 'literal')
+						if node['target']['kind'] != 'name' or node['operator'] not in ('=', '+=', '-=') or node['value']['kind'] not in allowed_values:
 							self.fail(node, 'bcd24 supports named assignments and += or -= with a name or integer literal')
 					elif node['operator'] != '=' and target[0] not in NUMERIC | {'bcd24'}: self.fail(node, 'arithmetic assignment requires numeric target')
 				elif target[0] not in NUMERIC | {'bcd24'}: self.fail(node, 'increment and decrement require numeric target')

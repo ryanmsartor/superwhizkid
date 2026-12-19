@@ -479,7 +479,11 @@ class Generator:
 				self.index_pointer(node)
 				self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y')
 		elif kind == 'binary':
-			if node.get('inferred_type') in ('u16', 's16', 'p16'):
+			if node.get('inferred_type') == 'bcd24':
+				self.bcd_load_registers(node)
+				if byte == 1: self.emit('\ttxa')
+				elif byte == 2: self.emit('\ttya')
+			elif node.get('inferred_type') in ('u16', 's16', 'p16'):
 				self.load_word(node, node['inferred_type'])
 				if byte: self.emit('\ttxa')
 			elif byte == 0: self.binary(node)
@@ -586,7 +590,7 @@ class Generator:
 	def truth(self, value):
 		"""Load zero for false and a nonzero value for true, considering both word bytes."""
 		if value.get('inferred_type') == 'bcd24':
-			if value.get('kind') == 'call':
+			if value.get('kind') in ('call', 'binary'):
 				self.bcd_load_registers(value)
 				self.emit(f'\tsta ${self.scratch:02X}', '\ttxa', f'\tora ${self.scratch:02X}',
 					f'\tsta ${self.scratch:02X}', '\ttya', f'\tora ${self.scratch:02X}')
@@ -997,7 +1001,8 @@ class Generator:
 			base = self.bcd_numeric_bytes(left[1:] if suffix else left)
 			result = base + right if value['operator'] == '+' else base - right
 			modulus = 10000 if suffix else 1000000
-			result %= modulus
+			if not 0 <= result < modulus:
+				self.fail(value, 'bcd24 constant arithmetic overflows or underflows its range')
 			return ([0xFF] + self.bcd_encode(result, 2)) if suffix else self.bcd_encode(result, 3)
 		self.fail(value, 'bcd24 constant expression requires constant operands')
 
@@ -1023,8 +1028,8 @@ class Generator:
 
 	def bcd_copy(self, target, value):
 		address = self.address(target)
-		if value.get('kind') == 'call':
-			self.call(value)
+		if value.get('kind') in ('call', 'binary'):
+			self.bcd_load_registers(value)
 			self.emit(f'\tsta ${address:04X}', f'\tstx ${address + 1:04X}', f'\tsty ${address + 2:04X}')
 			return
 		for i, source in enumerate(self.bcd_operand(value)):
@@ -1034,6 +1039,9 @@ class Generator:
 		"""Load bcd24 into A (low), X (middle), and Y (high)."""
 		if value.get('kind') == 'call':
 			self.call(value)
+			return
+		if value.get('kind') == 'binary' and value.get('operator') in ('+', '-'):
+			self.bcd_arithmetic_expression(value)
 			return
 		if value.get('kind') == 'literal':
 			data = self.bcd_bytes(value)
@@ -1045,6 +1053,28 @@ class Generator:
 		self.emit('\ttax')
 		self.load(value, 2)
 		self.emit('\ttay', '\tpla')
+
+	def bcd_arithmetic_expression(self, node):
+		"""Evaluate bcd24 addition or subtraction into A (low), X (middle), Y (high)."""
+		a, b = self.arithmetic, self.arithmetic + 4
+		self.bcd_load_registers(node['left'])
+		self.emit(f'\tsta ${a:04X}', f'\tstx ${a + 1:04X}', f'\tsty ${a + 2:04X}')
+		self.bcd_load_registers(node['right'])
+		self.emit(f'\tsta ${b:04X}', f'\tstx ${b + 1:04X}', f'\tsty ${b + 2:04X}')
+		ordinary, ready = self.label('bcd_expression_rhs_normal'), self.label('bcd_expression_rhs_ready')
+		self.emit(f'\tlda ${b:04X}', '\tcmp #$FF', f'\tbne {ordinary}',
+			f'\tlda ${b + 1:04X}', f'\tsta ${b:04X}', f'\tlda ${b + 2:04X}',
+			f'\tsta ${b + 1:04X}', '\tlda #$00', f'\tsta ${b + 2:04X}',
+			f'\tjmp {ready}', ordinary + ':', ready + ':')
+		four, done = self.label('bcd_expression_four'), self.label('bcd_expression_done')
+		self.emit(f'\tlda ${a:04X}', '\tcmp #$FF', f'\tbeq {four}', '\tsed',
+			'\tclc' if node['operator'] == '+' else '\tsec')
+		instruction = 'adc' if node['operator'] == '+' else 'sbc'
+		for i in range(3): self.emit(f'\tlda ${a + i:04X}', f'\t{instruction} ${b + i:04X}', f'\tsta ${a + i:04X}')
+		self.emit('\tcld', f'\tjmp {done}', four + ':', '\tsed',
+			'\tclc' if node['operator'] == '+' else '\tsec')
+		for i in range(2): self.emit(f'\tlda ${a + i + 1:04X}', f'\t{instruction} ${b + i:04X}', f'\tsta ${a + i + 1:04X}')
+		self.emit('\tcld', done + ':', f'\tlda ${a:04X}', f'\tldx ${a + 1:04X}', f'\tldy ${a + 2:04X}')
 
 	def bcd_compound(self, node):
 		target, value = node['target'], node['value']
