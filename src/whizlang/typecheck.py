@@ -74,6 +74,7 @@ class TypeChecker:
 		return (kind, canonical(decl['element_type']) if decl.get('element_type') else None)
 
 	def compatible(self, target, source, node, warn=True):
+		if target[0] == 'bcd24' and node.get('kind') == 'unary' and node.get('operator') == '-': return False
 		if source == target: return True
 		if target[0] == 'bcd24' and source[0] in ('integer', 'bcd_literal'):
 			return bcd_literal_bytes(node) is not None
@@ -247,7 +248,6 @@ class TypeChecker:
 		for node in body:
 			kind = node['kind']
 			if kind == 'declaration':
-				if canonical(node['type']) == 'arr' and canonical(node.get('element_type') or '') == 'bcd24': self.fail(node, 'bcd24 arrays are not supported yet')
 				if canonical(node['type']) == 'bitmap' and (not node.get('value') or node['value']['kind'] not in ('bitmap', 'name')):
 					self.fail(node, 'bitmap requires a bitmap literal or a named bitmap with known dimensions')
 				self.initializer(node)
@@ -269,9 +269,10 @@ class TypeChecker:
 					value = self.expr(node['value'])
 					self.require(target, value, node['value'])
 					if target[0] == 'bcd24':
-						if node['target']['kind'] != 'name' or node['operator'] not in ('=', '+=', '-=') or node['value']['kind'] not in ('name', 'literal'):
+						if node['target']['kind'] == 'index': self.fail(node['target'], 'indexed bcd24 assignment is not supported yet')
+						if node['target']['kind'] != 'name' or node['operator'] not in ('=', '+=', '-=') or node['value']['kind'] not in ('name', 'literal', 'binary'):
 							self.fail(node, 'bcd24 supports named assignments and += or -= with a name or integer literal')
-					elif node['operator'] != '=' and target[0] not in NUMERIC: self.fail(node, 'arithmetic assignment requires numeric target')
+					elif node['operator'] != '=' and target[0] not in NUMERIC | {'bcd24'}: self.fail(node, 'arithmetic assignment requires numeric target')
 				elif target[0] not in NUMERIC | {'bcd24'}: self.fail(node, 'increment and decrement require numeric target')
 			elif kind == 'expression_statement': self.expr(node['expression'])
 			elif kind == 'return':
@@ -283,11 +284,11 @@ class TypeChecker:
 					self.require(return_type, self.expr(node['value']), node['value'])
 			elif kind == 'if':
 				for branch in node['branches']:
-					if self.expr(branch['condition'])[0] == 'bcd24': self.fail(branch['condition'], 'bcd24 conditions are not supported yet')
+					self.expr(branch['condition'])
 					self.block(branch['body'], return_type)
 				if node['else'] is not None: self.block(node['else'], return_type)
 			elif kind == 'while':
-				if self.expr(node['condition'])[0] == 'bcd24': self.fail(node['condition'], 'bcd24 conditions are not supported yet')
+				self.expr(node['condition'])
 				self.block(node['body'], return_type)
 			elif kind == 'for':
 				iteration = node['iterable']
@@ -296,7 +297,6 @@ class TypeChecker:
 					iterator_type = 'u8'
 				else:
 					collection_type = self.expr(iteration)
-					if collection_type[0] == 'bcd24': self.fail(iteration, 'bcd24 iteration is not supported yet')
 					iterator_type = collection_type[1] if collection_type[0] == 'arr' else 'c8' if collection_type[0] == 'str' else 'u8'
 				node['iterator_type'] = iterator_type
 				self.symbols[node['iterator_symbol']]['type'] = iterator_type

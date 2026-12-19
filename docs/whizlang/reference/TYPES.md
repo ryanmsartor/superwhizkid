@@ -95,8 +95,8 @@ wrap; compile-time arithmetic expressions are not supported for this type yet.
 
 The initial implementation supports named variables and constants, copying, `+=`, `-=`,
 `++`, and `--`, with a named `bcd24` or nonnegative integer literal as the right operand.
-Parameters, return values, arrays, comparisons, conversions, and general arithmetic
-expressions are not implemented yet. `@score` provides the address of the low byte;
+Parameters and arrays are supported. Return values, comparisons, conversions, and general arithmetic
+expressions are not implemented yet. Negative values are rejected because `bcd24` is unsigned. `@score` provides the address of the low byte;
 `score[lo]`, `score[mid]`, and `score[hi]` expose the three raw bytes. See
 [bcd24 byte accessors](../WHIZLANG.md#bcd24-byte-accessors) for usage and restrictions.
 Arithmetic temporarily enables decimal mode and restores binary mode afterward. WL IRQ

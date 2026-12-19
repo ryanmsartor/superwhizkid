@@ -927,16 +927,42 @@ class Generator:
 			return data
 		finally: active.remove(decl['symbol'])
 
-	def bcd_bytes(self, value):
+	def bcd_bytes(self, value, active=None):
+		active = set() if active is None else active
 		if value['kind'] == 'list': return [item['value'] for item in reversed(value['items'])]
 		if value['kind'] == 'literal':
 			data = bcd_literal_bytes(value)
 			if data is None: self.fail(value, 'invalid bcd24 literal')
 			return data
+		if value['kind'] == 'unary' and value.get('operator') == '-': self.fail(value, 'bcd24 is unsigned; negative values are invalid')
 		if value['kind'] == 'name':
 			decl = self.symbols[value['symbol']]
-			if decl.get('constant') and decl.get('value'): return self.bcd_bytes(decl['value'])
-		self.fail(value, 'bcd24 constant requires a literal initializer')
+			if decl.get('constant') and decl.get('value'):
+				if decl['symbol'] in active: self.fail(value, f"circular constant '{decl['name']}'")
+				active.add(decl['symbol'])
+				try: return self.bcd_bytes(decl['value'], active)
+				finally: active.remove(decl['symbol'])
+		if value['kind'] == 'binary' and value.get('operator') in ('+', '-'):
+			left = self.bcd_bytes(value['left'], active)
+			right = self.bcd_numeric(value['right'], active)
+			suffix = left[0] == 0xFF
+			base = self.bcd_numeric_bytes(left[1:] if suffix else left)
+			result = base + right if value['operator'] == '+' else base - right
+			modulus = 10000 if suffix else 1000000
+			result %= modulus
+			return ([0xFF] + self.bcd_encode(result, 2)) if suffix else self.bcd_encode(result, 3)
+		self.fail(value, 'bcd24 constant expression requires constant operands')
+
+	def bcd_numeric_bytes(self, data):
+		return sum(((byte >> 4) * 10 + (byte & 15)) * (100 ** index) for index, byte in enumerate(data))
+
+	def bcd_encode(self, number, pairs):
+		return [(((number // (100 ** i) // 10) % 10) << 4) | ((number // (100 ** i)) % 10) for i in range(pairs)]
+
+	def bcd_numeric(self, value, active=None):
+		if value.get('kind') == 'literal': return self.bcd_numeric_bytes(self.bcd_bytes(value, active))
+		data = self.bcd_bytes(value, active)
+		return self.bcd_numeric_bytes(data[1:] if data[0] == 0xFF else data)
 
 	def bcd_operand(self, value):
 		if value['kind'] == 'literal': return [f'#${byte:02X}' for byte in self.bcd_bytes(value)]
@@ -1617,7 +1643,7 @@ class Generator:
 					for offset, item in enumerate(self.graphic_bytes(value, node, decl_type)):
 						self.emit(f'\tlda #${item:02X}', f'\tsta ${self.address(node) + offset:04X}')
 				else: self.copy_graphic(value, self.address(node), decl_type)
-			elif decl_type == 'arr' and value['kind'] == 'list' and canonical(node['element_type']) in ('u8', 's8', 'c8', 'b8', 'p8', 'f8', 'u16', 's16', 'p16', 'tile', 'glyph', 'sprite'):
+			elif decl_type == 'arr' and value['kind'] == 'list' and canonical(node['element_type']) in ('u8', 's8', 'c8', 'b8', 'p8', 'f8', 'u16', 's16', 'p16', 'bcd24', 'tile', 'glyph', 'sprite'):
 				element_type = canonical(node['element_type'])
 				size = SIZES[element_type]
 				self.emit(f'\tlda #${len(value["items"]):02X}', f'\tsta ${self.address(node):04X}')
@@ -1628,6 +1654,11 @@ class Generator:
 							for offset, byte in enumerate(self.graphic_bytes(item, item, element_type)):
 								self.emit(f'\tlda #${byte:02X}', f'\tsta ${address + offset:04X}')
 						else: self.copy_graphic(item, address, element_type)
+						continue
+					if element_type == 'bcd24':
+						address = self.address(node) + 1 + i * size
+						for offset, byte in enumerate(self.bcd_bytes(item)):
+							self.emit(f'\tlda #${byte:02X}', f'\tsta ${address + offset:04X}')
 						continue
 					if size == 2:
 						self.load_word(item, element_type)
@@ -1671,7 +1702,7 @@ class Generator:
 				elif node['target']['kind'] == 'index':
 					self.index_pointer(node['target'], writing=True)
 					self.save_index_pointer()
-					width = 2 if target_type in ('u16', 's16', 'p16') else 1
+					width = SIZES.get(target_type, 1)
 					if width == 2:
 						self.load_word(node['value'], target_type)
 						self.emit(f'\tstx ${self.index_scratch + 1:04X}')
