@@ -8,7 +8,7 @@ python3 src/whizlang/parser.py src/whizlang/examples/example1.wl
 
 The file-based parser parses each file and expands its top-level imports into one program. Imports use
 the standard library directory and the main source file's directory as described in
-[Imports](WHIZLANG.md#imports). The Python `parse(source)` function returns import nodes; use
+[Imports](../WHIZLANG.md#imports). The Python `parse(source)` function returns import nodes; use
 `parse_file(path)` to load dependencies and preserve their source locations.
 
 It handles the constructs used by `example1.wl` and `bios_calls.wl`, including typed arrays,

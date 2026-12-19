@@ -15,7 +15,7 @@ allocator must initialize its data after BIOS boot reaches cartridge entry.
 | `$03C8–$03FF` | 56 | Above the documented `$F027` scratch area. |
 
 Reserve `$0100–$01FF` for the stack and `$0300–$03C7` for `$F027`. Reserve BIOS inputs,
-state, tables, and scratch in low RAM; consult the [runtime API](../bios/BIOS_RUNTIME_API_ANALYSIS.md)
+state, tables, and scratch in low RAM; consult the [runtime API](../../bios/BIOS_RUNTIME_API_ANALYSIS.md)
 for individual services. These ranges are not yet a complete access guarantee.
 
 ## Interrupt convention
@@ -60,7 +60,7 @@ had no link NMIs, does not cover every service input or BIOS path, and does not 
 unlimited stack depth. An NMI callback that fails to preserve Y can cause `$F033` to write beyond
 its normal buffer; the convention above avoids that observed register-clobber case. The full
 access union and the limits of service attribution are recorded in the
-[BIOS RAM access audit](../bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bios-runtime-physical-ram-access-audit-for-whizlang).
+[BIOS RAM access audit](../../bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bios-runtime-physical-ram-access-audit-for-whizlang).
 
 ## First allocator
 

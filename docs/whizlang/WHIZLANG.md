@@ -2,7 +2,6 @@
 
 WhizLang (WL) is a high-level programming language designed specifically for creating games and other applications for the Bit Corporation Gamate.
 
-
 # Character and Number Encodings
 
 All WL source is assumed to be written in ASCII encoding.
@@ -13,88 +12,15 @@ WL keywords and identifiers are case-insensitive and must be separated by whites
 
 ## F012-selector character encoding
 
-WhizLang `c8` values and `str` contents use the one-byte selector encoding below, patterned on a slightly modified
+WhizLang `c8` values and `str` contents use a one-byte selector encoding, patterned on a slightly modified
 version of the character repertoire observed in One Million Whys and the F012 glyph-address matrix in the
 [ROM analysis](../roms/F012_GLYPH_ROM_ANALYSIS.md). A source character is translated to its listed
 F012 selector byte at compile time. These are Gamate character codes, not ASCII byte values. A
 `c8` occupies one byte. A `str` is stored as a one-byte length prefix followed by its encoded
 character bytes.
 
-The rows follow the matrix's glyph-address order. “F012 selector” is the byte used to select the
-glyph, and “Glyph start” is the corresponding address observed in the matrix. `<space>` names the
-space character. Only the characters in this table are currently representable by `c8` and `str`.
-
-| Character | F012 selector | Glyph start |
-| --- | ---: | ---: |
-| `<space>` | `$20` | `$6029` |
-| `0` | `$30` | `$6031` |
-| `1` | `$31` | `$6039` |
-| `2` | `$32` | `$6041` |
-| `3` | `$33` | `$6049` |
-| `4` | `$34` | `$6051` |
-| `5` | `$35` | `$6059` |
-| `6` | `$36` | `$6061` |
-| `7` | `$37` | `$6069` |
-| `8` | `$38` | `$6071` |
-| `9` | `$39` | `$6079` |
-| `A` | `$3A` | `$6081` |
-| `B` | `$3B` | `$6089` |
-| `C` | `$3C` | `$6091` |
-| `D` | `$3D` | `$6099` |
-| `E` | `$3E` | `$60A1` |
-| `F` | `$3F` | `$60A9` |
-| `G` | `$40` | `$60B1` |
-| `H` | `$21` | `$60B9` |
-| `I` | `$22` | `$60C1` |
-| `J` | `$23` | `$60C9` |
-| `K` | `$24` | `$60D1` |
-| `L` | `$25` | `$60D9` |
-| `M` | `$26` | `$60E1` |
-| `N` | `$27` | `$60E9` |
-| `O` | `$28` | `$60F1` |
-| `P` | `$29` | `$60F9` |
-| `Q` | `$2A` | `$6101` |
-| `R` | `$2B` | `$6109` |
-| `S` | `$2C` | `$6111` |
-| `T` | `$2D` | `$6119` |
-| `U` | `$2E` | `$6121` |
-| `V` | `$56` | `$6129` |
-| `W` | `$57` | `$6131` |
-| `X` | `$58` | `$6139` |
-| `Y` | `$59` | `$6141` |
-| `Z` | `$5A` | `$6149` |
-| `a` | `$5B` | `$6151` |
-| `b` | `$5C` | `$6159` |
-| `c` | `$5D` | `$6161` |
-| `d` | `$5E` | `$6169` |
-| `e` | `$5F` | `$6171` |
-| `f` | `$60` | `$6179` |
-| `g` | `$67` | `$6181` |
-| `h` | `$68` | `$6189` |
-| `i` | `$69` | `$6191` |
-| `j` | `$6A` | `$6199` |
-| `k` | `$6B` | `$61A1` |
-| `l` | `$6C` | `$61A9` |
-| `m` | `$6D` | `$61B1` |
-| `n` | `$6E` | `$61B9` |
-| `o` | `$6F` | `$61C1` |
-| `p` | `$70` | `$61C9` |
-| `q` | `$71` | `$61D1` |
-| `r` | `$72` | `$61D9` |
-| `s` | `$73` | `$61E1` |
-| `t` | `$74` | `$61E9` |
-| `u` | `$75` | `$61F1` |
-| `v` | `$76` | `$61F9` |
-| `w` | `$77` | `$6201` |
-| `x` | `$78` | `$6209` |
-| `y` | `$79` | `$6211` |
-| `z` | `$7A` | `$6219` |
-| `@` | `$7B` | `$6221` |
-| `?` | `$7C` | `$6229` |
-| `:` | `$7D` | `$6231` |
-| `,` | `$7E` | `$6239` |
-| `.` | `$7F` | `$6241` |
-| `!` | `$80` | `$6249` |
+Only the characters in the [F012 selector encoding table](reference/CHARACTER_ENCODING.md)
+are currently representable by `c8` and `str`.
 
 For example, `'A'` encodes to `$3A`, and the string `"Hi"` is stored as `$02, $21, $69`: a length
 of two followed by the selectors for `H` and `i`.
@@ -217,49 +143,21 @@ literal. Equally ranked matching types of the same size remain ambiguous.
 
 ### Primitive Types
 
-Primitive values occupy one, two, or three bytes. The 6502 CPU sees their encoded bytes.
+Primitive values occupy one, two, or three bytes. The 6502 CPU only sees their encoded bytes, not their WhizLang types.
 These types are provided by the language as a convenient way for programmers to refer to these values with human-meaningful names.
 
 | Type | Aliases | Size | Description | Range | Example |
 |------|---------|------|-------------|-------|------------|
-| `bcd24` | — | 3 bytes | Six-digit packed decimal, with optional F033 `$FF` suffix | 0 to 999999, or 0 to 9999 with suffix | `bcd24 score = 1234` |
-| `u8` | `byte` | 1 byte | Unsigned 8-bit integer | 0 to 255 | `u8 name = 35` |
-| `s8` | `sbyte` | 1 byte | Signed 8-bit integer | -128 to 127 | `s8 name = -12` |
-| `p8` | `point8` | 1 byte | 4:4-bit fixed point number | 0.00 to 15.9375 | `p8 value = 0.75` |
-| `c8` | `char` | 1 byte | Character encoded as an F012 selector byte | 69 mapped values; see the encoding table | `c8 letter = 'A'` |
-| `b8` | `bool` | 1 byte | Boolean value | 0 or 1; true or false | `b8 flag = true` |
-| `f8` | `field` | 1 byte | Bitfield of 8 Booleans | %00000000 to %11111111 | `f8 abilities = [jump = 1]` |
-| `u16` | `word` | 2 bytes | Unsigned 16-bit integer | 0 to 65535 | `u16 value = 500` |
-| `s16` | `sword` | 2 bytes | Signed 16-bit integer | -32768 to 32767 | `s16 value = -200` |
-| `p16` | `point` | 2 bytes | 8:8-bit fixed point number | 0.00 to ~255.9961 | `p16 value = 12.34` |
-
-### `bcd24` Type
-
-`bcd24` stores two decimal digits per byte. A normal value ranges from 0 to 999999.
-The least significant pair occupies the lowest address, followed by the middle and most
-significant pairs. Integer literals specify a numeric value, including when written in hex.
-For direct packed-byte initialization, give three bytes in most-to-least significant order:
-
-```whizlang
-bcd24 score = 1234               ; stored as $34, $12, $00
-bcd24 score_with_suffix = [$12, $34, $FF] ; stored as $FF, $34, $12
-score_with_suffix += 1           ; now [$12, $35, $FF]
-```
-
-Each nibble must be a decimal digit, except that the least significant byte may be `$FF`.
-This suffix is preserved by arithmetic; the other two bytes represent a four-digit value.
-The right operand of arithmetic contributes its numeric value, ignoring its own suffix.
-Results wrap modulo 1000000 normally or modulo 10000 when the destination has a suffix.
-Out-of-range integer and invalid packed-byte initializers are errors. Runtime operations
-wrap; compile-time arithmetic expressions are not supported for this type yet.
-
-The initial implementation supports named variables and constants, copying, `+=`, `-=`,
-`++`, and `--`, with a named `bcd24` or nonnegative integer literal as the right operand.
-Parameters, return values, arrays, comparisons, conversions, and general arithmetic
-expressions are not implemented yet. `@score` provides the address of the low byte;
-inline assembly can access the middle and high bytes at offsets 1 and 2, respectively.
-Arithmetic temporarily enables decimal mode and restores binary mode afterward. WL IRQ
-and NMI callbacks clear decimal mode while they run and restore the interrupted status.
+| [`bcd24`](reference/TYPES.md#bcd24-type) | — | 3 bytes | Six-digit packed decimal, with optional F033 `$FF` suffix | 0 to 999999, or 0 to 9999 with suffix | `bcd24 score = 1234` |
+| [`u8`](reference/TYPES.md#u8-type) | `byte` | 1 byte | Unsigned 8-bit integer | 0 to 255 | `u8 name = 35` |
+| [`s8`](reference/TYPES.md#s8-type) | `sbyte` | 1 byte | Signed 8-bit integer | -128 to 127 | `s8 name = -12` |
+| [`p8`](reference/TYPES.md#p8-type) | `point8` | 1 byte | 4:4-bit fixed point number | 0.00 to 15.9375 | `p8 value = 0.75` |
+| [`c8`](reference/TYPES.md#c8-type) | `char` | 1 byte | Character encoded as an F012 selector byte | 69 mapped values; see the [encoding table](reference/CHARACTER_ENCODING.md) | `c8 letter = 'A'` |
+| [`b8`](reference/TYPES.md#b8-type) | `bool` | 1 byte | Boolean value | 0 or 1; true or false | `b8 flag = true` |
+| [`f8`](reference/TYPES.md#f8-type) | `field` | 1 byte | Bitfield of 8 Booleans | %00000000 to %11111111 | `f8 abilities = [jump = 1]` |
+| [`u16`](reference/TYPES.md#u16-type) | `word` | 2 bytes | Unsigned 16-bit integer | 0 to 65535 | `u16 value = 500` |
+| [`s16`](reference/TYPES.md#s16-type) | `sword` | 2 bytes | Signed 16-bit integer | -32768 to 32767 | `s16 value = -200` |
+| [`p16`](reference/TYPES.md#p16-type) | `point` | 2 bytes | 8:8-bit fixed point number | 0.00 to ~255.9961 | `p16 value = 12.34` |
 
 ### Compound Types
 
@@ -267,368 +165,12 @@ Compound types in WhizLang are combinations of primitive types. They can be of a
 
 | Type | Aliases | Description | Example |
 |------|---------|-------------|---------|
-| `arr`  | `array` | Length-prefixed sequence of elements of the same type | `arr u8 numbers = [1, 2, 3]` |
-| `str`  | `string` | Length-prefixed sequence of F012-selector-encoded `c8` values | `str name = "Hello"` |
-| `glyph` | `g64` | One-bit 8×8 image stored as eight bytes | `glyph icon = [10000001 01000010 00100100 00011000 00011000 00100100 01000010 10000001]` |
-| `tile`  | `t128` | A sequence of 16 bytes, which can be represented using eight eight-digit quartal numbers | `tile pattern_a = [ 30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123 ]` |
-| `sprite` | — | 16×16 two-plane image stored as 64 bytes | `sprite hero = [ ... ]` |
-| `bitmap` | `bmp` | Fixed-dimension, two-plane image with a width and height header | `bitmap image = [8, 1, 01230123]` |
-
-### `bitmap` Type
-
-A `bitmap` (also spelled `bmp`) stores two-plane graphics for `$F015`. Its literal begins with its width in pixels and
-height in rows, followed by either visual rows or packed bytes. Width and height are integer
-literals: width must be a multiple of 8 from 8 through 248, and height must be from 1 through 255.
-They are fixed for the lifetime of the value.
-
-Visual rows use `0`–`3` and `.` for zero, just like `tile`. Each row must have exactly `width`
-pixels, and there must be exactly `height` rows:
-
-```whizlang
-const bitmap picture = [16, 3,
-    0123012301230123
-    1.......2.......
-    3333333300000000
-]
-draw_bitmap(picture, 8, 10)
-```
-
-The equivalent packed form supplies `2 * (width / 8) * height` byte literals, plane 0 first and
-plane 1 second. Within each plane, bytes are column-major: all rows of the leftmost eight-pixel
-column, then all rows of the next column. Bit 7 is the leftmost pixel in a byte. Commas are optional.
-
-```whizlang
-const bitmap picture = [16, 3,
-    $55, $80, $FF, $55, $00, $00, ; plane 0
-    $33, $00, $FF, $33, $80, $00  ; plane 1
-]
-```
-
-In memory, the first two bytes hold width and height; the packed plane bytes follow. The two-byte
-header allows a bitmap larger than 255 bytes, subject to available cartridge or contiguous RAM
-space. `@picture` addresses the header. `picture[width]` and `picture[height]` read its dimensions;
-they cannot be assigned to. Numeric indexing, beginning at `picture[0]`, accesses the packed
-plane bytes after the header. Mutable bitmaps can change these bytes; `const` bitmaps are stored in
-ROM. A compile-time numeric index outside a named bitmap's payload is an error. Dynamic indexes
-must remain within that payload.
-
-Bitmap parameters receive the caller's address. Initialization from another named bitmap and
-whole-bitmap assignment copy the plane data while retaining the fixed dimensions. The compiler
-rejects copies with known, mismatched dimensions. When a parameter's dimensions are only known at
-runtime, a mismatch leaves the destination unchanged. Initializing a new bitmap from a parameter
-is rejected because its storage size is unknown at compile time. Bitmap return values and arrays
-of bitmaps are not supported. The BIOS library's `draw_bitmap` uses the stored dimensions and
-passes the two plane addresses to `$F015`. Its X coordinate is in pixels; `$F015` rounds it down
-to the containing eight-pixel byte column. The call writes both LCD planes.
-
-### `sprite` Type
-
-A `sprite` is a 16×16, four-level pixel image. It occupies 64 bytes with no dimension
-prefix: 32 bytes for plane 0 followed by 32 for plane 1. Within each plane, the first
-16 bytes are the left eight-pixel column from top to bottom, followed by the 16 bytes
-of the right column. The leftmost pixel is the most significant bit of each byte.
-
-A literal contains sixteen 16-pixel rows using `0`–`3`, with `.` as another spelling
-of zero, or 64 packed byte literals in that same plane and column order. Commas are
-optional. For example:
-
-```whizlang
-const sprite block = [
-    ................  ................  ................  ................
-    ................  ................  ................  ................
-    ................  ................  ................  ................
-    ................  ................  ................  ................
-]
-draw_sprite(block, 16, 24)
-```
-
-Mutable sprites occupy 64 bytes of RAM; referenced constant sprites remain in ROM.
-Assignment copies the image. Sprite parameters receive the caller's address, and sprite
-return values are copied by value. Arrays store sprites inline. The `draw_sprite` BIOS
-helper supplies the fixed 16×16 dimensions and plane addresses to `$F015`.
-
-### `tile` Type
-
-A `tile` is an 8×8, four-level pixel image stored in 16 bytes. Its literal has eight rows of
-eight pixels, ordered top to bottom and left to right. Use `0`, `1`, `2`, or `3` for each pixel;
-`.` is an alternate spelling for `0` and can be mixed with the digits. Each value is a two-bit pixel:
-bit 0 belongs to plane 0 and bit 1 belongs to plane 1. Within each plane byte, bit 7 is the
-leftmost pixel. The normal LCD plane weights make `0` the least activated level and `3` the most;
-the LCD plane-swap setting exchanges the relative weights of `1` and `2`.
-
-Storage consists of eight plane-0 row bytes followed by eight plane-1 row bytes. For example, the
-row `01230123` produces `$55` in plane 0 and `$33` in plane 1. `@image` points to the first
-plane, and `@image + 8` points to the second. This is a WhizLang storage convention, selected to
-supply the two contiguous plane pointers used by the BIOS `$F015` service for a single 8×8 tile;
-it is not a claim about a universal commercial cartridge graphics format. See the
-[BIOS runtime API](../bios/BIOS_RUNTIME_API_ANALYSIS.md) and [video hardware](../VIDEO_HARDWARE.md).
-
-Tiles may also be initialized with 16 byte literals. List all eight plane-0 row
-bytes first, then all eight plane-1 row bytes. Each byte is written directly in storage order;
-use decimal, `$`/`0x` hexadecimal, or `%` binary notation. The leftmost pixel is bit 7, as in
-the row form. For example, `[ $55, $80, ... ]` starts plane 0 with the packed form of row
-`01230123`.
-
-Mutable tiles occupy 16 bytes of RAM; constant tiles are stored in ROM when referenced. Initializing
-or assigning a tile from another tile copies all 16 bytes.
-
-```whizlang
-const tile icon = [
-    .123.123
-    1.......
-    2.......
-    3.......
-    .......1
-    .......2
-    .......3
-    33333333
-]
-tile working_icon = icon
-```
-
-The same tile in packed form:
-
-```whizlang
-const tile icon = [
-    $55, $80, $00, $80, $01, $00, $01, $FF, ; plane 0
-    $33, $00, $80, $80, $00, $01, $01, $FF  ; plane 1
-]
-```
-
-### `glyph` Type
-
-A `glyph` (also spelled `g64`) is a one-bit 8×8 image stored in eight bytes, one byte per row from top to bottom.
-Each row contains eight pixels, with the leftmost pixel stored in bit 7. Use `0` or `.` for an
-unset pixel and `1` or `#` for a set pixel; the forms can be mixed. Binary-digit rows may also use
-a `%` prefix.
-
-Glyphs also accept eight byte literals in top-to-bottom row order. Each byte is
-stored directly, with the leftmost pixel in bit 7. Decimal, `$`/`0x` hexadecimal, and `%` binary
-notation are supported. For example, `$81` represents `#......#`.
-
-```whizlang
-const glyph icon = [
-    #......#
-    .#....#.
-    ..#..#..
-    ...##...
-    ...##...
-    ..#..#..
-    .#....#.
-    #......#
-]
-glyph working_icon = icon
-```
-
-The same glyph in packed form:
-
-```whizlang
-const glyph icon = [$81, $42, $24, $18, $18, $24, $42, $81]
-```
-
-Mutable glyphs occupy eight RAM bytes; constant glyphs are stored in ROM when referenced.
-Initialization and assignment copy all eight bytes, and `@working_icon` points to the first row.
-
-Arrays of tiles and glyphs have the same one-byte element count prefix as other arrays, followed
-by contiguous 16-byte tiles or eight-byte glyphs. Elements can be named values or inline literals;
-constant arrays require constant elements and reside in ROM. For example:
-
-```whizlang
-const glyph blank = [........ ........ ........ ........ ........ ........ ........ ........]
-const arr glyph icons = [blank, [#....... ........ ........ ........ ........ ........ ........ ........]]
-arr glyph working_icons = [icons[0], icons[1]]
-show(icons[1])                 ; A glyph parameter receives the element address.
-working_icons[0] = icons[1]   ; Copies all eight bytes.
-u16 icon_address = @icons[1]  ; Points to the first row, past the array length byte.
-```
-
-Passing an element to a function that modifies its glyph or tile parameter requires a mutable
-array. Each index expression is evaluated once; dynamic indexes are not bounds checked. Array
-storage must fit the available contiguous RAM or ROM. Collection loops copy each element into an iterator of the same type.
-
-A top-level `const glyph` can be placed in the cartridge's F012 font region by writing `@` and
-either a WhizLang character literal or an absolute slot address after its name:
-
-```whizlang
-const glyph letter_a @ 'A' = [
-    01110000
-    10001000
-    10001000
-    11111000
-    10001000
-    10001000
-    00000000
-    00000000
-]
-; Equivalent slot: const glyph letter_a @ $6081 = [...]
-```
-
-A character selects its slot from the [F012 encoding table](#f012-selector-character-encoding).
-An absolute address must be a slot start from `$6029` through `$6249` in steps of eight. Duplicate,
-misaligned, and out-of-range placements are errors. `@letter_a` still means the address of the glyph;
-for a placed glyph, it evaluates to the specified ROM slot. Positioned glyphs are retained even if
-their names are otherwise unused.
-
-`build.py` uses `src/whizlang/lib/default_font.wl` automatically when the source and its imports
-contain no positioned glyphs. A program can explicitly import that library. To use a custom font,
-declare positioned glyphs in the source or import a library containing them; any custom placement
-selects a custom font. Unspecified slots before the last placed glyph are filled with zeroes;
-by default, cartridge code can occupy addresses after that glyph, so later selectors do not
-necessarily read blank glyphs. Pass `--reserve-full-font-space` to `build.py` to reserve and zero
-all remaining slots through `$6250`. The implicit default font reserves the full range. Importing
-the default font and declaring another glyph for an occupied slot is an error. The standalone
-`codegen.py` emits only the placements in its input and does not automatically import the default
-font; it also accepts `--reserve-full-font-space`.
-
-A `glyph` is bitmap data, whereas `c8` is an F012 selector. The BIOS `$F012` service uses its
-fixed cartridge-font selector layout; it does not accept an arbitrary `@glyph` pointer as a font.
-
-### Special Characteristics of Types
-
-#### `arr` Type
-
-The `arr` type represents a sequence of elements of the same type, stored as `[length][element 0][element 1]...`. The one-byte prefix contains the number of elements, not the number of payload bytes, and supports 0–255 elements. Arrays have fixed storage determined at declaration. `numbers[len]` accesses the prefix as a `u8`; numeric indexing starts at zero and skips the prefix. For multi-byte elements, the payload uses each element's full storage size. `@numbers` addresses the prefix byte. A `const` array of scalar elements uses this same layout in ROM; its elements must be constant expressions and its storage is emitted when referenced.
-
-Collection literals may separate elements with whitespace, commas, or both. Expressions are
-parsed normally: `[1 - 2]` contains one expression, while `[1, -2]` contains two elements. Use a
-comma where an operator or postfix expression would otherwise join adjacent elements. This also
-applies to packed tile and glyph literals.
-
-`len` is contextual: inside an array or string index it selects the prefix, even if a variable named `len` exists. The prefix can be written directly; doing so does not resize the allocated storage, so the program must keep the value within the available capacity.
-
-A mutable string or array can also be initialized from a named collection of the same type. The
-new value gets the source's capacity and an independent copy of its current length and elements;
-later changes to either value do not affect the other. Initializing from a collection parameter is
-rejected because its capacity is unknown. Constant collections may be initialized from other
-constant collections.
-
-```whizlang
-str message = "Hello"
-str message_copy = message
-arr u16 original = [1, 2]
-arr u16 independent = original
-```
-
-Whole-array and whole-string assignments copy the source's current length and elements into the
-existing destination storage. The destination must be a named mutable collection; the source must
-be a named collection or, for strings, a literal. Array element types must match. The compiler
-accepts the copy only when it knows that the source's maximum capacity fits the destination's
-capacity, as determined by their initializers. It rejects assignments involving collection
-parameters because their capacities are not known, even if the current values might fit. Direct
-list-literal assignment is not supported. A shorter copy changes the destination length but does
-not clear the remaining storage. Programs that write a length prefix directly must keep it within
-the allocated capacity; copies rely on that invariant.
-
-EXAMPLE:
-
-declaration and assignment:
-```whizlang
-arr u8 numbers = [1, 2, 3]
-u8 count = numbers[len]               ; count is 3
-```
-
-accessing and changing elements:
-```whizlang
-numbers[0] = 10                      ; numbers now [10, 2, 3]
-numbers[2] = numbers[0] + numbers[1] ; numbers now [10, 2, 12]
-```
-
-#### `str` Type
-
-The `str` type is stored as `[length][selector 0][selector 1]...`. The first byte is the number of
-characters, excluding the prefix; each character then occupies one byte according to the
-F012-selector character-encoding table. `text[len]` accesses this prefix directly, so the device
-does not need to scan for a terminator. Characters are accessed by index starting from 0; indexing
-skips the prefix. A string's storage size is fixed after declaration and is one prefix byte plus
-one byte per character. The one-byte length supports 0–255 characters.
-
-This layout matches the `$F012` descriptor format: a width byte followed by selector bytes. The
-`display_text(str, ...)` BIOS library wrapper passes `@text` directly to `$F012`, so the string's
-prefix and payload need no temporary copy.
-
-An empty string has a zero length prefix. `$F012` interprets a zero descriptor width as 256 tiles,
-so a wrapper must skip the BIOS call when the string is empty. The normal `str` representation
-reserves that zero value for the empty string.
-
-EXAMPLE:
-
-declaration and assignment:
-```whizlang
-str name = "Hello"
-```
-
-This declaration stores six bytes: `$05, $21, $5F, $6C, $6C, $6F`.
-
-accessing characters:
-```whizlang
-c8 playerInitial = name[0]
-```
-
-#### `f8` Type
-
-The `f8` type is a special type that represents a bitfield of 8 Booleans. Each bit in the byte corresponds to a Boolean value, allowing you to efficiently store and check multiple Boolean flags within a single byte. Each bit in the field can be individually named and accessed, implying a `b1` type for each bit. (`b1`, however, cannot be dimensioned outside of an `f8` field).
-
-EXAMPLE:
-
-declaration and assignment:
-```whizlang
-f8 playerAbilities = [
-    jump = 1,
-    run = 1,
-    shoot = 0,
-    fly = 0
-]
-```
-
-accessing individual bits by name:
-```whizlang
-if playerAbilities[jump]:
-    ; do something
-fi
-```
-is equivalent to (array-style):
-```whizlang
-if (playerAbilities[0]):
-    ; do something
-fi
-```
-
-to update after assignment:
-
-```whizlang
-playerAbilities[jump] = 0
-playerAbilities[fly] = 1
-```
-
-Named bits occupy positions starting at bit 0 in declaration order. A numeric index or an 8-bit
-index variable can access any of the eight bit positions. A declared bit name takes precedence over
-a variable of the same name. Literal indexes outside 0–7 are errors; an out-of-range dynamic index
-reads as zero and leaves the bitfield unchanged on a write.
-
-The following intended syntax for adding a new named bit after the declaration is not yet
-implemented. For now, declare every named bit in the initializer:
-
-```whizlang
-playerAbilities[swim] = 1
-```
-
-#### `b8` and `b1` Types
-
-These types represent Boolean values. They hold literal 0 or 1, but can also be used with keywords `false` and `true`.
-
-#### `p8` and `p16` Types
-
-The `p8` and `p16` types represent fixed-point numbers with 8-bit and 16-bit precision, respectively. These types are useful for representing fractional numbers wherever those make more sense to the human reader. 
-
-EXAMPLE:
-
-declaration and assignment:
-```whizlang
-p8 smallNumber = 10.5
-p16 largeNumber = 100.25
-```
-
-When assigning literal values to `p8` or `p16` variables, the compiler will automatically convert the literal to the appropriate fixed-point representation based on the type's precision, rounding as necessary.
+| [`arr`](reference/TYPES.md#arr-type)  | `array` | Length-prefixed sequence of elements of the same type | `arr u8 numbers = [1, 2, 3]` |
+| [`str`](reference/TYPES.md#str-type)  | `string` | Length-prefixed sequence of F012-selector-encoded `c8` values | `str name = "Hello"` |
+| [`glyph`](reference/TYPES.md#glyph-type) | `g64` | One-bit 8×8 image stored as eight bytes | `glyph icon = [10000001 01000010 00100100 00011000 00011000 00100100 01000010 10000001]` |
+| [`tile`](reference/TYPES.md#tile-type)  | `t128` | A sequence of 16 bytes, which can be represented using eight eight-digit quartal numbers | `tile pattern_a = [ 30200203 01233210 01122110 01111100 01323100 12312000 01323100 01213123 ]` |
+| [`sprite`](reference/TYPES.md#sprite-type) | — | 16×16 two-plane image stored as 64 bytes | `sprite hero = [ ... ]` |
+| [`bitmap`](reference/TYPES.md#bitmap-type) | `bmp` | Fixed-dimension, two-plane image with a width and height header | `bitmap image = [8, 1, 01230123]` |
 
 ## Type Conversions
 
@@ -647,75 +189,9 @@ u8 intValue = $3F
 intValue = boolValue[u8]
 ```
 
-The following table defines explicit conversion behavior for each primitive-type pairing.
-Aliases follow their canonical types.
-Character conversions do not validate whether a selector has a glyph. In the table, hexadecimal
-inputs are illustrative underlying values interpreted as the row's source type, not literal operand
-syntax. A `b1` exists only as a bitfield member; there is no standalone `b1` literal. A conversion
-to `b1` produces a temporary value that can be used in an expression or assigned to a bitfield
-member, but cannot be stored in a standalone `b1` variable.
-
-Before any explicit conversion from `b8`, canonicalize its byte if necessary: $00 stays $00 and
-every nonzero value becomes $01. This uses the behavior specified for explicit `u8`-to-`b8`
-conversion as an internal step; it does not invoke the existing implicit assignment conversion.
-
-A new `f8` value produced by conversion has no named fields; its bits are accessible by indices
-0–7. Assigning a converted value to an existing named bitfield keeps the destination's field names.
-
-Explicit conversion from one type to the same type raises a warning at compile time and leaves the value unchanged, except that a `b8` is canonicalized first.
-
-Conversions between different types follow the rules outlined in the table below. When converting integers to fixed point, preserve the integer value within the representable range. Above the largest representable integer, use the closest positive value representable by the target fixed-point type.
-
-| Source | Target | Behavior | Examples |
-| --- | --- | --- | --- |
-| `b1` | `b8` | Use the `b1` as bit 0 of the `b8` byte. Pad with zeroes for the remaining bits. | `flags[ready][b8] -> $01` when `ready` is set; otherwise `$00` |
-| `b1` | `u8`, `s8`, `p8`, `c8`, `f8`, `u16`, `s16`, `p16` | Implicitly convert to `b8`, then follow its conversion rules to the target type. | `flags[ready][u8] -> $01` when `ready` is set; otherwise `$00` |
-| `b8`, `u8`, `s8`, `p8`, `c8`, `f8`, `u16`, `s16`, `p16` | `b1` | Canonicalize to `b8`, then use bit 0 as the `b1` value. | `$08[b1] -> 1`; `$00[b1] -> 0` |
-|||||
-| `b8` | `p8` | Use the underlying byte value ($0 for `false`, $1 for `true`) as the high nibble; low nibble is $0. | `$01[p8] -> $10`; `$00[p8] -> $00` |
-| `b8` | `u8`, `s8`, `c8`, `f8` | Use the underlying byte value ($00 for `false`, $01 for `true`). | `$01[u8] -> $01`;`$00[c8] -> $00` |
-| `b8` | `p16` | Use the underlying byte value ($00 for `false`, $01 for `true`) as the high byte; low byte is $00. | `$01[p16] -> $0100`; `$00[p16] -> $0000` |
-| `b8` | `u16`, `s16` | Use the underlying byte value ($00 for `false`, $01 for `true`) as the low byte; high byte is $00. | `$01[u16] -> $0001`; `$00[s16] -> $0000` |
-| `u8`, `s8`, `p8`, `c8`, `f8`, `u16`, `s16`, `p16` | `b8` | Return `false` ($00) for zero and `true` ($01) for any nonzero value. | `$08[b8] -> $01`; `$0000[b8] -> $00` |
-|||||
-| `c8` | `u8`, `s8`, `p8`, `f8` | Use the underlying byte value. | `$41[u8] -> $41`; `$41[s8] -> $41` |
-| `c8`, `f8` | `u16`, `s16`, `p16` | Rejected by the compiler as an error. | `$41[u16] -> error`; `$41[p16] -> error` |
-| `u8`, `s8`, `p8`, `f8` | `c8` | Use the underlying byte value. | `$41[c8] -> $41`; `$08[c8] -> $08` |
-| `u16`, `s16`, `p16` | `c8`, `f8` | Rejected by the compiler as an error. | `$0041[c8] -> error`; `$2009[f8] -> error` |
-|||||
-| `f8` | `u8`, `s8`, `p8` | Use the underlying byte value. | `$41[u8] -> $41`; `$41[s8] -> $41` |
-| `u8`, `s8`, `p8` | `f8` | Use the underlying byte value. | `$41[f8] -> $41`; `$08[f8] -> $08` |
-|||||
-| `u8` | `s8` | Preserve the integer value if representable; otherwise 127 ($7F). | `$7F[s8] -> $7F`; `$80[s8] -> $7F` |
-| `u8`, `u16` | `p8` | Preserve the integer value from 0 to 15; above that, 15.9375 ($FF). | `$0F[p8] -> $F0`; `$0010[p8] -> $FF` |
-| `u8` | `u16`, `s16` | Source `u8` becomes the low byte; high byte is $00. | `$41[u16] -> $0041`; `$41[s16] -> $0041` |
-| `u8` | `p16` | Preserve the integer value as `p16` fixed point. Source `u8` becomes the high byte; low byte is $00. | `$01[p16] -> $0100`; `$FF[p16] -> $FF00` |
-|||||
-| `s8` | `u8` | Absolute value (always non-negative). | `$7F[u8] -> $7F`; `$FF[u8] -> $01` |
-| `s8`, `s16` | `p8` | Use the absolute value from 0 to 15; 15.9375 ($FF) if the magnitude is greater. | `$0F[p8] -> $F0`; `$FFF6[p8] -> $A0`; `$0010[p8] -> $FF` |
-| `s8` | `s16` | Preserve the integer value and sign. Use the `s8` byte as the low byte; the high byte is $FF for negative values and $00 otherwise. | `$7F[s16] -> $007F`; `$FF[s16] -> $FFFF`; `$80[s16] -> $FF80` |
-| `s8` | `u16` | Implicitly convert to `u8` for the low byte; high byte is $00. | `$41[u16] -> $0041`; `$FF[u16] -> $0001` |
-| `s8` | `p16` | Use the absolute integer value as `p16` fixed point. The absolute value becomes the high byte; low byte is $00. | `$01[p16] -> $0100`; `$FF[p16] -> $0100`; `$80[p16] -> $8000` |
-|||||
-| `p8` | `u8`, `s8`, `u16`, `s16` | Discard the fractional part. For a 16-bit target, the high byte is $00. | `$0F[u8] -> $00`; `$F0[u16] -> $000F` |
-| `p8` | `p16` | Convert the fixed-point scale to `p16` and pad with zeroes. | `$0F[p16] -> $00F0` |
-|||||
-| `u16`, `s16` | `u8` | Use the integer value for `u16` or the absolute value for `s16`; if it exceeds 255, use 255 ($FF). | `$0041[u8] -> $41`; `$FFBF[u8] -> $41`; `$0100[u8] -> $FF` |
-| `u16` | `s8` | Preserve the integer value if representable; otherwise 127 ($7F). | `$0041[s8] -> $41`; `$1234[s8] -> $7F` |
-| `u16` | `s16` | Preserve the integer value if representable; otherwise 32767 ($7FFF). | `$1234[s16] -> $1234`; `$8000[s16] -> $7FFF` |
-| `u16` | `p16` | Preserve the integer value from 0 to 255; above that, 255.99609375 ($FFFF). | `$0041[p16] -> $4100`; `$2345[p16] -> $FFFF` |
-|||||
-| `s16` | `s8` | Preserve the integer value from -128 to 127; otherwise -128 ($80) or 127 ($7F), whichever is closest. | `$FF80[s8] -> $80`; `$0080[s8] -> $7F` |
-| `s16` | `u16` | Absolute value (always non-negative). | `$0041[u16] -> $0041`; `$FFBF[u16] -> $0041` |
-| `s16` | `p16` | Absolute value from 0 to 255; 255.99609375 ($FFFF) if out of range. | `$FFBF[p16] -> $4100`; `$0100[p16] -> $FFFF` |
-|||||
-| `p16` | `u8`, `u16`, `s16` | Discard the fractional part. For a 16-bit target, the high byte is $00. | `$4101[u8] -> $41`; `$FFFF[s16] -> $00FF` |
-| `p16` | `s8` | Discard the fractional part from 0 to 127; above that, 127 ($7F). | `$7FFF[s8] -> $7F`; `$8000[s8] -> $7F` |
-| `p16` | `p8` | Preserve the value from 0 to 15.9375, discarding fractional precision that does not fit; above 15.9375, 15.9375 ($FF). | `$0A80[p8] -> $A8`; `$1000[p8] -> $FF` |
-
-
-
-
+The [primitive conversion reference](reference/TYPE_CONVERSIONS.md) specifies the behavior for
+each supported source and target type, including range handling and Boolean canonicalization.
+`bcd24` conversions are not supported yet.
 
 ### String and 8-bit array conversions
 
@@ -728,7 +204,7 @@ arr u8 selectors = text[arr u8]
 str restored = selectors[str]
 ```
 
-Each element follows the corresponding `c8` conversion rule above. These are F012 selector
+Each element follows the corresponding `c8` rule in the [primitive conversion reference](reference/TYPE_CONVERSIONS.md). These are F012 selector
 bytes; no ASCII translation occurs. Conversion to or from a `b8` array canonicalizes each
 Boolean byte. Arrays of 16-bit values, tiles, and glyphs cannot be converted to strings.
 
@@ -764,6 +240,63 @@ playerInitial = 'B'  ; playerInitial now holds 'B'
 An expression can be any valid combination of literals, variables, operators, and function calls that evaluates to a value compatible with the type of the variable on the left-hand side of the assignment.
 
 
+## Address-of operator
+
+Prefix `@` to a variable or constant name to get the address of its storage. The result is a `u16`
+address: variables refer to RAM, and constants refer to ROM. For a compound value, the address is
+its first stored byte; for an `arr` or `str`, this is the length-prefix byte. Applying `@` to a constant forces
+the compiler to materialize storage for it, including for one-byte constants that would otherwise
+be inlined. The compiler emits one ROM copy per addressed scalar constant; 16-bit values use
+little-endian byte order.
+
+EXAMPLE:
+
+```whizlang
+u8 score = 12
+u16 score_address = @score
+
+const c8 initial = 'A'
+u16 initial_address = @initial
+```
+
+`@` applies to a named variable or constant, not to a literal or arbitrary expression.
+
+
+## 16-bit byte accessors
+
+Use `[lo]` and `[hi]` to access the low and high bytes of a `u16`, `s16`, or `p16` value.
+Each accessor has type `u8` and exposes the raw little-endian representation. For `p16` this
+means the encoded fixed-point bytes, without a numeric conversion.
+
+```whizlang
+u16 value = $3456
+u8 high = value[hi]   ; $34
+u8 low = value[lo]     ; $56
+value[hi] = $12        ; value is now $1256
+```
+
+The accessors also work on 16-bit expressions and array elements; an expression or index is
+evaluated once per access. A byte of a mutable variable or array element can be assigned or used
+with compound assignment, and `@value[hi]` gives its address. Bytes of constants and temporary
+expression results cannot be assigned. `lo` and `hi` are contextual: when indexing an array,
+they can still name ordinary index variables.
+
+Inside `asm(...)`, use the same notation for a named 16-bit variable or constant:
+
+```whizlang
+asm(
+    lda value[lo]      ; load the low byte from its RAM slot
+    sta $000
+    lda value[hi]
+    sta $001
+)
+```
+
+For a constant, the accessor supplies the byte value as an assembler operand; use `#` when an
+immediate value is needed. For a variable, the accessor supplies the address of its byte. Inline
+assembly does not evaluate arbitrary WhizLang expressions or dynamic array indexes.
+
+
 ## Explicit zeropage
 
 WhizLang allows you to explicitly place variables in the zeropage (the first 256 bytes of RAM) for faster access. This is done using the `zp` or `zeropage` keyword in the variable declaration.
@@ -787,7 +320,7 @@ The compiler may reuse storage between temporaries and parameters in different f
 call analysis shows those functions cannot be active together. Names do not determine whether
 storage is shared. Temporaries in the same function and top-level temporaries are kept separate;
 address-taking and other escape cases can make a slot exclusive. See the
-[allocation and interrupt convention](MEMORY_ALLOCATION.md).
+[allocation and interrupt convention](compiler/MEMORY_ALLOCATION.md).
 
 EXAMPLE:
 
@@ -808,28 +341,6 @@ for i in 0..10:
     ; use square within this block
 endfor
 ```
-
-
-## Address-of operator
-
-Prefix `@` to a variable or constant name to get the address of its storage. The result is a `u16`
-address: variables refer to RAM, and constants refer to ROM. For a compound value, the address is
-its first stored byte; for an `arr` or `str`, this is the length-prefix byte. Applying `@` to a constant forces
-the compiler to materialize storage for it, including for one-byte constants that would otherwise
-be inlined. The compiler emits one ROM copy per addressed scalar constant; 16-bit values use
-little-endian byte order.
-
-EXAMPLE:
-
-```whizlang
-u8 score = 12
-u16 score_address = @score
-
-const c8 initial = 'A'
-u16 initial_address = @initial
-```
-
-`@` applies to a named variable or constant, not to a literal or arbitrary expression.
 
 
 # Arithmetic Operators
@@ -1048,43 +559,36 @@ or passing it to a function that modifies it does not change the collection. Its
 matches the element size: for example, 16 bytes for a tile or eight for a glyph. The current
 compiler accepts only byte literals in a directly written list.
 
-# Interrupt handlers
-
-A program may define one IRQ handler and one NMI handler. Both are optional, top-level functions
-with no parameters and an optional `void` return type:
-
-```whizlang
-u8 music_tick = 0
-
-func irq on_irq():
-    music_tick += 1
-endfunc
-
-func nmi on_link_byte():
-    ; Handle a completed link byte.
-endfunc
-```
-
-You may write `func irq void on_irq()` or `func nmi void on_link_byte()` if you prefer to
-include the return type. The short `f` spelling also works.
-
-The BIOS dispatches these through `$6026` and `$6023`, respectively, when its callback-enable
-byte `$000C` is nonzero. An omitted handler returns immediately. The compiler preserves CPU
-registers, status, and compiler workspace around each callback. Ordinary program variables are
-shared, so handlers can communicate with foreground code; coordinate multi-byte accesses and
-other shared state explicitly. Handlers can call WL functions, but must not call BIOS services,
-enable nested interrupts, or use inline assembly to corrupt the stack or interrupted workspace.
-These restrictions are not checked through inline assembly. The BIOS enables callbacks before
-cartridge entry, so a handler must be safe even before top-level initialization completes.
-
-The wrapper saves compiler workspace on the 256-byte hardware stack. Its size grows with the
-program, and callbacks, BIOS code, foreground calls, and a possible link NMI all share that stack;
-ensure the deepest combination fits. A second NMI can interrupt an NMI handler: prevent that at the
-source or design explicitly for reentry. See [interrupt convention](MEMORY_ALLOCATION.md#interrupt-convention).
-
 # Functions
 
 Functions in WhizLang allow you to encapsulate a block of code and reuse it multiple times. Functions can take parameters and return values.
+
+Functions are declared using the `func` or `f` keyword, followed by the return type (if any), the function name, and the parameter list in parentheses, followed by a colon. The function body is then defined, and the function is closed with `endfunc` or `endf`.
+
+EXAMPLE:
+
+```whizlang
+func u8 add(u8 num_a, u8 num_b):
+    return num_a + num_b
+endfunc
+
+u8 result = add(5, 3)   ; result is now 8
+```
+
+A non-void function must return a value on every path that can reach its end. The compiler conservatively assumes loops can exit, except for a `while` with a literal true condition.
+
+If a function is declared without a return type, it is assumed to return `void`. Returning a value from such a function is not allowed, and using such a function in an expression that expects a value is also not allowed.
+
+EXAMPLE:
+
+```whizlang
+f print_message():
+    ; print a message to the screen
+    ; no return value
+endf
+
+print_message()
+```
 
 Tile, glyph, and sprite parameters refer to the caller's existing value: call `draw(image)` and the
 compiler passes its address. `@image` inside the function returns the address of that value, including
@@ -1118,8 +622,7 @@ recursive cycles involving overloaded functions. The compiler checks calls after
 overload; calls hidden inside inline assembly are not visible to that check.
 
 The compiler may share parameter and temporary storage between functions whose calls cannot overlap;
-taking a slot's address makes it exclusive. See the [allocation and interrupt convention]
-(MEMORY_ALLOCATION.md) for inline assembly and interrupt restrictions.
+taking a slot's address makes it exclusive. See the [allocation and interrupt convention](compiler/MEMORY_ALLOCATION.md) for inline assembly and interrupt restrictions.
 
 WhizLang functions do not promise to preserve CPU registers across calls. The compiler is
 responsible for keeping live WhizLang values available across a call. Generated functions return
@@ -1127,34 +630,7 @@ responsible for keeping live WhizLang values available across a call. Generated 
 Graphic returns use A and X to pass the source address to the caller, which copies the value before
 it can be overwritten. BIOS wrappers supply each
 service's required register and RAM inputs explicitly. Interrupt callbacks follow the separate
-[interrupt convention](MEMORY_ALLOCATION.md#interrupt-convention).
-
-Functions are declared using the `func` or `f` keyword, followed by the return type (if any), the function name, and the parameter list in parentheses, followed by a colon. The function body is then defined, and the function is closed with `endfunc` or `endf`.
-
-EXAMPLE:
-
-```whizlang
-func u8 add(u8 num_a, u8 num_b):
-    return num_a + num_b
-endfunc
-
-u8 result = add(5, 3)   ; result is now 8
-```
-
-A non-void function must return a value on every path that can reach its end. The compiler conservatively assumes loops can exit, except for a `while` with a literal true condition.
-
-If a function is declared without a return type, it is assumed to return `void`. Returning a value from such a function is not allowed, and using such a function in an expression that expects a value is also not allowed.
-
-EXAMPLE:
-
-```whizlang
-f print_message():
-    ; print a message to the screen
-    ; no return value
-endf
-
-print_message()
-```
+[interrupt convention](compiler/MEMORY_ALLOCATION.md#interrupt-convention).
 
 Functions can be overloaded in WhizLang, meaning you can define multiple functions with the same name but different parameter lists. The compiler will determine which function to call based on the number and types of arguments provided.
 
@@ -1173,40 +649,39 @@ display_text("Hello", 10, 5)
 display_text('A', 10, 5)
 ```
 
-## 16-bit byte accessors
+# Interrupt handlers
 
-Use `[lo]` and `[hi]` to access the low and high bytes of a `u16`, `s16`, or `p16` value.
-Each accessor has type `u8` and exposes the raw little-endian representation. For `p16` this
-means the encoded fixed-point bytes, without a numeric conversion.
-
-```whizlang
-u16 value = $3456
-u8 high = value[hi]   ; $34
-u8 low = value[lo]     ; $56
-value[hi] = $12        ; value is now $1256
-```
-
-The accessors also work on 16-bit expressions and array elements; an expression or index is
-evaluated once per access. A byte of a mutable variable or array element can be assigned or used
-with compound assignment, and `@value[hi]` gives its address. Bytes of constants and temporary
-expression results cannot be assigned. `lo` and `hi` are contextual: when indexing an array,
-they can still name ordinary index variables.
-
-Inside `asm(...)`, use the same notation for a named 16-bit variable or constant:
+A program may define one IRQ handler and one NMI handler. Both are optional, top-level functions
+with no parameters and an optional `void` return type:
 
 ```whizlang
-asm(
-    lda value[lo]      ; load the low byte from its RAM slot
-    sta $000
-    lda value[hi]
-    sta $001
-)
+u8 music_tick = 0
+
+func irq on_irq():
+    music_tick += 1
+endfunc
+
+func nmi on_link_byte():
+    ; Handle a completed link byte.
+endfunc
 ```
 
-For a constant, the accessor supplies the byte value as an assembler operand; use `#` when an
-immediate value is needed. For a variable, the accessor supplies the address of its byte. Inline
-assembly does not evaluate arbitrary WhizLang expressions or dynamic array indexes.
+You may write `func irq void on_irq()` or `func nmi void on_link_byte()` if you prefer to
+include the return type. The short `f` spelling also works.
 
+The BIOS dispatches these through `$6026` and `$6023`, respectively, when its callback-enable
+byte `$000C` is nonzero. An omitted handler returns immediately. The compiler preserves CPU
+registers, status, and compiler workspace around each callback. Ordinary program variables are
+shared, so handlers can communicate with foreground code; coordinate multi-byte accesses and
+other shared state explicitly. Handlers can call WL functions, but must not call BIOS services,
+enable nested interrupts, or use inline assembly to corrupt the stack or interrupted workspace.
+These restrictions are not checked through inline assembly. The BIOS enables callbacks before
+cartridge entry, so a handler must be safe even before top-level initialization completes.
+
+The wrapper saves compiler workspace on the 256-byte hardware stack. Its size grows with the
+program, and callbacks, BIOS code, foreground calls, and a possible link NMI all share that stack;
+ensure the deepest combination fits. A second NMI can interrupt an NMI handler: prevent that at the
+source or design explicitly for reentry. See [interrupt convention](compiler/MEMORY_ALLOCATION.md#interrupt-convention).
 
 # Assembly
 
@@ -1245,3 +720,20 @@ asm(
     sta $200
 )
 ```
+
+# Compiler
+
+The WhizLang compiler translates source into 6502 assembly and builds a Gamate cartridge using
+`ca65` and `ld65` from cc65. See [building cartridges and code generation](compiler/CODE_GENERATION.md)
+for the build command, options, and runtime details.
+
+# Related documentation
+
+- [Keyword and operator glossary](reference/GLOSSARY.md)
+- [F012 character encoding table](reference/CHARACTER_ENCODING.md)
+- [Type reference](reference/TYPES.md)
+- [Primitive type conversion rules](reference/TYPE_CONVERSIONS.md)
+- [Building cartridges and code generation](compiler/CODE_GENERATION.md)
+- [RAM allocation and interrupt convention](compiler/MEMORY_ALLOCATION.md)
+- Compiler stages: [lexer](compiler/LEXER_USAGE.md), [parser](compiler/PARSER_USAGE.md),
+  [name resolution](compiler/NAME_RESOLUTION.md), and [type analysis](compiler/TYPE_ANALYSIS.md)

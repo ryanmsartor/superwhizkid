@@ -127,5 +127,5 @@ A 2,000-frame controller-cycle audit of both authentic BIOS revisions across 62 
 BIOS writes to the initial WhizLang candidate ranges. `$F012` calls did read some game-supplied RAM
 within those ranges. The BIOS-executed access union, interrupt scope, attribution, and limitations
 are recorded in the [RAM access audit](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bios-runtime-physical-ram-access-audit-for-whizlang).
-The [WhizLang memory policy](../whizlang/MEMORY_ALLOCATION.md) gives the provisional allocator
+The [WhizLang memory policy](../whizlang/compiler/MEMORY_ALLOCATION.md) gives the provisional allocator
 ranges and callback convention.

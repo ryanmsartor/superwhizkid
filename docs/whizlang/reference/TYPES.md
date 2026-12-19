@@ -1,0 +1,419 @@
+<!-- Copyright (c) 2026 Ry -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+
+# WhizLang type reference
+
+This reference describes each WhizLang type. The [language guide](../WHIZLANG.md#types)
+provides the overview and type tables.
+
+## `arr` Type
+
+The `arr` type represents a sequence of elements of the same type, stored as `[length][element 0][element 1]...`. The one-byte prefix contains the number of elements, not the number of payload bytes, and supports 0–255 elements. Arrays have fixed storage determined at declaration. `numbers[len]` accesses the prefix as a `u8`; numeric indexing starts at zero and skips the prefix. For multi-byte elements, the payload uses each element's full storage size. `@numbers` addresses the prefix byte. A `const` array of scalar elements uses this same layout in ROM; its elements must be constant expressions and its storage is emitted when referenced.
+
+Collection literals may separate elements with whitespace, commas, or both. Expressions are
+parsed normally: `[1 - 2]` contains one expression, while `[1, -2]` contains two elements. Use a
+comma where an operator or postfix expression would otherwise join adjacent elements. This also
+applies to packed tile and glyph literals.
+
+`len` is contextual: inside an array or string index it selects the prefix, even if a variable named `len` exists. The prefix can be written directly; doing so does not resize the allocated storage, so the program must keep the value within the available capacity.
+
+A mutable string or array can also be initialized from a named collection of the same type. The
+new value gets the source's capacity and an independent copy of its current length and elements;
+later changes to either value do not affect the other. Initializing from a collection parameter is
+rejected because its capacity is unknown. Constant collections may be initialized from other
+constant collections.
+
+```whizlang
+str message = "Hello"
+str message_copy = message
+arr u16 original = [1, 2]
+arr u16 independent = original
+```
+
+Whole-array and whole-string assignments copy the source's current length and elements into the
+existing destination storage. The destination must be a named mutable collection; the source must
+be a named collection or, for strings, a literal. Array element types must match. The compiler
+accepts the copy only when it knows that the source's maximum capacity fits the destination's
+capacity, as determined by their initializers. It rejects assignments involving collection
+parameters because their capacities are not known, even if the current values might fit. Direct
+list-literal assignment is not supported. A shorter copy changes the destination length but does
+not clear the remaining storage. Programs that write a length prefix directly must keep it within
+the allocated capacity; copies rely on that invariant.
+
+EXAMPLE:
+
+declaration and assignment:
+```whizlang
+arr u8 numbers = [1, 2, 3]
+u8 count = numbers[len]               ; count is 3
+```
+
+accessing and changing elements:
+```whizlang
+numbers[0] = 10                      ; numbers now [10, 2, 3]
+numbers[2] = numbers[0] + numbers[1] ; numbers now [10, 2, 12]
+```
+
+## `b1` Type
+
+A `b1` is a single Boolean bit in an [`f8` bitfield](#f8-type). It cannot be declared as a standalone variable.
+
+## `b8` Type
+
+A `b8` is a one-byte Boolean value. Its canonical values are 0 and 1, also written as `false` and `true`.
+
+## `bcd24` Type
+
+`bcd24` stores two decimal digits per byte. A normal value ranges from 0 to 999999.
+The least significant pair occupies the lowest address, followed by the middle and most
+significant pairs. Integer literals specify a numeric value, including when written in hex.
+For direct packed-byte initialization, give three bytes in most-to-least significant order:
+
+```whizlang
+bcd24 score = 1234               ; stored as $34, $12, $00
+bcd24 score_with_suffix = [$12, $34, $FF] ; stored as $FF, $34, $12
+score_with_suffix += 1           ; now [$12, $35, $FF]
+```
+
+Each nibble must be a decimal digit, except that the least significant byte may be `$FF`.
+This suffix is preserved by arithmetic; the other two bytes represent a four-digit value.
+The right operand of arithmetic contributes its numeric value, ignoring its own suffix.
+Results wrap modulo 1000000 normally or modulo 10000 when the destination has a suffix.
+Out-of-range integer and invalid packed-byte initializers are errors. Runtime operations
+wrap; compile-time arithmetic expressions are not supported for this type yet.
+
+The initial implementation supports named variables and constants, copying, `+=`, `-=`,
+`++`, and `--`, with a named `bcd24` or nonnegative integer literal as the right operand.
+Parameters, return values, arrays, comparisons, conversions, and general arithmetic
+expressions are not implemented yet. `@score` provides the address of the low byte;
+inline assembly can access the middle and high bytes at offsets 1 and 2, respectively.
+Arithmetic temporarily enables decimal mode and restores binary mode afterward. WL IRQ
+and NMI callbacks clear decimal mode while they run and restore the interrupted status.
+
+## `bitmap` Type
+
+A `bitmap` (also spelled `bmp`) stores two-plane graphics for `$F015`. Its literal begins with its width in pixels and
+height in rows, followed by either visual rows or packed bytes. Width and height are integer
+literals: width must be a multiple of 8 from 8 through 248, and height must be from 1 through 255.
+They are fixed for the lifetime of the value.
+
+Visual rows use `0`–`3` and `.` for zero, just like `tile`. Each row must have exactly `width`
+pixels, and there must be exactly `height` rows:
+
+```whizlang
+const bitmap picture = [16, 3,
+    0123012301230123
+    1.......2.......
+    3333333300000000
+]
+draw_bitmap(picture, 8, 10)
+```
+
+The equivalent packed form supplies `2 * (width / 8) * height` byte literals, plane 0 first and
+plane 1 second. Within each plane, bytes are column-major: all rows of the leftmost eight-pixel
+column, then all rows of the next column. Bit 7 is the leftmost pixel in a byte. Commas are optional.
+
+```whizlang
+const bitmap picture = [16, 3,
+    $55, $80, $FF, $55, $00, $00, ; plane 0
+    $33, $00, $FF, $33, $80, $00  ; plane 1
+]
+```
+
+In memory, the first two bytes hold width and height; the packed plane bytes follow. The two-byte
+header allows a bitmap larger than 255 bytes, subject to available cartridge or contiguous RAM
+space. `@picture` addresses the header. `picture[width]` and `picture[height]` read its dimensions;
+they cannot be assigned to. Numeric indexing, beginning at `picture[0]`, accesses the packed
+plane bytes after the header. Mutable bitmaps can change these bytes; `const` bitmaps are stored in
+ROM. A compile-time numeric index outside a named bitmap's payload is an error. Dynamic indexes
+must remain within that payload.
+
+Bitmap parameters receive the caller's address. Initialization from another named bitmap and
+whole-bitmap assignment copy the plane data while retaining the fixed dimensions. The compiler
+rejects copies with known, mismatched dimensions. When a parameter's dimensions are only known at
+runtime, a mismatch leaves the destination unchanged. Initializing a new bitmap from a parameter
+is rejected because its storage size is unknown at compile time. Bitmap return values and arrays
+of bitmaps are not supported. The BIOS library's `draw_bitmap` uses the stored dimensions and
+passes the two plane addresses to `$F015`. Its X coordinate is in pixels; `$F015` rounds it down
+to the containing eight-pixel byte column. The call writes both LCD planes.
+
+## `c8` Type
+
+A `c8` stores one F012 character selector in one byte. See the [character encoding table](CHARACTER_ENCODING.md) for the supported characters and selector values.
+
+## `f8` Type
+
+The `f8` type is a special type that represents a bitfield of 8 Booleans. Each bit in the byte corresponds to a Boolean value, allowing you to efficiently store and check multiple Boolean flags within a single byte. Each bit in the field can be individually named and accessed, implying a `b1` type for each bit. (`b1`, however, cannot be dimensioned outside of an `f8` field).
+
+EXAMPLE:
+
+declaration and assignment:
+```whizlang
+f8 playerAbilities = [
+    jump = 1,
+    run = 1,
+    shoot = 0,
+    fly = 0
+]
+```
+
+accessing individual bits by name:
+```whizlang
+if playerAbilities[jump]:
+    ; do something
+fi
+```
+is equivalent to (array-style):
+```whizlang
+if (playerAbilities[0]):
+    ; do something
+fi
+```
+
+to update after assignment:
+
+```whizlang
+playerAbilities[jump] = 0
+playerAbilities[fly] = 1
+```
+
+Named bits occupy positions starting at bit 0 in declaration order. A numeric index or an 8-bit
+index variable can access any of the eight bit positions. A declared bit name takes precedence over
+a variable of the same name. Literal indexes outside 0–7 are errors; an out-of-range dynamic index
+reads as zero and leaves the bitfield unchanged on a write.
+
+The following intended syntax for adding a new named bit after the declaration is not yet
+implemented. For now, declare every named bit in the initializer:
+
+```whizlang
+playerAbilities[swim] = 1
+```
+
+## `glyph` Type
+
+A `glyph` (also spelled `g64`) is a one-bit 8×8 image stored in eight bytes, one byte per row from top to bottom.
+Each row contains eight pixels, with the leftmost pixel stored in bit 7. Use `0` or `.` for an
+unset pixel and `1` or `#` for a set pixel; the forms can be mixed. Binary-digit rows may also use
+a `%` prefix.
+
+Glyphs also accept eight byte literals in top-to-bottom row order. Each byte is
+stored directly, with the leftmost pixel in bit 7. Decimal, `$`/`0x` hexadecimal, and `%` binary
+notation are supported. For example, `$81` represents `#......#`.
+
+```whizlang
+const glyph icon = [
+    #......#
+    .#....#.
+    ..#..#..
+    ...##...
+    ...##...
+    ..#..#..
+    .#....#.
+    #......#
+]
+glyph working_icon = icon
+```
+
+The same glyph in packed form:
+
+```whizlang
+const glyph icon = [$81, $42, $24, $18, $18, $24, $42, $81]
+```
+
+Mutable glyphs occupy eight RAM bytes; constant glyphs are stored in ROM when referenced.
+Initialization and assignment copy all eight bytes, and `@working_icon` points to the first row.
+
+Arrays of tiles and glyphs have the same one-byte element count prefix as other arrays, followed
+by contiguous 16-byte tiles or eight-byte glyphs. Elements can be named values or inline literals;
+constant arrays require constant elements and reside in ROM. For example:
+
+```whizlang
+const glyph blank = [........ ........ ........ ........ ........ ........ ........ ........]
+const arr glyph icons = [blank, [#....... ........ ........ ........ ........ ........ ........ ........]]
+arr glyph working_icons = [icons[0], icons[1]]
+show(icons[1])                 ; A glyph parameter receives the element address.
+working_icons[0] = icons[1]   ; Copies all eight bytes.
+u16 icon_address = @icons[1]  ; Points to the first row, past the array length byte.
+```
+
+Passing an element to a function that modifies its glyph or tile parameter requires a mutable
+array. Each index expression is evaluated once; dynamic indexes are not bounds checked. Array
+storage must fit the available contiguous RAM or ROM. Collection loops copy each element into an iterator of the same type.
+
+A top-level `const glyph` can be placed in the cartridge's F012 font region by writing `@` and
+either a WhizLang character literal or an absolute slot address after its name:
+
+```whizlang
+const glyph letter_a @ 'A' = [
+    01110000
+    10001000
+    10001000
+    11111000
+    10001000
+    10001000
+    00000000
+    00000000
+]
+; Equivalent slot: const glyph letter_a @ $6081 = [...]
+```
+
+A character selects its slot from the [F012 encoding table](CHARACTER_ENCODING.md).
+An absolute address must be a slot start from `$6029` through `$6249` in steps of eight. Duplicate,
+misaligned, and out-of-range placements are errors. `@letter_a` still means the address of the glyph;
+for a placed glyph, it evaluates to the specified ROM slot. Positioned glyphs are retained even if
+their names are otherwise unused.
+
+`build.py` uses `src/whizlang/lib/default_font.wl` automatically when the source and its imports
+contain no positioned glyphs. A program can explicitly import that library. To use a custom font,
+declare positioned glyphs in the source or import a library containing them; any custom placement
+selects a custom font. Unspecified slots before the last placed glyph are filled with zeroes;
+by default, cartridge code can occupy addresses after that glyph, so later selectors do not
+necessarily read blank glyphs. Pass `--reserve-full-font-space` to `build.py` to reserve and zero
+all remaining slots through `$6250`. The implicit default font reserves the full range. Importing
+the default font and declaring another glyph for an occupied slot is an error. The standalone
+`codegen.py` emits only the placements in its input and does not automatically import the default
+font; it also accepts `--reserve-full-font-space`.
+
+A `glyph` is bitmap data, whereas `c8` is an F012 selector. The BIOS `$F012` service uses its
+fixed cartridge-font selector layout; it does not accept an arbitrary `@glyph` pointer as a font.
+
+## `p16` Type
+
+A `p16` is an unsigned 8:8 fixed-point number, with a range from 0 to approximately 255.9961. The compiler converts and rounds fixed-point literals to this representation.
+
+```whizlang
+p16 largeNumber = 100.25
+```
+
+## `p8` Type
+
+A `p8` is an unsigned 4:4 fixed-point number, with a range from 0 to 15.9375. The compiler converts and rounds fixed-point literals to this representation.
+
+```whizlang
+p8 smallNumber = 10.5
+```
+
+## `s16` Type
+
+An `s16` is a signed 16-bit integer with a range from -32768 to 32767.
+
+## `s8` Type
+
+An `s8` is a signed 8-bit integer with a range from -128 to 127.
+
+## `sprite` Type
+
+A `sprite` is a 16×16, four-level pixel image. It occupies 64 bytes with no dimension
+prefix: 32 bytes for plane 0 followed by 32 for plane 1. Within each plane, the first
+16 bytes are the left eight-pixel column from top to bottom, followed by the 16 bytes
+of the right column. The leftmost pixel is the most significant bit of each byte.
+
+A literal contains sixteen 16-pixel rows using `0`–`3`, with `.` as another spelling
+of zero, or 64 packed byte literals in that same plane and column order. Commas are
+optional. For example:
+
+```whizlang
+const sprite block = [
+    ................  ................  ................  ................
+    ................  ................  ................  ................
+    ................  ................  ................  ................
+    ................  ................  ................  ................
+]
+draw_sprite(block, 16, 24)
+```
+
+Mutable sprites occupy 64 bytes of RAM; referenced constant sprites remain in ROM.
+Assignment copies the image. Sprite parameters receive the caller's address, and sprite
+return values are copied by value. Arrays store sprites inline. The `draw_sprite` BIOS
+helper supplies the fixed 16×16 dimensions and plane addresses to `$F015`.
+
+## `str` Type
+
+The `str` type is stored as `[length][selector 0][selector 1]...`. The first byte is the number of
+characters, excluding the prefix; each character then occupies one byte according to the
+F012-selector character-encoding table. `text[len]` accesses this prefix directly, so the device
+does not need to scan for a terminator. Characters are accessed by index starting from 0; indexing
+skips the prefix. A string's storage size is fixed after declaration and is one prefix byte plus
+one byte per character. The one-byte length supports 0–255 characters.
+
+This layout matches the `$F012` descriptor format: a width byte followed by selector bytes. The
+`display_text(str, ...)` BIOS library wrapper passes `@text` directly to `$F012`, so the string's
+prefix and payload need no temporary copy.
+
+An empty string has a zero length prefix. `$F012` interprets a zero descriptor width as 256 tiles,
+so a wrapper must skip the BIOS call when the string is empty. The normal `str` representation
+reserves that zero value for the empty string.
+
+EXAMPLE:
+
+declaration and assignment:
+```whizlang
+str name = "Hello"
+```
+
+This declaration stores six bytes: `$05, $21, $5F, $6C, $6C, $6F`.
+
+accessing characters:
+```whizlang
+c8 playerInitial = name[0]
+```
+
+## `tile` Type
+
+A `tile` is an 8×8, four-level pixel image stored in 16 bytes. Its literal has eight rows of
+eight pixels, ordered top to bottom and left to right. Use `0`, `1`, `2`, or `3` for each pixel;
+`.` is an alternate spelling for `0` and can be mixed with the digits. Each value is a two-bit pixel:
+bit 0 belongs to plane 0 and bit 1 belongs to plane 1. Within each plane byte, bit 7 is the
+leftmost pixel. The normal LCD plane weights make `0` the least activated level and `3` the most;
+the LCD plane-swap setting exchanges the relative weights of `1` and `2`.
+
+Storage consists of eight plane-0 row bytes followed by eight plane-1 row bytes. For example, the
+row `01230123` produces `$55` in plane 0 and `$33` in plane 1. `@image` points to the first
+plane, and `@image + 8` points to the second. This is a WhizLang storage convention, selected to
+supply the two contiguous plane pointers used by the BIOS `$F015` service for a single 8×8 tile;
+it is not a claim about a universal commercial cartridge graphics format. See the
+[BIOS runtime API](../../bios/BIOS_RUNTIME_API_ANALYSIS.md) and [video hardware](../../VIDEO_HARDWARE.md).
+
+Tiles may also be initialized with 16 byte literals. List all eight plane-0 row
+bytes first, then all eight plane-1 row bytes. Each byte is written directly in storage order;
+use decimal, `$`/`0x` hexadecimal, or `%` binary notation. The leftmost pixel is bit 7, as in
+the row form. For example, `[ $55, $80, ... ]` starts plane 0 with the packed form of row
+`01230123`.
+
+Mutable tiles occupy 16 bytes of RAM; constant tiles are stored in ROM when referenced. Initializing
+or assigning a tile from another tile copies all 16 bytes.
+
+```whizlang
+const tile icon = [
+    .123.123
+    1.......
+    2.......
+    3.......
+    .......1
+    .......2
+    .......3
+    33333333
+]
+tile working_icon = icon
+```
+
+The same tile in packed form:
+
+```whizlang
+const tile icon = [
+    $55, $80, $00, $80, $01, $00, $01, $FF, ; plane 0
+    $33, $00, $80, $80, $00, $01, $01, $FF  ; plane 1
+]
+```
+
+## `u16` Type
+
+A `u16` is an unsigned 16-bit integer with a range from 0 to 65535.
+
+## `u8` Type
+
+A `u8` is an unsigned 8-bit integer with a range from 0 to 255.
+
+## `void` Type
+
+`void` indicates that a function returns no value; it is not a variable data type.

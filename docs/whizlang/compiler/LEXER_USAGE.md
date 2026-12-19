@@ -50,5 +50,5 @@ For Python code that should raise `LexicalError` on an unterminated quoted liter
 `Lexer(source, raise_errors=True).lex()`. Other invalid input can still produce `INVALID` tokens.
 An unterminated block comment is currently consumed through end of file without an error.
 
-The command reads ASCII, as specified in [WhizLang](WHIZLANG.md). A file containing non-ASCII
+The command reads ASCII, as specified in [WhizLang](../WHIZLANG.md). A file containing non-ASCII
 bytes produces a decoding error before the lexer runs.
