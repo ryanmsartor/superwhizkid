@@ -19,7 +19,7 @@ class Bcd24Tests(unittest.TestCase):
 	def test_invalid_initializers_and_unsupported_features(self):
 		for source in ('bcd24 n = 1000000', 'bcd24 n = [$FA, $00, $FF]',
 			'bcd24 n = [$00, $FF, $00]', 'bcd24 n = [$00, $00]',
-			'bcd24 n = 1\nn *= 2',
+			'bcd24 n = 1\nn *= 3',
 			'bcd24 n = $123A45', 'bcd24 n = $12FF34', 'bcd24 n = $1234FA',
 			'u16 n = 1234FF', 'bcd24 n = 0\nn += $123A45'):
 			with self.subTest(source=source), self.assertRaises(SemanticError):
@@ -180,6 +180,23 @@ bcd24 small = 10
 bcd24 zero = 0
 const bcd24 const_seed = 100
 const bcd24 const_sum = const_seed + 23
+four *= 2
+report_bcd(four)
+four /= 2
+report_bcd(four)
+four *= 5
+report_bcd(four)
+four /= 5
+report_bcd(four)
+four = 1234FF
+report_bcd(four * 2)
+report_bcd(four / 2)
+report_bcd(four * 5)
+report_bcd(four / 5)
+report_bcd(ordinary * 2)
+report_bcd(ordinary / 2)
+report_bcd(ordinary * 5)
+report_bcd(ordinary / 5)
 report_bcd(four * 10)
 report_bcd(four / 100)
 four *= 10
@@ -212,7 +229,10 @@ report_bcd(assigned)
 				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
 				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
 				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
-					[0xff, 0x40, 0x23, 0xff, 0x12, 0, 0xff, 0x40, 0x23, 0xff, 0x34, 0x02,
+					[0xff, 0x68, 0x24, 0xff, 0x34, 0x12, 0xff, 0x70, 0x61, 0xff, 0x34, 0x12,
+					 0xff, 0x68, 0x24, 0xff, 0x17, 0x06, 0xff, 0x70, 0x61, 0xff, 0x46, 0x02,
+					 0x98, 0x99, 0x99, 0x99, 0x99, 0x49, 0x95, 0x99, 0x99, 0x99, 0x99, 0x19,
+					 0xff, 0x40, 0x23, 0xff, 0x12, 0, 0xff, 0x40, 0x23, 0xff, 0x34, 0x02,
 					 0xff, 0x35, 0x12, 0xff, 0x33, 0x12, 0xff, 0x35, 0x12,
 					 0, 0, 0, 0x99, 0x99, 0x99, 0xff, 0x33, 0x12, 0x44, 0x12, 0,
 					 0x23, 0x01, 0,

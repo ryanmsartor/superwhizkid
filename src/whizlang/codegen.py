@@ -1062,16 +1062,47 @@ class Generator:
 			self.bcd_load_registers(node['left'])
 			self.emit(f'\tsta ${a:04X}', f'\tstx ${a + 1:04X}', f'\tsty ${a + 2:04X}')
 			four, done = self.label('bcd_shift_four'), self.label('bcd_shift_done')
-			self.emit(f'\tlda ${a:04X}', '\tcmp #$FF', f'\tbeq {four}')
+			self.emit(f'\tlda ${a:04X}', '\tcmp #$FF', '\tbne :+', f'\tjmp {four}', ':')
 			def shift(start, width):
-				for _ in range(len(str(node['right']['value'])) - 1):
-					for bit in range(4):
-						if node['operator'] == '*':
+				factor = node['right']['value']
+				def shift10(left):
+					for _ in range(4):
+						if left:
 							self.emit(f'\tasl ${start:04X}')
 							for i in range(1, width): self.emit(f'\trol ${start + i:04X}')
 						else:
 							self.emit(f'\tlsr ${start + width - 1:04X}')
 							for i in reversed(range(width - 1)): self.emit(f'\tror ${start + i:04X}')
+				def double():
+					self.emit('\tsed', '\tclc')
+					for i in range(width): self.emit(f'\tlda ${start + i:04X}', f'\tadc ${start + i:04X}', f'\tsta ${start + i:04X}')
+					self.emit('\tlda #$00', '\tadc #$00', f'\tsta ${b + 1:04X}', '\tcld')
+				def half():
+					# Carry between decimal byte pairs is either 0 or 50 in packed BCD.
+					self.emit('\tlda #$00', f'\tsta ${b:04X}')
+					for i in reversed(range(width)):
+						addr = start + i
+						self.emit(f'\tlda ${addr:04X}', '\tand #$0F', '\tlsr a', f'\tsta ${b + 2:04X}',
+							f'\tlda ${addr:04X}', '\tand #$10', '\tbeq :+', f'\tlda ${b + 2:04X}',
+							'\tclc', '\tadc #$05', f'\tsta ${b + 2:04X}', ':',
+							f'\tlda ${addr:04X}', '\tand #$E0', '\tlsr a', '\tclc', f'\tadc ${b + 2:04X}',
+							'\tclc', f'\tadc ${b:04X}', f'\tsta ${b + 2:04X}',
+							f'\tlda ${addr:04X}', '\tand #$01', f'\tsta ${b + 1:04X}',
+							'\tbeq :+', '\tlda #$50', ':', f'\tsta ${b:04X}',
+							f'\tlda ${b + 2:04X}', f'\tsta ${addr:04X}')
+				if factor == 2 and node['operator'] == '*': double()
+				elif factor == 2: half()
+				elif factor == 5 and node['operator'] == '*':
+					half()
+					shift10(True)
+					self.emit(f'\tlda ${b + 1:04X}', '\tbeq :+', f'\tlda ${start:04X}', '\tora #$05', f'\tsta ${start:04X}', ':')
+				elif factor == 5:
+					double()
+					shift10(False)
+					self.emit(f'\tlda ${b + 1:04X}', '\tbeq :+', f'\tlda ${start + width - 1:04X}', '\tora #$10', f'\tsta ${start + width - 1:04X}', ':')
+				else:
+					for _ in range(len(str(factor)) - 1): shift10(node['operator'] == '*')
+
 			shift(a, 3)
 			self.emit(f'\tjmp {done}', four + ':')
 			shift(a + 1, 2)
