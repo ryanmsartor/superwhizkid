@@ -10,14 +10,30 @@ from src.whizlang.semantic import SemanticError
 
 
 class GraphicsBankTests(unittest.TestCase):
+	def test_selectors_are_constant_expressions_for_map_arrays(self):
+		rows = ' '.join(['11111111'] * 8)
+		source = f'''const tile first = [{rows}]
+const tile second = [{rows}]
+const u8 first_slot = first[sel]
+const arr u8 mapdata = [first_slot second[selector] first[sel]]
+u8 value = mapdata[1]
+asm(
+ lda value
+)
+'''
+		tree, _ = analyze(source)
+		assembly = generate(tree, optimize_assembly_output=False)
+		self.assertIn('\t.byte $03, $00, $01, $00', assembly)
+		self.assertIn('wl_graphics_plane_0:', assembly)
+		self.assertIn('wl_graphics_plane_1:', assembly)
 	def test_source_accessors_emit_shared_bases_and_selectors(self):
 		rows = ' '.join(['................'] * 16)
 		source = f'''const sprite image = [{rows}]
 const tile icon = [11111111 11111111 11111111 11111111 11111111 11111111 11111111 11111111]
-u8 first = image[selector]
+u8 first = image[sel]
 u8 second = icon[selector]
-u16 basezero = image[plane_zero]
-u16 baseone = icon[plane_one]
+u16 basezero = image[p0]
+u16 baseone = icon[p1]
 u16 original = @image
 asm(
  lda first
@@ -38,8 +54,8 @@ asm(
 
 	def test_source_accessors_reject_mutation_and_mutable_assets(self):
 		rows = ' '.join(['................'] * 16)
-		for source in (f'sprite image = [{rows}]\nu8 value = image[selector]\n',
-			f'const sprite image = [{rows}]\nimage[selector] = 2\n'):
+		for source in (f'sprite image = [{rows}]\nu8 value = image[sel]\n',
+			f'const sprite image = [{rows}]\nimage[sel] = 2\n'):
 			with self.subTest(source=source), self.assertRaises(SemanticError):
 				analyze(source)
 	def test_tile_and_sprite_are_packed_in_selector_order(self):

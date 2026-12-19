@@ -1555,6 +1555,8 @@ class Generator:
 				raw = evaluate(value['value'])
 				return constant_conversion(raw, value['value']['inferred_type'], canonical(value['target_type']))
 			if kind == 'literal': return self.literal(value)
+			if kind == 'index' and value.get('access') == 'selector':
+				return self.bank_constant_graphic(self.symbols[value['base']['symbol']], value)
 			if kind == 'name':
 				other = self.symbols[value['symbol']]
 				if not other.get('constant'): self.fail(node, 'constant expression requires constant values')

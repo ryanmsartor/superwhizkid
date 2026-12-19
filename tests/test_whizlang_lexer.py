@@ -92,6 +92,12 @@ class WhizLangLexerTests(unittest.TestCase):
 		tokens = lex("name1")
 		self.assertEqual(tokens[0].kind, TokenType.INVALID)
 
+	def test_plane_accessors_are_contextual(self):
+		tokens = lex('p0 image[p0] image[P1]')
+		self.assertEqual(tokens[0].kind, TokenType.INVALID)
+		self.assertEqual([token.kind for token in tokens if token.text.lower() in ('p0', 'p1')][1:],
+			[TokenType.IDENTIFIER, TokenType.IDENTIFIER])
+
 	def test_non_ascii_text_is_invalid_without_stalling(self):
 		tokens = lex("caf\u00e9")
 		self.assertEqual(tokens[0].kind, TokenType.INVALID)
