@@ -194,6 +194,8 @@ class TypeChecker:
 						valid = False
 					if not valid: self.fail(node, 'bcd24 comparisons require bcd24 values or integer literals from 0 to 999999')
 					result = ('b8', None)
+				elif node['operator'] == '%' and left[0] in ('bcd24', 'bcd_literal') and (right[0] == 'bcd24' or (right[0] in ('integer', 'bcd_literal') and bcd_literal_bytes(node['right']) is not None)):
+					result = ('bcd24', None)
 				elif node['operator'] in ('*', '/') and left[0] in ('bcd24', 'bcd_literal') and node['right'].get('kind') == 'literal' and node['right'].get('type') in ('integer', 'hex_integer', 'binary_integer') and bcd_literal_bytes(node['right']) is not None:
 					result = ('bcd24', None)
 				elif node['operator'] in ('+', '-') and left[0] in ('bcd24', 'bcd_literal') and right[0] in ('bcd24', 'integer', 'bcd_literal'):
@@ -288,6 +290,10 @@ class TypeChecker:
 					self.require(target, value, node['value'])
 					if target[0] == 'bcd24':
 						if node['target']['kind'] == 'index': self.fail(node['target'], 'indexed bcd24 assignment is not supported yet')
+						if node['operator'] == '%=' and node['target']['kind'] == 'name':
+							if value[0] != 'bcd24' and not (value[0] in ('integer', 'bcd_literal') and bcd_literal_bytes(node['value']) is not None):
+								self.fail(node, 'bcd24 remainder requires a bcd24 value or integer literal')
+							continue
 						if node['operator'] in ('*=', '/='):
 							if node['value'].get('kind') != 'literal' or node['value'].get('type') not in ('integer', 'hex_integer', 'binary_integer') or bcd_literal_bytes(node['value']) is None:
 								self.fail(node, 'bcd24 multiplication and division require a supported literal')

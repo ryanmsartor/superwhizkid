@@ -995,12 +995,12 @@ class Generator:
 				active.add(decl['symbol'])
 				try: return self.bcd_bytes(decl['value'], active)
 				finally: active.remove(decl['symbol'])
-		if value['kind'] == 'binary' and value.get('operator') in ('+', '-', '*', '/'):
+		if value['kind'] == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%'):
 			left = self.bcd_bytes(value['left'], active)
 			right = self.bcd_numeric(value['right'], active)
 			suffix = left[0] == 0xFF
 			base = self.bcd_numeric_bytes(left[1:] if suffix else left)
-			result = base + right if value['operator'] == '+' else base - right if value['operator'] == '-' else base * right if value['operator'] == '*' else (base // right if right else 0)
+			result = base + right if value['operator'] == '+' else base - right if value['operator'] == '-' else base * right if value['operator'] == '*' else (base // right if right else 0) if value['operator'] == '/' else (base % right if right else 0)
 			modulus = 10000 if suffix else 1000000
 			if not 0 <= result < modulus:
 				self.fail(value, 'bcd24 constant arithmetic overflows or underflows its range')
@@ -1040,7 +1040,7 @@ class Generator:
 		if value.get('kind') == 'call':
 			self.call(value)
 			return
-		if value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/'):
+		if value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%'):
 			self.bcd_arithmetic_expression(value)
 			return
 		if value.get('kind') == 'literal':
@@ -1057,6 +1057,9 @@ class Generator:
 	def bcd_arithmetic_expression(self, node):
 		"""Evaluate bcd24 addition or subtraction into A (low), X (middle), Y (high)."""
 		a, b = self.arithmetic, self.arithmetic + 4
+		if node['operator'] == '%':
+			self.bcd_remainder(node['left'], node['right'])
+			return
 		if node['operator'] in ('*', '/'):
 			self.bcd_load_registers(node['left'])
 			self.emit(f'\tsta ${a:04X}', f'\tstx ${a + 1:04X}', f'\tsty ${a + 2:04X}')
@@ -1210,10 +1213,52 @@ class Generator:
 		for i in range(2): self.emit(f'\tlda ${a + i + 1:04X}', f'\t{instruction} ${b + i:04X}', f'\tsta ${a + i + 1:04X}')
 		self.emit('\tcld', done + ':', f'\tlda ${a:04X}', f'\tldx ${a + 1:04X}', f'\tldy ${a + 2:04X}')
 
+	def bcd_remainder(self, left, right):
+		"""Compute decimal remainder; operands may call functions and are evaluated once."""
+		a, divisor, rem, flag = self.arithmetic, self.arithmetic + 4, self.arithmetic + 8, self.arithmetic + 12
+		self.bcd_load_registers(left)
+		self.emit('\tpha', '\ttxa', '\tpha', '\ttya', '\tpha')
+		self.bcd_load_registers(right)
+		self.emit(f'\tsta ${divisor:04X}', f'\tstx ${divisor + 1:04X}', f'\tsty ${divisor + 2:04X}',
+			'\tpla', f'\tsta ${a + 2:04X}', '\tpla', f'\tsta ${a + 1:04X}', '\tpla', f'\tsta ${a:04X}')
+		def normalize(address, save_flag):
+			ordinary = self.label('bcd_mod_ordinary')
+			if save_flag: self.emit('\tlda #$00', f'\tsta ${flag:04X}')
+			self.emit(f'\tlda ${address:04X}', '\tcmp #$FF', f'\tbne {ordinary}')
+			if save_flag: self.emit('\tlda #$01', f'\tsta ${flag:04X}')
+			self.emit(f'\tlda ${address + 1:04X}', f'\tsta ${address:04X}',
+				f'\tlda ${address + 2:04X}', f'\tsta ${address + 1:04X}', '\tlda #$00', f'\tsta ${address + 2:04X}', ordinary + ':')
+		normalize(a, True)
+		normalize(divisor, False)
+		self.emit('\tlda #$00')
+		for i in range(4): self.emit(f'\tsta ${rem + i:04X}')
+		zero, finish = self.label('bcd_mod_zero'), self.label('bcd_mod_finish')
+		self.emit(f'\tlda ${divisor:04X}', f'\tora ${divisor + 1:04X}', f'\tora ${divisor + 2:04X}',
+			'\tbne :+', f'\tjmp {zero}', ':')
+		for byte in reversed(range(3)):
+			for high in (True, False):
+				loop, subtract, complete = (self.label('bcd_mod_digit') for _ in range(3))
+				for _ in range(4):
+					self.emit(f'\tasl ${rem:04X}')
+					for i in range(1, 4): self.emit(f'\trol ${rem + i:04X}')
+				self.emit(f'\tlda ${a + byte:04X}')
+				if high: self.emit('\tlsr a', '\tlsr a', '\tlsr a', '\tlsr a')
+				self.emit('\tand #$0F', f'\tora ${rem:04X}', f'\tsta ${rem:04X}', loop + ':',
+					f'\tlda ${rem + 3:04X}', f'\tbne {subtract}')
+				for i in reversed(range(3)):
+					self.emit(f'\tlda ${rem + i:04X}', f'\tcmp ${divisor + i:04X}', f'\tbcc {complete}', f'\tbne {subtract}')
+				self.emit(subtract + ':', '\tsed', '\tsec')
+				for i in range(3): self.emit(f'\tlda ${rem + i:04X}', f'\tsbc ${divisor + i:04X}', f'\tsta ${rem + i:04X}')
+				self.emit(f'\tlda ${rem + 3:04X}', '\tsbc #$00', f'\tsta ${rem + 3:04X}', '\tcld', f'\tjmp {loop}', complete + ':')
+		self.emit(zero + ':', f'\tlda ${flag:04X}', f'\tbeq {finish}',
+			f'\tlda ${rem + 1:04X}', f'\tsta ${rem + 2:04X}', f'\tlda ${rem:04X}', f'\tsta ${rem + 1:04X}',
+			'\tlda #$FF', f'\tsta ${rem:04X}', finish + ':',
+			f'\tlda ${rem:04X}', f'\tldx ${rem + 1:04X}', f'\tldy ${rem + 2:04X}')
+
 	def bcd_compound(self, node):
 		target, value = node['target'], node['value']
 		address, scratch = self.address(target), self.arithmetic
-		if node['operator'] in ('*=', '/='):
+		if node['operator'] in ('*=', '/=', '%='):
 			self.bcd_arithmetic_expression({'left': target, 'right': value, 'operator': node['operator'][0]})
 			self.emit(f'\tsta ${address:04X}', f'\tstx ${address + 1:04X}', f'\tsty ${address + 2:04X}')
 			return
