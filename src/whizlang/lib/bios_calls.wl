@@ -308,6 +308,27 @@ const u16 COMPOSITOR_BASE_ZERO_HI = $007
 const u16 COMPOSITOR_BASE_ONE_LO = $008
 const u16 COMPOSITOR_BASE_ONE_HI = $009
 
+; Set the shared plane bases used by all F027 records.
+func void set_compositor_graphics( u16 plane_zero, u16 plane_one ):
+    asm(
+        lda plane_zero[lo]
+        sta COMPOSITOR_BASE_ZERO_LO
+        lda plane_zero[hi]
+        sta COMPOSITOR_BASE_ZERO_HI
+        lda plane_one[lo]
+        sta COMPOSITOR_BASE_ONE_LO
+        lda plane_one[hi]
+        sta COMPOSITOR_BASE_ONE_HI
+    )
+endfunc
+
+; Redraw enabled backgrounds, then composite enabled objects.
+func void process_compositor_records():
+    asm(
+        jsr $F027
+    )
+endfunc
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; F02A, F02D - fill_area() & clear_fixed_window()
 

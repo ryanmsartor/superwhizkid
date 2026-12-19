@@ -165,7 +165,7 @@ class Generator:
 			if isinstance(value, dict):
 				if value.get('access') in ('selector', 'plane_zero', 'plane_one'):
 					image = value['base']
-					if image['kind'] == 'index' and image['index']['kind'] != 'literal':
+					if image['kind'] == 'index' and self.bank_static_index(image['index']) is None:
 						self.dynamic_graphics_arrays.add(image['base']['symbol'])
 				for child in value.values(): find_dynamic_graphics(child)
 			elif isinstance(value, list):
@@ -268,6 +268,25 @@ class Generator:
 		self.graphics_bank_selectors[symbol] = selector
 		return selector
 
+	def bank_static_index(self, value):
+		"""Evaluate simple numeric constant indexes without allocating bank slots."""
+		def constant(node, active):
+			kind = node.get('kind')
+			if kind == 'literal': return True
+			if kind == 'name':
+				symbol = node.get('symbol')
+				decl = self.symbols.get(symbol, {})
+				if not decl.get('constant') or symbol in active: return False
+				return constant(decl.get('value') or {}, active | {symbol})
+			if kind == 'unary' and node.get('operator') in ('+', '-'):
+				return constant(node['operand'], active)
+			if kind == 'binary' and node.get('operator') in ('+', '-', '*', '/', '%'):
+				return constant(node['left'], active) and constant(node['right'], active)
+			return False
+		if not constant(value, set()): return None
+		decl = {'name': 'graphics index', 'symbol': ':graphics_index', 'type': 'u16', 'value': value}
+		return self.constant_number(decl, value)
+
 	def bank_graphic_access(self, node):
 		image = node['base']
 		if image['kind'] == 'name':
@@ -275,7 +294,8 @@ class Generator:
 		collection = self.symbols[image['base']['symbol']]
 		_, items = self.constant_collection_value(collection, node)
 		if not items or items['kind'] != 'list': self.fail(node, 'graphics bank requires a constant array initializer')
-		index = self.literal(image['index']) if image['index']['kind'] == 'literal' else 0
+		index = self.bank_static_index(image['index'])
+		if index is None: index = 0
 		if not 0 <= index < len(items['items']): self.fail(node, 'graphics bank array index is out of bounds')
 		decl = {'symbol': collection['symbol'] + ':bank:' + str(index),
 			'type': collection['element_type'], 'constant': True, 'value': items['items'][index]}
@@ -538,7 +558,7 @@ class Generator:
 			if node.get('access') in ('selector', 'plane_zero', 'plane_one'):
 				selector = self.bank_graphic_access(node)
 				image = node['base']
-				dynamic = image['kind'] == 'index' and image['index']['kind'] != 'literal'
+				dynamic = image['kind'] == 'index' and self.bank_static_index(image['index']) is None
 				if node['access'] == 'selector':
 					if dynamic and byte == 0:
 						self.load(image['index'])
@@ -1597,8 +1617,8 @@ class Generator:
 				return constant_conversion(raw, value['value']['inferred_type'], canonical(value['target_type']))
 			if kind == 'literal': return self.literal(value)
 			if kind == 'index' and value.get('access') == 'selector':
-				if value['base']['kind'] == 'index' and value['base']['index']['kind'] != 'literal':
-					self.fail(value, 'constant selector requires a literal array index')
+				if value['base']['kind'] == 'index' and self.bank_static_index(value['base']['index']) is None:
+					self.fail(value, 'constant selector requires a constant array index')
 				return self.bank_graphic_access(value)
 			if kind == 'name':
 				other = self.symbols[value['symbol']]
@@ -1796,7 +1816,7 @@ class Generator:
 			return
 		if value['kind'] == 'index' and value.get('access') in ('plane_zero', 'plane_one'):
 			self.bank_graphic_access(value)
-			if value['base']['kind'] == 'index' and value['base']['index']['kind'] != 'literal':
+			if value['base']['kind'] == 'index' and self.bank_static_index(value['base']['index']) is None:
 				self.load(value['base']['index'])
 			label = 'wl_graphics_plane_' + ('0' if value['access'] == 'plane_zero' else '1')
 			self.emit(f'\tlda #<{label}', f'\tldx #>{label}')

@@ -11,11 +11,44 @@ from src.whizlang.graphics_bank import GraphicsBank
 from src.whizlang.codegen import CodegenError, Generator, generate
 from src.whizlang.typecheck import analyze
 from src.whizlang.semantic import SemanticError
+from src.whizlang.parser import parse_file
+from src.whizlang.typecheck import analyze_tree
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class GraphicsBankTests(unittest.TestCase):
+	def test_bios_compositor_helpers_accept_bank_bases(self):
+		rows = ' '.join(['11111111'] * 8)
+		with tempfile.TemporaryDirectory() as directory:
+			source = Path(directory) / 'game.wl'
+			source.write_text(f'''import bios_calls
+const tile image = [{rows}]
+set_compositor_graphics(image[p0], image[p1])
+process_compositor_records()
+''', encoding='ascii')
+			tree, _ = analyze_tree(parse_file(source))
+			assembly = generate(tree, optimize_assembly_output=False)
+			for line in ('sta $0006', 'sta $0007', 'sta $0008', 'sta $0009', 'jsr $F027',
+				'lda #<wl_graphics_plane_0', 'lda #<wl_graphics_plane_1'):
+				self.assertIn(line, assembly)
+	def test_constant_indexes_only_reserve_selected_elements(self):
+		rows = ' '.join(['11111111'] * 8)
+		source = f'''const tile icon = [{rows}]
+const arr tile images = [icon icon icon]
+const u8 chosen = 1
+const u8 selected = images[chosen + 1][sel]
+u8 result = selected
+asm(
+ lda result
+)
+'''
+		tree, _ = analyze(source)
+		generator = Generator(tree)
+		assembly = generator.generate(optimize_assembly_output=False)
+		self.assertIn('\tlda #$00', assembly)
+		self.assertEqual(len(generator.graphics_bank.planes[0]), 8)
+
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_dynamic_selectors_and_index_side_effects_at_runtime(self):
 		rows = ' '.join(['................'] * 16)

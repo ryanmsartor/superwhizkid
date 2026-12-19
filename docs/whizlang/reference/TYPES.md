@@ -359,12 +359,15 @@ helper supplies the fixed 16×16 dimensions and plane addresses to `$F015`.
 
 Named constant `sprite` and `tile` values can also be placed in a shared selector graphics
 bank for `$F027` and other services with the same tile layout. Accessing any of these
-properties adds the image to the bank:
+properties adds the image to the bank. After importing `bios_calls`, a program can set the
+shared bases and process the compositor records it has configured:
 
 ```whizlang
 u8 index = block[sel]
 u16 base_zero = block[p0]
 u16 base_one = block[p1]
+set_compositor_graphics(base_zero, base_one)
+process_compositor_records()
 ```
 
 The selector identifies the image's first 8×8 slot. The plane addresses are shared bank
@@ -382,8 +385,9 @@ const arr u8 map_cells = [grass[sel], wall[sel], grass[sel]]
 ```
 
 These accessors are read-only and currently support named constants and elements of constant tile
-or sprite arrays. Dynamic array indexes reserve the entire array in consecutive selector slots;
-the index must be an 8-bit value and stay within the array's bounds. An F015 use or an
+or sprite arrays. An array used only with constant indexes reserves only the selected elements.
+A dynamic index reserves the entire array in consecutive selector slots; the index must be an
+8-bit value and stay within the array's bounds. An F015 use or an
 explicit address of the image may also retain its normal image layout. Mutable graphics,
 graphics passed through parameters cannot yet be banked by these accessors.
 
