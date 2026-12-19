@@ -359,7 +359,7 @@ endfunc
 ; Pass $FF for score_lo for 4 digit scores with spaces at
 ; the end. Leading zeroes are suppressed with spaces.
 
-func str _format_score_for_display( u8 score_hi, u8 score_mid, u8 score_lo):
+func void _format_score_for_display( u8 score_hi, u8 score_mid, u8 score_lo):
     asm(
         lda score_hi
         ldx score_mid
@@ -368,7 +368,7 @@ func str _format_score_for_display( u8 score_hi, u8 score_mid, u8 score_lo):
     )
 endfunc
 
-func str _format_score_for_display( bcd24 score ):
+func void _format_score_for_display( bcd24 score ):
     asm(
         lda score[hi]
         ldx score[mid]
