@@ -289,8 +289,7 @@ class TypeChecker:
 					value = self.expr(node['value'])
 					self.require(target, value, node['value'])
 					if target[0] == 'bcd24':
-						if node['target']['kind'] == 'index': self.fail(node['target'], 'indexed bcd24 assignment is not supported yet')
-						if node['operator'] == '%=' and node['target']['kind'] == 'name':
+						if node['operator'] == '%=' and node['target']['kind'] in ('name', 'index'):
 							if value[0] != 'bcd24' and not (value[0] in ('integer', 'bcd_literal') and bcd_literal_bytes(node['value']) is not None):
 								self.fail(node, 'bcd24 remainder requires a bcd24 value or integer literal')
 							continue
@@ -298,8 +297,8 @@ class TypeChecker:
 							if node['value'].get('kind') != 'literal' or node['value'].get('type') not in ('integer', 'hex_integer', 'binary_integer') or bcd_literal_bytes(node['value']) is None:
 								self.fail(node, 'bcd24 multiplication and division require a supported literal')
 							continue
-						allowed_values = ('name', 'literal', 'binary') if node['operator'] == '=' else ('name', 'literal')
-						if node['target']['kind'] != 'name' or node['operator'] not in ('=', '+=', '-=') or node['value']['kind'] not in allowed_values:
+						allowed_values = ('name', 'literal', 'binary', 'call', 'index') if node['target']['kind'] == 'index' else ('name', 'literal', 'binary') if node['operator'] == '=' else ('name', 'literal')
+						if node['target']['kind'] not in ('name', 'index') or node['operator'] not in ('=', '+=', '-=') or node['value']['kind'] not in allowed_values:
 							self.fail(node, 'bcd24 supports named assignments and += or -= with a name or integer literal')
 					elif node['operator'] != '=' and target[0] not in NUMERIC | {'bcd24'}: self.fail(node, 'arithmetic assignment requires numeric target')
 				elif target[0] not in NUMERIC | {'bcd24'}: self.fail(node, 'increment and decrement require numeric target')

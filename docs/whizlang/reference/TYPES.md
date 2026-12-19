@@ -103,6 +103,8 @@ comparisons with other `bcd24` values or integer literals from 0 through 999999.
 represented numeric values, so a four-digit value using the `$FF` suffix compares numerically
 with an ordinary six-digit value. Functions can
 return `bcd24`; the return convention places the low, middle, and high bytes in A, X, and Y.
+Array elements can be read, assigned, and updated with the same arithmetic operators as named
+values. An element index is evaluated once per access, including when updating an element.
 Conversions are not implemented yet. Negative values are rejected because `bcd24` is unsigned.
 In a condition, a `bcd24` is true when any of its three
 stored bytes is nonzero. `@score` provides the address of the low byte;

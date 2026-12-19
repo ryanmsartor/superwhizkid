@@ -115,6 +115,17 @@ class Generator:
 			scratch = {'name': 'index scratch', 'symbol': 'index_scratch', 'modifiers': [],
 				'location': {'line': 1, 'column': 1}}
 			self.index_scratch = allocator.place(scratch, 2, 'internal')['address']
+		def needs_bcd_index_write(value):
+			if isinstance(value, dict):
+				target = value.get('target', {})
+				return (value.get('kind') in ('assignment', 'update') and target.get('kind') == 'index' and target.get('inferred_type') == 'bcd24') or any(needs_bcd_index_write(v) for v in value.values())
+			if isinstance(value, list): return any(needs_bcd_index_write(v) for v in value)
+			return False
+		self.bcd_index_snapshot = None
+		if needs_bcd_index_write(tree):
+			entry = {'name': 'bcd indexed value', 'symbol': 'bcd_index_snapshot', 'modifiers': [], 'location': {'line': 1, 'column': 1}}
+			self.bcd_index_snapshot = allocator.place(entry, 3, 'internal')['address']
+			self.addresses['bcd_index_snapshot'] = self.bcd_index_snapshot
 		def graphic_snapshot_size(value):
 			if isinstance(value, dict):
 				target = value.get('target', {})
@@ -828,7 +839,7 @@ class Generator:
 		if kind not in ('arr', 'str', 'bitmap'): self.fail(node, 'only array, string, and bitmap indexing is supported')
 		if writing and decl.get('constant'): self.fail(node, 'cannot write to a constant collection')
 		element = canonical(decl['element_type']) if kind == 'arr' else 'u8' if kind == 'bitmap' else 'c8'
-		if node.get('access') not in ('length', 'width', 'height') and (element not in SIZES or SIZES[element] not in (1, 2, 8, 16, 64)):
+		if node.get('access') not in ('length', 'width', 'height') and (element not in SIZES or SIZES[element] not in (1, 2, 3, 8, 16, 64)):
 			self.fail(node, 'unsupported array element type')
 		if node.get('access') in ('length', 'width', 'height'):
 			self.emit(f"\tlda #${int(node.get('access') == 'height'):02X}", '\tldx #$00')
@@ -838,8 +849,13 @@ class Generator:
 				count = self.allocator.size(decl) - 2 if kind == 'bitmap' else self.collection_capacity(base)
 				if self.literal(index) >= count: self.fail(node, 'collection index is out of bounds')
 			self.load_word(index, 'u16')
-			for _ in range(SIZES[element].bit_length() - 1):
-				self.emit('\tasl a', '\ttay', '\ttxa', '\trol a', '\ttax', '\ttya')
+			if SIZES[element] == 3:
+				self.emit(f'\tsta ${self.index_scratch:04X}', f'\tstx ${self.index_scratch + 1:04X}',
+					'\tasl a', '\ttay', '\ttxa', '\trol a', '\ttax', '\ttya', '\tclc',
+					f'\tadc ${self.index_scratch:04X}', '\ttay', '\ttxa', f'\tadc ${self.index_scratch + 1:04X}', '\ttax', '\ttya')
+			else:
+				for _ in range(SIZES[element].bit_length() - 1):
+					self.emit('\tasl a', '\ttay', '\ttxa', '\trol a', '\ttax', '\ttya')
 		self.emit(f'\tsta ${self.index_scratch:04X}', f'\tstx ${self.index_scratch + 1:04X}')
 		if converted:
 			self.load_address_word(base)
@@ -966,7 +982,7 @@ class Generator:
 				if value['kind'] != 'literal' or value['type'] != 'string': self.fail(node, 'string constant requires a constant initializer')
 				return [len(value['value'])] + [self.char(char, node) for char in value['value']]
 			element = canonical(decl['element_type'])
-			if element not in SIZES or SIZES[element] not in (1, 2, 8, 16, 64): self.fail(node, 'unsupported constant array element type')
+			if element not in SIZES or SIZES[element] not in (1, 2, 3, 8, 16, 64): self.fail(node, 'unsupported constant array element type')
 			if value['kind'] != 'list': self.fail(node, 'constant array requires a list initializer')
 			if len(value['items']) > 255: self.fail(node, 'array exceeds 255 elements')
 			data = [len(value['items'])]
@@ -1028,7 +1044,7 @@ class Generator:
 
 	def bcd_copy(self, target, value):
 		address = self.address(target)
-		if value.get('kind') in ('call', 'binary'):
+		if value.get('kind') in ('call', 'binary', 'index'):
 			self.bcd_load_registers(value)
 			self.emit(f'\tsta ${address:04X}', f'\tstx ${address + 1:04X}', f'\tsty ${address + 2:04X}')
 			return
@@ -1042,6 +1058,12 @@ class Generator:
 			return
 		if value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%'):
 			self.bcd_arithmetic_expression(value)
+			return
+		if value.get('kind') == 'index':
+			self.index_pointer(value)
+			self.emit('\tldy #$00', f'\tlda (${self.scratch:02X}),y', '\tpha',
+				'\tiny', f'\tlda (${self.scratch:02X}),y', '\ttax',
+				'\tiny', f'\tlda (${self.scratch:02X}),y', '\ttay', '\tpla')
 			return
 		if value.get('kind') == 'literal':
 			data = self.bcd_bytes(value)
@@ -1256,8 +1278,27 @@ class Generator:
 			'\tlda #$FF', f'\tsta ${rem:04X}', finish + ':',
 			f'\tlda ${rem:04X}', f'\tldx ${rem + 1:04X}', f'\tldy ${rem + 2:04X}')
 
+	def bcd_index_write(self, target, value, operator):
+		self.index_pointer(target, writing=True)
+		self.save_index_pointer()
+		if operator != '=':
+			for byte in range(3):
+				self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y', f'\tsta ${self.bcd_index_snapshot + byte:04X}')
+			snapshot = {'kind': 'name', 'symbol': 'bcd_index_snapshot', 'inferred_type': 'bcd24'}
+			self.symbols['bcd_index_snapshot'] = {'kind': 'declaration', 'name': 'bcd indexed value', 'symbol': 'bcd_index_snapshot', 'type': 'bcd24'}
+			self.bcd_arithmetic_expression({'left': snapshot, 'right': value, 'operator': operator[0]})
+		else:
+			self.bcd_load_registers(value)
+		self.emit(f'\tsta ${self.bcd_index_snapshot:04X}', f'\tstx ${self.bcd_index_snapshot + 1:04X}', f'\tsty ${self.bcd_index_snapshot + 2:04X}')
+		self.restore_index_pointer()
+		for byte in range(3):
+			self.emit(f'\tlda ${self.bcd_index_snapshot + byte:04X}', f'\tldy #${byte:02X}', f'\tsta (${self.scratch:02X}),y')
+
 	def bcd_compound(self, node):
 		target, value = node['target'], node['value']
+		if target['kind'] == 'index':
+			self.bcd_index_write(target, value, node['operator'])
+			return
 		address, scratch = self.address(target), self.arithmetic
 		if node['operator'] in ('*=', '/=', '%='):
 			self.bcd_arithmetic_expression({'left': target, 'right': value, 'operator': node['operator'][0]})
@@ -1970,8 +2011,8 @@ class Generator:
 						continue
 					if element_type == 'bcd24':
 						address = self.address(node) + 1 + i * size
-						for offset, byte in enumerate(self.bcd_bytes(item)):
-							self.emit(f'\tlda #${byte:02X}', f'\tsta ${address + offset:04X}')
+						self.bcd_load_registers(item)
+						self.emit(f'\tsta ${address:04X}', f'\tstx ${address + 1:04X}', f'\tsty ${address + 2:04X}')
 						continue
 					if size == 2:
 						self.load_word(item, element_type)
@@ -1994,7 +2035,8 @@ class Generator:
 			else:
 				target_type = node['target'].get('inferred_type')
 				if target_type == 'bcd24':
-					self.bcd_copy(node['target'], node['value'])
+					if node['target']['kind'] == 'index': self.bcd_index_write(node['target'], node['value'], '=')
+					else: self.bcd_copy(node['target'], node['value'])
 				elif target_type == 'bitmap':
 					self.copy_bitmap(node['value'], node['target'])
 				elif target_type in ('arr', 'str'):

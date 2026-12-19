@@ -420,6 +420,76 @@ bcd24 six = 999999
 					self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], expected, (factor, optimize))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_indexed_values_and_updates_on_cpu(self):
+		source = """func void report(bcd24 value):
+ asm(
+  lda value
+  sta $00B
+  jsr $F009
+  lda value+1
+  sta $00B
+  jsr $F009
+  lda value+2
+  sta $00B
+  jsr $F009
+ )
+endfunc
+u8 calls = 0
+func u8 next_index():
+ calls++
+ return 1
+endfunc
+func bcd24 next_value():
+ calls++
+ return 12
+endfunc
+func void change(arr bcd24 data):
+ data[next_index()] += next_value()
+endfunc
+const arr bcd24 long_values = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 654321]
+arr bcd24 values = [123456, 1234FF, 999999]
+bcd24 copy = values[next_index()]
+report(copy)
+values[next_index()] = next_value()
+report(values[1])
+values[1] = 1234FF
+change(values)
+report(values[1])
+values[2]++
+report(values[2])
+values[0] -= values[1]
+report(values[0])
+values[1] *= 2
+report(values[1])
+values[1] %= 7
+report(values[1])
+report(values[2] + values[1])
+report(long_values[85])
+asm(
+ lda calls
+ sta $00B
+ jsr $F009
+)
+"""
+		tree, _ = analyze_tree(parse(source))
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			runner = root / 'runner'
+			runner_source = root / 'runner.c'
+			runner_source.write_text((ROOT / 'tests/whizlang/codegen_runner.c').read_text().replace('steps < 10000', 'steps < 200000'))
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(runner_source), str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			config = root / 'link.cfg'
+			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for optimize in (True, False):
+				assembly, obj, rom = root / 'program.s', root / 'program.o', root / 'program.bin'
+				assembly.write_text(generate(tree, optimize_assembly_output=optimize))
+				subprocess.run(['ca65', str(assembly), '-o', str(obj)], check=True)
+				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
+				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
+				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
+					[0xff, 0x34, 0x12, 0x12, 0, 0, 0xff, 0x46, 0x12, 0, 0, 0, 0x10, 0x22, 0x12, 0xff, 0x92, 0x24, 0xff, 0x00, 0x00, 0, 0, 0, 0x21, 0x43, 0x65, 5])
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_comparisons_on_cpu(self):
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
