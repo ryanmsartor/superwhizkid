@@ -10,6 +10,27 @@ from src.whizlang.typecheck import analyze
 
 
 class GraphicsUsageTests(unittest.TestCase):
+	def test_bank_accessor_requirement_propagates_across_wrappers(self):
+		rows = ' '.join(['................'] * 16)
+		source = f'''const sprite image = [{rows}]
+func void draw(const sprite graphic):
+ u8 selector = graphic[sel]
+ asm(
+  lda selector
+ )
+endfunc
+func void forward(const sprite graphic):
+ draw(graphic)
+endfunc
+forward(image)
+'''
+		tree, _ = analyze(source)
+		tree = optimize(tree)
+		by_name = {node['name']: node for node in tree['body'] if node.get('name')}
+		uses = graphics_layout_uses(tree, {})
+		self.assertEqual(uses[by_name['image']['symbol']], {'bank'})
+		self.assertEqual(uses[by_name['forward']['parameters'][0]['symbol']], {'bank'})
+		self.assertEqual(uses[by_name['draw']['parameters'][0]['symbol']], {'bank'})
 	def test_mutable_sprite_dual_layout_error_through_wrappers(self):
 		rows = ' '.join(['................'] * 16)
 		for prefix, should_fail in (('', True), ('const ', False)):

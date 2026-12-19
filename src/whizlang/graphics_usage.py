@@ -13,6 +13,7 @@ def graphics_layout_uses(tree, consumers):
 	"""
 	functions = {}
 	calls = []
+	bank_accesses = []
 
 	def visit(value):
 		if isinstance(value, dict):
@@ -20,6 +21,8 @@ def graphics_layout_uses(tree, consumers):
 				functions[value['symbol']] = value
 			elif value.get('kind') == 'call':
 				calls.append(value)
+			elif value.get('kind') == 'index' and value.get('access') in ('selector', 'plane_zero', 'plane_one'):
+				bank_accesses.append(value)
 			for child in value.values():
 				visit(child)
 		elif isinstance(value, list):
@@ -34,6 +37,11 @@ def graphics_layout_uses(tree, consumers):
 		while value.get('kind') == 'index':
 			value = value['base']
 		return value.get('symbol') if value.get('kind') == 'name' else None
+
+	for access in bank_accesses:
+		symbol = origin(access['base'])
+		if symbol is not None:
+			uses.setdefault(symbol, set()).add('bank')
 
 	for call in calls:
 		function = functions.get(call['callee'].get('symbol'))

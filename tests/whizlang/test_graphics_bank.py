@@ -18,6 +18,50 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GraphicsBankTests(unittest.TestCase):
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_banked_constant_parameters_through_wrappers_at_runtime(self):
+		rows = ' '.join(['................'] * 16)
+		source = f'''const sprite first = [{rows}]
+const sprite second = [{rows}]
+func void display(sprite graphic):
+ u8 value = graphic[sel]
+ u16 base = graphic[p0]
+ asm(
+  lda value
+  sta $00B
+  jsr $F009
+  lda base
+ )
+endfunc
+func void forward(sprite graphic):
+ display(graphic)
+endfunc
+forward(first)
+forward(second)
+'''
+		tree, _ = analyze(source)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			for optimized in (False, True):
+				(root / 'program.s').write_text(generate(tree, optimize_assembly_output=optimized))
+				subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+				result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+				self.assertEqual(result.stdout.splitlines(), ['wait counter=0', 'wait counter=4'])
+
+	def test_banked_parameter_rejects_mutable_or_indexed_arguments(self):
+		rows = ' '.join(['................'] * 16)
+		function = 'func void display(const sprite graphic):\n u8 value = graphic[sel]\n asm(\n lda value\n )\nendfunc\n'
+		for declaration, call in ((f'sprite image = [{rows}]\n', 'display(image)\n'),
+			(f'const sprite image = [{rows}]\nconst arr sprite images = [image]\n', 'display(images[0])\n')):
+			with self.subTest(call=call):
+				tree, _ = analyze(declaration + function + call)
+				with self.assertRaisesRegex(CodegenError, 'banked graphics parameters currently require'):
+					generate(tree)
 	def test_bios_compositor_helpers_accept_bank_bases(self):
 		rows = ' '.join(['11111111'] * 8)
 		with tempfile.TemporaryDirectory() as directory:

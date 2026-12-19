@@ -388,8 +388,12 @@ These accessors are read-only and currently support named constants and elements
 or sprite arrays. An array used only with constant indexes reserves only the selected elements.
 A dynamic index reserves the entire array in consecutive selector slots; the index must be an
 8-bit value and stay within the array's bounds. An F015 use or an
-explicit address of the image may also retain its normal image layout. Mutable graphics,
-graphics passed through parameters cannot yet be banked by these accessors.
+explicit address of the image may also retain its normal image layout. Mutable graphics cannot
+yet be banked by these accessors.
+Named constant tiles and sprites may also be passed through graphics parameters to functions
+that use these accessors, including through intermediate wrapper functions. Each such parameter
+uses an additional byte of RAM for its selector. Passing a mutable graphic, an array element, or
+a returned graphic to such a parameter is not yet supported.
 
 ## `str` Type
 

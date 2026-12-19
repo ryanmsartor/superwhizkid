@@ -74,6 +74,14 @@ class Generator:
 		allocate_loops(tree)
 		self.symbols = {}
 		self.collect(tree)
+		layout_uses = graphics_layout_uses(tree, {})
+		self.bank_parameter_slots = {}
+		for function in (n for n in tree['body'] if n['kind'] == 'function'):
+			for param in function['parameters']:
+				if 'bank' not in layout_uses.get(param['symbol'], set()): continue
+				entry = {'name': 'graphics selector parameter', 'symbol': 'bank_param_' + param['symbol'],
+					'modifiers': [], 'location': param['location']}
+				self.bank_parameter_slots[param['symbol']] = allocator.place(entry, 1, 'internal')['address']
 		self.collection_conversions = {}
 		def allocate_collection_conversions(value, direct=False):
 			if isinstance(value, dict):
@@ -556,6 +564,14 @@ class Generator:
 			elif byte == 2: self.emit('\ttya')
 		elif kind == 'index':
 			if node.get('access') in ('selector', 'plane_zero', 'plane_one'):
+				param_slot = self.bank_parameter_slots.get(node['base'].get('symbol'))
+				if param_slot is not None:
+					if node['access'] == 'selector':
+						self.emit(f'\tlda ${param_slot:04X}' if byte == 0 else '\tlda #$00')
+					else:
+						label = 'wl_graphics_plane_' + ('0' if node['access'] == 'plane_zero' else '1')
+						self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
+					return
 				selector = self.bank_graphic_access(node)
 				image = node['base']
 				dynamic = image['kind'] == 'index' and self.bank_static_index(image['index']) is None
@@ -911,6 +927,17 @@ class Generator:
 			type_name = canonical(param['type'])
 			size = 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr') else 1
 			if param.get('reference'):
+				if param['symbol'] in self.bank_parameter_slots:
+					if arg['kind'] != 'name': self.fail(arg, 'banked graphics parameters currently require a named constant or parameter')
+					if arg['symbol'] in self.bank_parameter_slots:
+						self.emit(f"\tlda ${self.bank_parameter_slots[arg['symbol']]:04X}")
+					else:
+						decl = self.symbols[arg['symbol']]
+						if not decl.get('constant') or decl.get('reference'):
+							self.fail(arg, 'banked graphics parameters currently require constant images')
+						selector = self.bank_constant_graphic(decl, arg)
+						self.emit(f'\tlda #${selector:02X}')
+					self.emit('\tpha')
 				self.load_address_word(arg)
 				self.emit('\tpha', '\ttxa', '\tpha')
 				continue
@@ -944,6 +971,8 @@ class Generator:
 			for byte in reversed(range(size)):
 				self.emit('\tpla')
 				if not param.get('unused'): self.emit(f'\tsta ${self.address(param) + byte:04X}')
+			if param['symbol'] in self.bank_parameter_slots:
+				self.emit('\tpla', f"\tsta ${self.bank_parameter_slots[param['symbol']]:04X}")
 		self.emit(f"\tjsr wl_fn_{function['symbol']}")
 
 	def byte_target_address(self, target):
@@ -1815,7 +1844,8 @@ class Generator:
 			self.call(value)
 			return
 		if value['kind'] == 'index' and value.get('access') in ('plane_zero', 'plane_one'):
-			self.bank_graphic_access(value)
+			if value['base'].get('symbol') not in self.bank_parameter_slots:
+				self.bank_graphic_access(value)
 			if value['base']['kind'] == 'index' and self.bank_static_index(value['base']['index']) is None:
 				self.load(value['base']['index'])
 			label = 'wl_graphics_plane_' + ('0' if value['access'] == 'plane_zero' else '1')

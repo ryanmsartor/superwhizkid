@@ -366,7 +366,8 @@ class TypeChecker:
 				elif image['kind'] == 'name': decl = self.symbols[image['symbol']]
 				else: self.fail(node, 'graphics bank access requires a named image or constant array element')
 				if base[0] not in ('tile', 'sprite'): self.fail(node, 'graphics bank access requires a tile or sprite')
-				if not decl.get('constant'): self.fail(node, 'graphics bank access currently requires a constant')
+				if not decl.get('constant') and not decl.get('reference'):
+					self.fail(node, 'graphics bank access currently requires a constant or graphics parameter')
 				result = ('u8' if node['access'] == 'selector' else 'u16', None)
 			elif node.get('access') in ('width', 'height'):
 				if base[0] != 'bitmap': self.fail(node, 'width and height require a bitmap')
