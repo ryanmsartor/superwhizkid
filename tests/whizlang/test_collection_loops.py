@@ -62,6 +62,12 @@ if choices[1]:
  report(13)
 endif
 report(index_calls)
+for score in choices:
+ report(score[lo])
+ report(score[mid])
+ report(score[hi])
+ score++
+endfor
 bcd24 first = 0099FF
 bcd24 bound = 0102FF
 for score in first..bound:
@@ -101,7 +107,7 @@ report(15)
 				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
 				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
 				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
-					[12, 13, 1, 0x99, 0, 0, 0, 1, 0, 1, 1, 0, 0x98, 9, 0, 0x99, 9, 0, 0, 0x10, 0,
+					[12, 13, 1, 0xff, 0, 0, 0xff, 0x42, 0, 0x99, 0, 0, 0, 1, 0, 1, 1, 0, 0x98, 9, 0, 0x99, 9, 0, 0, 0x10, 0,
 					 0, 1, 2, 14, 15])
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')

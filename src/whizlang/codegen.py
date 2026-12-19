@@ -1048,6 +1048,8 @@ class Generator:
 			data = bcd_literal_bytes(value)
 			if data is None: self.fail(value, 'invalid bcd24 literal')
 			return data
+		if value['kind'] == 'unary' and value.get('operator') == '+':
+			return self.bcd_bytes(value['operand'], active)
 		if value['kind'] == 'unary' and value.get('operator') == '-': self.fail(value, 'bcd24 is unsigned; negative values are invalid')
 		if value['kind'] == 'name':
 			decl = self.symbols[value['symbol']]
@@ -1098,7 +1100,8 @@ class Generator:
 
 	def bcd_copy(self, target, value):
 		address = self.address(target)
-		if value.get('kind') in ('call', 'binary', 'index', 'conversion'):
+		if value.get('kind') in ('call', 'binary', 'index', 'conversion') or (
+			value.get('kind') == 'unary' and value.get('operator') == '+'):
 			self.bcd_load_registers(value)
 			self.emit(f'\tsta ${address:04X}', f'\tstx ${address + 1:04X}', f'\tsty ${address + 2:04X}')
 			return
@@ -1112,6 +1115,9 @@ class Generator:
 			return
 		if value.get('kind') == 'call':
 			self.call(value)
+			return
+		if value.get('kind') == 'unary' and value.get('operator') == '+':
+			self.bcd_load_registers(value['operand'])
 			return
 		if value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%'):
 			self.bcd_arithmetic_expression(value)

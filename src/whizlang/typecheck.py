@@ -214,6 +214,7 @@ class TypeChecker:
 			except (KeyError, ValueError): return None
 		def evaluate(node, active):
 			kind = node.get('kind')
+			if kind == 'unary' and node.get('operator') == '+': return evaluate(node['operand'], active)
 			if kind == 'index' and node.get('inferred_type') == 'bcd24':
 				item = collection_item(node, active)
 				return evaluate(item[0], item[1]) if item else None
@@ -384,6 +385,9 @@ class TypeChecker:
 				if addressed['kind'] != 'name' and not byte_view and not (addressed['kind'] == 'index' and addressed['base'].get('inferred_type') in ('arr', 'bitmap') and addressed.get('access') not in ('length', 'width', 'height')):
 					self.fail(node, 'address-of requires a named variable, constant, array element, or byte view')
 				result = ('u16', None)
+			elif operand[0] in ('bcd24', 'bcd_literal'):
+				if node['operator'] == '-': self.fail(node, 'bcd24 is unsigned; negative values are invalid')
+				result = operand
 			elif operand[0] in NUMERIC | {'integer', 'fixed_literal'}: result = operand
 			else: self.fail(node, 'unary arithmetic requires a numeric value')
 		elif kind == 'binary':
@@ -405,7 +409,9 @@ class TypeChecker:
 					result = ('bcd24', None)
 				elif node['operator'] in ('*', '/') and left[0] in ('bcd24', 'bcd_literal') and (right[0] == 'bcd24' or (right[0] in ('integer', 'bcd_literal') and bcd_literal_bytes(node['right']) is not None)):
 					result = ('bcd24', None)
-				elif node['operator'] in ('+', '-') and left[0] in ('bcd24', 'bcd_literal') and right[0] in ('bcd24', 'integer', 'bcd_literal'):
+				elif node['operator'] in ('+', '-') and left[0] in ('bcd24', 'bcd_literal') and (
+					right[0] == 'bcd24' or
+					right[0] in ('integer', 'bcd_literal') and bcd_literal_bytes(node['right']) is not None):
 					result = ('bcd24', None)
 				else:
 					self.fail(node, 'bcd24 supports same-type comparisons and left-hand addition or subtraction')

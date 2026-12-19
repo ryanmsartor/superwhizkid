@@ -42,12 +42,35 @@ u8 same = a == b
 			with self.subTest(source=source), self.assertRaises(SemanticError):
 				analyze_tree(parse(source + '\n'))
 
+	def test_bcd24_addends_are_bcd_values_or_valid_integer_literals(self):
+		for source in (
+			'bcd24 value = 1\nbcd24 result = value + (1 + 2)',
+			'bcd24 value = 1\nbcd24 result = value + 1000000',
+			'bcd24 value = 1\nbcd24 result = value - -1',
+			'bcd24 value = 1\nbcd24 result = -value + 2',
+			'const bcd24 value = 999999\nconst bcd24 result = +value + 1',
+		):
+			with self.subTest(source=source), self.assertRaises(SemanticError):
+				analyze_tree(parse(source + '\n'))
+
+		tree, _ = analyze_tree(parse('''
+const bcd24 seed = 42
+const bcd24 alias = +seed
+bcd24 value = +seed
+bcd24 result = +alias
+asm(
+ lda result[lo]
+ sta $00B
+)
+'''))
+		generate(tree)
+
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_bcd24_parameter_copy_and_overloads_on_cpu(self):
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
 			source = root / 'main.wl'
-			source.write_text('''import bios_calls
+			source.write_text('''
 func void inspect(bcd24 score):
  report(score[hi])
  report(score[mid])
@@ -69,6 +92,7 @@ const bcd24 fixed_score = 1234FF
 bcd24 score = 987654
 inspect(fixed_score)
 inspect(score)
+inspect(1234FF)
 inspect(42)
 report(score[mid])
 ''')
@@ -82,14 +106,14 @@ report(score[mid])
 			subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
 			result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
 			self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
-				[0x12, 0x34, 0xff, 0x35, 0x98, 0x76, 0x54, 0x77, 42, 0x76])
+				[0x12, 0x34, 0xff, 0x35, 0x98, 0x76, 0x54, 0x77, 0x12, 0x34, 0xff, 0x35, 42, 0x76])
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_bcd24_return_values_on_cpu(self):
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
 			source = root / 'main.wl'
-			source.write_text('''import bios_calls
+			source.write_text('''
 func void report(u8 value):
  asm(
   lda value
@@ -245,7 +269,7 @@ asm(
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
 			source = root / 'main.wl'
-			source.write_text('''import bios_calls
+			source.write_text('''
 func void report(u8 value):
  asm(
   lda value
@@ -608,7 +632,7 @@ asm(
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
 			source = root / 'main.wl'
-			source.write_text('''import bios_calls
+			source.write_text('''
 func void report(u8 value):
  asm(
   lda value
