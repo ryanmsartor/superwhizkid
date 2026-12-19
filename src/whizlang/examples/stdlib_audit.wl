@@ -41,6 +41,7 @@ trigger_envelope()
 set_envelope_shape(ENV_FALL_TRI)
 draw_bios_logo()
 wait_n_irqs(1)
+clear_scrollable_area()
 _draw_glyph_run(1, 1, 1)
 display_text("A", 1, 1)
 display_text('A', 1, 1)
@@ -156,7 +157,29 @@ audit_ref = @NOTE_A
 audit_ref = @NOTE_A_SHARP
 audit_ref = @NOTE_B
 asm(
- lda IRQ_COUNTER_ADDRESS
+ lda IRQ_WAIT_ADDR
+)
+asm(
+ lda IRQ_COUNTER_HI
+)
+asm(
+ lda IRQ_COUNTER_HI_MID
+)
+asm(
+ lda IRQ_COUNTER_LO_MID
+)
+asm(
+ lda IRQ_COUNTER_LO
+)
+seed_pseudorandom_state($1234)
+u8 audit_random_byte = get_pseudorandom_byte()
+u16 audit_random_word = get_pseudorandom_word()
+seed_pseudorandom_state()
+asm(
+ lda RANDOM_STATE_LO
+)
+asm(
+ lda RANDOM_STATE_HI
 )
 asm(
  lda MAX_TEXT_LENGTH

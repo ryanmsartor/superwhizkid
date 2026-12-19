@@ -5,7 +5,13 @@
 ;;            BIOS calls library for WhizLang            ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-const u16 IRQ_COUNTER_ADDRESS = $00B
+const u16 IRQ_WAIT_ADDR      = $00B
+const u16 IRQ_COUNTER_HI     = $00E ; unused here
+const u16 IRQ_COUNTER_HI_MID = $00F ; unused here
+const u16 IRQ_COUNTER_LO_MID = $010
+const u16 IRQ_COUNTER_LO     = $011
+const u16 RANDOM_STATE_LO    = $012
+const u16 RANDOM_STATE_HI    = $013
 
 const u8 MAX_TEXT_LENGTH = 32
 arr c8 _glyph_descriptor = [0]
@@ -38,7 +44,7 @@ func void wait_n_irqs( u8 count ):
     if count == 0:  ; take the 42-clock ready path
         asm(
             lda #$FF
-            sta IRQ_COUNTER_ADDRESS
+            sta IRQ_WAIT_ADDR
             jsr $F009
         )
         return
@@ -48,7 +54,7 @@ func void wait_n_irqs( u8 count ):
         if count > 24:
             asm(
                 lda #$00
-                sta IRQ_COUNTER_ADDRESS
+                sta IRQ_WAIT_ADDR
                 jsr $F009
             )
             count -= 24
@@ -57,7 +63,7 @@ func void wait_n_irqs( u8 count ):
                 sec
                 lda #$18
                 sbc count
-                sta IRQ_COUNTER_ADDRESS
+                sta IRQ_WAIT_ADDR
                 jsr $F009
             )
             count = 0
@@ -219,6 +225,9 @@ endfunc
 ; F018
 
 
+
+
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; F01B
 
@@ -247,7 +256,50 @@ endfunc
 ; F02D
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F030
+; F030 - pseudorandom number generator
+
+; these functions advance the pseudorandom state, then
+; return the next pseudorandom byte or word. To get those
+; values without advancing the state, read RANDOM_STATE_LO
+; and RANDOM_STATE_HI directly.
+
+func void seed_pseudorandom_state( u16 seed ):
+    asm(
+        lda seed[lo]
+        sta RANDOM_STATE_LO
+        lda seed[hi]
+        sta RANDOM_STATE_HI
+    )
+endfunc
+
+func void seed_pseudorandom_state():
+    asm(
+        lda IRQ_COUNTER_LO
+        sta RANDOM_STATE_LO
+        lda IRQ_COUNTER_LO_MID
+        sta RANDOM_STATE_HI
+    )
+endfunc
+
+func u8 get_pseudorandom_byte():
+    t u8 pseudorandom
+    asm(
+        jsr $F030
+        sta pseudorandom
+    )
+    return pseudorandom
+endfunc
+
+func u16 get_pseudorandom_word():
+    t u16 pseudorandom
+    asm(
+        jsr $F030
+        sta pseudorandom[lo]
+        lda RANDOM_STATE_HI
+        sta pseudorandom[hi]
+    )
+    return pseudorandom
+endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; F033

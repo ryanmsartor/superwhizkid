@@ -4484,6 +4484,19 @@ than a `$F00F` zero write:
 - Volcano Panic wrote through BIOS PC `$F584`, sourcing cartridge-ROM pointer `$AF87`.
 - Witty Apee wrote through BIOS PC `$F53B`, sourcing cartridge-ROM pointer `$ABD5`.
 
+These BIOS PCs are instruction locations inside already known services, not new service slots.
+The public JSR/JMP table remains limited to `$F000-$F033` at the existing entry intervals.
+The PC evidence should therefore be read as writer/read-loop attribution inside those routines:
+
+- `$F584` appears in measured stream/writer loops. Bomb Blaster reaches it around repeated
+  `$F012` glyph runs; Time Warrior, QuizFighter, and Volcano Panic reach it around `$F021`
+  or `$F01E` row/tile streams.
+- `$F53B` appears in Witty Apee's frame-6 `$F01B`/`$F027` stream activity.
+- `$F6E8`, `$F6F8`, `$F708`, `$F9C1`, and `$F9D1` are additional read-loop or stream-instruction
+  locations observed during already identified `$F021`, `$F01E`, or compositor activity.
+- UMC and SWK assign different physical addresses to replacement or authentic routine bodies;
+  the values above identify UMC instruction PCs, not stable cross-BIOS function boundaries.
+
 Read tracing showed that the resulting data was subsequently consumed. Robin Hood read the region
 at cartridge PCs `$76A1` and `$A8AE`. Volcano Panic read it through BIOS PCs `$F6E8`, `$F6F8`,
 `$F708`, `$F9C1`, and `$F9D1`. Witty Apee read it through cartridge PC `$88FF`/`$8B05` and BIOS
