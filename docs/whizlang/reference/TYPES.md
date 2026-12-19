@@ -355,6 +355,29 @@ Assignment copies the image. Sprite parameters receive the caller's address, and
 return values are copied by value. Arrays store sprites inline. The `draw_sprite` BIOS
 helper supplies the fixed 16×16 dimensions and plane addresses to `$F015`.
 
+### Selector graphics bank
+
+Named constant `sprite` and `tile` values can also be placed in a shared selector graphics
+bank for `$F027` and other services with the same tile layout. Accessing any of these
+properties adds the image to the bank:
+
+```whizlang
+u8 index = block[selector]
+u16 base_zero = block[plane_zero]
+u16 base_one = block[plane_one]
+```
+
+The selector identifies the image's first 8×8 slot. The plane addresses are shared bank
+bases, not addresses of the individual image. Both planes have the same selector ordering;
+sprites occupy four consecutive slots in top-left, top-right, bottom-left, bottom-right order.
+The bank holds up to 256 slots. `$FF` is a valid background selector but disables an F027
+foreground object, so do not use a tile whose selector is `$FF` as a foreground object.
+Selector assignments depend on the compiled program and should not be hard-coded.
+
+These accessors are read-only and currently support named constants only. An F015 use or an
+explicit address of the image may also retain its normal image layout. Mutable graphics,
+graphics passed through parameters, and array elements cannot yet be banked by these accessors.
+
 ## `str` Type
 
 The `str` type is stored as `[length][selector 0][selector 1]...`. The first byte is the number of

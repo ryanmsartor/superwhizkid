@@ -17,6 +17,8 @@ try:
 	from .optimizer import optimize
 	from .assembly_optimizer import inline_single_call_functions, optimize_assembly, INLINE_OPS
 	from .font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
+	from .graphics_bank import GraphicsBank
+	from .graphics_usage import graphics_layout_uses
 except ImportError:
 	from allocator import Allocator, SIZES, collection_limit
 	from constant_conversion import constant_conversion
@@ -26,6 +28,8 @@ except ImportError:
 	from optimizer import optimize
 	from assembly_optimizer import inline_single_call_functions, optimize_assembly, INLINE_OPS
 	from font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
+	from graphics_bank import GraphicsBank
+	from graphics_usage import graphics_layout_uses
 
 
 class CodegenError(SemanticError):
@@ -154,6 +158,8 @@ class Generator:
 		self.lines = []
 		self.opaque_lines = set()
 		self.data = []
+		self.graphics_bank = GraphicsBank()
+		self.graphics_bank_selectors = {}
 		self.string_labels = {}
 		self.font_positions = positioned_glyphs(tree)
 		self.constant_labels = {decl['symbol']: 'wl_font_' + decl['symbol'] for _, decl in self.font_positions}
@@ -234,6 +240,44 @@ class Generator:
 				for pixel in row: byte = (byte << 1) | ((int(pixel) >> plane) & 1)
 				planes[plane].append(byte)
 		return [byte for plane in planes for byte in plane]
+
+	def bank_constant_graphic(self, decl, node):
+		"""Reserve a selector for a constant image, emitting its planes on demand."""
+		symbol = decl['symbol']
+		if symbol in self.graphics_bank_selectors:
+			return self.graphics_bank_selectors[symbol]
+		kind = canonical(decl['type'])
+		if kind not in ('tile', 'sprite') or not decl.get('constant'):
+			self.fail(node, 'graphics bank currently requires a constant tile or sprite')
+		data = self.graphic_bytes(decl.get('value'), node, kind, {symbol})
+		try:
+			selector = self.graphics_bank.add(kind, data)
+		except ValueError as error:
+			self.fail(node, str(error))
+		self.graphics_bank_selectors[symbol] = selector
+		return selector
+
+	def check_graphics_layouts(self, consumers):
+		"""Check concrete mutable sprites after propagating consumer layouts."""
+		uses = graphics_layout_uses(self.tree, consumers)
+		for symbol, layouts in uses.items():
+			decl = self.symbols.get(symbol)
+			if not decl or decl.get('kind') != 'declaration' or decl.get('constant'):
+				continue
+			kind = canonical(decl['type'])
+			if kind == 'arr': kind = canonical(decl.get('element_type'))
+			if kind == 'sprite' and {'f015', 'bank'} <= layouts:
+				self.fail(decl, f"mutable sprite '{decl['name']}' requires both F015 and selector-bank layouts")
+		return uses
+
+	def emit_graphics_bank(self):
+		"""Emit stable labels for the plane bases when at least one slot is used."""
+		if not self.graphics_bank_selectors:
+			return
+		for plane, data in enumerate(self.graphics_bank.planes):
+			self.emit(f'wl_graphics_plane_{plane}:')
+			for offset in range(0, len(data), 16):
+				self.emit('\t.byte ' + ', '.join(f'${value:02X}' for value in data[offset:offset + 16]))
 
 	def collection_capacity(self, node):
 		if node.get('collection_conversion'):
@@ -456,7 +500,15 @@ class Generator:
 			if byte == 1: self.emit('\ttxa')
 			elif byte == 2: self.emit('\ttya')
 		elif kind == 'index':
-			if node.get('access') in ('lo', 'mid', 'hi'):
+			if node.get('access') in ('selector', 'plane_zero', 'plane_one'):
+				decl = self.symbols[node['base']['symbol']]
+				selector = self.bank_constant_graphic(decl, node)
+				if node['access'] == 'selector':
+					self.emit(f'\tlda #${selector:02X}' if byte == 0 else '\tlda #$00')
+				else:
+					label = 'wl_graphics_plane_' + ('0' if node['access'] == 'plane_zero' else '1')
+					self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
+			elif node.get('access') in ('lo', 'mid', 'hi'):
 				base = node['base']
 				offset = self.byte_offset(node)
 				if base['kind'] == 'name' and base.get('inferred_type') == 'bcd24' and self.symbols[base['symbol']].get('constant'):
@@ -1697,6 +1749,11 @@ class Generator:
 		if value['kind'] == 'call' and type_name in ('u16', 's16', 'p16'):
 			self.call(value)
 			return
+		if value['kind'] == 'index' and value.get('access') in ('plane_zero', 'plane_one'):
+			self.bank_constant_graphic(self.symbols[value['base']['symbol']], value)
+			label = 'wl_graphics_plane_' + ('0' if value['access'] == 'plane_zero' else '1')
+			self.emit(f'\tlda #<{label}', f'\tldx #>{label}')
+			return
 		if value['kind'] == 'index' and type_name in ('u16', 's16', 'p16'):
 			self.index_pointer(value)
 			self.emit('\tldy #$00', f'\tlda (${self.scratch:02X}),y', '\tpha',
@@ -2306,6 +2363,7 @@ class Generator:
 				self.emit('\tpla', '\ttay', '\tpla', '\ttax', '\tpla', '\tplp')
 			self.emit('\trts')
 		self.lines.extend(self.data)
+		self.emit_graphics_bank()
 		if self.font_positions or reserve_full_font_space:
 			self.emit('.segment "FONT"')
 			cursor = FONT_START

@@ -275,37 +275,28 @@ endfunc
     therefore reclaimed them as general allocatable RAM.
 - Both kinds of selector use the same plane-0 and plane-1
     graphics bases in $0006-$0009, with tile data at 
-    base + 8 × selector.
+    base + 8 x selector.
 - Large foreground records use four sequential selectors 
-    for their 2×2 image; small ones use one. Background 
-    redraws use a 3×3 map patch for large records and 
-    2×2 for small ones.`
+    for their 2x2 image; small ones use one. Background 
+    redraws use a 3x3 map patch for large records and 
+    2x2 for small ones.`
 - They are processed in passes: all background redraws 
     first, then all foreground draws.
 )
 
-;( Record layout for F027
-+------------------------+
-|  # |  Size | Addresses |
-|----|-------|-----------|
-|  0 | Large | $021-$028 |
-|  1 | Large | $029-$030 |
-|  2 | Large | $031-$038 |
-|  3 | Large | $039-$040 |
-|  4 | Large | $041-$048 |
-|  5 | Large | $049-$050 |
-|  6 | Large | $051-$058 |
-|  7 | Large | $059-$060 |
-|----|-------|-----------|
-|  8 | Small | $061-$068 |
-|  9 | Small | $069-$070 |
-| 10 | Small | $071-$078 |
-| 11 | Small | $079-$080 |
-| 12 | Small | $081-$088 |
-| 13 | Small | $089-$090 |
-| 14 | Small | $091-$098 |
-| 15 | Small | $099-$0A0 |
-+------------------------+
+;(                  Record layout for F027
+    +------------------------++------------------------+
+    |  # |  Size | Addresses ||  # |  Size | Addresses |
+    |----|-------|-----------||----|-------|-----------|
+    |  0 | Large | $021-$028 ||  8 | Small | $061-$068 |
+    |  1 | Large | $029-$030 ||  9 | Small | $069-$070 |
+    |  2 | Large | $031-$038 || 10 | Small | $071-$078 |
+    |  3 | Large | $039-$040 || 11 | Small | $079-$080 |
+    |  4 | Large | $041-$048 || 12 | Small | $081-$088 |
+    |  5 | Large | $049-$050 || 13 | Small | $089-$090 |
+    |  6 | Large | $051-$058 || 14 | Small | $091-$098 |
+    |  7 | Large | $059-$060 || 15 | Small | $099-$0A0 |
+    +------------------------++------------------------+
 )
 
 const arr u16 COMPOSITOR_RECORDS = [

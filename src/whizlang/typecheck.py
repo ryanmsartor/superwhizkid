@@ -357,7 +357,13 @@ class TypeChecker:
 		elif kind == 'index':
 			base = self.expr(node['base'])
 			index = node['index']
-			if node.get('access') in ('width', 'height'):
+			if node.get('access') in ('selector', 'plane_zero', 'plane_one'):
+				if base[0] not in ('tile', 'sprite') or node['base']['kind'] != 'name':
+					self.fail(node, 'graphics bank access requires a named tile or sprite')
+				decl = self.symbols[node['base']['symbol']]
+				if not decl.get('constant'): self.fail(node, 'graphics bank access currently requires a constant')
+				result = ('u8' if node['access'] == 'selector' else 'u16', None)
+			elif node.get('access') in ('width', 'height'):
 				if base[0] != 'bitmap': self.fail(node, 'width and height require a bitmap')
 				result = ('u8', None)
 			elif node.get('access') in ('lo', 'mid', 'hi'):
@@ -492,7 +498,7 @@ class TypeChecker:
 				if function_type != 'void' and not self.block_terminates(node['body']):
 					self.fail(node, f"function '{node['name']}' can reach its end without returning a value")
 			elif kind in ('assignment', 'update'):
-				if node['target'].get('access') in ('width', 'height'): self.fail(node['target'], 'bitmap dimensions cannot be changed')
+				if node['target'].get('access') in ('width', 'height', 'selector', 'plane_zero', 'plane_one'): self.fail(node['target'], 'this accessor cannot be assigned')
 				target = self.expr(node['target'])
 				self.check_mutable(node['target'])
 				part = node['target']
