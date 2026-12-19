@@ -10,13 +10,18 @@ allocator must initialize its data after BIOS boot reaches cartridge entry.
 | `$0004–$0005` | 2 | Outside the documented fixed service workspace. |
 | `$0016–$0017` | 2 | Outside the documented fixed service workspace. |
 | `$0020` | 1 | Immediately before the `$F027` record table. |
+| `$0024–$0025`, `$002C–$002D`, …, `$009C–$009D` | 32 | Sixteen two-byte `+3/+4` ranges opaque to `$F027`. |
 | `$00A9–$00FF` | 87 | Above the documented formatter buffer and `$00A8` scratch. |
 | `$0200–$02FF` | 256 | Outside the stack and documented fixed service workspace. |
 | `$03C8–$03FF` | 56 | Above the documented `$F027` scratch area. |
 
 Reserve `$0100–$01FF` for the stack and `$0300–$03C7` for `$F027`. Reserve BIOS inputs,
-state, tables, and scratch in low RAM; consult the [runtime API](../../bios/BIOS_RUNTIME_API_ANALYSIS.md)
-for individual services. These ranges are not yet a complete access guarantee.
+state, tables, and scratch in low RAM except for the listed noncontiguous `+3/+4` ranges. `$F027`
+reads and copies those bytes but does not interpret them in the measured BIOS contract. A future
+WhizLang compositor-record API must coordinate use of them. Larger values must not span the
+reserved byte between pairs; the allocator treats each pair as an independent range. Consult the
+[runtime API](../../bios/BIOS_RUNTIME_API_ANALYSIS.md) for individual services. These ranges are
+not yet a complete access guarantee.
 
 ## Interrupt convention
 

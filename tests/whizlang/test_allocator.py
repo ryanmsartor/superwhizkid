@@ -128,9 +128,35 @@ class AllocatorTests(unittest.TestCase):
 		entries, _ = allocate(source)
 		by_name = {e['name']: e for e in entries}
 		self.assertEqual(by_name['fill']['address'], 0xA9)
-		self.assertEqual(by_name['normal']['address'], 0x200)
+		self.assertEqual(by_name['normal']['address'], 0x024)
 		self.assertEqual([by_name[n]['address'] for n in ('first', 'second', 'third')],
 			[0x04, 0x16, 0x20])
+
+	def test_f027_opaque_fields_are_allocatable_zero_page_pairs(self):
+		names = [f'field_{chr(97 + number // 26)}{chr(97 + number % 26)}'
+			for number in range(37)]
+		source = ''.join(f'zp u8 {name} = {number}\n' for number, name in enumerate(names))
+		source += 'asm(\n' + ''.join(f' lda {name}\n' for name in names) + ')\n'
+		entries, _ = allocate(source)
+		addresses = [entry['address'] for entry in entries if entry['name'] in names]
+		opaque_pairs = {
+			0x21 + 8 * record + offset
+			for record in range(16)
+			for offset in (3, 4)
+		}
+		self.assertEqual(set(addresses) & opaque_pairs, opaque_pairs)
+		self.assertFalse(set(addresses) & {
+			0x21 + 8 * record + offset
+			for record in range(16)
+			for offset in (0, 1, 2, 5, 6, 7)
+		})
+		self.assertEqual(max(addresses), 0x9D)
+
+	def test_f027_opaque_pairs_do_not_form_larger_contiguous_blocks(self):
+		entries, _ = allocate('zp bcd24 value = 123\nasm(\n lda value\n)\n')
+		value = next(entry for entry in entries if entry['name'] == 'value')
+		self.assertEqual(value['address'], 0x0A9)
+		self.assertEqual(value['size'], 3)
 
 	def test_exhaustion_and_unknown_sizes(self):
 		for source in ('zp str text = "' + 'X' * 92 + '"\n',
