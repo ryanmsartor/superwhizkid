@@ -260,7 +260,62 @@ func void disable_all_compositor_records():
 endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F027
+; F027 - process_compositor_records()
+
+;( F027 processes 16 records. Each record can independently
+    enable a foreground draw {+2} and a background redraw 
+    {+7}, so one call can perform up to 16 of each.
+- Foreground position is +0/+1; its selector is +2. 
+- Background position is +5/+6; its selector or
+    selectors come from the plane-0 map at the position-
+    derived map cells. The address for a given column/row's
+    selector is `address = {row << 5} | column`
+- Slots +3 and +4 are read, but do not have any impact on
+    the outcome of the record processing. Whizlang has
+    therefore reclaimed them as general allocatable RAM.
+- Both kinds of selector use the same plane-0 and plane-1
+    graphics bases in $0006-$0009, with tile data at 
+    base + 8 × selector.
+- Large foreground records use four sequential selectors 
+    for their 2×2 image; small ones use one. Background 
+    redraws use a 3×3 map patch for large records and 
+    2×2 for small ones.`
+- They are processed in passes: all background redraws 
+    first, then all foreground draws.
+)
+
+;( Record layout for F027
++------------------------+
+|  # |  Size | Addresses |
+|----|-------|-----------|
+|  0 | Large | $021-$028 |
+|  1 | Large | $029-$030 |
+|  2 | Large | $031-$038 |
+|  3 | Large | $039-$040 |
+|  4 | Large | $041-$048 |
+|  5 | Large | $049-$050 |
+|  6 | Large | $051-$058 |
+|  7 | Large | $059-$060 |
+|----|-------|-----------|
+|  8 | Small | $061-$068 |
+|  9 | Small | $069-$070 |
+| 10 | Small | $071-$078 |
+| 11 | Small | $079-$080 |
+| 12 | Small | $081-$088 |
+| 13 | Small | $089-$090 |
+| 14 | Small | $091-$098 |
+| 15 | Small | $099-$0A0 |
++------------------------+
+)
+
+const arr u16 COMPOSITOR_RECORDS = [
+    $021, $029, $031, $039, $041, $049, $051, $059,
+    $061, $069, $071, $079, $081, $089, $091, $099
+]
+const u16 COMPOSITOR_BASE_ZERO_LO = $006
+const u16 COMPOSITOR_BASE_ZERO_HI = $007
+const u16 COMPOSITOR_BASE_ONE_LO = $008
+const u16 COMPOSITOR_BASE_ONE_HI = $009
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; F02A, F02D - fill_area() & clear_fixed_window()
