@@ -19,7 +19,7 @@ class Bcd24Tests(unittest.TestCase):
 	def test_invalid_initializers_and_unsupported_features(self):
 		for source in ('bcd24 n = 1000000', 'bcd24 n = [$FA, $00, $FF]',
 			'bcd24 n = [$00, $FF, $00]', 'bcd24 n = [$00, $00]',
-			'bcd24 n = 1\nn *= 3',
+			'bcd24 n = 1\nn *= 1000000',
 			'bcd24 n = $123A45', 'bcd24 n = $12FF34', 'bcd24 n = $1234FA',
 			'u16 n = 1234FF', 'bcd24 n = 0\nn += $123A45'):
 			with self.subTest(source=source), self.assertRaises(SemanticError):
@@ -180,6 +180,40 @@ bcd24 small = 10
 bcd24 zero = 0
 const bcd24 const_seed = 100
 const bcd24 const_sum = const_seed + 23
+report_bcd(four * 11)
+report_bcd(four / 11)
+report_bcd(four * 13)
+report_bcd(four / 13)
+report_bcd(ordinary * 11)
+report_bcd(ordinary / 11)
+report_bcd(ordinary * 13)
+report_bcd(ordinary / 13)
+four *= 11
+report_bcd(four)
+four /= 11
+report_bcd(four)
+four = 1234FF
+four *= 13
+report_bcd(four)
+four /= 13
+report_bcd(four)
+four = 1234FF
+report_bcd(four * 3)
+report_bcd(four / 3)
+report_bcd(four * 7)
+report_bcd(four / 7)
+report_bcd(ordinary * 3)
+report_bcd(ordinary / 3)
+report_bcd(ordinary * 7)
+report_bcd(ordinary / 7)
+four *= 3
+report_bcd(four)
+four /= 3
+report_bcd(four)
+four *= 7
+report_bcd(four)
+four /= 7
+report_bcd(four)
 four *= 2
 report_bcd(four)
 four /= 2
@@ -229,7 +263,7 @@ report_bcd(assigned)
 				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
 				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
 				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
-					[0xff, 0x68, 0x24, 0xff, 0x34, 0x12, 0xff, 0x70, 0x61, 0xff, 0x34, 0x12,
+					[0xff, 0x74, 0x35, 0xff, 0x12, 0x1, 0xff, 0x42, 0x60, 0xff, 0x94, 0x0, 0x89, 0x99, 0x99, 0x9, 0x9, 0x9, 0x87, 0x99, 0x99, 0x23, 0x69, 0x7, 0xff, 0x74, 0x35, 0xff, 0x24, 0x3, 0xff, 0x42, 0x60, 0xff, 0x64, 0x4, 0xff, 0x2, 0x37, 0xff, 0x11, 0x4, 0xff, 0x38, 0x86, 0xff, 0x76, 0x1, 0x97, 0x99, 0x99, 0x33, 0x33, 0x33, 0x93, 0x99, 0x99, 0x57, 0x28, 0x14, 0xff, 0x2, 0x37, 0xff, 0x34, 0x12, 0xff, 0x38, 0x86, 0xff, 0x34, 0x12, 0xff, 0x68, 0x24, 0xff, 0x34, 0x12, 0xff, 0x70, 0x61, 0xff, 0x34, 0x12,
 					 0xff, 0x68, 0x24, 0xff, 0x17, 0x06, 0xff, 0x70, 0x61, 0xff, 0x46, 0x02,
 					 0x98, 0x99, 0x99, 0x99, 0x99, 0x49, 0x95, 0x99, 0x99, 0x99, 0x99, 0x19,
 					 0xff, 0x40, 0x23, 0xff, 0x12, 0, 0xff, 0x40, 0x23, 0xff, 0x34, 0x02,
@@ -245,6 +279,50 @@ report_bcd(assigned)
 			with self.subTest(source=source), self.assertRaises(CodegenError):
 				tree, _ = analyze_tree(parse(source))
 				generate(tree)
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_large_constant_scaling_on_cpu(self):
+		def encoded(value, suffix):
+			value %= 10000 if suffix else 1000000
+			return ([255] if suffix else []) + [((value // 100**i // 10) % 10 << 4) | ((value // 100**i) % 10) for i in range(2 if suffix else 3)]
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			runner = root / 'runner'
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(ROOT / 'tests/whizlang/codegen_runner.c'),
+				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			config = root / 'link.cfg'
+			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for factor, spelling in ((0, '0'), (1, '1'), (17, '17'), (19, '19'), (23, '23'), (29, '29'), (31, '31'), (99, '99'), (101, '101'), (256, '256'), (1001, '1001'), (12345, '12345'), (999999, '999999'), (49, '$31'), (31, '$000031'), (31, '%11111')):
+				source = """func void report(bcd24 value):
+ asm(
+  lda value
+  sta $00B
+  jsr $F009
+  lda value+1
+  sta $00B
+  jsr $F009
+  lda value+2
+  sta $00B
+  jsr $F009
+ )
+endfunc
+bcd24 four = 1234FF
+bcd24 six = 999999
+"""
+				expected = []
+				for name, number, suffix in (('four', 1234, True), ('six', 999999, False)):
+					for op in ('*', '/'):
+						source += f'report({name} {op} {spelling})\n{name} {op}= {spelling}\nreport({name})\n{name} = ' + ('1234FF' if suffix else '999999') + '\n'
+						result = number * factor if op == '*' else number // factor if factor else 0
+						expected += encoded(result, suffix) * 2
+				tree, _ = analyze_tree(parse(source))
+				for optimize in (True, False):
+					assembly, obj, rom = root / 'program.s', root / 'program.o', root / 'program.bin'
+					assembly.write_text(generate(tree, optimize_assembly_output=optimize))
+					subprocess.run(['ca65', str(assembly), '-o', str(obj)], check=True)
+					subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
+					result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
+					self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], expected)
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_comparisons_on_cpu(self):

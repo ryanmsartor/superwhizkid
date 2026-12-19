@@ -93,7 +93,7 @@ available as expressions with a `bcd24` value or BCD literal on the left, and as
 `++`, and `--` updates on named variables. Results wrap modulo 1000000 normally or modulo
 10000 when the left value has a suffix. Out-of-range integer and invalid packed-byte
 initializers are errors. Constant `bcd24` addition and subtraction report overflow or
-underflow; runtime operations wrap. Multiplication and division support decimal literals 2, 5, 10, 100, 1000, 10000, and 100000, including `*=` and `/=`. Division truncates fractional digits. Other factors, divisors, and remainder are not supported yet.
+underflow; runtime operations wrap. Multiplication and division support integer literals from 0 through 999999, including `*=` and `/=`. Division truncates fractional digits; division by zero produces zero. Remainder is not supported yet.
 
 The initial implementation supports named variables and constants, copying, `+` and `-`
 expressions, and `+=`, `-=`, `++`, and `--` updates, with a named `bcd24` or nonnegative

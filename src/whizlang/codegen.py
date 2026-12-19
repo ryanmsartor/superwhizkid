@@ -1000,7 +1000,7 @@ class Generator:
 			right = self.bcd_numeric(value['right'], active)
 			suffix = left[0] == 0xFF
 			base = self.bcd_numeric_bytes(left[1:] if suffix else left)
-			result = base + right if value['operator'] == '+' else base - right if value['operator'] == '-' else base * right if value['operator'] == '*' else base // right
+			result = base + right if value['operator'] == '+' else base - right if value['operator'] == '-' else base * right if value['operator'] == '*' else (base // right if right else 0)
 			modulus = 10000 if suffix else 1000000
 			if not 0 <= result < modulus:
 				self.fail(value, 'bcd24 constant arithmetic overflows or underflows its range')
@@ -1014,7 +1014,6 @@ class Generator:
 		return [(((number // (100 ** i) // 10) % 10) << 4) | ((number // (100 ** i)) % 10) for i in range(pairs)]
 
 	def bcd_numeric(self, value, active=None):
-		if value.get('kind') == 'literal': return self.bcd_numeric_bytes(self.bcd_bytes(value, active))
 		data = self.bcd_bytes(value, active)
 		return self.bcd_numeric_bytes(data[1:] if data[0] == 0xFF else data)
 
@@ -1064,7 +1063,7 @@ class Generator:
 			four, done = self.label('bcd_shift_four'), self.label('bcd_shift_done')
 			self.emit(f'\tlda ${a:04X}', '\tcmp #$FF', '\tbne :+', f'\tjmp {four}', ':')
 			def shift(start, width):
-				factor = node['right']['value']
+				factor = self.bcd_numeric(node['right'])
 				def shift10(left):
 					for _ in range(4):
 						if left:
@@ -1090,7 +1089,91 @@ class Generator:
 							f'\tlda ${addr:04X}', '\tand #$01', f'\tsta ${b + 1:04X}',
 							'\tbeq :+', '\tlda #$50', ':', f'\tsta ${b:04X}',
 							f'\tlda ${b + 2:04X}', f'\tsta ${addr:04X}')
-				if factor == 2 and node['operator'] == '*': double()
+				powers = (10, 100, 1000, 10000, 100000)
+				if factor == 0:
+					self.emit('\tlda #$00')
+					for i in range(width): self.emit(f'\tsta ${start + i:04X}')
+				elif factor == 1:
+					pass
+				elif factor not in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29) + powers and node['operator'] == '*':
+					for i in range(width): self.emit(f'\tlda ${start + i:04X}', f'\tsta ${b + i:04X}')
+					self.emit('\tsed')
+					for bit in bin(factor)[3:]:
+						self.emit('\tclc')
+						for i in range(width): self.emit(f'\tlda ${start + i:04X}', f'\tadc ${start + i:04X}', f'\tsta ${start + i:04X}')
+						if bit == '1':
+							self.emit('\tclc')
+							for i in range(width): self.emit(f'\tlda ${start + i:04X}', f'\tadc ${b + i:04X}', f'\tsta ${start + i:04X}')
+					self.emit('\tcld')
+				elif factor not in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29) + powers:
+					remainder = b + 4
+					divisor = self.bcd_encode(factor, 4)
+					self.emit('\tlda #$00')
+					for i in range(4): self.emit(f'\tsta ${remainder + i:04X}')
+					def divide_digit(high):
+						loop, subtract, complete = (self.label('bcd_general_divide') for _ in range(3))
+						for _ in range(4):
+							self.emit(f'\tasl ${remainder:04X}')
+							for j in range(1, 4): self.emit(f'\trol ${remainder + j:04X}')
+						self.emit(f'\tlda ${b + 3:04X}')
+						if high: self.emit('\tlsr a', '\tlsr a', '\tlsr a', '\tlsr a')
+						self.emit('\tand #$0F', f'\tora ${remainder:04X}', f'\tsta ${remainder:04X}', '\tldx #$00', loop + ':')
+						for j in reversed(range(4)):
+							self.emit(f'\tlda ${remainder + j:04X}', f'\tcmp #${divisor[j]:02X}', f'\tbcc {complete}', f'\tbne {subtract}')
+						self.emit(subtract + ':', '\tsed', '\tsec')
+						for j in range(4): self.emit(f'\tlda ${remainder + j:04X}', f'\tsbc #${divisor[j]:02X}', f'\tsta ${remainder + j:04X}')
+						self.emit('\tcld', '\tinx', f'\tjmp {loop}', complete + ':', '\ttxa')
+					for i in reversed(range(width)):
+						self.emit(f'\tlda ${start + i:04X}', f'\tsta ${b + 3:04X}')
+						divide_digit(True)
+						self.emit('\tasl a', '\tasl a', '\tasl a', '\tasl a', '\tpha')
+						divide_digit(False)
+						self.emit(f'\tsta ${b + 2:04X}', '\tpla', f'\tora ${b + 2:04X}', f'\tsta ${start + i:04X}')
+				elif factor in (3, 7, 11, 13, 17, 19, 23, 29) and node['operator'] == '*':
+					for i in range(width): self.emit(f'\tlda ${start + i:04X}', f'\tsta ${b + i:04X}')
+					loop = self.label('bcd_multiply_loop')
+					self.emit(f'\tldx #${factor - 1:02X}', '\tsed', loop + ':', '\tclc')
+					for i in range(width): self.emit(f'\tlda ${start + i:04X}', f'\tadc ${b + i:04X}', f'\tsta ${start + i:04X}')
+					self.emit('\tdex', f'\tbne {loop}', '\tcld')
+				elif factor in (17, 19, 23, 29):
+					# Decimal long division: combine the previous remainder and one digit.
+					self.emit('\tlda #$00', f'\tsta ${b:04X}')
+					def digit(high):
+						loop, subtract, complete = (self.label('bcd_divide_step') for _ in range(3))
+						self.emit(f'\tlda ${b:04X}', f'\tsta ${b + 3:04X}', '\tlda #$00', f'\tsta ${b + 4:04X}')
+						for _ in range(2): self.emit(f'\tasl ${b + 3:04X}', f'\trol ${b + 4:04X}')
+						self.emit('\tclc', f'\tlda ${b + 3:04X}', f'\tadc ${b:04X}', f'\tsta ${b + 3:04X}',
+							'\tlda #$00', f'\tadc ${b + 4:04X}', f'\tsta ${b + 4:04X}',
+							f'\tasl ${b + 3:04X}', f'\trol ${b + 4:04X}', f'\tlda ${b + 1:04X}')
+						if high: self.emit('\tlsr a', '\tlsr a', '\tlsr a', '\tlsr a')
+						self.emit('\tand #$0F', '\tclc', f'\tadc ${b + 3:04X}', f'\tsta ${b + 3:04X}',
+							'\tlda #$00', f'\tadc ${b + 4:04X}', f'\tsta ${b + 4:04X}', '\tldx #$00',
+							loop + ':', f'\tlda ${b + 4:04X}', f'\tbne {subtract}', f'\tlda ${b + 3:04X}',
+							f'\tcmp #${factor:02X}', f'\tbcc {complete}', subtract + ':', '\tsec',
+							f'\tlda ${b + 3:04X}', f'\tsbc #${factor:02X}', f'\tsta ${b + 3:04X}',
+							f'\tlda ${b + 4:04X}', '\tsbc #$00', f'\tsta ${b + 4:04X}', '\tinx', f'\tjmp {loop}',
+							complete + ':', f'\tlda ${b + 3:04X}', f'\tsta ${b:04X}', '\ttxa')
+					for i in reversed(range(width)):
+						addr = start + i
+						self.emit(f'\tlda ${addr:04X}', f'\tsta ${b + 1:04X}')
+						digit(True)
+						self.emit('\tasl a', '\tasl a', '\tasl a', '\tasl a', f'\tsta ${b + 2:04X}')
+						digit(False)
+						self.emit(f'\tora ${b + 2:04X}', f'\tsta ${addr:04X}')
+				elif factor in (3, 7, 11, 13):
+					table = self.label('bcd_divide_digit')
+					values = [((10 * rem + digit) % factor << 4) | ((10 * rem + digit) // factor) if digit < 10 else 0 for rem in range(factor) for digit in range(16)]
+					self.data.extend([table + ':', '\t.byte ' + ', '.join(f'${v:02X}' for v in values)])
+					self.emit('\tlda #$00', f'\tsta ${b:04X}')
+					for i in reversed(range(width)):
+						addr = start + i
+						self.emit(f'\tlda ${addr:04X}', f'\tsta ${b + 1:04X}', '\tlsr a', '\tlsr a', '\tlsr a', '\tlsr a',
+							f'\tora ${b:04X}', '\ttax', f'\tlda {table},x', '\tpha', '\tand #$0F',
+							'\tasl a', '\tasl a', '\tasl a', '\tasl a', f'\tsta ${b + 2:04X}',
+							'\tpla', '\tand #$F0', f'\tsta ${b:04X}', f'\tlda ${b + 1:04X}', '\tand #$0F',
+							f'\tora ${b:04X}', '\ttax', f'\tlda {table},x', '\tpha', '\tand #$0F',
+							f'\tora ${b + 2:04X}', f'\tsta ${addr:04X}', '\tpla', '\tand #$F0', f'\tsta ${b:04X}')
+				elif factor == 2 and node['operator'] == '*': double()
 				elif factor == 2: half()
 				elif factor == 5 and node['operator'] == '*':
 					half()
