@@ -183,7 +183,16 @@ class TypeChecker:
 			left = self.expr(node['left'])
 			right = self.expr(node['right'])
 			if left[0] in ('bcd24', 'bcd_literal') or right[0] in ('bcd24', 'bcd_literal'):
-				if node['operator'] in ('==', '!=', '<>', '<', '>', '<=', '>=') and left[0] == right[0] == 'bcd24':
+				if node['operator'] in ('==', '!=', '<>', '<', '>', '<=', '>='):
+					valid = True
+					for operand, operand_type in ((node['left'], left[0]), (node['right'], right[0])):
+						if operand_type == 'bcd24': continue
+						if operand_type == 'bcd_literal':
+							if bcd_literal_bytes(operand) is None: self.fail(operand, 'invalid packed BCD literal')
+							continue
+						if operand_type == 'integer' and operand.get('kind') == 'literal' and 0 <= operand.get('value', -1) <= 999999: continue
+						valid = False
+					if not valid: self.fail(node, 'bcd24 comparisons require bcd24 values or integer literals from 0 to 999999')
 					result = ('b8', None)
 				elif node['operator'] in ('+', '-') and left[0] in ('bcd24', 'bcd_literal') and right[0] in ('bcd24', 'integer', 'bcd_literal'):
 					result = ('bcd24', None)
@@ -301,8 +310,24 @@ class TypeChecker:
 			elif kind == 'for':
 				iteration = node['iterable']
 				if iteration['kind'] == 'range':
-					if self.expr(iteration['start'])[0] == 'bcd24' or self.expr(iteration['end'])[0] == 'bcd24': self.fail(iteration, 'bcd24 ranges are not supported yet')
-					iterator_type = 'u8'
+					start, end = iteration['start'], iteration['end']
+					start_type, end_type = self.expr(start)[0], self.expr(end)[0]
+					bcd_range = any(t in ('bcd24', 'bcd_literal') for t in (start_type, end_type)) or any(
+						bound.get('kind') == 'literal' and bound.get('type') in ('integer', 'hex_integer', 'binary_integer') and
+						bound.get('value', 0) > (256 if is_end else 255)
+						for bound, is_end in ((start, False), (end, True)))
+					if bcd_range:
+						for bound, bound_type in ((start, start_type), (end, end_type)):
+							if bound_type in ('bcd24', 'bcd_literal'):
+								if bound_type == 'bcd_literal' and bcd_literal_bytes(bound) is None:
+									self.fail(bound, 'invalid packed BCD range bound')
+							elif bound_type == 'integer' and bound.get('kind') == 'literal' and 0 <= bound.get('value', -1) <= 999999:
+								pass
+							else:
+								self.fail(bound, 'bcd24 range bounds must be bcd24 values or integer literals from 0 to 999999')
+						iterator_type = 'bcd24'
+					else:
+						iterator_type = 'u8'
 				else:
 					collection_type = self.expr(iteration)
 					iterator_type = collection_type[1] if collection_type[0] == 'arr' else 'c8' if collection_type[0] == 'str' else 'u8'

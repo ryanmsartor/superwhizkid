@@ -27,6 +27,63 @@ class CollectionLoopTests(unittest.TestCase):
 		self.assertEqual({item['name']: item['size'] for item in entries if item['category'] == 'iterator'},
 			{'word_value': 2, 'image': 8})
 
+	def test_bcd24_range_iterator_type_and_size(self):
+		source = ('bcd24 first = 0099FF\nbcd24 end = 0102FF\n'
+			'for score in first..end:\n u8 score_byte = score[lo]\nendfor\n'
+			'for count in 998..1001:\n u8 count_byte = count[lo]\nendfor\n')
+		tree, _ = analyze_tree(parse(source))
+		loops = [node for node in tree['body'] if node['kind'] == 'for']
+		self.assertEqual([loop['iterator_type'] for loop in loops], ['bcd24', 'bcd24'])
+		entries, _ = allocate(source)
+		self.assertEqual({item['name']: item['size'] for item in entries if item['category'] == 'iterator'},
+			{'score': 3, 'count': 3})
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_bcd24_ranges_and_while_counters_on_cpu(self):
+		source = '''func void report(u8 value):
+ asm(
+  lda value
+  sta $00B
+  jsr $F009
+ )
+endfunc
+bcd24 first = 0099FF
+bcd24 bound = 0102FF
+for score in first..bound:
+ report(score[lo])
+ report(score[mid])
+ report(score[hi])
+endfor
+for count in 998..1001:
+ report(count[lo])
+ report(count[mid])
+ report(count[hi])
+endfor
+bcd24 counter = 0
+while counter < 3:
+ report(counter[lo])
+ counter++
+endwhile
+'''
+		tree, _ = analyze_tree(parse(source))
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			runner = root / 'runner'
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			config = root / 'link.cfg'
+			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for optimize in (True, False):
+				assembly, obj, rom = root / 'program.s', root / 'program.o', root / 'program.bin'
+				assembly.write_text(generate(tree, optimize_assembly_output=optimize))
+				subprocess.run(['ca65', str(assembly), '-o', str(obj)], check=True)
+				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
+				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
+				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
+					[0x99, 0, 0, 0, 1, 0, 1, 1, 0, 0x98, 9, 0, 0x99, 9, 0, 0, 0x10, 0,
+					 0, 1, 2])
+
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_loop_copies_elements_and_crosses_pages(self):
 		zeros = '[00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]'

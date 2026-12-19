@@ -38,7 +38,7 @@ bcd24 b = 1234
 u8 same = a == b
 '''))
 		self.assertIsNotNone(tree)
-		for source in ('bcd24 a = 1\nu8 x = a == 1', 'bcd24 a = 1\nu8 x = a + a'):
+		for source in ('bcd24 a = 1\nu8 x = 1\nu8 result = a == x', 'bcd24 a = 1\nu8 x = a + a'):
 			with self.subTest(source=source), self.assertRaises(SemanticError):
 				analyze_tree(parse(source + '\n'))
 

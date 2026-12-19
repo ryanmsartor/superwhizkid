@@ -79,7 +79,7 @@ class Generator:
 				if value.get('kind') == 'for':
 					entry = {'name': 'loop state', 'symbol': 'loop_state_' + value['iterator_symbol'],
 						'modifiers': [], 'location': value['location']}
-					size = 2 if value['iterable']['kind'] == 'range' else 4
+					size = (3 if value.get('iterator_type') == 'bcd24' else 2) if value['iterable']['kind'] == 'range' else 4
 					self.loop_state[value['iterator_symbol']] = allocator.place(entry, size, 'internal')['address']
 				for child in value.values(): allocate_loops(child)
 			elif isinstance(value, list):
@@ -147,8 +147,9 @@ class Generator:
 			self.collection_count = allocator.place(scratch, 1, 'internal')['address']
 		def needs_arithmetic(value):
 			if isinstance(value, dict):
-				bcd_comparison = value.get('kind') == 'binary' and value.get('operator') in ('==', '!=', '<>', '<', '>', '<=', '>=') and value.get('left', {}).get('inferred_type') == value.get('right', {}).get('inferred_type') == 'bcd24'
-				return value.get('kind') == 'update' or (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or (value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%')) or bcd_comparison or any(needs_arithmetic(v) for v in value.values())
+				bcd_comparison = value.get('kind') == 'binary' and value.get('operator') in ('==', '!=', '<>', '<', '>', '<=', '>=') and any(operand.get('inferred_type') in ('bcd24', 'bcd_literal') for operand in (value.get('left', {}), value.get('right', {})))
+				bcd_range = value.get('kind') == 'for' and value.get('iterator_type') == 'bcd24'
+				return value.get('kind') == 'update' or (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or (value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%')) or bcd_comparison or bcd_range or any(needs_arithmetic(v) for v in value.values())
 			if isinstance(value, list): return any(needs_arithmetic(v) for v in value)
 			return False
 		self.arithmetic = None
@@ -657,7 +658,7 @@ class Generator:
 
 	def comparison(self, node, branch_targets=None):
 		left, right = node['left'], node['right']
-		if left.get('inferred_type') == right.get('inferred_type') == 'bcd24':
+		if node['operator'] in ('==', '!=', '<>', '<', '>', '<=', '>=') and any(operand.get('inferred_type') in ('bcd24', 'bcd_literal') for operand in (left, right)):
 			return self.bcd_comparison(node, branch_targets)
 		types = [operand.get('inferred_type') for operand in (left, right)]
 		signed = any(t in ('s8', 's16') for t in types)
@@ -1639,24 +1640,45 @@ class Generator:
 		start, body, end = self.label('for_start'), self.label('for_body'), self.label('for_end')
 		if iterable['kind'] == 'range':
 			first, limit = iterable['start'], iterable['end']
-			for bound, is_limit in ((first, False), (limit, True)):
-				bound_type = bound.get('inferred_type')
-				if bound['kind'] == 'unary' and bound['operator'] == '-' and bound['operand']['kind'] == 'literal':
-					self.fail(bound, 'range bound is outside the supported u8 range')
-				if bound_type == 'integer' and bound['kind'] == 'literal':
-					if not 0 <= bound['value'] <= (256 if is_limit else 255):
+			if node.get('iterator_type') == 'bcd24':
+				self.bcd_load_registers(first)
+				self.emit(f'\tsta ${iterator:04X}', f'\tstx ${iterator + 1:04X}', f'\tsty ${iterator + 2:04X}')
+				self.bcd_load_registers(limit)
+				self.emit(f'\tsta ${state:04X}', f'\tstx ${state + 1:04X}', f'\tsty ${state + 2:04X}')
+				for address in (iterator, state):
+					normal, normalized = self.label('range_bcd_normal'), self.label('range_bcd_normalized')
+					self.emit(f'\tlda ${address:04X}', '\tcmp #$FF', f'\tbne {normal}',
+						f'\tlda ${address + 1:04X}', f'\tsta ${address:04X}', f'\tlda ${address + 2:04X}',
+						f'\tsta ${address + 1:04X}', '\tlda #$00', f'\tsta ${address + 2:04X}',
+						normal + ':', normalized + ':')
+				limit_symbol = f'loop_limit_{node["iterator_symbol"]}'
+				self.addresses[limit_symbol] = state
+				self.symbols[limit_symbol] = {'kind': 'declaration', 'name': 'loop_limit',
+					'symbol': limit_symbol, 'type': 'bcd24', 'constant': False}
+				iterator_expr = {'kind': 'name', 'symbol': node['iterator_symbol'], 'inferred_type': 'bcd24'}
+				limit_expr = {'kind': 'name', 'symbol': limit_symbol, 'inferred_type': 'bcd24'}
+				self.emit(start + ':')
+				self.bcd_comparison({'left': iterator_expr, 'right': limit_expr, 'operator': '<'}, (body, end))
+				self.emit(body + ':')
+			else:
+				for bound, is_limit in ((first, False), (limit, True)):
+					bound_type = bound.get('inferred_type')
+					if bound['kind'] == 'unary' and bound['operator'] == '-' and bound['operand']['kind'] == 'literal':
 						self.fail(bound, 'range bound is outside the supported u8 range')
-				elif bound_type not in ('integer', 'u8', 'b8', 'c8', 'f8') or self.requires_word(bound):
-					self.fail(bound, 'range bound must be an 8-bit value or the literal 256 as an exclusive end')
-			self.load(first)
-			self.emit('\tpha')
-			is_256 = limit['kind'] == 'literal' and limit.get('value') == 256
-			if is_256: self.emit('\tlda #$00')
-			else: self.load(limit)
-			self.emit(f'\tsta ${state:04X}', f'\tlda #${int(is_256):02X}', f'\tsta ${state + 1:04X}',
-				'\tpla', f'\tsta ${iterator:04X}', start + ':', f'\tlda ${state + 1:04X}',
-				f'\tbne {body}', f'\tlda ${iterator:04X}', f'\tcmp ${state:04X}',
-				f'\tbcc {body}', f'\tjmp {end}', body + ':')
+					if bound_type == 'integer' and bound['kind'] == 'literal':
+						if not 0 <= bound['value'] <= (256 if is_limit else 255):
+							self.fail(bound, 'range bound is outside the supported u8 range')
+					elif bound_type not in ('integer', 'u8', 'b8', 'c8', 'f8') or self.requires_word(bound):
+						self.fail(bound, 'range bound must be an 8-bit value or the literal 256 as an exclusive end')
+				self.load(first)
+				self.emit('\tpha')
+				is_256 = limit['kind'] == 'literal' and limit.get('value') == 256
+				if is_256: self.emit('\tlda #$00')
+				else: self.load(limit)
+				self.emit(f'\tsta ${state:04X}', f'\tlda #${int(is_256):02X}', f'\tsta ${state + 1:04X}',
+					'\tpla', f'\tsta ${iterator:04X}', start + ':', f'\tlda ${state + 1:04X}',
+					f'\tbne {body}', f'\tlda ${iterator:04X}', f'\tcmp ${state:04X}',
+					f'\tbcc {body}', f'\tjmp {end}', body + ':')
 		else:
 			if iterable['kind'] == 'list':
 				data = [len(iterable['items'])]
@@ -1692,7 +1714,17 @@ class Generator:
 				f'\tlda ${state + 1:04X}', '\tadc #$00', f'\tsta ${state + 1:04X}', f'\tinc ${state + 3:04X}')
 		for child in node['body']: self.statement(child)
 		if iterable['kind'] == 'range':
-			self.emit(f'\tinc ${iterator:04X}', f'\tbne {start}_continue', f'\tjmp {end}', start + '_continue:')
+			if node.get('iterator_type') == 'bcd24':
+				normal, normalized = self.label('range_bcd_counter_normal'), self.label('range_bcd_counter_normalized')
+				self.emit(f'\tlda ${iterator:04X}', '\tcmp #$FF', f'\tbne {normal}',
+					f'\tlda ${iterator + 1:04X}', f'\tsta ${iterator:04X}', f'\tlda ${iterator + 2:04X}',
+					f'\tsta ${iterator + 1:04X}', '\tlda #$00', f'\tsta ${iterator + 2:04X}',
+					normal + ':', normalized + ':')
+				self.emit('\tsed', '\tclc')
+				for byte in range(3): self.emit(f'\tlda ${iterator + byte:04X}', f'\tadc #${1 if byte == 0 else 0:02X}', f'\tsta ${iterator + byte:04X}')
+				self.emit('\tcld')
+			else:
+				self.emit(f'\tinc ${iterator:04X}', f'\tbne {start}_continue', f'\tjmp {end}', start + '_continue:')
 		self.emit(f'\tjmp {start}', end + ':')
 
 	def statement(self, node):

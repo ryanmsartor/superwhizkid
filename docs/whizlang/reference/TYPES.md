@@ -98,12 +98,13 @@ underflow; runtime operations wrap. Multiplication, division, and remainder are 
 The initial implementation supports named variables and constants, copying, `+` and `-`
 expressions, and `+=`, `-=`, `++`, and `--` updates, with a named `bcd24` or nonnegative
 integer literal as the right operand for updates.
-Parameters and arrays are supported. Same-type `bcd24` values support `==`, `!=`, `<`, `>`,
-`<=`, and `>=` comparisons. These compare represented numeric values, so a four-digit value
-using the `$FF` suffix compares numerically with an ordinary six-digit value. Functions can
+Parameters and arrays are supported. `bcd24` values support `==`, `!=`, `<`, `>`, `<=`, and `>=`
+comparisons with other `bcd24` values or integer literals from 0 through 999999. These compare
+represented numeric values, so a four-digit value using the `$FF` suffix compares numerically
+with an ordinary six-digit value. Functions can
 return `bcd24`; the return convention places the low, middle, and high bytes in A, X, and Y.
-Conversions and general arithmetic expressions are not implemented yet. Negative values are
-rejected because `bcd24` is unsigned. In a condition, a `bcd24` is true when any of its three
+Conversions are not implemented yet. Negative values are rejected because `bcd24` is unsigned.
+In a condition, a `bcd24` is true when any of its three
 stored bytes is nonzero. `@score` provides the address of the low byte;
 `score[lo]`, `score[mid]`, and `score[hi]` expose the three raw bytes. See
 [bcd24 byte accessors](../WHIZLANG.md#bcd24-byte-accessors) for usage and restrictions.

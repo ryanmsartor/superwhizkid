@@ -542,7 +542,7 @@ Because the counter variable in the above example is treated as a first-class va
 
 The `for` loop in WhizLang is used to iterate over a range of values or elements in a collection. It is particularly useful when the number of iterations is known in advance. Close a `for` loop with `endfor` or `done`.
 
-Loop iterators are automatically allocated by the compiler. Range and literal-list iterators are `u8`; collection iterators use the array element type or `c8` for strings.
+Loop iterators are automatically allocated by the compiler. Byte-range and literal-list iterators are `u8`; BCD ranges use a `bcd24` iterator. Collection iterators use the array element type or `c8` for strings.
 
 EXAMPLE:
 
@@ -565,10 +565,13 @@ endfor
 ```
 
 Range starts are inclusive and ends are exclusive. Both bounds are evaluated once, from left to
-right, when the loop begins. Bounds are unsigned byte values; the literal `256` is also accepted as an
-exclusive end, allowing `0..256` to visit all 256 values. A start greater than or equal to the end
-produces no iterations. The iterator is a scoped `u8`; changing it inside a range loop changes its
-subsequent progress.
+right, when the loop begins. Byte-sized bounds use a `u8` iterator; the literal `256` is accepted
+as an exclusive end, allowing `0..256` to visit all 256 values. A `bcd24` bound, a BCD-suffix
+literal, or a literal outside the byte range selects a `bcd24` iterator. BCD ranges accept
+`bcd24` bounds and integer literals from 0 through 999999. A suffix-bound's numeric value is
+normalized to ordinary six-digit BCD for the iterator, which then increments through the full
+range. A start greater than or equal to the end produces no iterations. Changing the iterator
+inside a range loop changes its subsequent progress.
 
 Collection loops accept strings, arrays of fixed-size elements (including words, tiles, and glyphs),
 and literal lists of byte values. The collection address and length are captured when the loop
