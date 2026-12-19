@@ -80,6 +80,7 @@ class TypeChecker:
 			index = integer_constant(node['index'], active)
 			if index is None or index < 0: return None
 			decl = self.symbols.get(base.get('symbol'), {})
+			converted, canonicalize = False, False
 			while decl.get('constant') and canonical(decl.get('type', '')) in ('arr', 'str'):
 				symbol = decl.get('symbol')
 				if symbol in active or not decl.get('value'): return None
@@ -87,14 +88,31 @@ class TypeChecker:
 				value = decl['value']
 				if value.get('kind') == 'list':
 					items = value['items']
-					return (items[index], active) if index < len(items) else None
+					if index >= len(items): return None
+					item = items[index]
+					if not converted: return item, active
+					element_type = canonical(decl.get('element_type') or 'c8')
+					raw = fixed_constant(item, element_type, active) if element_type == 'p8' else integer_constant(item, active)
+					if raw is None: return None
+					raw = int(raw != 0) if canonicalize else raw & 0xff
+					return {'kind': 'literal', 'type': 'integer', 'value': raw, 'packed_fixed_value': node.get('inferred_type') == 'p8'}, active
 				if value.get('kind') == 'literal' and value.get('type') == 'string':
 					text = value['value']
-					return ({'kind': 'literal', 'type': 'character', 'value': text[index]}, active) if index < len(text) else None
+					if index >= len(text): return None
+					if not converted: return {'kind': 'literal', 'type': 'character', 'value': text[index]}, active
+					raw = ENCODING.get(text[index])
+					if raw is None: return None
+					raw = int(raw != 0) if canonicalize else raw
+					return {'kind': 'literal', 'type': 'integer', 'value': raw, 'packed_fixed_value': node.get('inferred_type') == 'p8'}, active
+				if value.get('collection_conversion'):
+					converted = True
+					canonicalize = canonicalize or value.get('source_element_type') == 'b8' or value.get('inferred_element_type') == 'b8'
+					value = value['value']
 				if value.get('kind') != 'name': return None
 				decl = self.symbols.get(value.get('symbol'), {})
 			return None
 		def fixed_constant(node, source_type, active):
+			if node.get('packed_fixed_value'): return node['value']
 			if node.get('kind') == 'conversion':
 				return conversion_constant(node, active)
 			if node.get('kind') == 'index':
@@ -127,12 +145,33 @@ class TypeChecker:
 			if kind == 'literal' and node.get('type') == 'character': return ENCODING.get(node.get('value'))
 			if kind == 'literal' and node.get('type') == 'keyword': return int(node.get('value') == 'true')
 			if kind == 'index':
+				if node.get('base', {}).get('inferred_type') == 'f8':
+					base = node['base']
+					if base.get('kind') != 'name': return None
+					decl = self.symbols.get(base.get('symbol'), {})
+					if not decl.get('constant'): return None
+					if node.get('access') == 'field':
+						fields = (decl.get('value') or {}).get('items', [])
+						position = next((i for i, field in enumerate(fields) if field.get('symbol') == node['index'].get('symbol')), None)
+					else:
+						position = integer_constant(node['index'], active)
+					if position is None or not 0 <= position < 8: return None
+					value = integer_constant(base, active)
+					return None if value is None else (value >> position) & 1
 				item = collection_item(node, active)
 				if item is None: return None
 				value = integer_constant(item[0], item[1])
 				if value is None: return None
 				return value & (0xffff if node.get('inferred_type') in ('u16', 's16') else 0xff)
 			if kind == 'literal' and isinstance(node.get('value'), int): return node['value']
+			if kind == 'list':
+				bits = 0
+				for i, field in enumerate(node.get('items', [])):
+					if field.get('kind') != 'named_value' or i >= 8: return None
+					value = integer_constant(field['value'], active)
+					if value not in (0, 1): return None
+					bits |= value << i
+				return bits
 			if kind == 'unary' and node.get('operator') in ('+', '-'):
 				value = integer_constant(node['operand'], active)
 				return None if value is None else -value if node['operator'] == '-' else value

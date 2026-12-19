@@ -93,8 +93,8 @@ available as expressions with a `bcd24` value or BCD literal on the left, and as
 `++`, and `--` updates on named variables. Results wrap modulo 1000000 normally or modulo
 10000 when the left value has a suffix. Out-of-range integer and invalid packed-byte
 initializers are errors. The compiler checks constant `bcd24` arithmetic for overflow or
-underflow, including values obtained from indexed constant arrays and conversions; runtime
-operations wrap.
+underflow, including values obtained from indexed constant collections, bitfield members, and
+conversions; runtime operations wrap.
 Multiplication and division accept `bcd24` values and integer literals from 0 through 999999,
 including in `*=` and `/=` updates. Division truncates fractional digits; division by zero
 produces zero. Remainder (`%` and `%=`) accepts a `bcd24` value or an integer literal as the

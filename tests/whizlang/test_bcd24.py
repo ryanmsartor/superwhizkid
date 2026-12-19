@@ -374,7 +374,12 @@ report_bcd(assigned)
 			'const arr bcd24 values = [9999FF]\nconst bcd24 unused = values[0] + 1\n',
 			'const arr u16 values = [65535]\nconst bcd24 converted = values[0][bcd24]\nconst bcd24 unused = converted * 20\n',
 			'const arr p16 values = [255.5]\nconst bcd24 converted = values[0][bcd24]\nconst bcd24 unused = converted * 4000\n',
-			'const str text = "A"\nconst c8 letter = text[0]\nconst u8 number = letter[u8]\nconst bcd24 value = number[bcd24]\nconst bcd24 unused = value * 20000\n'):
+			'const str text = "A"\nconst c8 letter = text[0]\nconst u8 number = letter[u8]\nconst bcd24 value = number[bcd24]\nconst bcd24 unused = value * 20000\n',
+			'const f8 flags = [ready=1]\nconst bcd24 digit = flags[ready][bcd24]\nconst bcd24 top = 999999\nconst bcd24 unused = top + digit\n',
+			'const f8 flags = [ready=1]\nconst bcd24 digit = flags[0][bcd24]\nconst bcd24 top = 999999\nconst bcd24 unused = top + digit\n',
+			'const f8 flags = [first=0, ready=1]\nconst bcd24 digit = flags[1][bcd24]\nconst bcd24 top = 999999\nconst bcd24 unused = top + digit\n',
+			'const str text = "A"\nconst arr u8 values = text[arr u8]\nconst bcd24 value = values[0][bcd24]\nconst bcd24 unused = value * 20000\n',
+			'const arr p8 values = [15.5]\nconst str text = values[str]\nconst arr u8 bytes = text[arr u8]\nconst bcd24 value = bytes[0][bcd24]\nconst bcd24 unused = value * 5000\n'):
 			with self.subTest(source=source), self.assertRaises(SemanticError):
 				tree, _ = analyze_tree(parse(source))
 				generate(tree)
@@ -389,7 +394,10 @@ report_bcd(assigned)
 			'const s16 base = -32768\nconst u16 alias = base[u16]\nconst bcd24 value = alias[bcd24]\nconst bcd24 valid = value * 2\n',
 			'const arr bcd24 values = [9999FF]\nconst bcd24 valid = values[0] - 1\n',
 			'const arr u16 values = [100]\nconst bcd24 converted = values[0][bcd24]\nconst bcd24 valid = converted * 20\n',
-			'arr bcd24 values = [999999]\nbcd24 valid = values[0] + 1\n'):
+			'arr bcd24 values = [999999]\nbcd24 valid = values[0] + 1\n',
+			'const f8 flags = [ready=0]\nconst bcd24 digit = flags[ready][bcd24]\nconst bcd24 top = 999999\nconst bcd24 valid = top + digit\n',
+			'const str text = "A"\nconst arr b8 values = text[arr b8]\nconst bcd24 value = values[0][bcd24]\nconst bcd24 valid = value * 999999\n',
+			'const str text = "A"\nconst arr b8 flags = text[arr b8]\nconst str copy = flags[str]\nconst arr p8 values = copy[arr p8]\nconst bcd24 value = values[0][bcd24]\nconst bcd24 valid = value * 999999\n'):
 			with self.subTest(source=source): analyze_tree(parse(source))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
