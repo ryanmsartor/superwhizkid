@@ -76,12 +76,23 @@ class TypeChecker:
 				decl = self.symbols.get(node.get('symbol'), {})
 				symbol = decl.get('symbol')
 				if not decl.get('constant') or symbol in active or not decl.get('value'): return None
-				return fixed_constant(decl['value'], source_type, active | {symbol})
-			if node.get('kind') != 'literal' or node.get('type') not in ('integer', 'hex_integer', 'binary_integer', 'fixed_point'): return None
-			try:
-				scale = 16 if source_type == 'p8' else 256
-				return int((Decimal(str(node['value'])) * scale).to_integral_value(rounding=ROUND_HALF_UP)) // scale
-			except (InvalidOperation, ValueError): return None
+				return fixed_constant(decl['value'], canonical(decl['type']), active | {symbol})
+			if node.get('kind') == 'literal' and node.get('type') in ('integer', 'hex_integer', 'binary_integer', 'fixed_point'):
+				try:
+					scale = 16 if source_type == 'p8' else 256
+					return int((Decimal(str(node['value'])) * scale).to_integral_value(rounding=ROUND_HALF_UP))
+				except (InvalidOperation, ValueError): return None
+			if node.get('kind') == 'binary' and node.get('operator') in ('+', '-', '*', '/', '%'):
+				operation_type = node.get('inferred_type')
+				if operation_type not in ('p8', 'p16'): operation_type = source_type
+				left = fixed_constant(node['left'], operation_type, active)
+				right = fixed_constant(node['right'], operation_type, active)
+				if left is None or right is None: return None
+				op = node['operator']
+				fraction = 4 if operation_type == 'p8' else 8
+				result = left + right if op == '+' else left - right if op == '-' else (left * right) >> fraction if op == '*' else ((left << fraction) // right if op == '/' else left % right) if right else 0
+				return result & (0xff if operation_type == 'p8' else 0xffff)
+			return None
 		def integer_constant(node, active):
 			kind = node.get('kind')
 			if kind == 'literal' and isinstance(node.get('value'), int): return node['value']
@@ -110,6 +121,7 @@ class TypeChecker:
 				if source_type not in ('u8', 's8', 'u16', 's16', 'p8', 'p16', 'b8', 'b1'): return None
 				value = fixed_constant(source, source_type, active) if source_type in ('p8', 'p16') else integer_constant(source, active)
 				if value is None: return None
+				if source_type in ('p8', 'p16'): value //= 16 if source_type == 'p8' else 256
 				if source_type in ('b8', 'b1'): value = int(value != 0)
 				elif source_type == 's8' and value & 0x80: value = 0x100 - value
 				elif source_type == 's16' and value & 0x8000: value = 0x10000 - value

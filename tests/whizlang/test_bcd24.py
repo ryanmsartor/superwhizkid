@@ -364,10 +364,17 @@ report_bcd(assigned)
 			'const bcd24 seed = 9999FF\nconst bcd24 unused = seed + 1\n',
 			'const bcd24 seed = 0\nbcd24 unused = seed - 1\n',
 			'const u16 seed = 65535\nconst bcd24 converted = seed[bcd24]\nconst bcd24 unused = converted * 20\n',
-			'const p16 seed = 255.5\nconst bcd24 converted = seed[bcd24]\nconst bcd24 unused = converted * 4000\n'):
+			'const p16 seed = 255.5\nconst bcd24 converted = seed[bcd24]\nconst bcd24 unused = converted * 4000\n',
+			'const p16 seed = 200.0 + 55.5\nconst bcd24 converted = seed[bcd24]\nconst bcd24 unused = converted * 4000\n',
+			'const p16 seed = 128.0 * 2.0 - 1.0\nconst bcd24 converted = seed[bcd24]\nconst bcd24 unused = converted * 4000\n'):
 			with self.subTest(source=source), self.assertRaises(SemanticError):
 				tree, _ = analyze_tree(parse(source))
 				generate(tree)
+
+	def test_constant_fixed_arithmetic_conversion_respects_rounding_and_wrap(self):
+		for expression in ('15.0 + 1.0', '15.5 + 0.5', '0.5 * 2.0', '2.0 / 2.0'):
+			source = f'const p8 seed = {expression}\nconst bcd24 converted = seed[bcd24]\nconst bcd24 result = converted * 100000\n'
+			with self.subTest(expression=expression): analyze_tree(parse(source))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_large_constant_scaling_on_cpu(self):
