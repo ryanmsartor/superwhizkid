@@ -5,7 +5,7 @@
 import argparse
 import json
 import sys
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 try:
@@ -68,6 +68,90 @@ class TypeChecker:
 
 	def warn(self, node, message):
 		self.warnings.append(self.message(node, message))
+
+	def validate_bcd_constant_arithmetic(self, tree):
+		"""Reject statically known BCD overflow before dead-code elimination."""
+		def fixed_constant(node, source_type, active):
+			if node.get('kind') == 'name':
+				decl = self.symbols.get(node.get('symbol'), {})
+				symbol = decl.get('symbol')
+				if not decl.get('constant') or symbol in active or not decl.get('value'): return None
+				return fixed_constant(decl['value'], source_type, active | {symbol})
+			if node.get('kind') != 'literal' or node.get('type') not in ('integer', 'hex_integer', 'binary_integer', 'fixed_point'): return None
+			try:
+				scale = 16 if source_type == 'p8' else 256
+				return int((Decimal(str(node['value'])) * scale).to_integral_value(rounding=ROUND_HALF_UP)) // scale
+			except (InvalidOperation, ValueError): return None
+		def integer_constant(node, active):
+			kind = node.get('kind')
+			if kind == 'literal' and isinstance(node.get('value'), int): return node['value']
+			if kind == 'unary' and node.get('operator') in ('+', '-'):
+				value = integer_constant(node['operand'], active)
+				return None if value is None else -value if node['operator'] == '-' else value
+			if kind == 'binary' and node.get('operator') in ('+', '-', '*', '/', '%'):
+				left, right = integer_constant(node['left'], active), integer_constant(node['right'], active)
+				if left is None or right is None: return None
+				op = node['operator']
+				return left + right if op == '+' else left - right if op == '-' else left * right if op == '*' else (left // right if op == '/' else left % right) if right else 0
+			if kind == 'name':
+				decl = self.symbols.get(node.get('symbol'), {})
+				symbol = decl.get('symbol')
+				if not decl.get('constant') or symbol in active or not decl.get('value'): return None
+				value = integer_constant(decl['value'], active | {symbol})
+				if value is None: return None
+				return value & (0xffff if canonical(decl['type']) in ('u16', 's16') else 0xff)
+			return None
+		def evaluate(node, active):
+			kind = node.get('kind')
+			if kind == 'conversion' and node.get('inferred_type') == 'bcd24':
+				source = node['value']
+				source_type = source.get('inferred_type')
+				if source_type == 'bcd24': return evaluate(source, active)
+				if source_type not in ('u8', 's8', 'u16', 's16', 'p8', 'p16', 'b8', 'b1'): return None
+				value = fixed_constant(source, source_type, active) if source_type in ('p8', 'p16') else integer_constant(source, active)
+				if value is None: return None
+				if source_type in ('b8', 'b1'): value = int(value != 0)
+				elif source_type == 's8' and value & 0x80: value = 0x100 - value
+				elif source_type == 's16' and value & 0x8000: value = 0x10000 - value
+				return value, False
+			if kind == 'literal':
+				data = bcd_literal_bytes(node)
+				if data is None: return None
+				suffix = data[0] == 0xff
+				pairs = data[1:] if suffix else data
+				return (sum(((byte >> 4) * 10 + (byte & 15)) * 100**i for i, byte in enumerate(pairs)), suffix)
+			if kind == 'list' and len(node.get('items', [])) == 3:
+				items = node['items']
+				if not all(item.get('kind') == 'literal' and isinstance(item.get('value'), int) for item in items): return None
+				pairs = [item['value'] for item in reversed(items)]
+				if any(byte < 0 or byte > 255 or (byte >> 4 > 9 or byte & 15 > 9) for byte in pairs[1:]): return None
+				suffix = pairs[0] == 0xff
+				if not suffix and (pairs[0] >> 4 > 9 or pairs[0] & 15 > 9): return None
+				pairs = pairs[1:] if suffix else pairs
+				return (sum(((byte >> 4) * 10 + (byte & 15)) * 100**i for i, byte in enumerate(pairs)), suffix)
+			if kind == 'name':
+				decl = self.symbols.get(node.get('symbol'), {})
+				symbol = decl.get('symbol')
+				if not decl.get('constant') or canonical(decl.get('type', '')) != 'bcd24' or symbol in active or not decl.get('value'): return None
+				return evaluate(decl['value'], active | {symbol})
+			if kind == 'binary' and node.get('inferred_type') == 'bcd24' and node.get('operator') in ('+', '-', '*', '/', '%'):
+				left, right = evaluate(node['left'], active), evaluate(node['right'], active)
+				if left is None or right is None: return None
+				x, suffix = left
+				y = right[0]
+				op = node['operator']
+				result = x + y if op == '+' else x - y if op == '-' else x * y if op == '*' else (x // y if op == '/' else x % y) if y else 0
+				if not 0 <= result < (10000 if suffix else 1000000):
+					self.fail(node, 'bcd24 constant arithmetic overflows or underflows its range')
+				return result, suffix
+			return None
+		def visit(node):
+			if isinstance(node, dict):
+				if node.get('kind') == 'binary' and node.get('inferred_type') == 'bcd24': evaluate(node, set())
+				for child in node.values(): visit(child)
+			elif isinstance(node, list):
+				for child in node: visit(child)
+		visit(tree)
 
 	def decl_type(self, decl):
 		kind = canonical(decl['type'])
@@ -487,6 +571,7 @@ def analyze_tree(tree):
 	positioned_glyphs(tree)
 	checker = TypeChecker(tree)
 	checker.block(tree['body'])
+	checker.validate_bcd_constant_arithmetic(tree)
 	checker.check_recursion()
 	checker.check_collection_writes(tree)
 	return tree, checker.warnings

@@ -359,8 +359,13 @@ report_bcd(assigned)
 	def test_constant_arithmetic_overflow_is_rejected(self):
 		for source in (
 			'const bcd24 seed = 999999\nconst bcd24 overflow = seed + 1\nbcd24 value = overflow\nasm(lda value)\n',
-			'const bcd24 seed = 0\nconst bcd24 underflow = seed - 1\nbcd24 value = underflow\nasm(lda value)\n'):
-			with self.subTest(source=source), self.assertRaises(CodegenError):
+			'const bcd24 seed = 0\nconst bcd24 underflow = seed - 1\nbcd24 value = underflow\nasm(lda value)\n',
+			'const bcd24 seed = 999999\nconst bcd24 unused = seed + 1\n',
+			'const bcd24 seed = 9999FF\nconst bcd24 unused = seed + 1\n',
+			'const bcd24 seed = 0\nbcd24 unused = seed - 1\n',
+			'const u16 seed = 65535\nconst bcd24 converted = seed[bcd24]\nconst bcd24 unused = converted * 20\n',
+			'const p16 seed = 255.5\nconst bcd24 converted = seed[bcd24]\nconst bcd24 unused = converted * 4000\n'):
+			with self.subTest(source=source), self.assertRaises(SemanticError):
 				tree, _ = analyze_tree(parse(source))
 				generate(tree)
 

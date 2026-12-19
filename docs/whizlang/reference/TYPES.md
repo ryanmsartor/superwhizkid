@@ -107,8 +107,7 @@ convention places the low, middle, and high bytes in A, X, and Y.
 Array elements can be read, assigned, and updated with the same arithmetic operators as named
 values. An element index is evaluated once per access, including when updating an element.
 Explicit conversions involving `bcd24` accept runtime values and indexed operands; see the [conversion reference](TYPE_CONVERSIONS.md#bcd24-conversions) for supported type pairs. Negative values are rejected because `bcd24` is unsigned.
-In a condition, a `bcd24` is true when any of its three
-stored bytes is nonzero. `@score` provides the address of the low byte;
+In a condition, a `bcd24` is false when its numeric value is zero, including the `$0000FF` suffix form; all other valid values are true. `@score` provides the address of the low byte;
 `score[lo]`, `score[mid]`, and `score[hi]` expose the three raw bytes. See
 [bcd24 byte accessors](../WHIZLANG.md#bcd24-byte-accessors) for usage and restrictions.
 Arithmetic temporarily enables decimal mode and restores binary mode afterward. WL IRQ

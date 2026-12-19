@@ -688,17 +688,11 @@ class Generator:
 	def truth(self, value):
 		"""Load zero for false and a nonzero value for true, considering both word bytes."""
 		if value.get('inferred_type') == 'bcd24':
-			if value.get('kind') in ('call', 'binary'):
-				self.bcd_load_registers(value)
-				self.emit(f'\tsta ${self.scratch:02X}', '\ttxa', f'\tora ${self.scratch:02X}',
-					f'\tsta ${self.scratch:02X}', '\ttya', f'\tora ${self.scratch:02X}')
-				return
-			self.load(value, 0)
-			self.emit(f'\tsta ${self.scratch:02X}')
-			self.load(value, 1)
-			self.emit(f'\tora ${self.scratch:02X}', f'\tsta ${self.scratch:02X}')
-			self.load(value, 2)
-			self.emit(f'\tora ${self.scratch:02X}')
+			self.bcd_load_registers(value)
+			ordinary = self.label('bcd_truth_ordinary')
+			self.emit('\tcmp #$FF', f'\tbne {ordinary}', '\tlda #$00', ordinary + ':',
+				f'\tsta ${self.scratch:02X}', '\ttxa', f'\tora ${self.scratch:02X}',
+				f'\tsta ${self.scratch:02X}', '\ttya', f'\tora ${self.scratch:02X}')
 			return
 		wide = self.requires_word(value)
 		if wide:
@@ -2076,7 +2070,7 @@ class Generator:
 					normal + ':', normalized + ':')
 				self.emit('\tsed', '\tclc')
 				for byte in range(3): self.emit(f'\tlda ${iterator + byte:04X}', f'\tadc #${1 if byte == 0 else 0:02X}', f'\tsta ${iterator + byte:04X}')
-				self.emit('\tcld')
+				self.emit('\tcld', '\tbcc :+', f'\tjmp {end}', ':')
 			else:
 				self.emit(f'\tinc ${iterator:04X}', f'\tbne {start}_continue', f'\tjmp {end}', start + '_continue:')
 		self.emit(f'\tjmp {start}', end + ':')

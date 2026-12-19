@@ -571,7 +571,7 @@ literal, or a literal outside the byte range selects a `bcd24` iterator. BCD ran
 `bcd24` bounds and integer literals from 0 through 999999. A suffix-bound's numeric value is
 normalized to ordinary six-digit BCD for the iterator, which then increments through the full
 range. A start greater than or equal to the end produces no iterations. Changing the iterator
-inside a range loop changes its subsequent progress.
+inside a range loop changes its subsequent progress. A range exits if its iterator wraps when incremented.
 
 Collection loops accept strings, arrays of fixed-size elements (including words, tiles, and glyphs),
 and literal lists of byte values. The collection address and length are captured when the loop

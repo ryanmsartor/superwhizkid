@@ -47,6 +47,21 @@ class CollectionLoopTests(unittest.TestCase):
   jsr $F009
  )
 endfunc
+u8 index_calls = 0
+func u8 next_index():
+ index_calls++
+ return 0
+endfunc
+arr bcd24 choices = [0000FF, 0042FF]
+if choices[next_index()][bcd24]:
+ report(11)
+else:
+ report(12)
+endif
+if choices[1]:
+ report(13)
+endif
+report(index_calls)
 bcd24 first = 0099FF
 bcd24 bound = 0102FF
 for score in first..bound:
@@ -64,6 +79,11 @@ while counter < 3:
  report(counter[lo])
  counter++
 endwhile
+for wrap in 0..257:
+ report(14)
+ wrap = 999999
+endfor
+report(15)
 '''
 		tree, _ = analyze_tree(parse(source))
 		with tempfile.TemporaryDirectory() as directory:
@@ -81,8 +101,8 @@ endwhile
 				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
 				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
 				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
-					[0x99, 0, 0, 0, 1, 0, 1, 1, 0, 0x98, 9, 0, 0x99, 9, 0, 0, 0x10, 0,
-					 0, 1, 2])
+					[12, 13, 1, 0x99, 0, 0, 0, 1, 0, 1, 1, 0, 0x98, 9, 0, 0x99, 9, 0, 0, 0x10, 0,
+					 0, 1, 2, 14, 15])
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_loop_copies_elements_and_crosses_pages(self):
