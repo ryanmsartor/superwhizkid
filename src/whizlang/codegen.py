@@ -995,12 +995,12 @@ class Generator:
 				active.add(decl['symbol'])
 				try: return self.bcd_bytes(decl['value'], active)
 				finally: active.remove(decl['symbol'])
-		if value['kind'] == 'binary' and value.get('operator') in ('+', '-'):
+		if value['kind'] == 'binary' and value.get('operator') in ('+', '-', '*', '/'):
 			left = self.bcd_bytes(value['left'], active)
 			right = self.bcd_numeric(value['right'], active)
 			suffix = left[0] == 0xFF
 			base = self.bcd_numeric_bytes(left[1:] if suffix else left)
-			result = base + right if value['operator'] == '+' else base - right
+			result = base + right if value['operator'] == '+' else base - right if value['operator'] == '-' else base * right if value['operator'] == '*' else base // right
 			modulus = 10000 if suffix else 1000000
 			if not 0 <= result < modulus:
 				self.fail(value, 'bcd24 constant arithmetic overflows or underflows its range')
@@ -1041,7 +1041,7 @@ class Generator:
 		if value.get('kind') == 'call':
 			self.call(value)
 			return
-		if value.get('kind') == 'binary' and value.get('operator') in ('+', '-'):
+		if value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/'):
 			self.bcd_arithmetic_expression(value)
 			return
 		if value.get('kind') == 'literal':
@@ -1058,6 +1058,25 @@ class Generator:
 	def bcd_arithmetic_expression(self, node):
 		"""Evaluate bcd24 addition or subtraction into A (low), X (middle), Y (high)."""
 		a, b = self.arithmetic, self.arithmetic + 4
+		if node['operator'] in ('*', '/'):
+			self.bcd_load_registers(node['left'])
+			self.emit(f'\tsta ${a:04X}', f'\tstx ${a + 1:04X}', f'\tsty ${a + 2:04X}')
+			four, done = self.label('bcd_shift_four'), self.label('bcd_shift_done')
+			self.emit(f'\tlda ${a:04X}', '\tcmp #$FF', f'\tbeq {four}')
+			def shift(start, width):
+				for _ in range(len(str(node['right']['value'])) - 1):
+					for bit in range(4):
+						if node['operator'] == '*':
+							self.emit(f'\tasl ${start:04X}')
+							for i in range(1, width): self.emit(f'\trol ${start + i:04X}')
+						else:
+							self.emit(f'\tlsr ${start + width - 1:04X}')
+							for i in reversed(range(width - 1)): self.emit(f'\tror ${start + i:04X}')
+			shift(a, 3)
+			self.emit(f'\tjmp {done}', four + ':')
+			shift(a + 1, 2)
+			self.emit(done + ':', f'\tlda ${a:04X}', f'\tldx ${a + 1:04X}', f'\tldy ${a + 2:04X}')
+			return
 		self.bcd_load_registers(node['left'])
 		self.emit(f'\tsta ${a:04X}', f'\tstx ${a + 1:04X}', f'\tsty ${a + 2:04X}')
 		self.bcd_load_registers(node['right'])
@@ -1080,6 +1099,10 @@ class Generator:
 	def bcd_compound(self, node):
 		target, value = node['target'], node['value']
 		address, scratch = self.address(target), self.arithmetic
+		if node['operator'] in ('*=', '/='):
+			self.bcd_arithmetic_expression({'left': target, 'right': value, 'operator': node['operator'][0]})
+			self.emit(f'\tsta ${address:04X}', f'\tstx ${address + 1:04X}', f'\tsty ${address + 2:04X}')
+			return
 		operands = self.bcd_operand(value)
 		normal, ready, four, end = (self.label('bcd_rhs_normal'), self.label('bcd_rhs_ready'), self.label('bcd_four'), self.label('bcd_end'))
 		# Normalize an operand with a suffix to its four-digit numeric value.

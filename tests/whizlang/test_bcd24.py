@@ -180,6 +180,13 @@ bcd24 small = 10
 bcd24 zero = 0
 const bcd24 const_seed = 100
 const bcd24 const_sum = const_seed + 23
+report_bcd(four * 10)
+report_bcd(four / 100)
+four *= 10
+report_bcd(four)
+four /= 10
+report_bcd(four)
+four = 1234FF
 report_bcd(four + 1)
 report_bcd(four - 1)
 report_bcd(1234FF + 1)
@@ -205,7 +212,8 @@ report_bcd(assigned)
 				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
 				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
 				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
-					[0xff, 0x35, 0x12, 0xff, 0x33, 0x12, 0xff, 0x35, 0x12,
+					[0xff, 0x40, 0x23, 0xff, 0x12, 0, 0xff, 0x40, 0x23, 0xff, 0x34, 0x02,
+					 0xff, 0x35, 0x12, 0xff, 0x33, 0x12, 0xff, 0x35, 0x12,
 					 0, 0, 0, 0x99, 0x99, 0x99, 0xff, 0x33, 0x12, 0x44, 0x12, 0,
 					 0x23, 0x01, 0,
 					 0xff, 0x35, 0x12])
