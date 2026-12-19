@@ -1191,6 +1191,23 @@ An assembly block must establish any register and flag values it needs. WhizLang
 the block do not promise particular register or flag values on entry; optimization may remove or
 change those statements' generated instructions.
 
+**Caution:** In an assembly operand, a named scalar variable or parameter is replaced with its RAM
+address. The 6502 `#` prefix still means an immediate value: it does not load the value stored at
+that address. For example, if the compiler places `width` at `$0020`:
+
+```whizlang
+asm(
+    lda width          ; lda $0020: load width's value from RAM
+    lda #width         ; lda #$0020: load the address $20 as an immediate value
+)
+```
+
+Use `lda width`, `ldx width`, or `ldy width` to load a variable's value. The compiler chooses its
+address, which can change between builds; an immediate operand may also be out of range if that
+address exceeds one byte. Named constants instead expand to their constant values, so use `#` when
+loading a constant as an immediate value. In ordinary WhizLang expressions, `width` means its value
+and `@width` means its address.
+
 EXAMPLE:
 
 ```whizlang

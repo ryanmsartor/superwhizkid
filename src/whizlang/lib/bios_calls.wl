@@ -250,10 +250,41 @@ endfunc
 ; F027
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F02A
+; F02A, F02D
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F02D
+const u16 RECT_FILL_WIDTH_ADDR  = $01C
+const u16 RECT_FILL_HEIGHT_ADDR = $01D
+
+; width is rounded down to the nearest multiple of 8
+; height or width of 0 actually = 256 pixels
+
+func void rectangle_fill( f8 pattern,
+                          b8 plane,
+                          u8 start_x,
+                          u8 start_y, 
+                          u8 width, 
+                          u8 height
+                        ):
+    asm(
+        lda width
+        sta RECT_FILL_WIDTH_ADDR
+        lda height
+        sta RECT_FILL_HEIGHT_ADDR
+        ldx start_x
+        ldy start_y
+        lda plane
+        cmp #$00
+        bne :+
+        lda pattern
+        jsr $F02A
+        jmp :++
+        :
+        lda pattern
+        jsr $F02D
+        :
+    )
+endfunc
+
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; F030 - pseudorandom number generator
