@@ -1,5 +1,7 @@
 # WhizLang 6502 code generation
 
+For measured `bcd24` arithmetic costs, see [BCD24 arithmetic measurements](BCD24_PERFORMANCE.md).
+
 Build a 32 KiB cartridge using the static runtime, linker layout, and a WhizLang font library. This requires
 `ca65` and `ld65` from cc65:
 

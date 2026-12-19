@@ -1,0 +1,50 @@
+<!-- Copyright (c) 2026 Ry -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+
+# WhizLang BCD24 arithmetic measurements
+
+These measurements describe the current WhizLang generator, not a guaranteed cost for every
+program. They were collected using synthetic generated code and the project's Gamate CPU
+emulator, with assembly optimization enabled. The generator and assembler placed the code at
+`$6000`. No cartridge or BIOS data from commercial sources was used.
+
+Each case initializes two `bcd24` variables, performs the specified compound update on the first,
+and writes its three result bytes to RAM. The baseline has the same initialization and result
+writes but no update. Both variables are kept live in every case. Each reported result was checked
+against the expected packed BCD value. The table subtracts the 48-byte, 73-cycle baseline from
+the assembled `CODE` segment size and execution time. The segment includes generated code and
+any constant lookup data, but excludes the cartridge header, runtime, and font.
+
+Times use the 2.2165 MHz CPU rate and are rounded to microseconds. Actual costs depend on values,
+code and data placement, surrounding code, and compiler changes. These instruction-level
+measurements do not include interrupt handling or other system activity.
+
+| Operation | Initial value | Operand | Added ROM bytes | Added CPU cycles | Approx. time (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `*=` literal | 999999 | 2 | 88 | 98 | 0.044 |
+| `*=` literal | 999999 | 5 | 353 | 340 | 0.153 |
+| `*=` literal | 999999 | 10 | 80 | 118 | 0.053 |
+| `*=` literal | 999999 | 29 | 106 | 1033 | 0.466 |
+| `*=` literal | 999999 | 12345 | 640 | 602 | 0.272 |
+| `*=` variable | 999999 | 29 | 462 | 961 | 0.434 |
+| `*=` variable | 999999 | 999999 | 462 | 2431 | 1.097 |
+| `/=` literal | 999999 | 2 | 293 | 267 | 0.120 |
+| `/=` literal | 999999 | 5 | 148 | 171 | 0.077 |
+| `/=` literal | 999999 | 10 | 80 | 118 | 0.053 |
+| `/=` literal | 999999 | 29 | 958 | 1515 | 0.684 |
+| `/=` literal | 999999 | 12345 | 1220 | 1445 | 0.652 |
+| `/=` variable | 999999 | 29 | 798 | 2639 | 1.191 |
+| `/=` variable | 999999 | 999999 | 798 | 968 | 0.437 |
+| `/=` variable | 999999 | 0 | 798 | 167 | 0.075 |
+| `%=` literal | 999999 | 29 | 747 | 2559 | 1.155 |
+| `%=` variable | 999999 | 29 | 751 | 2573 | 1.161 |
+| `%=` variable | 999999 | 0 | 751 | 156 | 0.070 |
+| `*=` variable | `1234FF` | 29 | 462 | 998 | 0.450 |
+| `/=` variable | `1234FF` | 29 | 798 | 1526 | 0.689 |
+| `%=` variable | `1234FF` | 29 | 751 | 1460 | 0.659 |
+
+The general variable multiplication path takes more cycles when multiplier digits require more
+additions. General division and remainder costs vary with their operands and take a short path for
+zero divisors. In these samples, constant division by 29 or 12345 consumes more ROM than division
+by a variable. Those cases and repeated emission of general arithmetic are candidates for future
+code-size work; the figures alone do not establish the size or performance of a proposed fix.

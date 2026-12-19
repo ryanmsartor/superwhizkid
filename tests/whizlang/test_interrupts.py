@@ -95,3 +95,116 @@ int main(int argc,char **argv) {
 				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),
 				str(ROOT / 'src/core/disassembler.c'), '-o', str(exe)], check=True)
 			subprocess.run([str(exe), str(image)], check=True)
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_irq_and_nmi_interrupt_inflight_bcd_arithmetic(self):
+		# The synthetic BIOS delivers real CPU interrupts, calls the cartridge callback,
+		# and returns with RTI. No commercial firmware or cartridge data is used.
+		source_text = '''bcd24 foreground = 999999
+foreground += 1
+foreground -= 1
+asm(
+ lda foreground[lo]
+ sta $3F4
+ lda foreground[mid]
+ sta $3F5
+ lda foreground[hi]
+ sta $3F6
+ lda #$A5
+ sta $3F7
+)
+func irq tick():
+ temp bcd24 work = 9999FF
+ work += 1
+ asm(
+  clc
+  lda #$09
+  adc #$01
+  sta $3F2
+  inc $3F0
+ )
+endfunc
+func nmi link():
+ temp bcd24 work = 9999FF
+ work += 1
+ asm(
+  clc
+  lda #$09
+  adc #$01
+  sta $3F3
+  inc $3F1
+ )
+endfunc
+'''
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			source, image = root / 'game.wl', root / 'game.bin'
+			source.write_text(source_text)
+			runner = root / 'runner.c'
+			runner.write_text(r'''/* Synthetic BIOS IRQ/NMI harness for WhizLang decimal arithmetic. */
+#include "core/gamate.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+int main(int argc, char **argv) {
+ if (argc != 5) return 2;
+ unsigned char rom[0x8000], bios[GAMATE_BIOS_SIZE] = {0};
+ FILE *file = fopen(argv[1], "rb");
+ if (!file || fread(rom, 1, sizeof rom, file) != sizeof rom) return 2;
+ fclose(file);
+ bios[0x00c] = 0x60; /* F00C synthetic stub. */
+ bios[0x100] = 0x20; bios[0x101] = 0x26; bios[0x102] = 0x60; bios[0x103] = 0x40;
+ bios[0x110] = 0x20; bios[0x111] = 0x23; bios[0x112] = 0x60; bios[0x113] = 0x40;
+ bios[0xffa] = 0x10; bios[0xffb] = 0xf1;
+ bios[0xffe] = 0x00; bios[0xfff] = 0xf1;
+ struct Gamate g;
+ gamateInit(&g);
+ if (!gamateLoad(&g, rom, sizeof rom, bios, sizeof bios)) return 2;
+ g.protectionPassed = true;
+ memset(&g.ram[0x3f0], 0, 8);
+ g.cpu.pc = 0x6020; g.cpu.p = 0x20; g.cpu.s = 0xff; g.cpu.irqMask = false;
+ int injected = 0, resumed = 0, hits = 0;
+ struct GamateCpu saved = {0};
+ unsigned char saved_ram[sizeof g.ram];
+ int nmi = argv[2][0] == 'n';
+ int subtract = argv[3][0] == 's';
+ for (unsigned steps = 0; steps < 200000 && g.ram[0x3f7] != 0xa5; ++steps) {
+  unsigned opcode = gamatePeek(&g, g.cpu.pc);
+  int decimal = (g.cpu.p & 0x08) != 0;
+  gamateCpuStep(&g);
+  int target = subtract ? (opcode == 0xe5 || opcode == 0xe9 || opcode == 0xed) : (opcode == 0x65 || opcode == 0x69 || opcode == 0x6d);
+  if (!injected && decimal && target && ++hits == atoi(argv[4])) {
+   saved = g.cpu;
+   memcpy(saved_ram, g.ram, sizeof saved_ram);
+   if (nmi) g.nmi = true; else g.irq = true;
+   gamateCpuStep(&g);
+   if (g.cpu.pc != (nmi ? 0xf110 : 0xf100)) return 3;
+   injected = 1;
+  }
+  if (injected && !resumed && g.cpu.pc == saved.pc && g.cpu.s == saved.s) {
+   if (g.cpu.a != saved.a || g.cpu.x != saved.x || g.cpu.y != saved.y || g.cpu.p != saved.p || g.cpu.irqMask != saved.irqMask) return 4;
+   for (unsigned i = 0; i < sizeof g.ram; ++i) {
+    if ((i >= 0x100 && i < 0x200) || (i >= 0x3f0 && i <= 0x3f3)) continue;
+    if (g.ram[i] != saved_ram[i]) return 5;
+   }
+   resumed = 1;
+  }
+ }
+ int ok = injected && resumed && g.ram[0x3f7] == 0xa5 && g.ram[0x3f4] == 0x99 && g.ram[0x3f5] == 0x99 && g.ram[0x3f6] == 0x99 &&
+  g.ram[nmi ? 0x3f1 : 0x3f0] == 1 && g.ram[nmi ? 0x3f3 : 0x3f2] == 10 &&
+  (nmi ? g.diagnostics.nmisTaken == 1 : g.diagnostics.irqsTaken == 1);
+ if (!ok) fprintf(stderr, "injected=%d resumed=%d pc=%04x marker=%02x result=%02x%02x%02x handlers=%u/%u binary=%u/%u irqs=%llu nmis=%llu\n", injected, resumed, g.cpu.pc, g.ram[0x3f7], g.ram[0x3f6], g.ram[0x3f5], g.ram[0x3f4], g.ram[0x3f0], g.ram[0x3f1], g.ram[0x3f2], g.ram[0x3f3], (unsigned long long)g.diagnostics.irqsTaken, (unsigned long long)g.diagnostics.nmisTaken);
+ gamateFree(&g);
+ return ok ? 0 : 6;
+}''')
+			exe = root / 'runner'
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(runner),
+				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),
+				str(ROOT / 'src/core/disassembler.c'), '-o', str(exe)], check=True)
+			for optimize in (True, False):
+				build(source, image, optimize_assembly_output=optimize)
+				for interrupt in ('irq', 'nmi'):
+					for operation in ('add', 'subtract'):
+						for byte in (1, 2, 3):
+							with self.subTest(optimize=optimize, interrupt=interrupt, operation=operation, byte=byte):
+								subprocess.run([str(exe), str(image), interrupt, operation, str(byte)], check=True)
