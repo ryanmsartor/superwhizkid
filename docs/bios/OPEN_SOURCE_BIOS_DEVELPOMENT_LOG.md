@@ -6341,7 +6341,7 @@ tested cases the record fields are:
 | --- | --- |
 | `+0`, `+1` | Current pixel X and Y. |
 | `+2` | Current graphics selector; `$FF` disables current-object drawing. |
-| `+3`, `+4` | No effect on the isolated rendering cases tested so far. |
+| `+3`, `+4` | Do not change rendered output or call timing in the controlled value sweep below; their semantic role remains unknown. |
 | `+5`, `+6` | Background-redraw pixel X and Y. |
 | `+7` | `$FF` disables background redraw; other tested values enable it. |
 
@@ -6351,6 +6351,17 @@ respectively. In the tested binary-mode cases, selector `s` supplies the eight r
 arrangement `s, s+1` on the top and `s+2, s+3` on the bottom, with selector arithmetic wrapping
 at 256. For current-object drawing, `$FF` is a disable marker rather than a drawable selector;
 `$FF` remains a valid background-map selector.
+
+A controlled perturbation sweep then varied `+3` and `+4` independently through all 256 byte
+values in records 0, 7, 8 and 15. Each record was tested as object-only, background-only and
+combined, with all other record bytes held fixed. Both UMC and Bit BIOSes read every tested value
+before writing that address. Every field retained its input value. Across the sweep, the values did
+not change VRAM, framebuffer, LCD-write counts or final LCD state, returned registers, or call
+duration. In record 15 only, each tested value was also copied unchanged to RAM `$0303` (`+3`) or
+`$0304` (`+4`); the other tested records showed no other RAM output change. The purpose of this
+copy is not established, so these fields should not yet be treated as unused even though no
+rendering or timing role was found. This result is limited
+to the four record positions and controlled caller shapes tested here.
 
 An enabled background redraw covers a fixed 3-by-3 tile rectangle for a large record or a 2-by-2
 tile rectangle for a small one, regardless of the low position bits. Its selector map is in VRAM

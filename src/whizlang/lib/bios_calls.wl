@@ -243,8 +243,21 @@ endfunc
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F024
+; F024 - disable_all_compositor_records()
 
+;( Sets two fields in each of the 16 F027 records to $FF:
+    - record offset +2: current-object graphics selector
+        $FF disables object drawing.
+    - record offset +7: background-redraw gate
+        $FF disables background redraw.
+   The other six bytes in each record are left unchanged.
+)
+
+func void disable_all_compositor_records():
+    asm(
+        jsr $F024
+    )
+endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; F027
