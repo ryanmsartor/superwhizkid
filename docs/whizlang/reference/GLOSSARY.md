@@ -71,7 +71,8 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md) so far.
 | `f` | Keyword alias | Alternative for `func`. | [Functions](../WHIZLANG.md#functions) |
 | `f8` | Primitive type | Bitfield containing eight Boolean values. | [Primitive Types](../WHIZLANG.md#primitive-types), [f8 Type](TYPES.md#f8-type) |
 | `false` | Boolean keyword | Boolean false, represented by 0. | [b8 and b1 Types](TYPES.md#b8-type), [if Statement](../WHIZLANG.md#if-statement), [while Loop](../WHIZLANG.md#while-loop) |
-| `fi` | Control-flow keyword | Ends an `if`, `elif`, or `else` block. | [if Statement](../WHIZLANG.md#if-statement) |
+| `endif` | Control-flow keyword | Canonical ending for an `if`, `elif`, or `else` block. | [if Statement](../WHIZLANG.md#if-statement) |
+| `fi` | Keyword alias | Alternative spelling for `endif`. | [if Statement](../WHIZLANG.md#if-statement) |
 | `field` | Type alias | Alternative for `f8`. | [Primitive Types](../WHIZLANG.md#primitive-types) |
 | `for` | Control-flow keyword | Begins a loop over a numeric range or collection. | [for Loop](../WHIZLANG.md#for-loop) |
 | `func` | Declaration keyword | Declares a function. | [Functions](../WHIZLANG.md#functions) |

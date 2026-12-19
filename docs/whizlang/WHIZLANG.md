@@ -39,7 +39,7 @@ Whitespace in WhizLang is used to separate tokens, but only the line break chara
 numbers[1] +=    numbers[0]
     else:
             numbers[1] -= numbers[0]
-                        fi
+                        endif
 ```
 above: valid WhizLang code despite being completely unhinged.
 
@@ -457,7 +457,7 @@ myChar++   ; myChar is now 'B'
 
 ## `if` Statement
 
-Conditional statements in WhizLang allow you to execute code based on certain conditions. The primary conditional statement is the `if` statement, which can be optionally followed by `else` for alternative execution paths.
+Conditional statements in WhizLang allow you to execute code based on certain conditions. The primary conditional statement is the `if` statement, which can be optionally followed by `else` for alternative execution paths. Close the block with `endif`; the legacy `fi` spelling remains an alias.
 
 EXAMPLE:
 

@@ -171,7 +171,7 @@ class Parser:
 				condition = self.expression(multiline=True)
 				self.expect(':')
 				self.line_end()
-				branches.append({'condition': condition, 'body': self.block(('elif', 'else', 'fi'))})
+				branches.append({'condition': condition, 'body': self.block(('elif', 'else', 'endif', 'fi'))})
 				if self.token.text.lower() != 'elif':
 					break
 			otherwise = None
@@ -179,8 +179,8 @@ class Parser:
 				self.newlines()
 				self.expect(':')
 				self.line_end()
-				otherwise = self.block(('fi',))
-			self.expect('fi')
+				otherwise = self.block(('endif', 'fi'))
+			if not self.accept('endif'): self.expect('fi')
 			self.line_end()
 			return {'kind': 'if', 'branches': branches, 'else': otherwise}
 		if word == 'while':
