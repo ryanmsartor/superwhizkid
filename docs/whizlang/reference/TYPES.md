@@ -97,8 +97,9 @@ The initial implementation supports named variables and constants, copying, `+=`
 `++`, and `--`, with a named `bcd24` or nonnegative integer literal as the right operand.
 Parameters and arrays are supported. Same-type `bcd24` values support `==`, `!=`, `<`, `>`,
 `<=`, and `>=` comparisons. These compare represented numeric values, so a four-digit value
-using the `$FF` suffix compares numerically with an ordinary six-digit value. Return values,
-conversions, and general arithmetic expressions are not implemented yet. Negative values are
+using the `$FF` suffix compares numerically with an ordinary six-digit value. Functions can
+return `bcd24`; the return convention places the low, middle, and high bytes in A, X, and Y.
+Conversions and general arithmetic expressions are not implemented yet. Negative values are
 rejected because `bcd24` is unsigned. In a condition, a `bcd24` is true when any of its three
 stored bytes is nonzero. `@score` provides the address of the low byte;
 `score[lo]`, `score[mid]`, and `score[hi]` expose the three raw bytes. See

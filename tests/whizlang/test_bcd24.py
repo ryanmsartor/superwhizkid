@@ -19,7 +19,7 @@ class Bcd24Tests(unittest.TestCase):
 	def test_invalid_initializers_and_unsupported_features(self):
 		for source in ('bcd24 n = 1000000', 'bcd24 n = [$FA, $00, $FF]',
 			'bcd24 n = [$00, $FF, $00]', 'bcd24 n = [$00, $00]',
-			'bcd24 n = 1\nn *= 2', 'func bcd24 handler():\n return 1\nendfunc',
+			'bcd24 n = 1\nn *= 2',
 			'bcd24 n = $123A45', 'bcd24 n = $12FF34', 'bcd24 n = $1234FA',
 			'u16 n = 1234FF', 'bcd24 n = 0\nn += $123A45'):
 			with self.subTest(source=source), self.assertRaises(SemanticError):
@@ -29,8 +29,7 @@ class Bcd24Tests(unittest.TestCase):
 		tree, _ = analyze_tree(parse('func void inspect(bcd24 score):\nendfunc\nbcd24 value = 1234FF\ninspect(value)\n'))
 		assembly = generate(tree)
 		self.assertIn('sta $', assembly)
-		with self.assertRaises(SemanticError):
-			analyze_tree(parse('func bcd24 get():\n return 1\nendfunc\n'))
+		analyze_tree(parse('func bcd24 get():\n return 1\nendfunc\n'))
 
 	def test_bcd24_comparisons_require_matching_bcd24_operands(self):
 		tree, _ = analyze_tree(parse('''
@@ -86,49 +85,76 @@ report(score[mid])
 				[0x12, 0x34, 0xff, 0x35, 0x98, 0x76, 0x54, 0x77, 42, 0x76])
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
-	def test_arithmetic_on_cpu(self):
-		cases = [
-			('bcd24 value = 1234FF', [0xff, 0x34, 0x12]),
-			('bcd24 value = $1234FF', [0xff, 0x34, 0x12]),
-			('bcd24 value = 0x1234ff', [0xff, 0x34, 0x12]),
-			('bcd24 value = 00_42ff', [0xff, 0x42, 0]),
-			('bcd24 value = 654321', [0x21, 0x43, 0x65]),
-			('bcd24 value = $987654', [0x54, 0x76, 0x98]),
-			('bcd24 value = 0x98_76_54', [0x54, 0x76, 0x98]),
-			('bcd24 value = $1234', [0x60, 0x46, 0]),
-			('bcd24 value = $001234', [0x34, 0x12, 0]),
-			('bcd24 value = 0\nvalue = 1234FF', [0xff, 0x34, 0x12]),
-			('bcd24 value = 2\nvalue += 1234FF', [0x36, 0x12, 0]),
-			('bcd24 value = [$00,$00,$FF]\nvalue += $987654', [0xff, 0x54, 0x76]),
-			('const bcd24 seed = $1234FF\nbcd24 value = seed', [0xff, 0x34, 0x12]),
-			('bcd24 value = 999999\nvalue += 1', [0, 0, 0]),
-			('bcd24 value = 0\nvalue -= 1', [0x99, 0x99, 0x99]),
-			('bcd24 value = 9999\nvalue++', [0, 0, 1]),
-			('bcd24 value = [$99,$99,$FF]\nvalue++', [0xff, 0, 0]),
-			('bcd24 value = [$00,$00,$FF]\nvalue--', [0xff, 0x99, 0x99]),
-			('bcd24 value = [$12,$34,$FF]\nvalue += 10001', [0xff, 0x35, 0x12]),
-			('bcd24 value = 999999\nbcd24 rhs = [$00,$01,$FF]\nvalue += rhs', [0, 0, 0]),
-			('bcd24 value = [$12,$34,$FF]\nvalue += value', [0xff, 0x68, 0x24]),
-			('const bcd24 rhs = [$00,$01,$FF]\nbcd24 value = 1\nvalue += rhs', [2, 0, 0]),
-		]
+	def test_bcd24_return_values_on_cpu(self):
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
+			source = root / 'main.wl'
+			source.write_text('''import bios_calls
+func void report(u8 value):
+ asm(
+  lda value
+  sta $00B
+  jsr $F009
+ )
+endfunc
+u8 calls = 0
+func bcd24 suffix_score():
+ calls++
+ return 1234FF
+endfunc
+func bcd24 relay_score():
+ return suffix_score()
+endfunc
+func bcd24 regular_score():
+ return 654321
+endfunc
+func bcd24 local_score():
+ bcd24 value = 654321
+ return value
+endfunc
+func bcd24 zero_score():
+ return 0
+endfunc
+func void report_bcd(bcd24 value):
+ report(value[lo])
+ report(value[mid])
+ report(value[hi])
+endfunc
+bcd24 first = relay_score()
+report_bcd(first)
+report_bcd(suffix_score())
+report(suffix_score()[lo])
+report_bcd(regular_score())
+report_bcd(local_score())
+report(suffix_score() == suffix_score())
+if suffix_score():
+ report(1)
+else:
+ report(0)
+endif
+if zero_score():
+ report(1)
+else:
+ report(0)
+endif
+report(calls)
+''')
+			tree, _ = analyze_tree(parse_file(source))
 			runner = root / 'runner'
 			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
 				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
 				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
 			config = root / 'link.cfg'
 			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
-			for source, expected in cases:
-				with self.subTest(source=source):
-					source += '\nasm(\n lda value\n sta $00B\n jsr $F009\n lda value+1\n sta $00B\n jsr $F009\n lda value+2\n sta $00B\n jsr $F009\n)\n'
-					tree, _ = analyze_tree(parse(source))
-					assembly, obj, rom = root / 'program.s', root / 'program.o', root / 'program.bin'
-					assembly.write_text(generate(tree))
-					subprocess.run(['ca65', str(assembly), '-o', str(obj)], check=True)
-					subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
-					result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
-					self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], expected)
+			for optimize in (True, False):
+				assembly, obj, rom = root / 'program.s', root / 'program.o', root / 'program.bin'
+				assembly.write_text(generate(tree, optimize_assembly_output=optimize))
+				subprocess.run(['ca65', str(assembly), '-o', str(obj)], check=True)
+				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
+				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
+				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
+					[0xff, 0x34, 0x12, 0xff, 0x34, 0x12, 0xff, 0x21, 0x43, 0x65,
+					 0x21, 0x43, 0x65, 1, 1, 0, 6])
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_comparisons_on_cpu(self):

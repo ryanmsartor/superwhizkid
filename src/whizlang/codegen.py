@@ -467,6 +467,7 @@ class Generator:
 					data = self.bcd_bytes(self.symbols[base['symbol']]['value'])
 					self.emit(f'\tlda #${data[offset]:02X}')
 				elif base['kind'] == 'name': self.load(base, offset)
+				elif base.get('inferred_type') == 'bcd24': self.load(base, offset)
 				elif base['kind'] == 'index' and base['base'].get('inferred_type') == 'arr':
 					self.index_pointer(base)
 					self.emit(f'\tldy #${offset:02X}', f'\tlda (${self.scratch:02X}),y')
@@ -485,6 +486,10 @@ class Generator:
 			else: self.fail(node, '8-bit expression has no high byte')
 		elif kind == 'call':
 			self.call(node)
+			if node.get('inferred_type') == 'bcd24':
+				if byte == 1: self.emit('\ttxa')
+				elif byte == 2: self.emit('\ttya')
+				return
 			if byte:
 				if node.get('inferred_type') not in ('u16', 's16', 'p16'):
 					self.fail(node, '8-bit function result has no high byte')
@@ -581,6 +586,11 @@ class Generator:
 	def truth(self, value):
 		"""Load zero for false and a nonzero value for true, considering both word bytes."""
 		if value.get('inferred_type') == 'bcd24':
+			if value.get('kind') == 'call':
+				self.bcd_load_registers(value)
+				self.emit(f'\tsta ${self.scratch:02X}', '\ttxa', f'\tora ${self.scratch:02X}',
+					f'\tsta ${self.scratch:02X}', '\ttya', f'\tora ${self.scratch:02X}')
+				return
 			self.load(value, 0)
 			self.emit(f'\tsta ${self.scratch:02X}')
 			self.load(value, 1)
@@ -617,17 +627,19 @@ class Generator:
 		left, right, op = node['left'], node['right'], node['operator']
 		base = self.arithmetic
 		left_bytes, right_bytes = base, base + 3
-		def stage(value, dest):
-			for byte in range(3):
-				self.load(value, byte)
-				self.emit(f'\tsta ${dest + byte:04X}')
-			# The $FF suffix denotes a four-digit number. Move its payload down
-			# conceptually by clearing the high pair before lexical comparison.
+		self.bcd_load_registers(left)
+		self.emit('\tpha', '\ttxa', '\tpha', '\ttya', '\tpha')
+		self.bcd_load_registers(right)
+		self.emit(f'\tsta ${right_bytes:04X}', f'\tstx ${right_bytes + 1:04X}', f'\tsty ${right_bytes + 2:04X}',
+			'\tpla', f'\tsta ${left_bytes + 2:04X}', '\tpla', f'\tsta ${left_bytes + 1:04X}',
+			'\tpla', f'\tsta ${left_bytes:04X}')
+		def normalize(dest):
+			# The $FF suffix denotes a four-digit number; normalize it for numeric ordering.
 			ordinary, done = self.label('bcd_cmp_ordinary'), self.label('bcd_cmp_done')
 			self.emit(f'\tlda ${dest:04X}', '\tcmp #$FF', f'\tbne {ordinary}',
 				f'\tlda ${dest + 1:04X}', f'\tsta ${dest:04X}', f'\tlda ${dest + 2:04X}',
 				f'\tsta ${dest + 1:04X}', '\tlda #$00', f'\tsta ${dest + 2:04X}', f'\tjmp {done}', ordinary + ':', done + ':')
-		stage(left, left_bytes); stage(right, right_bytes)
+		normalize(left_bytes); normalize(right_bytes)
 		less, equal, greater, finish = (self.label('bcd_less'), self.label('bcd_equal'), self.label('bcd_greater'), self.label('bcd_compare_end'))
 		for offset in (2, 1, 0):
 			self.emit(f'\tlda ${left_bytes + offset:04X}', f'\tcmp ${right_bytes + offset:04X}', f'\tbcc {less}', f'\tbne {greater}')
@@ -744,9 +756,8 @@ class Generator:
 					self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y', '\tpha')
 				continue
 			if type_name == 'bcd24':
-				for byte in range(3):
-					self.load(arg, byte)
-					self.emit('\tpha')
+				self.bcd_load_registers(arg)
+				self.emit('\tpha', '\ttxa', '\tpha', '\ttya', '\tpha')
 				continue
 			if type_name in ('u16', 's16', 'p16'):
 				self.load_word(arg, type_name)
@@ -1012,8 +1023,28 @@ class Generator:
 
 	def bcd_copy(self, target, value):
 		address = self.address(target)
+		if value.get('kind') == 'call':
+			self.call(value)
+			self.emit(f'\tsta ${address:04X}', f'\tstx ${address + 1:04X}', f'\tsty ${address + 2:04X}')
+			return
 		for i, source in enumerate(self.bcd_operand(value)):
 			self.emit(f'\tlda {source}', f'\tsta ${address + i:04X}')
+
+	def bcd_load_registers(self, value):
+		"""Load bcd24 into A (low), X (middle), and Y (high)."""
+		if value.get('kind') == 'call':
+			self.call(value)
+			return
+		if value.get('kind') == 'literal':
+			data = self.bcd_bytes(value)
+			self.emit(f'\tlda #${data[0]:02X}', f'\tldx #${data[1]:02X}', f'\tldy #${data[2]:02X}')
+			return
+		self.load(value, 0)
+		self.emit('\tpha')
+		self.load(value, 1)
+		self.emit('\ttax')
+		self.load(value, 2)
+		self.emit('\ttay', '\tpla')
 
 	def bcd_compound(self, node):
 		target, value = node['target'], node['value']
@@ -1770,11 +1801,12 @@ class Generator:
 			self.opaque_lines.update(range(start, len(self.lines)))
 		elif kind == 'return':
 			if self.return_label is None: self.fail(node, 'return outside function')
-			if self.return_type not in ('void', 'u8', 's8', 'p8', 'c8', 'b8', 'f8', 'u16', 's16', 'p16', 'tile', 'glyph', 'sprite'):
+			if self.return_type not in ('void', 'u8', 's8', 'p8', 'c8', 'b8', 'f8', 'u16', 's16', 'p16', 'bcd24', 'tile', 'glyph', 'sprite'):
 				self.fail(node, 'only scalar return values are supported yet')
 			if node['value'] is not None:
 				if self.return_type in ('tile', 'glyph', 'sprite'): self.load_address_word(node['value'])
 				elif self.return_type in ('u16', 's16', 'p16'): self.load_word(node['value'], self.return_type)
+				elif self.return_type == 'bcd24': self.bcd_load_registers(node['value'])
 				else: self.arithmetic_load(node['value'], 0, self.return_type)
 			self.emit(f'\tjmp {self.return_label}')
 		elif kind == 'if':
