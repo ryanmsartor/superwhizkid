@@ -86,9 +86,9 @@ def inline_single_call_functions(lines, opaque, candidates):
 		except ValueError:
 			continue
 		if end > len(lines) or instruction(lines[end - 1]) != ('rts', ''): continue
-		# Labels in inline assembly can change binding or collide with labels
-		# outside the function when the body is moved to another address.
-		if any(marks[i] and re.fullmatch(r':|[A-Za-z_@.][\w.@]*\s*:',
+		# Named inline labels can change binding or collide outside the
+		# function. Cheap-local ':' labels move together with their block.
+		if any(marks[i] and re.fullmatch(r'[A-Za-z_@.][\w.@]*\s*:',
 			lines[i].split(';', 1)[0].strip()) for i in range(start, end)):
 			continue
 		# Any non-call reference could be a code pointer or assembly transfer.
@@ -110,6 +110,33 @@ def inline_single_call_functions(lines, opaque, candidates):
 		if call > start: call -= end - start
 		lines[call:call + 1] = body
 		marks[call:call + 1] = body_marks
+
+	# Small label-free generated bodies can be repeated at multiple call
+	# sites. This excludes inline assembly, branches, calls and directives.
+	for entry, exit_label in candidates:
+		try:
+			start = lines.index(entry + ':')
+			end = lines.index(exit_label + ':', start) + 2
+		except ValueError:
+			continue
+		if end > len(lines) or instruction(lines[end - 1]) != ('rts', ''): continue
+		body = lines[start + 1:end - 2]
+		if not 1 <= len(body) <= 3: continue
+		if any(i in opaque for i in range(start + 1, end - 1)): continue
+		if any(instruction(line) is None for line in body): continue
+		if any(instruction(line)[0] in CONTROL for line in body): continue
+		pattern = re.compile(r'(?<![\w.])' + re.escape(entry) + r'(?![\w.])', re.IGNORECASE)
+		references = [i for i, line in enumerate(lines) if pattern.search(line.split(';', 1)[0])]
+		calls = [i for i in references if instruction(lines[i]) == ('jsr', entry.lower())]
+		if len(calls) < 2 or len(references) != len(calls) + 1 or start not in references: continue
+		if any(start <= call < end for call in calls): continue
+		if any(marks[call] for call in calls): continue
+		del lines[start:end]
+		del marks[start:end]
+		for call in reversed(calls):
+			adjusted = call - (end - start) if call > start else call
+			lines[adjusted:adjusted + 1] = body
+			marks[adjusted:adjusted + 1] = [False] * len(body)
 	return lines, {i for i, marked in enumerate(marks) if marked}
 
 

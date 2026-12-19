@@ -78,7 +78,7 @@ endfunc
 func void clear_scrollable_area():
     asm(
         lda $015
-        and %10111111 ; clear bit 6
+        and #%10111111 ; clear bit 6
         sta $015
         jsr $F00C
     )

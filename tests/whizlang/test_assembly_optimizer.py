@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.whizlang.assembly_optimizer import inline_single_call_functions, optimize_assembly
+from src.whizlang.assembly_optimizer import inline_may_observe_stack, inline_single_call_functions, optimize_assembly
 from src.whizlang.codegen import generate
 from src.whizlang.parser import parse
 from src.whizlang.typecheck import analyze_tree
@@ -36,16 +36,22 @@ class AssemblyOptimizerTests(unittest.TestCase):
 		inlined, opaque = inline_single_call_functions(lines, {3}, [('wl_fn_s1', 'wl_return_1')])
 		self.assertEqual(inlined, ['\tlda #$2A', 'wl_return_1:', '\trts'])
 		self.assertEqual(opaque, {0})
-		for candidate, opaque in (([call, call, '\trts'] + body, set()),
-			([call, '\trts'] + body, {0}),
+		for candidate, opaque in (([call, '\trts'] + body, {0}),
 			([call, '\trts'] + body + ['.word wl_fn_s1'], set()),
 			([call, '\trts'] + body + ['jmp wl_return_1'], set()),
 			([call, '\trts'] + body + ['tsx'], {6}),
 			([call, '\trts', 'wl_fn_s1:', '@local:', 'wl_return_1:', '\trts'], {3}),
-			([call, '\trts', 'wl_fn_s1:', 'bcc :+', 'lda #$01', ':', 'wl_return_1:', '\trts'], {3, 4, 5}),
 			([call, '\trts', 'wl_fn_s1:', 'local:', 'lda #$01', 'wl_return_1:', '\trts'], {3, 4})):
 			with self.subTest(candidate=candidate, opaque=opaque):
 				self.assertEqual(inline_single_call_functions(candidate, opaque, [('wl_fn_s1', 'wl_return_1')])[0], candidate)
+		anonymous = [call, '\trts', 'wl_fn_s1:', 'bcc :+', 'lda #$01', ':', 'wl_return_1:', '\trts']
+		inlined, opaque = inline_single_call_functions(anonymous, {3, 4, 5}, [('wl_fn_s1', 'wl_return_1')])
+		self.assertEqual(inlined, ['bcc :+', 'lda #$01', ':', 'wl_return_1:', '\trts'])
+		self.assertEqual(opaque, {0, 1, 2})
+		repeated = [call, '\trts', call, '\trts'] + body
+		inlined, opaque = inline_single_call_functions(repeated, set(), [('wl_fn_s1', 'wl_return_1')])
+		self.assertEqual(inlined, ['\tlda #$2A', '\trts', '\tlda #$2A', '\trts'])
+		self.assertEqual(opaque, set())
 		source = ('func u8 increment(u8 value):\n return value + 1\nendfunc\n'
 			'u8 first = increment(1)\nu8 second = increment(2)\n'
 			'asm(\n lda first\n lda second\n)\n')
@@ -87,6 +93,8 @@ class AssemblyOptimizerTests(unittest.TestCase):
 		lines = ['lda #$01', 'pha', 'pla', 'sta $04', 'lda $4400']
 		self.assertEqual(optimize_assembly(lines, {1, 2}), lines)
 		self.assertEqual(optimize_assembly(lines, {4}), [lines[0], *lines[3:]])
+		self.assertFalse(inline_may_observe_stack(['and #%10111111'], {0}))
+		self.assertTrue(inline_may_observe_stack(['and %10111111'], {0}))
 		for probe in ('tsx', 'pla', 'lda $01fe', 'lda ($10),y', 'lda unknown', 'jsr unknown', '.byte $00'):
 			with self.subTest(probe=probe):
 				candidate = lines[:4] + [probe]

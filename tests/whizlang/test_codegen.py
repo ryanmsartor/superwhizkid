@@ -57,10 +57,10 @@ class CodegenTests(unittest.TestCase):
 				('u8 choose = 1\nf8 flags = [first=choose second=0]\n'
 					'flags[second] = choose\nflags[choose] = 0\n'
 					'asm(\n lda flags\n sta $00B\n jsr $F009\n)', 'wait counter=1\n'),
-				('const u8 WAIT_VALUE = 5 + 6\nasm(\n lda #WAIT_VALUE\n sta IRQ_COUNTER_ADDRESS\n jsr $F009\n)',
+				('const u8 WAIT_VALUE = 5 + 6\nasm(\n lda #WAIT_VALUE\n sta $00B\n jsr $F009\n)',
 					'wait counter=11\n'),
 				('u8 remaining = 3\nwhile remaining > 0:\n remaining -= 1\ndone\n'
-					'asm(\n lda remaining\n sta IRQ_COUNTER_ADDRESS\n jsr $F009\n)', 'wait counter=0\n'),
+					'asm(\n lda remaining\n sta $00B\n jsr $F009\n)', 'wait counter=0\n'),
 			]:
 				with self.subTest(source=source):
 					path = root / 'main.wl'
