@@ -12,12 +12,12 @@ try:
 	from .parser import parse, parse_file
 	from .constant_conversion import constant_conversion
 	from .semantic import SemanticError, canonical, resolve
-	from .font import positioned_glyphs
+	from .font import ENCODING, positioned_glyphs
 except ImportError:
 	from parser import parse, parse_file
 	from constant_conversion import constant_conversion
 	from semantic import SemanticError, canonical, resolve
-	from font import positioned_glyphs
+	from font import ENCODING, positioned_glyphs
 
 NUMERIC = {'u8', 's8', 'u16', 's16', 'p8', 'p16', 'c8', 'b8', 'b1', 'f8'}
 RANGES = {'u8': (0, 255), 's8': (-128, 127), 'u16': (0, 65535),
@@ -73,9 +73,33 @@ class TypeChecker:
 
 	def validate_bcd_constant_arithmetic(self, tree):
 		"""Reject statically known BCD overflow before dead-code elimination."""
+		def collection_item(node, active):
+			if node.get('kind') != 'index' or node.get('access') is not None: return None
+			base = node.get('base', {})
+			if base.get('kind') != 'name': return None
+			index = integer_constant(node['index'], active)
+			if index is None or index < 0: return None
+			decl = self.symbols.get(base.get('symbol'), {})
+			while decl.get('constant') and canonical(decl.get('type', '')) in ('arr', 'str'):
+				symbol = decl.get('symbol')
+				if symbol in active or not decl.get('value'): return None
+				active = active | {symbol}
+				value = decl['value']
+				if value.get('kind') == 'list':
+					items = value['items']
+					return (items[index], active) if index < len(items) else None
+				if value.get('kind') == 'literal' and value.get('type') == 'string':
+					text = value['value']
+					return ({'kind': 'literal', 'type': 'character', 'value': text[index]}, active) if index < len(text) else None
+				if value.get('kind') != 'name': return None
+				decl = self.symbols.get(value.get('symbol'), {})
+			return None
 		def fixed_constant(node, source_type, active):
 			if node.get('kind') == 'conversion':
 				return conversion_constant(node, active)
+			if node.get('kind') == 'index':
+				item = collection_item(node, active)
+				return fixed_constant(item[0], source_type, item[1]) if item else None
 			if node.get('kind') == 'name':
 				decl = self.symbols.get(node.get('symbol'), {})
 				symbol = decl.get('symbol')
@@ -100,6 +124,14 @@ class TypeChecker:
 		def integer_constant(node, active):
 			kind = node.get('kind')
 			if kind == 'conversion': return conversion_constant(node, active)
+			if kind == 'literal' and node.get('type') == 'character': return ENCODING.get(node.get('value'))
+			if kind == 'literal' and node.get('type') == 'keyword': return int(node.get('value') == 'true')
+			if kind == 'index':
+				item = collection_item(node, active)
+				if item is None: return None
+				value = integer_constant(item[0], item[1])
+				if value is None: return None
+				return value & (0xffff if node.get('inferred_type') in ('u16', 's16') else 0xff)
 			if kind == 'literal' and isinstance(node.get('value'), int): return node['value']
 			if kind == 'unary' and node.get('operator') in ('+', '-'):
 				value = integer_constant(node['operand'], active)
@@ -108,7 +140,13 @@ class TypeChecker:
 				left, right = integer_constant(node['left'], active), integer_constant(node['right'], active)
 				if left is None or right is None: return None
 				op = node['operator']
-				return left + right if op == '+' else left - right if op == '-' else left * right if op == '*' else (left // right if op == '/' else left % right) if right else 0
+				if op == '+': return left + right
+				if op == '-': return left - right
+				if op == '*': return left * right
+				if not right: return 0
+				if op == '/': return left // right
+				quotient = (abs(left) // abs(right)) * (-1 if (left < 0) != (right < 0) else 1)
+				return left - quotient * right
 			if kind == 'name':
 				decl = self.symbols.get(node.get('symbol'), {})
 				symbol = decl.get('symbol')
@@ -137,6 +175,9 @@ class TypeChecker:
 			except (KeyError, ValueError): return None
 		def evaluate(node, active):
 			kind = node.get('kind')
+			if kind == 'index' and node.get('inferred_type') == 'bcd24':
+				item = collection_item(node, active)
+				return evaluate(item[0], item[1]) if item else None
 			if kind == 'conversion' and node.get('inferred_type') == 'bcd24':
 				raw = conversion_constant(node, active)
 				if raw is None: return None

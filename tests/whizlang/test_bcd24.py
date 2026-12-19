@@ -369,7 +369,12 @@ report_bcd(assigned)
 			'const p16 seed = 128.0 * 2.0 - 1.0\nconst bcd24 converted = seed[bcd24]\nconst bcd24 unused = converted * 4000\n',
 			'const u16 base = 65535\nconst u16 alias = base[u16]\nconst bcd24 value = alias[bcd24]\nconst bcd24 overflow = value * 20\n',
 			'const p16 base = 255.0\nconst p16 alias = base[p16]\nconst bcd24 value = alias[bcd24]\nconst bcd24 overflow = value * 4000\n',
-			'const bcd24 base = 9999FF\nconst bcd24 alias = base[bcd24]\nconst bcd24 overflow = alias + 1\n'):
+			'const bcd24 base = 9999FF\nconst bcd24 alias = base[bcd24]\nconst bcd24 overflow = alias + 1\n',
+			'const arr bcd24 values = [0, 999999]\nconst arr bcd24 alias = values\nconst u8 idx = 1\nconst bcd24 unused = alias[idx] + 1\n',
+			'const arr bcd24 values = [9999FF]\nconst bcd24 unused = values[0] + 1\n',
+			'const arr u16 values = [65535]\nconst bcd24 converted = values[0][bcd24]\nconst bcd24 unused = converted * 20\n',
+			'const arr p16 values = [255.5]\nconst bcd24 converted = values[0][bcd24]\nconst bcd24 unused = converted * 4000\n',
+			'const str text = "A"\nconst c8 letter = text[0]\nconst u8 number = letter[u8]\nconst bcd24 value = number[bcd24]\nconst bcd24 unused = value * 20000\n'):
 			with self.subTest(source=source), self.assertRaises(SemanticError):
 				tree, _ = analyze_tree(parse(source))
 				generate(tree)
@@ -381,7 +386,10 @@ report_bcd(assigned)
 		for source in (
 			'const u16 base = 65535\nconst u8 alias = base[u8]\nconst bcd24 value = alias[bcd24]\nconst bcd24 valid = value * 100\n',
 			'const p16 base = 255.0\nconst p8 alias = base[p8]\nconst bcd24 value = alias[bcd24]\nconst bcd24 valid = value * 100\n',
-			'const s16 base = -32768\nconst u16 alias = base[u16]\nconst bcd24 value = alias[bcd24]\nconst bcd24 valid = value * 2\n'):
+			'const s16 base = -32768\nconst u16 alias = base[u16]\nconst bcd24 value = alias[bcd24]\nconst bcd24 valid = value * 2\n',
+			'const arr bcd24 values = [9999FF]\nconst bcd24 valid = values[0] - 1\n',
+			'const arr u16 values = [100]\nconst bcd24 converted = values[0][bcd24]\nconst bcd24 valid = converted * 20\n',
+			'arr bcd24 values = [999999]\nbcd24 valid = values[0] + 1\n'):
 			with self.subTest(source=source): analyze_tree(parse(source))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')

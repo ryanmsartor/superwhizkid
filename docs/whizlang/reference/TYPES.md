@@ -92,8 +92,13 @@ The right operand contributes its numeric value, ignoring its own suffix. `+` an
 available as expressions with a `bcd24` value or BCD literal on the left, and as `+=`, `-=`,
 `++`, and `--` updates on named variables. Results wrap modulo 1000000 normally or modulo
 10000 when the left value has a suffix. Out-of-range integer and invalid packed-byte
-initializers are errors. Constant `bcd24` addition and subtraction report overflow or
-underflow; runtime operations wrap. Multiplication and division accept `bcd24` values and integer literals from 0 through 999999, including in `*=` and `/=` updates. Division truncates fractional digits; division by zero produces zero. Remainder (`%` and `%=`) accepts a `bcd24` value or an integer literal as the divisor. A zero divisor produces zero, preserving the left value’s suffix.
+initializers are errors. The compiler checks constant `bcd24` arithmetic for overflow or
+underflow, including values obtained from indexed constant arrays and conversions; runtime
+operations wrap.
+Multiplication and division accept `bcd24` values and integer literals from 0 through 999999,
+including in `*=` and `/=` updates. Division truncates fractional digits; division by zero
+produces zero. Remainder (`%` and `%=`) accepts a `bcd24` value or an integer literal as the
+divisor. A zero divisor produces zero, preserving the left value’s suffix.
 
 The initial implementation supports named variables and constants, copying, `+` and `-`
 expressions, and `+=`, `-=`, `++`, and `--` updates. The right operand of `+=` and `-=`

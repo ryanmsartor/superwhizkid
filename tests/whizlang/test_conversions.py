@@ -193,6 +193,10 @@ asm(
 const p8 fraction = 15.9375
 const bcd24 marked = 1234FF
 const bcd24 marked_zero = 0000FF
+const arr bcd24 bcd_values = [987654, 0042FF]
+const arr u16 word_values = [1234]
+const bcd24 indexed_bcd = bcd_values[1]
+const bcd24 indexed_converted = word_values[0][bcd24]
 const bcd24 same = marked[bcd24]
 const u16 number = marked[u16]
 const p8 limited = marked[p8]
@@ -211,6 +215,24 @@ asm(
 result = fraction[bcd24]
 asm(
  lda result
+ sta $00B
+ jsr $F009
+)
+result = indexed_bcd
+asm(
+ lda result
+ sta $00B
+ jsr $F009
+ lda result+1
+ sta $00B
+ jsr $F009
+)
+result = indexed_converted
+asm(
+ lda result
+ sta $00B
+ jsr $F009
+ lda result+1
  sta $00B
  jsr $F009
 )
@@ -249,7 +271,7 @@ asm(
 				subprocess.run(['ca65', str(p / 'program.s'), '-o', str(p / 'program.o')], check=True)
 				subprocess.run(['ld65', '-C', str(p / 'cfg'), str(p / 'program.o'), '-o', str(p / 'rom')], check=True)
 				result = subprocess.run([str(runner), str(p / 'rom'), '0'], capture_output=True, text=True, check=True)
-				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], [0x68, 0x27, 0x03, 0x15, 0xff, 0xd2, 0x04, 0xff, 0])
+				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], [0x68, 0x27, 0x03, 0x15, 0xff, 0x42, 0x34, 0x12, 0xff, 0xd2, 0x04, 0xff, 0])
 
 def expected(src,dst,v):
 	if src=='b8':v=int(v!=0)

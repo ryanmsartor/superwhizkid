@@ -1039,6 +1039,10 @@ class Generator:
 		if value.get('bcd_constant_conversion'):
 			result = self.bcd_constant_conversion(value, active)
 			return [(result >> (8 * i)) & 0xff for i in range(3)]
+		if value.get('kind') in ('index', 'conversion') and value.get('inferred_type') == 'bcd24':
+			decl = {'name': 'bcd constant value', 'symbol': self.label('constant_bcd_value'), 'type': 'u16', 'value': value}
+			result = self.constant_number(decl, value, active)
+			return [(result >> (8 * i)) & 0xff for i in range(3)]
 		if value['kind'] == 'list': return [item['value'] for item in reversed(value['items'])]
 		if value['kind'] == 'literal':
 			data = bcd_literal_bytes(value)
