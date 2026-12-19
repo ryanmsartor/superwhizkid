@@ -706,6 +706,11 @@ class Generator:
 				for byte in range(SIZES[type_name]):
 					self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y', '\tpha')
 				continue
+			if type_name == 'bcd24':
+				for byte in range(3):
+					self.load(arg, byte)
+					self.emit('\tpha')
+				continue
 			if type_name in ('u16', 's16', 'p16'):
 				self.load_word(arg, type_name)
 				self.emit('\tpha', '\ttxa', '\tpha')
@@ -720,7 +725,7 @@ class Generator:
 				self.emit('\tpha')
 		for param in reversed(params):
 			type_name = canonical(param['type'])
-			size = 2 if param.get('reference') else SIZES[type_name] if type_name in ('tile', 'glyph', 'sprite') else 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr') else 1
+			size = 2 if param.get('reference') else SIZES[type_name] if type_name in ('tile', 'glyph', 'sprite') else 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr') else SIZES[type_name]
 			for byte in reversed(range(size)):
 				self.emit('\tpla')
 				if not param.get('unused'): self.emit(f'\tsta ${self.address(param) + byte:04X}')
@@ -881,6 +886,9 @@ class Generator:
 
 	def scalar_constant(self, decl, node, active=None):
 		type_name = canonical(decl['type'])
+		if type_name == 'bcd24':
+			data = self.bcd_bytes(decl.get('value'))
+			return sum(byte << (8 * index) for index, byte in enumerate(data))
 		if type_name not in ('u8', 's8', 'p8', 'c8', 'b8', 'f8', 'u16', 's16', 'p16'):
 			self.fail(node, f"constant '{decl['name']}' is not a supported scalar")
 		if type_name in ('p8', 'p16'): value = self.fixed_constant(decl, node, active)

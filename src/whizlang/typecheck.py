@@ -253,7 +253,7 @@ class TypeChecker:
 				self.initializer(node)
 			elif kind == 'function':
 				function_type = canonical(node['return_type'] or 'void')
-				if function_type == 'bcd24' or any(canonical(p['type']) == 'bcd24' or canonical(p.get('element_type') or '') == 'bcd24' for p in node['parameters']): self.fail(node, 'bcd24 parameters and returns are not supported yet')
+				if function_type == 'bcd24': self.fail(node, 'bcd24 return values are not supported yet')
 				if function_type == 'bitmap': self.fail(node, 'bitmap return values are not supported')
 				self.block(node['body'], (function_type, None))
 				if function_type != 'void' and not self.block_terminates(node['body']):

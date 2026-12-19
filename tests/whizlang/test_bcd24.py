@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from src.whizlang.codegen import generate
-from src.whizlang.parser import parse
+from src.whizlang.parser import parse, parse_file
 from src.whizlang.semantic import SemanticError
 from src.whizlang.typecheck import analyze_tree
 
@@ -19,11 +19,60 @@ class Bcd24Tests(unittest.TestCase):
 	def test_invalid_initializers_and_unsupported_features(self):
 		for source in ('bcd24 n = 1000000', 'bcd24 n = [$FA, $00, $FF]',
 			'bcd24 n = [$00, $FF, $00]', 'bcd24 n = [$00, $00]',
-			'bcd24 n = 1\nn *= 2', 'func void handler(bcd24 n):\nendfunc',
+			'bcd24 n = 1\nn *= 2', 'func bcd24 handler():\n return 1\nendfunc',
 			'bcd24 n = $123A45', 'bcd24 n = $12FF34', 'bcd24 n = $1234FA',
 			'u16 n = 1234FF', 'bcd24 n = 0\nn += $123A45'):
 			with self.subTest(source=source), self.assertRaises(SemanticError):
 				analyze_tree(parse(source + '\n'))
+
+	def test_bcd24_parameter_is_accepted_and_allocated(self):
+		tree, _ = analyze_tree(parse('func void inspect(bcd24 score):\nendfunc\nbcd24 value = 1234FF\ninspect(value)\n'))
+		assembly = generate(tree)
+		self.assertIn('sta $', assembly)
+		with self.assertRaises(SemanticError):
+			analyze_tree(parse('func bcd24 get():\n return 1\nendfunc\n'))
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_bcd24_parameter_copy_and_overloads_on_cpu(self):
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			source = root / 'main.wl'
+			source.write_text('''import bios_calls
+func void inspect(bcd24 score):
+ report(score[hi])
+ report(score[mid])
+ report(score[lo])
+ score[mid] += 1
+ report(score[mid])
+endfunc
+func void inspect(u8 value):
+ report(value)
+endfunc
+func void report(u8 value):
+ asm(
+  lda value
+  sta $00B
+  jsr $F009
+ )
+endfunc
+const bcd24 fixed_score = 1234FF
+bcd24 score = 987654
+inspect(fixed_score)
+inspect(score)
+inspect(42)
+report(score[mid])
+''')
+			tree, _ = analyze_tree(parse_file(source))
+			runner = ROOT / 'tests/whizlang/codegen_runner.c'
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(runner),
+				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			(root / 'program.s').write_text(generate(tree))
+			subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+			subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+			result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+			self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
+				[0x12, 0x34, 0xff, 0x35, 0x98, 0x76, 0x54, 0x77, 42, 0x76])
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_arithmetic_on_cpu(self):
