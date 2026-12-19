@@ -1342,6 +1342,15 @@ class Generator:
 	def bcd_remainder(self, left, right, quotient=False):
 		"""Compute decimal remainder; operands may call functions and are evaluated once."""
 		a, divisor, rem, flag = self.arithmetic, self.arithmetic + 4, self.arithmetic + 8, self.arithmetic + 12
+		literal_divisor = None
+		if right.get('kind') == 'literal':
+			literal_divisor = self.bcd_bytes(right)
+			if literal_divisor[0] == 0xFF:
+				literal_divisor = [literal_divisor[1], literal_divisor[2], 0]
+		def divisor_operand(index):
+			if literal_divisor is not None:
+				return f'#${literal_divisor[index]:02X}'
+			return f'${divisor + index:04X}'
 		self.bcd_load_registers(left)
 		self.emit('\tpha', '\ttxa', '\tpha', '\ttya', '\tpha')
 		self.bcd_load_registers(right)
@@ -1372,9 +1381,9 @@ class Generator:
 				self.emit('\tand #$0F', f'\tora ${rem:04X}', f'\tsta ${rem:04X}', '\tldx #$00', loop + ':',
 					f'\tlda ${rem + 3:04X}', f'\tbne {subtract}')
 				for i in reversed(range(3)):
-					self.emit(f'\tlda ${rem + i:04X}', f'\tcmp ${divisor + i:04X}', f'\tbcc {complete}', f'\tbne {subtract}')
+					self.emit(f'\tlda ${rem + i:04X}', f'\tcmp {divisor_operand(i)}', f'\tbcc {complete}', f'\tbne {subtract}')
 				self.emit(subtract + ':', '\tsed', '\tsec')
-				for i in range(3): self.emit(f'\tlda ${rem + i:04X}', f'\tsbc ${divisor + i:04X}', f'\tsta ${rem + i:04X}')
+				for i in range(3): self.emit(f'\tlda ${rem + i:04X}', f'\tsbc {divisor_operand(i)}', f'\tsta ${rem + i:04X}')
 				self.emit(f'\tlda ${rem + 3:04X}', '\tsbc #$00', f'\tsta ${rem + 3:04X}', '\tcld', '\tinx', f'\tjmp {loop}', complete + ':')
 				if quotient:
 					if high: self.emit('\ttxa', '\tasl a', '\tasl a', '\tasl a', '\tasl a', f'\tsta ${divisor + 3:04X}')

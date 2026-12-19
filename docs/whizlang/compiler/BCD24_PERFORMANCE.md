@@ -38,7 +38,9 @@ measurements do not include interrupt handling or other system activity.
 | `/=` variable | 999999 | 29 | 798 | 2639 | 1.191 |
 | `/=` variable | 999999 | 999999 | 798 | 968 | 0.437 |
 | `/=` variable | 999999 | 0 | 798 | 167 | 0.075 |
-| `%=` literal | 999999 | 29 | 747 | 2559 | 1.155 |
+| `%=` literal | 999999 | 29 | 747 | 2424 | 1.094 |
+| `%=` literal | 999999 | 31 | 747 | 2357 | 1.064 |
+| `%=` literal | 999999 | 12345 | 747 | 1350 | 0.609 |
 | `%=` variable | 999999 | 29 | 751 | 2573 | 1.161 |
 | `%=` variable | 999999 | 0 | 751 | 156 | 0.070 |
 | `*=` variable | `1234FF` | 29 | 462 | 998 | 0.450 |
@@ -52,5 +54,7 @@ literal division by 31 uses 789 bytes beyond baseline, down from 1,215 bytes in 
 unrolled implementation, and takes 57 more cycles (about 26 microseconds). Literal division by
 12345 saves 426 bytes and takes 17 more cycles (about 8 microseconds). The dedicated fast paths
 for common divisors remain in place, including 17, 19, 23, and 29, where the shared routine's
-runtime cost is substantially higher. These figures do not include interrupts or other system
-activity and are not a whole-cartridge benchmark.
+runtime cost is substantially higher. Literal modulo now uses immediate divisor bytes in its
+digit loop. Compared with variable modulo, literal 31 takes 144 fewer cycles, and literal 12345
+takes 59 fewer cycles; both also use four fewer bytes in this harness. These figures do not
+include interrupts or other system activity and are not a whole-cartridge benchmark.
