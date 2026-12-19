@@ -157,6 +157,58 @@ report(calls)
 					 0x21, 0x43, 0x65, 1, 1, 0, 6])
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_nested_arithmetic_preserves_left_operand_on_cpu(self):
+		source = """func void report(bcd24 value):
+ asm(
+  lda value
+  sta $00B
+  jsr $F009
+  lda value+1
+  sta $00B
+  jsr $F009
+  lda value+2
+  sta $00B
+  jsr $F009
+ )
+endfunc
+u8 calls = 0
+func bcd24 get():
+ calls++
+ bcd24 inner = 12
+ return inner * 10
+endfunc
+bcd24 a = 1000
+bcd24 b = 20
+bcd24 c = 3
+bcd24 four = 1234FF
+report(a + (b + c))
+report(a - (b + c))
+report(four + (b + c))
+report(a + get())
+report((a + b) + (c * 10))
+asm(
+ lda calls
+ sta $00B
+ jsr $F009
+)
+"""
+		tree, _ = analyze_tree(parse(source))
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			runner = root / 'runner'
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			config = root / 'link.cfg'
+			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for optimize in (True, False):
+				assembly, obj, rom = root / 'program.s', root / 'program.o', root / 'program.bin'
+				assembly.write_text(generate(tree, optimize_assembly_output=optimize))
+				subprocess.run(['ca65', str(assembly), '-o', str(obj)], check=True)
+				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
+				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
+				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
+					[0x23, 0x10, 0, 0x77, 0x09, 0, 0xff, 0x57, 0x12, 0x20, 0x11, 0, 0x50, 0x10, 0, 1])
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_add_subtract_expressions_on_cpu(self):
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)

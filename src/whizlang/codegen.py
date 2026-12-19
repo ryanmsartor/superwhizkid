@@ -1195,9 +1195,10 @@ class Generator:
 			self.emit(done + ':', f'\tlda ${a:04X}', f'\tldx ${a + 1:04X}', f'\tldy ${a + 2:04X}')
 			return
 		self.bcd_load_registers(node['left'])
-		self.emit(f'\tsta ${a:04X}', f'\tstx ${a + 1:04X}', f'\tsty ${a + 2:04X}')
+		self.emit('\tpha', '\ttxa', '\tpha', '\ttya', '\tpha')
 		self.bcd_load_registers(node['right'])
-		self.emit(f'\tsta ${b:04X}', f'\tstx ${b + 1:04X}', f'\tsty ${b + 2:04X}')
+		self.emit(f'\tsta ${b:04X}', f'\tstx ${b + 1:04X}', f'\tsty ${b + 2:04X}',
+			'\tpla', f'\tsta ${a + 2:04X}', '\tpla', f'\tsta ${a + 1:04X}', '\tpla', f'\tsta ${a:04X}')
 		ordinary, ready = self.label('bcd_expression_rhs_normal'), self.label('bcd_expression_rhs_ready')
 		self.emit(f'\tlda ${b:04X}', '\tcmp #$FF', f'\tbne {ordinary}',
 			f'\tlda ${b + 1:04X}', f'\tsta ${b:04X}', f'\tlda ${b + 2:04X}',
