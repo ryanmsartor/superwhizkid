@@ -10,10 +10,12 @@ from pathlib import Path
 
 try:
 	from .parser import parse, parse_file
+	from .constant_conversion import constant_conversion
 	from .semantic import SemanticError, canonical, resolve
 	from .font import positioned_glyphs
 except ImportError:
 	from parser import parse, parse_file
+	from constant_conversion import constant_conversion
 	from semantic import SemanticError, canonical, resolve
 	from font import positioned_glyphs
 
@@ -72,6 +74,8 @@ class TypeChecker:
 	def validate_bcd_constant_arithmetic(self, tree):
 		"""Reject statically known BCD overflow before dead-code elimination."""
 		def fixed_constant(node, source_type, active):
+			if node.get('kind') == 'conversion':
+				return conversion_constant(node, active)
 			if node.get('kind') == 'name':
 				decl = self.symbols.get(node.get('symbol'), {})
 				symbol = decl.get('symbol')
@@ -95,6 +99,7 @@ class TypeChecker:
 			return None
 		def integer_constant(node, active):
 			kind = node.get('kind')
+			if kind == 'conversion': return conversion_constant(node, active)
 			if kind == 'literal' and isinstance(node.get('value'), int): return node['value']
 			if kind == 'unary' and node.get('operator') in ('+', '-'):
 				value = integer_constant(node['operand'], active)
@@ -112,20 +117,33 @@ class TypeChecker:
 				if value is None: return None
 				return value & (0xffff if canonical(decl['type']) in ('u16', 's16') else 0xff)
 			return None
+		def conversion_constant(node, active):
+			value = node['value']
+			source = value.get('inferred_type')
+			target = canonical(node['target_type'])
+			if source == 'bcd24':
+				result = evaluate(value, active)
+				if result is None: return None
+				number, suffix = result
+				pairs = 2 if suffix else 3
+				raw = sum(((((number // 100**i // 10) % 10) << 4) | ((number // 100**i) % 10)) << (8 * (i + int(suffix))) for i in range(pairs))
+				if suffix: raw |= 0xff
+			elif source in ('p8', 'p16'):
+				raw = fixed_constant(value, source, active)
+			else:
+				raw = integer_constant(value, active)
+			if raw is None: return None
+			try: return constant_conversion(raw, source, target)
+			except (KeyError, ValueError): return None
 		def evaluate(node, active):
 			kind = node.get('kind')
 			if kind == 'conversion' and node.get('inferred_type') == 'bcd24':
-				source = node['value']
-				source_type = source.get('inferred_type')
-				if source_type == 'bcd24': return evaluate(source, active)
-				if source_type not in ('u8', 's8', 'u16', 's16', 'p8', 'p16', 'b8', 'b1'): return None
-				value = fixed_constant(source, source_type, active) if source_type in ('p8', 'p16') else integer_constant(source, active)
-				if value is None: return None
-				if source_type in ('p8', 'p16'): value //= 16 if source_type == 'p8' else 256
-				if source_type in ('b8', 'b1'): value = int(value != 0)
-				elif source_type == 's8' and value & 0x80: value = 0x100 - value
-				elif source_type == 's16' and value & 0x8000: value = 0x10000 - value
-				return value, False
+				raw = conversion_constant(node, active)
+				if raw is None: return None
+				pairs = [(raw >> (8 * i)) & 0xff for i in range(3)]
+				suffix = pairs[0] == 0xff
+				if suffix: pairs = pairs[1:]
+				return sum(((byte >> 4) * 10 + (byte & 15)) * 100**i for i, byte in enumerate(pairs)), suffix
 			if kind == 'literal':
 				data = bcd_literal_bytes(node)
 				if data is None: return None
