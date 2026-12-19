@@ -147,8 +147,6 @@ class TypeChecker:
 				if value['kind'] != 'name' and not (value['kind'] == 'index' and (value.get('access') == 'field' or value['base'].get('inferred_type') in ('arr', 'str', 'f8', 'bitmap'))):
 					self.fail(node, 'conversion operand must be a variable, constant, collection element, or bitfield member')
 				constant = value['kind'] == 'name' and self.symbols[value['symbol']].get('constant')
-				if not constant and source == 'bcd24' and target != 'bcd24':
-					self.fail(node, 'conversions from a runtime bcd24 value are not supported yet')
 				if source == target: self.warn(node, f'conversion from {source} to the same type')
 				if constant: node['bcd_constant_conversion'] = True
 				else: node['bcd_runtime_conversion'] = True

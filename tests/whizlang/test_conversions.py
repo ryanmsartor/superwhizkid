@@ -37,12 +37,41 @@ class BcdConstantConversionTests(unittest.TestCase):
 		with self.assertRaises(ValueError): constant_conversion(0x123aff, 'bcd24', 'u16')
 
 	def test_typechecker_restricts_unimplemented_and_invalid_cases(self):
-		for source in ('bcd24 n = 5\nu16 result = n[u16]\n',
-			"const c8 n = 'A'\nbcd24 result = n[bcd24]\n",
+		for source in ("const c8 n = 'A'\nbcd24 result = n[bcd24]\n",
 			'const bcd24 n = 5\nc8 result = n[c8]\n'):
 			with self.subTest(source=source), self.assertRaises(SemanticError): analyze(source)
 		_, warnings = analyze('const bcd24 n = 1234FF\nbcd24 result = n[bcd24]\n')
 		self.assertTrue(any('same type' in warning for warning in warnings))
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_runtime_conversions_from_bcd_on_cpu(self):
+		with tempfile.TemporaryDirectory() as directory:
+			p = Path(directory)
+			runner = p / 'runner'
+			runner_source = p / 'runner.c'
+			runner_source.write_text((root / 'tests/whizlang/codegen_runner.c').read_text().replace('steps < 10000', 'steps < 300000'))
+			subprocess.run(['cc', '-std=c11', '-I', str(root / 'src'), str(runner_source), str(root / 'src/core/gamate.c'), str(root / 'src/core/cpu.c'), str(root / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			(p / 'cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for kind in ('u8', 's8', 'u16', 's16', 'p8', 'p16', 'b8'):
+				init = 'false' if kind == 'b8' else '0.0' if kind in ('p8', 'p16') else '0'
+				source = f'bcd24 inputvalue = 0\n{kind} output = {init}\n'
+				values = [(0, False), (1, False), (15, False), (16, False), (127, False), (128, False), (255, False), (256, False), (32767, False), (32768, False), (65535, False), (65536, False), (999999, False), (0, True), (42, True), (9999, True)]
+				expected_values = []
+				for value, suffix in values:
+					source += f'inputvalue = {value:04d}FF\n' if suffix else f'inputvalue = {value}\n'
+					source += f'output = inputvalue[{kind}]\nasm(\n lda output\n sta $00B\n jsr $F009\n'
+					if kind in wide: source += ' lda output+1\n sta $00B\n jsr $F009\n'
+					source += ')\n'
+					number = int(value != 0) if kind == 'b8' else min(255, value * 16) if kind == 'p8' else min(65535, value * 256) if kind == 'p16' else min(value, {'u8':255, 's8':127, 'u16':65535, 's16':32767}[kind])
+					expected_values.append(number & 255)
+					if kind in wide: expected_values.append(number >> 8)
+				tree, _ = analyze(source)
+				for optimize in (True, False):
+					(p / 'program.s').write_text(generate(tree, optimize_assembly_output=optimize))
+					subprocess.run(['ca65', str(p / 'program.s'), '-o', str(p / 'program.o')], check=True)
+					subprocess.run(['ld65', '-C', str(p / 'cfg'), str(p / 'program.o'), '-o', str(p / 'rom')], check=True)
+					result = subprocess.run([str(runner), str(p / 'rom'), '0'], capture_output=True, text=True, check=True)
+					self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], expected_values, (kind, optimize))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_runtime_conversions_to_bcd_on_cpu(self):
@@ -82,6 +111,7 @@ class BcdConstantConversionTests(unittest.TestCase):
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_runtime_indexed_bit_and_same_type_bcd_conversions(self):
 		source = """arr u16 numbers = [1234, 65535]
+arr bcd24 scores = [0000FF, 4321FF]
 u8 calls = 0
 func u8 next():
  calls++
@@ -108,6 +138,29 @@ asm(
  jsr $F009
 )
 result = marked[bcd24]
+flags[ready] = scores[0][b1]
+u8 flag_value = flags[ready][u8]
+asm(
+ lda flag_value
+ sta $00B
+ jsr $F009
+)
+flags[ready] = scores[1][b1]
+flag_value = flags[ready][u8]
+asm(
+ lda flag_value
+ sta $00B
+ jsr $F009
+)
+u16 converted = scores[next()][u16]
+asm(
+ lda converted
+ sta $00B
+ jsr $F009
+ lda converted+1
+ sta $00B
+ jsr $F009
+)
 asm(
  lda result
  sta $00B
@@ -132,7 +185,7 @@ asm(
 				subprocess.run(['ca65', str(p / 'program.s'), '-o', str(p / 'program.o')], check=True)
 				subprocess.run(['ld65', '-C', str(p / 'cfg'), str(p / 'program.o'), '-o', str(p / 'rom')], check=True)
 				result = subprocess.run([str(runner), str(p / 'rom'), '0'], capture_output=True, text=True, check=True)
-				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], [0x35, 0x55, 0x06, 1, 0xff, 0x42, 1])
+				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], [0x35, 0x55, 0x06, 1, 0, 1, 0xe1, 0x10, 0xff, 0x42, 2])
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_constant_conversions_on_cpu(self):

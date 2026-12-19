@@ -27,7 +27,7 @@ Conversions between different types follow the rules outlined in the table below
 
 ## `bcd24` conversions
 
-Conversions to `bcd24` accept runtime values and indexed operands. Conversions from `bcd24` to other types currently require a named constant operand; same-type conversion also accepts runtime values.
+These conversions accept named values, constants, and indexed elements, subject to the general operand restrictions.
 Conversions use the numeric value. When reading a suffix-form value, ignore its `$FF` suffix.
 Conversions to `bcd24` produce a normal six-digit value, so assigning one replaces any suffix in
 the destination. Use the byte accessors to work with the underlying packed representation.

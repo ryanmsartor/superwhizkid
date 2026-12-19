@@ -550,7 +550,8 @@ class Generator:
 			return
 		if node.get('bcd_runtime_conversion'):
 			if source == 'bcd24':
-				self.bcd_load_registers(value)
+				if target == 'bcd24': self.bcd_load_registers(value)
+				else: self.bcd_runtime_to_scalar(value, target)
 				return
 			self.convert_value({'value': value, 'target_type': 'u16'})
 			binary, result = self.arithmetic, self.arithmetic + 4
@@ -621,6 +622,47 @@ class Generator:
 						if target == 's16': self.emit('\tlda #$7F', f'\tsta ${b:02X}')
 						self.emit(f'\tjmp {done}', ok + ':', done + ':')
 		self.emit(f'\tldx ${b:02X}', f'\tlda ${a:02X}')
+
+	def bcd_runtime_to_scalar(self, value, target):
+		"""Convert the numeric BCD value to a scalar in A, or A/X for a word."""
+		data, result, saved, digit = self.arithmetic, self.arithmetic + 4, self.arithmetic + 6, self.arithmetic + 8
+		self.bcd_load_registers(value)
+		self.emit(f'\tsta ${data:04X}', f'\tstx ${data + 1:04X}', f'\tsty ${data + 2:04X}')
+		ordinary = self.label('convert_bcd_ordinary')
+		self.emit('\tcmp #$FF', f'\tbne {ordinary}', f'\tlda ${data + 1:04X}', f'\tsta ${data:04X}',
+			f'\tlda ${data + 2:04X}', f'\tsta ${data + 1:04X}', '\tlda #$00', f'\tsta ${data + 2:04X}', ordinary + ':')
+		if target in ('b8', 'b1'):
+			false, done = self.label('convert_bcd_false'), self.label('convert_bcd_bool_done')
+			self.emit(f'\tlda ${data:04X}', f'\tora ${data + 1:04X}', f'\tora ${data + 2:04X}',
+				f'\tbeq {false}', '\tlda #$01', f'\tjmp {done}', false + ':', '\tlda #$00', done + ':', '\tldx #$00')
+			return
+		maximum = {'u8': 255, 's8': 127, 'u16': 65535, 's16': 32767, 'p8': 15, 'p16': 255}[target]
+		limits = self.bcd_encode(maximum, 3)
+		clamp, within, done = (self.label('convert_bcd_' + name) for name in ('clamp', 'within', 'done'))
+		for i in reversed(range(3)):
+			self.emit(f'\tlda ${data + i:04X}', f'\tcmp #${limits[i]:02X}', f'\tbcc {within}', '\tbeq :+', f'\tjmp {clamp}', ':')
+		self.emit(within + ':', '\tlda #$00', f'\tsta ${result:04X}', f'\tsta ${result + 1:04X}')
+		for byte in reversed(range(3)):
+			for high in (True, False):
+				self.emit(f'\tlda ${data + byte:04X}')
+				if high: self.emit('\tlsr a', '\tlsr a', '\tlsr a', '\tlsr a')
+				self.emit('\tand #$0F', f'\tsta ${digit:04X}',
+					f'\tlda ${result:04X}', f'\tsta ${saved:04X}', f'\tlda ${result + 1:04X}', f'\tsta ${saved + 1:04X}',
+					f'\tasl ${result:04X}', f'\trol ${result + 1:04X}', f'\tasl ${result:04X}', f'\trol ${result + 1:04X}',
+					'\tclc', f'\tlda ${result:04X}', f'\tadc ${saved:04X}', f'\tsta ${result:04X}',
+					f'\tlda ${result + 1:04X}', f'\tadc ${saved + 1:04X}', f'\tsta ${result + 1:04X}',
+					f'\tasl ${result:04X}', f'\trol ${result + 1:04X}', '\tclc',
+					f'\tlda ${result:04X}', f'\tadc ${digit:04X}', f'\tsta ${result:04X}',
+					f'\tlda ${result + 1:04X}', '\tadc #$00', f'\tsta ${result + 1:04X}')
+		if target == 'p8':
+			for _ in range(4): self.emit(f'\tasl ${result:04X}')
+		elif target == 'p16':
+			self.emit(f'\tlda ${result:04X}', f'\tsta ${result + 1:04X}', '\tlda #$00', f'\tsta ${result:04X}')
+		self.emit(f'\tjmp {done}', clamp + ':')
+		clamped = {'u8': 0xff, 's8': 0x7f, 'u16': 0xffff, 's16': 0x7fff, 'p8': 0xff, 'p16': 0xffff}[target]
+		self.emit(f'\tlda #${clamped & 0xff:02X}', f'\tsta ${result:04X}',
+			f'\tlda #${clamped >> 8:02X}', f'\tsta ${result + 1:04X}', done + ':',
+			f'\tldx ${result + 1:04X}', f'\tlda ${result:04X}')
 
 	def binary(self, node):
 		op = node['operator']

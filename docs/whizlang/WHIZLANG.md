@@ -191,7 +191,7 @@ intValue = boolValue[u8]
 
 The [primitive conversion reference](reference/TYPE_CONVERSIONS.md) specifies the behavior for
 each supported source and target type, including range handling and Boolean canonicalization.
-Conversions to `bcd24` support runtime values and indexed operands. Conversions from `bcd24` to other types currently require a named constant operand.
+Conversions involving `bcd24` support named values, constants, and indexed elements; see the conversion reference for supported type pairs.
 
 ### String and 8-bit array conversions
 
