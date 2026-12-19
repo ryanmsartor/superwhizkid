@@ -214,6 +214,10 @@ report(a)
 four = 0000FF
 four -= 1
 report(four)
+a *= get()
+report(a)
+a /= get()
+report(a)
 asm(
  lda calls
  sta $00B
@@ -234,7 +238,7 @@ asm(
 				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
 				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
 				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
-					[0x23, 0x10, 0, 0x77, 0x09, 0, 0xff, 0x57, 0x12, 0x20, 0x11, 0, 0x50, 0x10, 0, 0x20, 0x11, 0, 0x97, 0x10, 0, 0xff, 0x68, 0x24, 0xff, 0x48, 0x23, 0x99, 0x10, 0, 0x98, 0x21, 0, 0xff, 0x99, 0x99, 4])
+					[0x23, 0x10, 0, 0x77, 0x09, 0, 0xff, 0x57, 0x12, 0x20, 0x11, 0, 0x50, 0x10, 0, 0x20, 0x11, 0, 0x97, 0x10, 0, 0xff, 0x68, 0x24, 0xff, 0x48, 0x23, 0x99, 0x10, 0, 0x98, 0x21, 0, 0xff, 0x99, 0x99, 0x60, 0x37, 0x26, 0x98, 0x21, 0, 6])
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_add_subtract_expressions_on_cpu(self):
@@ -448,6 +452,51 @@ bcd24 six = 999999
 					self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], expected, (factor, optimize))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_variable_multiply_divide_on_cpu(self):
+		def encoded(value, suffix):
+			return ([255] if suffix else []) + [((value // 100**i // 10) % 10 << 4) | ((value // 100**i) % 10) for i in range(2 if suffix else 3)]
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			runner = root / 'runner'
+			runner_source = root / 'runner.c'
+			runner_source.write_text((ROOT / 'tests/whizlang/codegen_runner.c').read_text().replace('steps < 10000', 'steps < 200000'))
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(runner_source), str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			config = root / 'link.cfg'
+			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for factor in (0, 1, 2, 7, 31, 999, 10000, 123456, 999999):
+				source = """func void report(bcd24 value):
+ asm(
+  lda value
+  sta $00B
+  jsr $F009
+  lda value+1
+  sta $00B
+  jsr $F009
+  lda value+2
+  sta $00B
+  jsr $F009
+ )
+endfunc
+bcd24 four = 1234FF
+bcd24 six = 999999
+""" + ('bcd24 divisor = 0007FF\n' if factor == 7 else f'bcd24 divisor = {factor}\n') + f'const bcd24 fixed = {factor}\narr bcd24 factors = [{factor}]\n'
+				expected = []
+				for name, number, suffix in (('four', 1234, True), ('six', 999999, False)):
+					for rhs in ('divisor', 'fixed', 'factors[0]'):
+						for op in ('*', '/'):
+							source += f'report({name} {op} {rhs})\n{name} {op}= {rhs}\nreport({name})\n{name} = ' + ('1234FF' if suffix else '999999') + '\n'
+							value = number * factor if op == '*' else number // factor if factor else 0
+							expected += encoded(value % (10000 if suffix else 1000000), suffix) * 2
+				tree, _ = analyze_tree(parse(source))
+				for optimize in (True, False):
+					assembly, obj, rom = root / 'program.s', root / 'program.o', root / 'program.bin'
+					assembly.write_text(generate(tree, optimize_assembly_output=optimize))
+					subprocess.run(['ca65', str(assembly), '-o', str(obj)], check=True)
+					subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
+					result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
+					self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], expected, (factor, optimize))
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_indexed_values_and_updates_on_cpu(self):
 		source = """func void report(bcd24 value):
  asm(
@@ -487,7 +536,8 @@ values[2]++
 report(values[2])
 values[0] -= values[1]
 report(values[0])
-values[1] *= 2
+bcd24 factor = 2
+values[1] *= factor
 report(values[1])
 values[1] %= 7
 report(values[1])

@@ -1082,6 +1082,10 @@ class Generator:
 		if node['operator'] == '%':
 			self.bcd_remainder(node['left'], node['right'])
 			return
+		if node['operator'] in ('*', '/') and node['right'].get('kind') != 'literal':
+			if node['operator'] == '*': self.bcd_runtime_product(node['left'], node['right'])
+			else: self.bcd_remainder(node['left'], node['right'], quotient=True)
+			return
 		if node['operator'] in ('*', '/'):
 			self.bcd_load_registers(node['left'])
 			self.emit(f'\tsta ${a:04X}', f'\tstx ${a + 1:04X}', f'\tsty ${a + 2:04X}')
@@ -1236,7 +1240,39 @@ class Generator:
 		for i in range(2): self.emit(f'\tlda ${a + i + 1:04X}', f'\t{instruction} ${b + i:04X}', f'\tsta ${a + i + 1:04X}')
 		self.emit('\tcld', done + ':', f'\tlda ${a:04X}', f'\tldx ${a + 1:04X}', f'\tldy ${a + 2:04X}')
 
-	def bcd_remainder(self, left, right):
+	def bcd_runtime_product(self, left, right):
+		"""Multiply numeric BCD values modulo one million, preserving the left suffix."""
+		a, multiplicand, multiplier, flag = self.arithmetic, self.arithmetic + 4, self.arithmetic + 8, self.arithmetic + 12
+		self.bcd_load_registers(left)
+		self.emit('\tpha', '\ttxa', '\tpha', '\ttya', '\tpha')
+		self.bcd_load_registers(right)
+		self.emit(f'\tsta ${multiplier:04X}', f'\tstx ${multiplier + 1:04X}', f'\tsty ${multiplier + 2:04X}',
+			'\tpla', f'\tsta ${multiplicand + 2:04X}', '\tpla', f'\tsta ${multiplicand + 1:04X}',
+			'\tpla', f'\tsta ${multiplicand:04X}', '\tlda #$00', f'\tsta ${flag:04X}')
+		for address, left_operand in ((multiplicand, True), (multiplier, False)):
+			ordinary = self.label('bcd_product_ordinary')
+			self.emit(f'\tlda ${address:04X}', '\tcmp #$FF', f'\tbne {ordinary}')
+			if left_operand: self.emit('\tlda #$01', f'\tsta ${flag:04X}')
+			self.emit(f'\tlda ${address + 1:04X}', f'\tsta ${address:04X}', f'\tlda ${address + 2:04X}',
+				f'\tsta ${address + 1:04X}', '\tlda #$00', f'\tsta ${address + 2:04X}', ordinary + ':')
+		self.emit('\tlda #$00')
+		for i in range(3): self.emit(f'\tsta ${a + i:04X}')
+		for byte in reversed(range(3)):
+			for high in (True, False):
+				for _ in range(4):
+					self.emit(f'\tasl ${a:04X}', f'\trol ${a + 1:04X}', f'\trol ${a + 2:04X}')
+				self.emit(f'\tlda ${multiplier + byte:04X}')
+				if high: self.emit('\tlsr a', '\tlsr a', '\tlsr a', '\tlsr a')
+				loop, done = self.label('bcd_mul_digit'), self.label('bcd_mul_digit_done')
+				self.emit('\tand #$0F', '\ttax', f'\tbeq {done}', '\tsed', loop + ':', '\tclc')
+				for i in range(3): self.emit(f'\tlda ${a + i:04X}', f'\tadc ${multiplicand + i:04X}', f'\tsta ${a + i:04X}')
+				self.emit('\tdex', f'\tbne {loop}', '\tcld', done + ':')
+		done = self.label('bcd_product_done')
+		self.emit(f'\tlda ${flag:04X}', f'\tbeq {done}', f'\tlda ${a + 1:04X}', f'\tsta ${a + 2:04X}',
+			f'\tlda ${a:04X}', f'\tsta ${a + 1:04X}', '\tlda #$FF', f'\tsta ${a:04X}', done + ':',
+			f'\tlda ${a:04X}', f'\tldx ${a + 1:04X}', f'\tldy ${a + 2:04X}')
+
+	def bcd_remainder(self, left, right, quotient=False):
 		"""Compute decimal remainder; operands may call functions and are evaluated once."""
 		a, divisor, rem, flag = self.arithmetic, self.arithmetic + 4, self.arithmetic + 8, self.arithmetic + 12
 		self.bcd_load_registers(left)
@@ -1266,17 +1302,27 @@ class Generator:
 					for i in range(1, 4): self.emit(f'\trol ${rem + i:04X}')
 				self.emit(f'\tlda ${a + byte:04X}')
 				if high: self.emit('\tlsr a', '\tlsr a', '\tlsr a', '\tlsr a')
-				self.emit('\tand #$0F', f'\tora ${rem:04X}', f'\tsta ${rem:04X}', loop + ':',
+				self.emit('\tand #$0F', f'\tora ${rem:04X}', f'\tsta ${rem:04X}', '\tldx #$00', loop + ':',
 					f'\tlda ${rem + 3:04X}', f'\tbne {subtract}')
 				for i in reversed(range(3)):
 					self.emit(f'\tlda ${rem + i:04X}', f'\tcmp ${divisor + i:04X}', f'\tbcc {complete}', f'\tbne {subtract}')
 				self.emit(subtract + ':', '\tsed', '\tsec')
 				for i in range(3): self.emit(f'\tlda ${rem + i:04X}', f'\tsbc ${divisor + i:04X}', f'\tsta ${rem + i:04X}')
-				self.emit(f'\tlda ${rem + 3:04X}', '\tsbc #$00', f'\tsta ${rem + 3:04X}', '\tcld', f'\tjmp {loop}', complete + ':')
-		self.emit(zero + ':', f'\tlda ${flag:04X}', f'\tbeq {finish}',
-			f'\tlda ${rem + 1:04X}', f'\tsta ${rem + 2:04X}', f'\tlda ${rem:04X}', f'\tsta ${rem + 1:04X}',
-			'\tlda #$FF', f'\tsta ${rem:04X}', finish + ':',
-			f'\tlda ${rem:04X}', f'\tldx ${rem + 1:04X}', f'\tldy ${rem + 2:04X}')
+				self.emit(f'\tlda ${rem + 3:04X}', '\tsbc #$00', f'\tsta ${rem + 3:04X}', '\tcld', '\tinx', f'\tjmp {loop}', complete + ':')
+				if quotient:
+					if high: self.emit('\ttxa', '\tasl a', '\tasl a', '\tasl a', '\tasl a', f'\tsta ${divisor + 3:04X}')
+					else: self.emit('\ttxa', f'\tora ${divisor + 3:04X}', f'\tsta ${a + byte:04X}')
+		result = a if quotient else rem
+		if quotient:
+			end = self.label('bcd_div_nonzero')
+			self.emit(f'\tjmp {end}', zero + ':', '\tlda #$00')
+			for i in range(3): self.emit(f'\tsta ${a + i:04X}')
+			self.emit(end + ':')
+		else: self.emit(zero + ':')
+		self.emit(f'\tlda ${flag:04X}', f'\tbeq {finish}',
+			f'\tlda ${result + 1:04X}', f'\tsta ${result + 2:04X}', f'\tlda ${result:04X}', f'\tsta ${result + 1:04X}',
+			'\tlda #$FF', f'\tsta ${result:04X}', finish + ':',
+			f'\tlda ${result:04X}', f'\tldx ${result + 1:04X}', f'\tldy ${result + 2:04X}')
 
 	def bcd_index_write(self, target, value, operator):
 		self.index_pointer(target, writing=True)
