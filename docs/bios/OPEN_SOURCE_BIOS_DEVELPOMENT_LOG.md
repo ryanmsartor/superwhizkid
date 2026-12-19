@@ -6359,9 +6359,84 @@ before writing that address. Every field retained its input value. Across the sw
 not change VRAM, framebuffer, LCD-write counts or final LCD state, returned registers, or call
 duration. In record 15 only, each tested value was also copied unchanged to RAM `$0303` (`+3`) or
 `$0304` (`+4`); the other tested records showed no other RAM output change. The purpose of this
-copy is not established, so these fields should not yet be treated as unused even though no
-rendering or timing role was found. This result is limited
+copy is now explained as part of the eight-byte object-record snapshot: record 15 is the last
+eight-byte record and is reached with X=`$78`; the first loop copies record fields 0–3 to
+`$0300-$0303`, the middle loop copies fields 4–5 to `$0304-$0305`, and the tail copies fields
+6–7 to `$0306-$0307`. Because the same `$0303/$0304` values are also the source offsets `+3/+4`,
+the harness detects them as echoes. Search of the active `$0303/$0304` path found no later read
+that selects those values for rendering or timing; they are snapshot storage, with `+3/+4`
+retained in the copied scratch block. This result is limited
 to the four record positions and controlled caller shapes tested here.
+
+The evidence supports a narrower statement about the source record: `$F027` reads and preserves
+`+3` and `+4` but does not interpret them in the measured rendering, timing, register or scratch
+paths. They may instead belong to a caller-owned record format. Current hypotheses are:
+
+- **reserved fields:** obsolete inputs retained for compatibility with an earlier BIOS or data
+  structure;
+- **game state:** per-object flags, state, timers, velocity or another value used by the cartridge;
+- **historical position:** previous X/Y or another coordinate pair, despite `+5/+6` already being
+  the measured background-repair position;
+- **alignment padding:** bytes included to keep an efficient eight-byte stride and memory layout.
+
+These hypotheses are not mutually exclusive because different callers may place different
+metadata in the same reserved bytes. The next investigation should collect cartridge and interrupt
+reads/writes at the physical `+3/+4` addresses and classify each access by PC, record, value set
+and interrupt state. At authentic `$F027` entries, compare each field with `+0/+1/+5/+6`, the
+previous value for the same record and the values written by the cartridge since the preceding
+call. Constant values would support padding or reserved input; monotonic values would support
+counters/state; copied coordinates would support previous-position hypotheses; and post-`$F027`
+reads would identify caller metadata carried through the BIOS without being interpreted by it.
+Live perturbations from captured entry states should then replace only these fields and compare
+masked and interrupt-enabled execution to distinguish immediate BIOS effects from later cartridge
+effects.
+
+#### First commercial-caller field trace
+
+The reusable `gamatebiosf027fields` diagnostic gained a `field-access` mode. It installs access
+watchpoints on every mirror of each record `+3/+4` address, aggregates cartridge, BIOS and
+interrupt-context accesses by canonical address, PC, bank, read/write kind and dummy status, and
+disassembles the first instruction at each site. It also captures the object/background enable
+state and field-to-coordinate equalities when execution reaches the documented `$F027` entry.
+The first run covered 62 local cartridge images for 1,000 post-entry frames under UMC with the
+normal no-input schedule.
+
+Thirty-two cartridges performed at least one non-dummy cartridge operand access to one of these
+addresses. The observed uses are heterogeneous rather than one shared BIOS field:
+
+- Common startup loops wrote zero to all 32 fields, which is compatible with table clearing but does
+  not show that the game later interpreted the bytes.
+- Basketball's interrupt path executed `INC $0074` at `$6399`, cycling record 10 `+3` through every
+  byte value. The same callback path read record 4 `+3` at `$9DE6` and wrote it at `$9DF2`/`$9E02`,
+  with the observed values belonging to a small state set including `$00`, `$02`, `$03`, `$04`,
+  `$08` and `$09`.
+- Hot Hero used `$0034/$0035`—record 2 `+3/+4`—as an indirect pointer in repeated
+  `ORA ($0034),Y` instructions. Here these bytes clearly belong to cartridge code even though
+  their addresses fall inside the nominal record table.
+- Dinosaur Park repeatedly read, transformed and wrote paired values in records 4–6; several
+  sequences copied one record pair into the next. This supports caller-owned state/data rather than
+  a fixed BIOS position input, but the exact game meaning remains unresolved.
+- Seven non-dummy interrupt-context access sites appeared in the first trace, spanning Basketball,
+  Further Adventures of Hannibal The Cat and Insect War. A representative Basketball run with the
+  Bit BIOS repeated the same counter and state instructions.
+- Time Warrior made 37 calls through the documented `$F027` entry. Records 0, 8, 9 and one record-15
+  call had enabled object/background activity, but `+3/+4` each retained one constant value and no
+  cartridge instruction read or wrote them. This is a counterexample to assigning a universally
+  active coordinate or state meaning.
+
+The strongest revision to the hypotheses is therefore that the physical RAM range is an
+**overlay region**: `$F027` treats `+3/+4` as opaque copied bytes, while callers may leave them
+constant, reserve them, reuse them as state, or use them as unrelated pointer/data bytes. For a
+claim about a particular game, an access must be correlated with the next or preceding `$F027`
+entry and with the record's `+2/+7` enable state. The initial 1,000-frame no-input trace does not
+yet establish those temporal relationships for every caller, and many carts call internal BIOS
+addresses without executing the table entry as a separately observable CPU PC.
+
+Next, the trace should record call membership around each access (before/inside/after `$F027`),
+capture the complete record and the prior field value at each transition, and compare writes against
+the record's active status. Focused live perturbations should then use cartridges that first
+demonstrate active caller state—rather than addresses merely reused while the corresponding record
+is inactive—and distinguish immediate BIOS rendering effects from later game effects.
 
 An enabled background redraw covers a fixed 3-by-3 tile rectangle for a large record or a 2-by-2
 tile rectangle for a small one, regardless of the low position bits. Its selector map is in VRAM
