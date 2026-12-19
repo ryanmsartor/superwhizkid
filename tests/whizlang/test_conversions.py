@@ -4,6 +4,7 @@
 import subprocess, tempfile, unittest, shutil
 from pathlib import Path
 from src.whizlang.typecheck import analyze
+from src.whizlang.semantic import SemanticError
 from src.whizlang.codegen import constant_conversion, generate
 root=Path(__file__).resolve().parents[2]; types=['u8','s8','p8','c8','b8','f8','u16','s16','p16'];wide={'u16','s16','p16'}
 
@@ -34,6 +35,79 @@ class BcdConstantConversionTests(unittest.TestCase):
 			with self.subTest(source=source, target=target), self.assertRaises(ValueError):
 				constant_conversion(0, source, target)
 		with self.assertRaises(ValueError): constant_conversion(0x123aff, 'bcd24', 'u16')
+
+	def test_typechecker_restricts_unimplemented_and_invalid_cases(self):
+		for source in ('u16 n = 5\nbcd24 result = n[bcd24]\n',
+			'bcd24 n = 5\nu16 result = n[u16]\n',
+			"const c8 n = 'A'\nbcd24 result = n[bcd24]\n",
+			'const bcd24 n = 5\nc8 result = n[c8]\n'):
+			with self.subTest(source=source), self.assertRaises(SemanticError): analyze(source)
+		_, warnings = analyze('const bcd24 n = 1234FF\nbcd24 result = n[bcd24]\n')
+		self.assertTrue(any('same type' in warning for warning in warnings))
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_constant_conversions_on_cpu(self):
+		source = """const s16 negative = -32768
+const p8 fraction = 15.9375
+const bcd24 marked = 1234FF
+const bcd24 marked_zero = 0000FF
+const bcd24 same = marked[bcd24]
+const u16 number = marked[u16]
+const p8 limited = marked[p8]
+bcd24 result = negative[bcd24]
+asm(
+ lda result
+ sta $00B
+ jsr $F009
+ lda result+1
+ sta $00B
+ jsr $F009
+ lda result+2
+ sta $00B
+ jsr $F009
+)
+result = fraction[bcd24]
+asm(
+ lda result
+ sta $00B
+ jsr $F009
+)
+result = same
+asm(
+ lda result
+ sta $00B
+ jsr $F009
+)
+u16 outword = number
+p8 outfixed = limited
+b8 outbool = marked_zero[b8]
+asm(
+ lda outword[lo]
+ sta $00B
+ jsr $F009
+ lda outword[hi]
+ sta $00B
+ jsr $F009
+ lda outfixed
+ sta $00B
+ jsr $F009
+ lda outbool
+ sta $00B
+ jsr $F009
+)
+"""
+		tree, _ = analyze(source)
+		with tempfile.TemporaryDirectory() as directory:
+			p = Path(directory)
+			runner = p / 'runner'
+			subprocess.run(['cc', '-std=c11', '-I', str(root / 'src'), str(root / 'tests/whizlang/codegen_runner.c'), str(root / 'src/core/gamate.c'), str(root / 'src/core/cpu.c'), str(root / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			(p / 'cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for optimize in (True, False):
+				(p / 'program.s').write_text(generate(tree, optimize_assembly_output=optimize))
+				subprocess.run(['ca65', str(p / 'program.s'), '-o', str(p / 'program.o')], check=True)
+				subprocess.run(['ld65', '-C', str(p / 'cfg'), str(p / 'program.o'), '-o', str(p / 'rom')], check=True)
+				result = subprocess.run([str(runner), str(p / 'rom'), '0'], capture_output=True, text=True, check=True)
+				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], [0x68, 0x27, 0x03, 0x15, 0xff, 0xd2, 0x04, 0xff, 0])
 
 def expected(src,dst,v):
 	if src=='b8':v=int(v!=0)

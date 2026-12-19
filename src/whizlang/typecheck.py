@@ -139,6 +139,17 @@ class TypeChecker:
 				node['inferred_type'] = result[0]
 				if result[1] is not None: node['inferred_element_type'] = result[1]
 				return result
+			if source == 'bcd24' or target == 'bcd24':
+				if source not in NUMERIC | {'bcd24'} or target not in NUMERIC | {'bcd24'}:
+					self.fail(node, 'conversion requires primitive types')
+				if source in ('c8', 'f8') or target in ('c8', 'f8'):
+					self.fail(node, f'cannot convert {source} to {target}')
+				if value['kind'] != 'name' or not self.symbols[value['symbol']].get('constant'):
+					self.fail(node, 'bcd24 conversions currently require a named constant')
+				if source == target: self.warn(node, f'conversion from {source} to the same type')
+				node['bcd_constant_conversion'] = True
+				node['inferred_type'] = target
+				return (target, None)
 			if target not in NUMERIC or source not in NUMERIC: self.fail(node, 'conversion requires primitive types')
 			if value['kind'] != 'name' and not (value['kind'] == 'index' and (value.get('access') == 'field' or value['base'].get('inferred_type') in ('arr', 'str', 'f8', 'bitmap'))):
 				self.fail(node, 'conversion operand must be a variable, constant, collection element, or bitfield member')
@@ -297,7 +308,7 @@ class TypeChecker:
 							if value[0] != 'bcd24' and not (value[0] in ('integer', 'bcd_literal') and bcd_literal_bytes(node['value']) is not None):
 								self.fail(node, 'bcd24 multiplication and division require a bcd24 value or integer literal')
 							continue
-						allowed_values = ('name', 'literal', 'binary', 'call', 'index')
+						allowed_values = ('name', 'literal', 'binary', 'call', 'index', 'conversion')
 						if node['target']['kind'] not in ('name', 'index') or node['operator'] not in ('=', '+=', '-=') or node['value']['kind'] not in allowed_values:
 							self.fail(node, 'unsupported bcd24 assignment or operand')
 					elif node['operator'] != '=' and target[0] not in NUMERIC | {'bcd24'}: self.fail(node, 'arithmetic assignment requires numeric target')

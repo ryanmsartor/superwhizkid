@@ -495,7 +495,8 @@ class Generator:
 			self.emit(f'\tlda #${(value >> (8 * byte)) & 255:02X}')
 		elif kind == 'conversion':
 			self.convert_value(node)
-			if byte: self.emit('\ttxa')
+			if byte == 1: self.emit('\ttxa')
+			elif byte == 2: self.emit('\ttya')
 		elif kind == 'index':
 			if node.get('access') in ('lo', 'mid', 'hi'):
 				base = node['base']
@@ -542,6 +543,11 @@ class Generator:
 		"""Convert one already type-checked scalar, returning low in A, high in X."""
 		value = node['value']
 		source, target = value['inferred_type'], canonical(node['target_type'])
+		if node.get('bcd_constant_conversion'):
+			result = self.bcd_constant_conversion(node)
+			self.emit(f'\tlda #${result & 0xff:02X}', f'\tldx #${(result >> 8) & 0xff:02X}')
+			if target == 'bcd24': self.emit(f'\tldy #${(result >> 16) & 0xff:02X}')
+			return
 		wide = source in ('u16', 's16', 'p16')
 		if wide: self.load_word(value, source)
 		else: self.load(value); self.emit('\tldx #$00')
@@ -1023,6 +1029,9 @@ class Generator:
 
 	def bcd_bytes(self, value, active=None):
 		active = set() if active is None else active
+		if value.get('bcd_constant_conversion'):
+			result = self.bcd_constant_conversion(value, active)
+			return [(result >> (8 * i)) & 0xff for i in range(3)]
 		if value['kind'] == 'list': return [item['value'] for item in reversed(value['items'])]
 		if value['kind'] == 'literal':
 			data = bcd_literal_bytes(value)
@@ -1058,6 +1067,15 @@ class Generator:
 		data = self.bcd_bytes(value, active)
 		return self.bcd_numeric_bytes(data[1:] if data[0] == 0xFF else data)
 
+	def bcd_constant_conversion(self, node, active=None):
+		value = node['value']
+		decl = self.symbols[value['symbol']]
+		raw = self.scalar_constant(decl, value, active)
+		try:
+			return constant_conversion(raw, value['inferred_type'], canonical(node['target_type']))
+		except ValueError as error:
+			self.fail(node, str(error))
+
 	def bcd_operand(self, value):
 		if value['kind'] == 'literal': return [f'#${byte:02X}' for byte in self.bcd_bytes(value)]
 		decl = self.symbols[value['symbol']]
@@ -1069,7 +1087,7 @@ class Generator:
 
 	def bcd_copy(self, target, value):
 		address = self.address(target)
-		if value.get('kind') in ('call', 'binary', 'index'):
+		if value.get('kind') in ('call', 'binary', 'index', 'conversion'):
 			self.bcd_load_registers(value)
 			self.emit(f'\tsta ${address:04X}', f'\tstx ${address + 1:04X}', f'\tsty ${address + 2:04X}')
 			return
@@ -1078,6 +1096,9 @@ class Generator:
 
 	def bcd_load_registers(self, value):
 		"""Load bcd24 into A (low), X (middle), and Y (high)."""
+		if value.get('bcd_constant_conversion'):
+			self.convert_value(value)
+			return
 		if value.get('kind') == 'call':
 			self.call(value)
 			return
@@ -1442,6 +1463,7 @@ class Generator:
 			if value is None: self.fail(node, f"constant '{decl['name']}' needs an initializer")
 			kind = value['kind']
 			if kind == 'conversion':
+				if value.get('bcd_constant_conversion'): return self.bcd_constant_conversion(value, active)
 				raw = evaluate(value['value'])
 				return constant_conversion(raw, value['value']['inferred_type'], canonical(value['target_type']))
 			if kind == 'literal': return self.literal(value)

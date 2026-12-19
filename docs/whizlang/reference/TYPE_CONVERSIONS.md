@@ -25,9 +25,9 @@ Explicit conversion from one type to the same type raises a warning at compile t
 
 Conversions between different types follow the rules outlined in the table below. When converting integers to fixed point, preserve the integer value within the representable range. Above the largest representable integer, use the closest positive value representable by the target fixed-point type.
 
-## Planned `bcd24` conversions
+## `bcd24` conversions
 
-These rules are approved for the compiler; `bcd24` conversion syntax is not implemented yet.
+These rules are implemented for named constant operands. Runtime values and indexed operands are not supported yet.
 Conversions use the numeric value. When reading a suffix-form value, ignore its `$FF` suffix.
 Conversions to `bcd24` produce a normal six-digit value, so assigning one replaces any suffix in
 the destination. Use the byte accessors to work with the underlying packed representation.

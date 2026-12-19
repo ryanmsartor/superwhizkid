@@ -106,7 +106,7 @@ return `bcd24`; a result can initialize or be assigned to an existing value. The
 convention places the low, middle, and high bytes in A, X, and Y.
 Array elements can be read, assigned, and updated with the same arithmetic operators as named
 values. An element index is evaluated once per access, including when updating an element.
-Conversions are not implemented yet. Negative values are rejected because `bcd24` is unsigned.
+Explicit conversions involving `bcd24` currently require a named constant operand. Negative values are rejected because `bcd24` is unsigned.
 In a condition, a `bcd24` is true when any of its three
 stored bytes is nonzero. `@score` provides the address of the low byte;
 `score[lo]`, `score[mid]`, and `score[hi]` expose the three raw bytes. See
