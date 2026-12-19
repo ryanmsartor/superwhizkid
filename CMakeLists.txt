@@ -160,6 +160,11 @@ target_include_directories(superwhizkid_diagnostics PUBLIC src)
 target_compile_definitions(superwhizkid_diagnostics PUBLIC GAMATE_ACCESS_DIAGNOSTICS)
 target_compile_options(superwhizkid_diagnostics PRIVATE -O3)
 
+add_executable(gamate-replay-trace tools/gamate-replay-trace.c)
+target_link_libraries(gamate-replay-trace superwhizkid_diagnostics superwhizkid_presentation)
+add_test(NAME gamate-input-replay COMMAND ${Python3_EXECUTABLE}
+	${CMAKE_CURRENT_SOURCE_DIR}/tests/test_input_replay.py $<TARGET_FILE:gamate-replay-trace>)
+
 add_executable(gamatetest tests/gamatetest.c)
 target_link_libraries(gamatetest superwhizkid_diagnostics)
 target_compile_options(gamatetest PRIVATE -UNDEBUG)

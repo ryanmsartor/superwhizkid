@@ -127,7 +127,7 @@ remote peer and requires a frontend implementing libretro's Netpacket interface.
 Build with SDL2 enabled, then launch the frontend:
 
 ```sh
-./build/superwhizkid-standalone [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] [--mem-map [dense]] [--vram-map] [--sys-state] [--lcd-uart-ay]
+./build/superwhizkid-standalone [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] [--record-input FILE] [--mem-map [dense]] [--vram-map] [--sys-state] [--lcd-uart-ay]
 ```
 
 All arguments are optional. Relative paths use the current working directory.
@@ -138,6 +138,7 @@ All arguments are optional. Relative paths use the current working directory.
 | `--opt FILE` | Shared options file using libretro-compatible keys |
 | `--bios BIOS` | BIOS file; the embedded SWK BIOS is used if omitted or invalid |
 | `--game ROM` | Cartridge to load at startup; without it, the game browser opens |
+| `--record-input FILE` | Record controller input for offline replay; requires `--game` and a new file. See [input recording and replay](docs/INPUT_RECORDING_AND_REPLAY.md) |
 | `--mem-map [dense]` | Open the CPU memory map at startup; `dense` starts in condensed mode. This overrides saved map settings for this run |
 | `--vram-map` | Open the VRAM map at startup, overriding its saved setting for this run |
 | `--sys-state` | Open the system-state panel at startup, overriding its saved setting for this run |

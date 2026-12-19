@@ -1025,6 +1025,7 @@ int main(int argc, char** argv) {
 	const char* optPath = NULL;
 	const char* biosPath = NULL;
 	const char* cartridgePath = NULL;
+	const char* recordInputPath = NULL;
 	bool hasMemoryMapArg = false, memoryMapDenseArg = false, hasVramMapArg = false;
 	bool hasSystemStateArg = false, hasLcdUartAyArg = false;
 	bool invalidArgs = false;
@@ -1037,6 +1038,8 @@ int main(int argc, char** argv) {
 			biosPath = argv[++i];
 		else if (!strcmp(argv[i], "--game") && i + 1 < argc && !cartridgePath)
 			cartridgePath = argv[++i];
+		else if (!strcmp(argv[i], "--record-input") && i + 1 < argc && !recordInputPath)
+			recordInputPath = argv[++i];
 		else if (!strcmp(argv[i], "--mem-map") && !hasMemoryMapArg) {
 			hasMemoryMapArg = true;
 			if (i + 1 < argc && !strcmp(argv[i + 1], "dense")) {
@@ -1057,7 +1060,7 @@ int main(int argc, char** argv) {
 	if (invalidArgs) {
 		fprintf(stderr,
 			"Usage: %s [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] "
-			"[--mem-map [dense]] [--vram-map] [--sys-state] [--lcd-uart-ay]\n",
+			"[--record-input FILE] [--mem-map [dense]] [--vram-map] [--sys-state] [--lcd-uart-ay]\n",
 			argv[0]);
 		return 2;
 	}
@@ -1112,6 +1115,13 @@ int main(int argc, char** argv) {
 	uint32_t crc = loaded ? swkCartridgeCrc32(rom, romSize) : 0;
 	if (rom && !loaded) {
 		fprintf(stderr, "Could not load cartridge.\n");
+		free(biosFile);
+		free(rom);
+		gamateFree(&g);
+		return 1;
+	}
+	if (recordInputPath && !loaded) {
+		fprintf(stderr, "Input recording requires a cartridge supplied with --game.\n");
 		free(biosFile);
 		free(rom);
 		gamateFree(&g);
@@ -1209,6 +1219,29 @@ int main(int argc, char** argv) {
 	bool biosNoticeActive = false;
 	uint64_t biosNoticeDeadline = 0;
 	bool biosSelectionPending = false;
+	FILE* inputRecording = NULL;
+	uint64_t lastRecordedCycle = 0;
+	uint8_t lastRecordedButtons = 0;
+	bool recordedFrame = false;
+	bool recordingFailed = false;
+	const uint32_t recordedRomCrc = crc;
+	const uint32_t recordedBiosCrc = swkCartridgeCrc32(g.bios, GAMATE_BIOS_SIZE);
+	const size_t recordedRomSize = g.romSize;
+	if (recordInputPath) {
+		inputRecording = fopen(recordInputPath, "wx");
+		if (!inputRecording) {
+			perror("Cannot create input recording");
+			recordingFailed = true;
+			running = false;
+		} else if (fprintf(inputRecording, "SWK_INPUT 1 %zu %08X %08X\n", recordedRomSize,
+			recordedRomCrc, recordedBiosCrc) < 0) {
+			fprintf(stderr, "Cannot write input recording.\n");
+			fclose(inputRecording);
+			inputRecording = NULL;
+			recordingFailed = true;
+			running = false;
+		}
+	}
 	while (running) {
 		SDL_Event event;
 		while (SDL_PollEvent(&event)) {
@@ -1744,6 +1777,30 @@ int main(int argc, char** argv) {
 			g.buttons = standaloneControlsReadGamateButtons(&preferences.controls);
 			if (config.tapLatch) g.buttons = swkTapLatchApply(&tapLatchState, g.buttons);
 			else swkTapLatchReset(&tapLatchState);
+			if (inputRecording) {
+				bool invalid = !g.rom || g.romSize != recordedRomSize || crc != recordedRomCrc ||
+					swkCartridgeCrc32(g.bios, GAMATE_BIOS_SIZE) != recordedBiosCrc ||
+					(recordedFrame && g.cpu.cycles <= lastRecordedCycle);
+				if (invalid) {
+					fprintf(stderr, "Input recording stopped: the machine was reset or content changed.\n");
+					fputs("ABORT\n", inputRecording);
+					fclose(inputRecording);
+					inputRecording = NULL;
+					recordingFailed = true;
+				} else {
+					if (!recordedFrame || g.buttons != lastRecordedButtons)
+						fprintf(inputRecording, "I %llu %02X\n", (unsigned long long)g.cpu.cycles, g.buttons);
+					lastRecordedCycle = g.cpu.cycles;
+					lastRecordedButtons = g.buttons;
+					recordedFrame = true;
+					if (ferror(inputRecording)) {
+						fprintf(stderr, "Input recording stopped: write failed.\n");
+						fclose(inputRecording);
+						inputRecording = NULL;
+						recordingFailed = true;
+					}
+				}
+			}
 			gamateRunFrame(&g);
 			if (g.diagnostics.controllerReads != controllerReads)
 				swkTapLatchReset(&tapLatchState);
@@ -1850,6 +1907,17 @@ int main(int argc, char** argv) {
 			nextFrame = now;
 		}
 	}
+	if (inputRecording) {
+		if (!recordedFrame || !g.rom || g.romSize != recordedRomSize || crc != recordedRomCrc ||
+			swkCartridgeCrc32(g.bios, GAMATE_BIOS_SIZE) != recordedBiosCrc || g.cpu.cycles <= lastRecordedCycle) {
+			fputs("ABORT\n", inputRecording);
+			recordingFailed = true;
+		} else fprintf(inputRecording, "END %llu\n", (unsigned long long)g.cpu.cycles);
+		if (fclose(inputRecording)) {
+			fprintf(stderr, "Input recording could not be finalized.\n");
+			recordingFailed = true;
+		}
+	}
 	if (audio) SDL_CloseAudioDevice(audio);
 	SDL_DestroyTexture(texture);
 	SDL_DestroyRenderer(renderer);
@@ -1858,5 +1926,5 @@ int main(int argc, char** argv) {
 	browserClearEntries(&browser);
 	free(biosFile);
 	gamateFree(&g);
-	return 0;
+	return recordingFailed ? 1 : 0;
 }

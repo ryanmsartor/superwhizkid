@@ -225,7 +225,7 @@ This bears directly on the compatibility limits of a clean-room firmware or BIOS
 A reachable-code census could establish:
 
 - The documented NMOS 6502 instructions used by commercial games.
-- Real use of decimal mode.
+- Wider use of decimal mode; an interactive [Brick Blaster trace](BRICK_BLASTER_SCORE_TRACE.md) confirms one observed use.
 - Intentional use of undocumented NMOS opcodes.
 - Any use of the reported NCR 65CX02 bit-manipulation instructions.
 - Opcode-frequency and addressing-mode profiles.
