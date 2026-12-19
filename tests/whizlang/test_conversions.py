@@ -4,8 +4,37 @@
 import subprocess, tempfile, unittest, shutil
 from pathlib import Path
 from src.whizlang.typecheck import analyze
-from src.whizlang.codegen import generate
+from src.whizlang.codegen import constant_conversion, generate
 root=Path(__file__).resolve().parents[2]; types=['u8','s8','p8','c8','b8','f8','u16','s16','p16'];wide={'u16','s16','p16'}
+
+class BcdConstantConversionTests(unittest.TestCase):
+	def test_to_bcd24(self):
+		cases = [('u8', 255, 0x000255), ('u16', 65535, 0x065535),
+			('s8', 0x80, 0x000128), ('s16', 0x8000, 0x032768),
+			('p8', 0xff, 0x000015), ('p16', 0xffff, 0x000255),
+			('b8', 0x80, 1), ('b1', 0, 0), ('b1', 1, 1)]
+		for source, value, expected_value in cases:
+			with self.subTest(source=source, value=value):
+				self.assertEqual(constant_conversion(value, source, 'bcd24'), expected_value)
+
+	def test_from_bcd24(self):
+		cases = [('u8', 0x000255, 255), ('u8', 0x000256, 255),
+			('s8', 0x000128, 127), ('s16', 0x032768, 32767),
+			('u16', 0x065535, 65535), ('u16', 0x065536, 65535),
+			('p8', 0x000015, 0xf0), ('p8', 0x000016, 0xff),
+			('p16', 0x000255, 0xff00), ('p16', 0x000256, 0xffff),
+			('u16', 0x1234ff, 1234), ('b8', 0x0000ff, 0),
+			('b1', 0x0001ff, 1), ('bcd24', 0x1234ff, 0x1234ff)]
+		for target, value, expected_value in cases:
+			with self.subTest(target=target, value=value):
+				self.assertEqual(constant_conversion(value, 'bcd24', target), expected_value)
+
+	def test_rejected_and_invalid_conversions(self):
+		for source, target in (('c8', 'bcd24'), ('f8', 'bcd24'), ('bcd24', 'c8'), ('bcd24', 'f8')):
+			with self.subTest(source=source, target=target), self.assertRaises(ValueError):
+				constant_conversion(0, source, target)
+		with self.assertRaises(ValueError): constant_conversion(0x123aff, 'bcd24', 'u16')
+
 def expected(src,dst,v):
 	if src=='b8':v=int(v!=0)
 	if dst in ('b8','b1'):return int(v!=0)

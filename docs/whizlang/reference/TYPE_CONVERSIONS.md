@@ -25,6 +25,28 @@ Explicit conversion from one type to the same type raises a warning at compile t
 
 Conversions between different types follow the rules outlined in the table below. When converting integers to fixed point, preserve the integer value within the representable range. Above the largest representable integer, use the closest positive value representable by the target fixed-point type.
 
+## Planned `bcd24` conversions
+
+These rules are approved for the compiler; `bcd24` conversion syntax is not implemented yet.
+Conversions use the numeric value. When reading a suffix-form value, ignore its `$FF` suffix.
+Conversions to `bcd24` produce a normal six-digit value, so assigning one replaces any suffix in
+the destination. Use the byte accessors to work with the underlying packed representation.
+
+| Source | Target | Behavior |
+| --- | --- | --- |
+| `u8`, `u16` | `bcd24` | Preserve the integer value. |
+| `s8`, `s16` | `bcd24` | Use the absolute integer value. |
+| `p8`, `p16` | `bcd24` | Discard the fractional part. |
+| `b8`, `b1` | `bcd24` | Convert false to zero and true to one, canonicalizing `b8` if needed. |
+| `bcd24` | `u8`, `u16`, `s8`, `s16` | Preserve the value if it fits; otherwise clamp to the target's maximum. |
+| `bcd24` | `p8`, `p16` | Preserve the integer value if it fits; otherwise clamp to the target's maximum. |
+| `bcd24` | `b8`, `b1` | Convert numeric zero to false and any other value to true. |
+| `c8`, `f8` | `bcd24` | Reject. |
+| `bcd24` | `c8`, `f8` | Reject. |
+| `bcd24` | `bcd24` | Preserve all three bytes, including any suffix; warn about the same-type conversion. |
+
+## Implemented conversions
+
 | Source | Target | Behavior | Examples |
 | --- | --- | --- | --- |
 | `b1` | `b8` | Use the `b1` as bit 0 of the `b8` byte. Pad with zeroes for the remaining bits. | `flags[ready][b8] -> $01` when `ready` is set; otherwise `$00` |
