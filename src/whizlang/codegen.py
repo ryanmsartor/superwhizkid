@@ -147,7 +147,8 @@ class Generator:
 			self.collection_count = allocator.place(scratch, 1, 'internal')['address']
 		def needs_arithmetic(value):
 			if isinstance(value, dict):
-				return value.get('kind') == 'update' or (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or (value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%')) or any(needs_arithmetic(v) for v in value.values())
+				bcd_comparison = value.get('kind') == 'binary' and value.get('operator') in ('==', '!=', '<>', '<', '>', '<=', '>=') and value.get('left', {}).get('inferred_type') == value.get('right', {}).get('inferred_type') == 'bcd24'
+				return value.get('kind') == 'update' or (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or (value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%')) or bcd_comparison or any(needs_arithmetic(v) for v in value.values())
 			if isinstance(value, list): return any(needs_arithmetic(v) for v in value)
 			return False
 		self.arithmetic = None
@@ -579,6 +580,14 @@ class Generator:
 
 	def truth(self, value):
 		"""Load zero for false and a nonzero value for true, considering both word bytes."""
+		if value.get('inferred_type') == 'bcd24':
+			self.load(value, 0)
+			self.emit(f'\tsta ${self.scratch:02X}')
+			self.load(value, 1)
+			self.emit(f'\tora ${self.scratch:02X}', f'\tsta ${self.scratch:02X}')
+			self.load(value, 2)
+			self.emit(f'\tora ${self.scratch:02X}')
+			return
 		wide = self.requires_word(value)
 		if wide:
 			self.load_word(value, value.get('inferred_type') if value.get('inferred_type') in ('u16', 's16', 'p16') else 'u16')
@@ -604,8 +613,36 @@ class Generator:
 			self.truth(value)
 			self.emit('\tcmp #$00', f'\tbne {true_label}', f'\tjmp {false_label}')
 
+	def bcd_comparison(self, node, branch_targets=None):
+		left, right, op = node['left'], node['right'], node['operator']
+		base = self.arithmetic
+		left_bytes, right_bytes = base, base + 3
+		def stage(value, dest):
+			for byte in range(3):
+				self.load(value, byte)
+				self.emit(f'\tsta ${dest + byte:04X}')
+			# The $FF suffix denotes a four-digit number. Move its payload down
+			# conceptually by clearing the high pair before lexical comparison.
+			ordinary, done = self.label('bcd_cmp_ordinary'), self.label('bcd_cmp_done')
+			self.emit(f'\tlda ${dest:04X}', '\tcmp #$FF', f'\tbne {ordinary}',
+				f'\tlda ${dest + 1:04X}', f'\tsta ${dest:04X}', f'\tlda ${dest + 2:04X}',
+				f'\tsta ${dest + 1:04X}', '\tlda #$00', f'\tsta ${dest + 2:04X}', f'\tjmp {done}', ordinary + ':', done + ':')
+		stage(left, left_bytes); stage(right, right_bytes)
+		less, equal, greater, finish = (self.label('bcd_less'), self.label('bcd_equal'), self.label('bcd_greater'), self.label('bcd_compare_end'))
+		for offset in (2, 1, 0):
+			self.emit(f'\tlda ${left_bytes + offset:04X}', f'\tcmp ${right_bytes + offset:04X}', f'\tbcc {less}', f'\tbne {greater}')
+		self.emit(f'\tjmp {equal}')
+		truths = {less: op in ('<', '<=', '!=', '<>'), equal: op in ('==', '<=', '>='), greater: op in ('>', '>=', '!=', '<>')}
+		if branch_targets:
+			for label, truth in truths.items(): self.emit(label + ':', f'\tjmp {branch_targets[0] if truth else branch_targets[1]}')
+		else:
+			for label, truth in truths.items(): self.emit(label + ':', f'\tlda #${int(truth):02X}', f'\tjmp {finish}')
+			self.emit(finish + ':')
+
 	def comparison(self, node, branch_targets=None):
 		left, right = node['left'], node['right']
+		if left.get('inferred_type') == right.get('inferred_type') == 'bcd24':
+			return self.bcd_comparison(node, branch_targets)
 		types = [operand.get('inferred_type') for operand in (left, right)]
 		signed = any(t in ('s8', 's16') for t in types)
 		mixed = signed and any(t in ('u8', 'u16', 'c8', 'b8', 'b1', 'f8') for t in types)

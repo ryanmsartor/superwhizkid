@@ -182,15 +182,20 @@ class TypeChecker:
 		elif kind == 'binary':
 			left = self.expr(node['left'])
 			right = self.expr(node['right'])
-			if left[0] not in NUMERIC | {'integer', 'fixed_literal'} or right[0] not in NUMERIC | {'integer', 'fixed_literal'}:
-				self.fail(node, 'operator requires numeric operands')
-			if left[0] in NUMERIC and right[0] in NUMERIC and left != right:
-				self.warn(node, f"operation combines {left[0]} and {right[0]}")
-			if left[0] in NUMERIC and right[0] in NUMERIC and WIDTH[right[0]] > WIDTH[left[0]]:
-				arithmetic_type = right
+			if left[0] == 'bcd24' or right[0] == 'bcd24':
+				if node['operator'] not in ('==', '!=', '<>', '<', '>', '<=', '>=') or left[0] != 'bcd24' or right[0] != 'bcd24':
+					self.fail(node, 'bcd24 supports same-type comparisons')
+				result = ('b8', None)
 			else:
-				arithmetic_type = right if left[0] in ('integer', 'fixed_literal') else left
-			result = ('b8', None) if node['operator'] in ('==', '!=', '<>', '<', '>', '<=', '>=', '&&', '||') else arithmetic_type
+				if left[0] not in NUMERIC | {'integer', 'fixed_literal'} or right[0] not in NUMERIC | {'integer', 'fixed_literal'}:
+					self.fail(node, 'operator requires numeric operands')
+				if left[0] in NUMERIC and right[0] in NUMERIC and left != right:
+					self.warn(node, f"operation combines {left[0]} and {right[0]}")
+				if left[0] in NUMERIC and right[0] in NUMERIC and WIDTH[right[0]] > WIDTH[left[0]]:
+					arithmetic_type = right
+				else:
+					arithmetic_type = right if left[0] in ('integer', 'fixed_literal') else left
+				result = ('b8', None) if node['operator'] in ('==', '!=', '<>', '<', '>', '<=', '>=', '&&', '||') else arithmetic_type
 		elif kind == 'call':
 			callee = node['callee']
 			args = node['arguments']

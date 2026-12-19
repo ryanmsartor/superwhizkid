@@ -32,6 +32,17 @@ class Bcd24Tests(unittest.TestCase):
 		with self.assertRaises(SemanticError):
 			analyze_tree(parse('func bcd24 get():\n return 1\nendfunc\n'))
 
+	def test_bcd24_comparisons_require_matching_bcd24_operands(self):
+		tree, _ = analyze_tree(parse('''
+bcd24 a = 1234FF
+bcd24 b = 1234
+u8 same = a == b
+'''))
+		self.assertIsNotNone(tree)
+		for source in ('bcd24 a = 1\nu8 x = a == 1', 'bcd24 a = 1\nu8 x = a + a'):
+			with self.subTest(source=source), self.assertRaises(SemanticError):
+				analyze_tree(parse(source + '\n'))
+
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_bcd24_parameter_copy_and_overloads_on_cpu(self):
 		with tempfile.TemporaryDirectory() as directory:
@@ -118,3 +129,67 @@ report(score[mid])
 					subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
 					result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
 					self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], expected)
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_comparisons_on_cpu(self):
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			source = root / 'main.wl'
+			source.write_text('''import bios_calls
+func void report(u8 value):
+ asm(
+  lda value
+  sta $00B
+  jsr $F009
+ )
+endfunc
+bcd24 four = 1234FF
+bcd24 same = 1234
+bcd24 lower = 1233
+bcd24 higher = 1235
+bcd24 nonzero_high_byte = 120000
+bcd24 zero = 0
+report(four == same)
+report(four != same)
+report(lower < four)
+report(lower <= four)
+report(higher > four)
+report(higher >= four)
+report(four < higher)
+report(four > lower)
+if four == same:
+ report(1)
+else:
+ report(0)
+endif
+if four > higher:
+ report(1)
+else:
+ report(0)
+endif
+if nonzero_high_byte:
+ report(1)
+else:
+ report(0)
+endif
+if zero:
+ report(1)
+else:
+ report(0)
+endif
+''')
+			tree, _ = analyze_tree(parse_file(source))
+			runner = root / 'runner'
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			config = root / 'link.cfg'
+			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for optimize in (True, False):
+				assembly, obj, rom = root / 'program.s', root / 'program.o', root / 'program.bin'
+				assembly.write_text(generate(tree, optimize_assembly_output=optimize))
+				subprocess.run(['ca65', str(assembly), '-o', str(obj)], check=True)
+				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
+				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
+				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
+					[1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0])
