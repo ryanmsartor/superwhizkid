@@ -61,6 +61,8 @@ class TypeChecker:
 
 	def compatible(self, target, source, node, warn=True):
 		if source == target: return True
+		if target[0] == 'bcd24' and source[0] == 'integer':
+			return node.get('kind') == 'literal' and 0 <= node['value'] <= 999999
 		if source[0] == 'integer' and target[0] in NUMERIC:
 			value = node.get('value')
 			if node.get('kind') == 'unary' and node['operand'].get('kind') == 'literal':
@@ -208,7 +210,15 @@ class TypeChecker:
 		if value is None: return
 		target = self.decl_type(decl)
 		if value['kind'] == 'list':
-			if target[0] == 'arr':
+			if target[0] == 'bcd24':
+				if len(value['items']) != 3: self.fail(value, 'bcd24 byte initializer requires three bytes in high-to-low order')
+				for i, item in enumerate(value['items']):
+					if item.get('kind') != 'literal' or item.get('type') not in ('integer', 'hex_integer', 'binary_integer'):
+						self.fail(item, 'bcd24 bytes must be integer literals')
+					byte = item['value']
+					if not (0 <= byte <= 255 and (i == 2 and byte == 255 or byte >> 4 <= 9 and byte & 15 <= 9)):
+						self.fail(item, 'invalid packed BCD byte; only the low byte may be $FF')
+			elif target[0] == 'arr':
 				if len(value['items']) > 255: self.fail(value, 'array exceeds 255 elements')
 				for item in value['items']: self.require((target[1], None), self.expr(item), item)
 			elif target[0] == 'f8':
@@ -222,11 +232,13 @@ class TypeChecker:
 		for node in body:
 			kind = node['kind']
 			if kind == 'declaration':
+				if canonical(node['type']) == 'arr' and canonical(node.get('element_type') or '') == 'bcd24': self.fail(node, 'bcd24 arrays are not supported yet')
 				if canonical(node['type']) == 'bitmap' and (not node.get('value') or node['value']['kind'] not in ('bitmap', 'name')):
 					self.fail(node, 'bitmap requires a bitmap literal or a named bitmap with known dimensions')
 				self.initializer(node)
 			elif kind == 'function':
 				function_type = canonical(node['return_type'] or 'void')
+				if function_type == 'bcd24' or any(canonical(p['type']) == 'bcd24' or canonical(p.get('element_type') or '') == 'bcd24' for p in node['parameters']): self.fail(node, 'bcd24 parameters and returns are not supported yet')
 				if function_type == 'bitmap': self.fail(node, 'bitmap return values are not supported')
 				self.block(node['body'], (function_type, None))
 				if function_type != 'void' and not self.block_terminates(node['body']):
@@ -241,8 +253,11 @@ class TypeChecker:
 				if kind == 'assignment':
 					value = self.expr(node['value'])
 					self.require(target, value, node['value'])
-					if node['operator'] != '=' and target[0] not in NUMERIC: self.fail(node, 'arithmetic assignment requires numeric target')
-				elif target[0] not in NUMERIC: self.fail(node, 'increment and decrement require numeric target')
+					if target[0] == 'bcd24':
+						if node['target']['kind'] != 'name' or node['operator'] not in ('=', '+=', '-=') or node['value']['kind'] not in ('name', 'literal'):
+							self.fail(node, 'bcd24 supports named assignments and += or -= with a name or integer literal')
+					elif node['operator'] != '=' and target[0] not in NUMERIC: self.fail(node, 'arithmetic assignment requires numeric target')
+				elif target[0] not in NUMERIC | {'bcd24'}: self.fail(node, 'increment and decrement require numeric target')
 			elif kind == 'expression_statement': self.expr(node['expression'])
 			elif kind == 'return':
 				if return_type is None: self.fail(node, 'return outside function')
@@ -253,19 +268,20 @@ class TypeChecker:
 					self.require(return_type, self.expr(node['value']), node['value'])
 			elif kind == 'if':
 				for branch in node['branches']:
-					self.expr(branch['condition'])
+					if self.expr(branch['condition'])[0] == 'bcd24': self.fail(branch['condition'], 'bcd24 conditions are not supported yet')
 					self.block(branch['body'], return_type)
 				if node['else'] is not None: self.block(node['else'], return_type)
 			elif kind == 'while':
-				self.expr(node['condition'])
+				if self.expr(node['condition'])[0] == 'bcd24': self.fail(node['condition'], 'bcd24 conditions are not supported yet')
 				self.block(node['body'], return_type)
 			elif kind == 'for':
 				iteration = node['iterable']
 				if iteration['kind'] == 'range':
-					self.expr(iteration['start']); self.expr(iteration['end'])
+					if self.expr(iteration['start'])[0] == 'bcd24' or self.expr(iteration['end'])[0] == 'bcd24': self.fail(iteration, 'bcd24 ranges are not supported yet')
 					iterator_type = 'u8'
 				else:
 					collection_type = self.expr(iteration)
+					if collection_type[0] == 'bcd24': self.fail(iteration, 'bcd24 iteration is not supported yet')
 					iterator_type = collection_type[1] if collection_type[0] == 'arr' else 'c8' if collection_type[0] == 'str' else 'u8'
 				node['iterator_type'] = iterator_type
 				self.symbols[node['iterator_symbol']]['type'] = iterator_type

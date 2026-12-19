@@ -22,7 +22,7 @@ except ImportError:
 ZERO_PAGE = ((0x004, 0x005), (0x016, 0x017), (0x020, 0x020), (0x0A9, 0x0FF))
 GENERAL = ((0x200, 0x2FF), (0x3C8, 0x3FF))
 SIZES = {'u8': 1, 's8': 1, 'p8': 1, 'c8': 1, 'b8': 1, 'f8': 1,
-	'u16': 2, 's16': 2, 'p16': 2, 'tile': 16, 'glyph': 8, 'sprite': 64}
+	'u16': 2, 's16': 2, 'p16': 2, 'bcd24': 3, 'tile': 16, 'glyph': 8, 'sprite': 64}
 
 
 def collection_limit(tree):

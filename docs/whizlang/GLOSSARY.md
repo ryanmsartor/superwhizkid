@@ -50,6 +50,7 @@ mentioned in [`WHIZLANG.md`](WHIZLANG.md) so far.
 | `array` | Type alias | Alternative for `arr`. | [Compound Types](WHIZLANG.md#compound-types) |
 | `asm(...)` | Assembly block | Preserves the complete assembly block as one `ASM_BLOCK` lexer token for later compiler/assembler processing. | [Assembly](WHIZLANG.md#assembly) |
 | `b1` | Special type | Boolean type used implicitly for one bit of an `f8` field; it cannot be declared outside an `f8`. | [f8 Type](WHIZLANG.md#f8-type), [b8 and b1 Types](WHIZLANG.md#b8-and-b1-types) |
+| `bcd24` | Primitive type | Three-byte packed decimal value with an optional F033 suffix. | [bcd24 Type](WHIZLANG.md#bcd24-type) |
 | `b8` | Primitive type | Boolean value: 0 or 1. | [Primitive Types](WHIZLANG.md#primitive-types), [b8 and b1 Types](WHIZLANG.md#b8-and-b1-types), [if Statement](WHIZLANG.md#if-statement) |
 | `sprite` | Compound type | Two-plane 16×16 image stored as 64 bytes. | [sprite Type](WHIZLANG.md#sprite-type) |
 | `bitmap` | Compound type | Fixed-dimension, two-plane bitmap with a width and height prefix. | [bitmap Type](WHIZLANG.md#bitmap-type) |

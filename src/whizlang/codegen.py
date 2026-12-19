@@ -911,11 +911,57 @@ class Generator:
 			return data
 		finally: active.remove(decl['symbol'])
 
+	def bcd_bytes(self, value):
+		if value['kind'] == 'list': return [item['value'] for item in reversed(value['items'])]
+		if value['kind'] == 'literal':
+			number = value['value']
+			return [((number // (100 ** i) // 10) % 10 << 4) | (number // (100 ** i) % 10) for i in range(3)]
+		if value['kind'] == 'name':
+			decl = self.symbols[value['symbol']]
+			if decl.get('constant') and decl.get('value'): return self.bcd_bytes(decl['value'])
+		self.fail(value, 'bcd24 constant requires a literal initializer')
+
+	def bcd_operand(self, value):
+		if value['kind'] == 'literal': return [f'#${byte:02X}' for byte in self.bcd_bytes(value)]
+		decl = self.symbols[value['symbol']]
+		if decl.get('constant'):
+			label = self.constant_label(decl, value)
+			return [f'{label}+{i}' for i in range(3)]
+		address = self.address(value)
+		return [f'${address + i:04X}' for i in range(3)]
+
+	def bcd_copy(self, target, value):
+		address = self.address(target)
+		for i, source in enumerate(self.bcd_operand(value)):
+			self.emit(f'\tlda {source}', f'\tsta ${address + i:04X}')
+
+	def bcd_compound(self, node):
+		target, value = node['target'], node['value']
+		address, scratch = self.address(target), self.arithmetic
+		operands = self.bcd_operand(value)
+		normal, ready, four, end = (self.label('bcd_rhs_normal'), self.label('bcd_rhs_ready'), self.label('bcd_four'), self.label('bcd_end'))
+		# Normalize an operand with a suffix to its four-digit numeric value.
+		self.emit(f'\tlda {operands[0]}', '\tcmp #$FF', f'\tbne {normal}',
+			f'\tlda {operands[1]}', f'\tsta ${scratch:04X}',
+			f'\tlda {operands[2]}', f'\tsta ${scratch + 1:04X}',
+			'\tlda #$00', f'\tsta ${scratch + 2:04X}', f'\tjmp {ready}', normal + ':')
+		for i, operand in enumerate(operands): self.emit(f'\tlda {operand}', f'\tsta ${scratch + i:04X}')
+		self.emit(ready + ':', f'\tlda ${address:04X}', '\tcmp #$FF', f'\tbeq {four}')
+		instruction = 'adc' if node['operator'] == '+=' else 'sbc'
+		carry = 'clc' if instruction == 'adc' else 'sec'
+		self.emit('\tsed', f'\t{carry}')
+		for i in range(3): self.emit(f'\tlda ${address + i:04X}', f'\t{instruction} ${scratch + i:04X}', f'\tsta ${address + i:04X}')
+		self.emit('\tcld', f'\tjmp {end}', four + ':', '\tsed', f'\t{carry}')
+		for i in range(2): self.emit(f'\tlda ${address + i + 1:04X}', f'\t{instruction} ${scratch + i:04X}', f'\tsta ${address + i + 1:04X}')
+		self.emit('\tcld', end + ':')
+
 	def constant_label(self, decl, node):
 		symbol = decl['symbol']
 		if symbol not in self.constant_labels:
 			type_name = canonical(decl['type'])
-			if type_name in ('tile', 'glyph', 'sprite', 'bitmap'):
+			if type_name == 'bcd24':
+				data = self.bcd_bytes(decl['value'])
+			elif type_name in ('tile', 'glyph', 'sprite', 'bitmap'):
 				data = self.graphic_bytes(decl.get('value'), node, type_name, {symbol})
 			elif type_name in ('arr', 'str'):
 				data = self.constant_collection_bytes(decl, node)
@@ -1250,6 +1296,9 @@ class Generator:
 	def compound(self, node):
 		target, value, op = node['target'], node['value'], node['operator']
 		type_name = target.get('inferred_type')
+		if type_name == 'bcd24':
+			self.bcd_compound(node)
+			return
 		if type_name not in ('u8', 's8', 'p8', 'c8', 'b8', 'f8', 'u16', 's16', 'p16'):
 			self.fail(target, f'compound assignment to {type_name} is not supported')
 		width = 2 if type_name in ('u16', 's16', 'p16') else 1
@@ -1504,7 +1553,12 @@ class Generator:
 			if node['constant'] or node['value'] is None: return
 			decl_type = canonical(node['type'])
 			value = node['value']
-			if decl_type == 'f8' and value['kind'] == 'list':
+			if decl_type == 'bcd24':
+				if value['kind'] == 'list':
+					for offset, item in enumerate(self.bcd_bytes(value)):
+						self.emit(f'\tlda #${item:02X}', f'\tsta ${self.address(node) + offset:04X}')
+				else: self.bcd_copy(node, value)
+			elif decl_type == 'f8' and value['kind'] == 'list':
 				fields = value['items']
 				has_handler = any(n.get('kind') == 'function' and n.get('interrupt') for n in self.tree['body'])
 				if fields and not has_handler and all(field['value']['kind'] == 'literal' for field in fields):
@@ -1571,7 +1625,9 @@ class Generator:
 				self.compound(node)
 			else:
 				target_type = node['target'].get('inferred_type')
-				if target_type == 'bitmap':
+				if target_type == 'bcd24':
+					self.bcd_copy(node['target'], node['value'])
+				elif target_type == 'bitmap':
 					self.copy_bitmap(node['value'], node['target'])
 				elif target_type in ('arr', 'str'):
 					self.copy_collection(node['target'], node['value'])

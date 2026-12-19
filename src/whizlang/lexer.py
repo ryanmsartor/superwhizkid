@@ -67,6 +67,7 @@ KEYWORDS = frozenset({
 	"array",
 	"b1",
 	"b8",
+	"bcd24",
 	"bool",
 	"byte",
 	"c8",

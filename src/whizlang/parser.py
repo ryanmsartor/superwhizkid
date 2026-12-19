@@ -19,7 +19,7 @@ class ParseError(ValueError):
 	"""A syntax error with its source location."""
 
 
-TYPES = set('arr array b1 b8 bitmap bmp bool byte c8 char f8 field g64 glyph p8 p16 point point8 s8 s16 sbyte str string sword sprite t128 tile u8 u16 void word'.split())
+TYPES = set('arr array b1 b8 bcd24 bitmap bmp bool byte c8 char f8 field g64 glyph p8 p16 point point8 s8 s16 sbyte str string sword sprite t128 tile u8 u16 void word'.split())
 MODIFIERS = {'const': 'const', 'zp': 'zeropage', 'zeropage': 'zeropage',
 	'temp': 'temp', 't': 'temp', 'local': 'temp', 'scratch': 'temp'}
 PRECEDENCE = {'||': 1, '&&': 2, '==': 3, '!=': 3, '<>': 3, '<': 3, '>': 3, '<=': 3, '>=': 3, '+': 4, '-': 4, '*': 5, '/': 5, '%': 5}

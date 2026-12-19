@@ -204,7 +204,7 @@ Declarations using `const`, `zp`/`zeropage`, or `temp`/`t`/`local` must specify 
 
 ## Types
 
-There are two broad categories of data types in WL: primitives (always 1 or 2 bytes long) and compound types (combinations of primitives, of arbitrary size).
+There are two broad categories of data types in WL: primitives (1, 2, or 3 bytes long) and compound types (combinations of primitives, of arbitrary size).
 
 The compiler permits some operations across primitive types but warns when they may be unsafe or inconsistent with the declared types. For example, adding a `u8` to a `p8` triggers a warning, while adding a `u8` to a `str` is an error.
 
@@ -217,11 +217,12 @@ literal. Equally ranked matching types of the same size remain ambiguous.
 
 ### Primitive Types
 
-The primitive types in WhizLang are basically aliases for one or two bytes. The 6502 CPU only sees the raw bytes, values from 00 to FF or 0000 to FFFF.
+Primitive values occupy one, two, or three bytes. The 6502 CPU sees their encoded bytes.
 These types are provided by the language as a convenient way for programmers to refer to these values with human-meaningful names.
 
 | Type | Aliases | Size | Description | Range | Example |
 |------|---------|------|-------------|-------|------------|
+| `bcd24` | — | 3 bytes | Six-digit packed decimal, with optional F033 `$FF` suffix | 0 to 999999, or 0 to 9999 with suffix | `bcd24 score = 1234` |
 | `u8` | `byte` | 1 byte | Unsigned 8-bit integer | 0 to 255 | `u8 name = 35` |
 | `s8` | `sbyte` | 1 byte | Signed 8-bit integer | -128 to 127 | `s8 name = -12` |
 | `p8` | `point8` | 1 byte | 4:4-bit fixed point number | 0.00 to 15.9375 | `p8 value = 0.75` |
@@ -231,6 +232,34 @@ These types are provided by the language as a convenient way for programmers to 
 | `u16` | `word` | 2 bytes | Unsigned 16-bit integer | 0 to 65535 | `u16 value = 500` |
 | `s16` | `sword` | 2 bytes | Signed 16-bit integer | -32768 to 32767 | `s16 value = -200` |
 | `p16` | `point` | 2 bytes | 8:8-bit fixed point number | 0.00 to ~255.9961 | `p16 value = 12.34` |
+
+### `bcd24` Type
+
+`bcd24` stores two decimal digits per byte. A normal value ranges from 0 to 999999.
+The least significant pair occupies the lowest address, followed by the middle and most
+significant pairs. Integer literals specify a numeric value, including when written in hex.
+For direct packed-byte initialization, give three bytes in most-to-least significant order:
+
+```whizlang
+bcd24 score = 1234               ; stored as $34, $12, $00
+bcd24 score_with_suffix = [$12, $34, $FF] ; stored as $FF, $34, $12
+score_with_suffix += 1           ; now [$12, $35, $FF]
+```
+
+Each nibble must be a decimal digit, except that the least significant byte may be `$FF`.
+This suffix is preserved by arithmetic; the other two bytes represent a four-digit value.
+The right operand of arithmetic contributes its numeric value, ignoring its own suffix.
+Results wrap modulo 1000000 normally or modulo 10000 when the destination has a suffix.
+Out-of-range integer and invalid packed-byte initializers are errors. Runtime operations
+wrap; compile-time arithmetic expressions are not supported for this type yet.
+
+The initial implementation supports named variables and constants, copying, `+=`, `-=`,
+`++`, and `--`, with a named `bcd24` or nonnegative integer literal as the right operand.
+Parameters, return values, arrays, comparisons, conversions, and general arithmetic
+expressions are not implemented yet. `@score` provides the address of the low byte;
+inline assembly can access the middle and high bytes at offsets 1 and 2, respectively.
+Arithmetic temporarily enables decimal mode and restores binary mode afterward. WL IRQ
+and NMI callbacks clear decimal mode while they run and restore the interrupted status.
 
 ### Compound Types
 
