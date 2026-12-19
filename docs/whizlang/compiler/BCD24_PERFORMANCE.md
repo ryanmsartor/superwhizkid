@@ -32,7 +32,9 @@ measurements do not include interrupt handling or other system activity.
 | `/=` literal | 999999 | 5 | 148 | 171 | 0.077 |
 | `/=` literal | 999999 | 10 | 80 | 118 | 0.053 |
 | `/=` literal | 999999 | 29 | 958 | 1515 | 0.684 |
-| `/=` literal | 999999 | 12345 | 1220 | 1445 | 0.652 |
+| `/=` literal | 999999 | 12345 | 794 | 1462 | 0.660 |
+| `/=` literal | 999999 | 31 | 789 | 2546 | 1.149 |
+| `/=` literal | 999999 | 99 | 789 | 1229 | 0.554 |
 | `/=` variable | 999999 | 29 | 798 | 2639 | 1.191 |
 | `/=` variable | 999999 | 999999 | 798 | 968 | 0.437 |
 | `/=` variable | 999999 | 0 | 798 | 167 | 0.075 |
@@ -45,6 +47,10 @@ measurements do not include interrupt handling or other system activity.
 
 The general variable multiplication path takes more cycles when multiplier digits require more
 additions. General division and remainder costs vary with their operands and take a short path for
-zero divisors. In these samples, constant division by 29 or 12345 consumes more ROM than division
-by a variable. Those cases and repeated emission of general arithmetic are candidates for future
-code-size work; the figures alone do not establish the size or performance of a proposed fix.
+zero divisors. Uncommon literal divisors now use the shared runtime divider. In this harness,
+literal division by 31 uses 789 bytes beyond baseline, down from 1,215 bytes in the previous
+unrolled implementation, and takes 57 more cycles (about 26 microseconds). Literal division by
+12345 saves 426 bytes and takes 17 more cycles (about 8 microseconds). The dedicated fast paths
+for common divisors remain in place, including 17, 19, 23, and 29, where the shared routine's
+runtime cost is substantially higher. These figures do not include interrupts or other system
+activity and are not a whole-cartridge benchmark.

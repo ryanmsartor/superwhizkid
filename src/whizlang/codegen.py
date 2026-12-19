@@ -1143,6 +1143,16 @@ class Generator:
 			if node['operator'] == '*': self.bcd_runtime_product(node['left'], node['right'])
 			else: self.bcd_remainder(node['left'], node['right'], quotient=True)
 			return
+		if node['operator'] == '/' and node['right'].get('kind') == 'literal':
+			factor = self.bcd_numeric(node['right'])
+			fast_divisors = (0, 1, 2, 3, 5, 7, 10, 11, 13, 17, 19, 23, 29,
+				100, 1000, 10000, 100000)
+			if factor not in fast_divisors:
+				# Use the shared runtime divider for uncommon literals. Its emitted
+				# code is smaller than the unrolled literal path, with little added
+				# runtime cost for the full-width values it handles.
+				self.bcd_remainder(node['left'], node['right'], quotient=True)
+				return
 		if node['operator'] in ('*', '/'):
 			self.bcd_load_registers(node['left'])
 			self.emit(f'\tsta ${a:04X}', f'\tstx ${a + 1:04X}', f'\tsty ${a + 2:04X}')
