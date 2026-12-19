@@ -1299,27 +1299,9 @@ class Generator:
 		if target['kind'] == 'index':
 			self.bcd_index_write(target, value, node['operator'])
 			return
-		address, scratch = self.address(target), self.arithmetic
-		if node['operator'] in ('*=', '/=', '%='):
-			self.bcd_arithmetic_expression({'left': target, 'right': value, 'operator': node['operator'][0]})
-			self.emit(f'\tsta ${address:04X}', f'\tstx ${address + 1:04X}', f'\tsty ${address + 2:04X}')
-			return
-		operands = self.bcd_operand(value)
-		normal, ready, four, end = (self.label('bcd_rhs_normal'), self.label('bcd_rhs_ready'), self.label('bcd_four'), self.label('bcd_end'))
-		# Normalize an operand with a suffix to its four-digit numeric value.
-		self.emit(f'\tlda {operands[0]}', '\tcmp #$FF', f'\tbne {normal}',
-			f'\tlda {operands[1]}', f'\tsta ${scratch:04X}',
-			f'\tlda {operands[2]}', f'\tsta ${scratch + 1:04X}',
-			'\tlda #$00', f'\tsta ${scratch + 2:04X}', f'\tjmp {ready}', normal + ':')
-		for i, operand in enumerate(operands): self.emit(f'\tlda {operand}', f'\tsta ${scratch + i:04X}')
-		self.emit(ready + ':', f'\tlda ${address:04X}', '\tcmp #$FF', f'\tbeq {four}')
-		instruction = 'adc' if node['operator'] == '+=' else 'sbc'
-		carry = 'clc' if instruction == 'adc' else 'sec'
-		self.emit('\tsed', f'\t{carry}')
-		for i in range(3): self.emit(f'\tlda ${address + i:04X}', f'\t{instruction} ${scratch + i:04X}', f'\tsta ${address + i:04X}')
-		self.emit('\tcld', f'\tjmp {end}', four + ':', '\tsed', f'\t{carry}')
-		for i in range(2): self.emit(f'\tlda ${address + i + 1:04X}', f'\t{instruction} ${scratch + i:04X}', f'\tsta ${address + i + 1:04X}')
-		self.emit('\tcld', end + ':')
+		address = self.address(target)
+		self.bcd_arithmetic_expression({'left': target, 'right': value, 'operator': node['operator'][0]})
+		self.emit(f'\tsta ${address:04X}', f'\tstx ${address + 1:04X}', f'\tsty ${address + 2:04X}')
 
 	def constant_label(self, decl, node):
 		symbol = decl['symbol']

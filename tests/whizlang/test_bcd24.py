@@ -122,6 +122,13 @@ func void report_bcd(bcd24 value):
 endfunc
 bcd24 first = relay_score()
 report_bcd(first)
+first = regular_score()
+report_bcd(first)
+first = relay_score()
+report_bcd(first)
+arr bcd24 scores = [987654]
+first = scores[0]
+report_bcd(first)
 report_bcd(suffix_score())
 report(suffix_score()[lo])
 report_bcd(regular_score())
@@ -153,8 +160,8 @@ report(calls)
 				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
 				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
 				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
-					[0xff, 0x34, 0x12, 0xff, 0x34, 0x12, 0xff, 0x21, 0x43, 0x65,
-					 0x21, 0x43, 0x65, 1, 1, 0, 6])
+					[0xff, 0x34, 0x12, 0x21, 0x43, 0x65, 0xff, 0x34, 0x12, 0x54, 0x76, 0x98,
+					 0xff, 0x34, 0x12, 0xff, 0x21, 0x43, 0x65, 0x21, 0x43, 0x65, 1, 1, 0, 7])
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_nested_arithmetic_preserves_left_operand_on_cpu(self):
@@ -177,6 +184,11 @@ func bcd24 get():
  bcd24 inner = 12
  return inner * 10
 endfunc
+func bcd24 change_a():
+ calls++
+ a = 1
+ return 2
+endfunc
 bcd24 a = 1000
 bcd24 b = 20
 bcd24 c = 3
@@ -186,6 +198,22 @@ report(a - (b + c))
 report(four + (b + c))
 report(a + get())
 report((a + b) + (c * 10))
+a += get()
+report(a)
+a -= (b + c)
+report(a)
+arr bcd24 extra = [5, 1234FF]
+four += extra[1]
+report(four)
+four -= get()
+report(four)
+a += change_a()
+report(a)
+a += a
+report(a)
+four = 0000FF
+four -= 1
+report(four)
 asm(
  lda calls
  sta $00B
@@ -206,7 +234,7 @@ asm(
 				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
 				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True, check=True)
 				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
-					[0x23, 0x10, 0, 0x77, 0x09, 0, 0xff, 0x57, 0x12, 0x20, 0x11, 0, 0x50, 0x10, 0, 1])
+					[0x23, 0x10, 0, 0x77, 0x09, 0, 0xff, 0x57, 0x12, 0x20, 0x11, 0, 0x50, 0x10, 0, 0x20, 0x11, 0, 0x97, 0x10, 0, 0xff, 0x68, 0x24, 0xff, 0x48, 0x23, 0x99, 0x10, 0, 0x98, 0x21, 0, 0xff, 0x99, 0x99, 4])
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_add_subtract_expressions_on_cpu(self):

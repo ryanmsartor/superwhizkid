@@ -96,13 +96,14 @@ initializers are errors. Constant `bcd24` addition and subtraction report overfl
 underflow; runtime operations wrap. Multiplication and division support integer literals from 0 through 999999, including `*=` and `/=`. Division truncates fractional digits; division by zero produces zero. Remainder (`%` and `%=`) accepts a `bcd24` value or an integer literal as the divisor. A zero divisor produces zero, preserving the left value’s suffix.
 
 The initial implementation supports named variables and constants, copying, `+` and `-`
-expressions, and `+=`, `-=`, `++`, and `--` updates, with a named `bcd24` or nonnegative
-integer literal as the right operand for updates.
+expressions, and `+=`, `-=`, `++`, and `--` updates. The right operand of `+=` and `-=`
+can be a `bcd24` expression or a nonnegative integer literal; it is evaluated once.
 Parameters and arrays are supported. `bcd24` values support `==`, `!=`, `<`, `>`, `<=`, and `>=`
 comparisons with other `bcd24` values or integer literals from 0 through 999999. These compare
 represented numeric values, so a four-digit value using the `$FF` suffix compares numerically
 with an ordinary six-digit value. Functions can
-return `bcd24`; the return convention places the low, middle, and high bytes in A, X, and Y.
+return `bcd24`; a result can initialize or be assigned to an existing value. The return
+convention places the low, middle, and high bytes in A, X, and Y.
 Array elements can be read, assigned, and updated with the same arithmetic operators as named
 values. An element index is evaluated once per access, including when updating an element.
 Conversions are not implemented yet. Negative values are rejected because `bcd24` is unsigned.

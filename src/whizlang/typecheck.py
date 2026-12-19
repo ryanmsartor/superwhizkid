@@ -297,9 +297,9 @@ class TypeChecker:
 							if node['value'].get('kind') != 'literal' or node['value'].get('type') not in ('integer', 'hex_integer', 'binary_integer') or bcd_literal_bytes(node['value']) is None:
 								self.fail(node, 'bcd24 multiplication and division require a supported literal')
 							continue
-						allowed_values = ('name', 'literal', 'binary', 'call', 'index') if node['target']['kind'] == 'index' else ('name', 'literal', 'binary') if node['operator'] == '=' else ('name', 'literal')
+						allowed_values = ('name', 'literal', 'binary', 'call', 'index')
 						if node['target']['kind'] not in ('name', 'index') or node['operator'] not in ('=', '+=', '-=') or node['value']['kind'] not in allowed_values:
-							self.fail(node, 'bcd24 supports named assignments and += or -= with a name or integer literal')
+							self.fail(node, 'unsupported bcd24 assignment or operand')
 					elif node['operator'] != '=' and target[0] not in NUMERIC | {'bcd24'}: self.fail(node, 'arithmetic assignment requires numeric target')
 				elif target[0] not in NUMERIC | {'bcd24'}: self.fail(node, 'increment and decrement require numeric target')
 			elif kind == 'expression_statement': self.expr(node['expression'])
