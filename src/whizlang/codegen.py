@@ -12,7 +12,7 @@ try:
 	from .allocator import Allocator, SIZES, collection_limit
 	from .parser import parse_file
 	from .semantic import SemanticError, canonical
-	from .typecheck import analyze_tree
+	from .typecheck import analyze_tree, bcd_literal_bytes
 	from .optimizer import optimize
 	from .assembly_optimizer import inline_single_call_functions, optimize_assembly, INLINE_OPS
 	from .font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
@@ -20,7 +20,7 @@ except ImportError:
 	from allocator import Allocator, SIZES, collection_limit
 	from parser import parse_file
 	from semantic import SemanticError, canonical
-	from typecheck import analyze_tree
+	from typecheck import analyze_tree, bcd_literal_bytes
 	from optimizer import optimize
 	from assembly_optimizer import inline_single_call_functions, optimize_assembly, INLINE_OPS
 	from font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
@@ -396,7 +396,7 @@ class Generator:
 				self.string_labels[id(node)] = label
 			self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
 			return
-		if node['kind'] == 'index' and (node.get('access') in ('lo', 'hi') or node['base'].get('inferred_type') in ('arr', 'bitmap')):
+		if node['kind'] == 'index' and (node.get('access') in ('lo', 'mid', 'hi') or node['base'].get('inferred_type') in ('arr', 'bitmap')):
 			self.index_pointer(node)
 			self.emit(f'\tlda ${self.scratch + byte:02X}')
 			return
@@ -425,7 +425,7 @@ class Generator:
 			for byte in range(SIZES[node['inferred_type']]):
 				self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y', f'\tsta ${address + byte:04X}')
 			self.emit(f'\tlda #${address & 255:02X}', f'\tldx #${address >> 8:02X}')
-		elif node['kind'] == 'index' and (node.get('access') in ('lo', 'hi') or node['base'].get('inferred_type') in ('arr', 'bitmap')):
+		elif node['kind'] == 'index' and (node.get('access') in ('lo', 'mid', 'hi') or node['base'].get('inferred_type') in ('arr', 'bitmap')):
 			self.index_pointer(node)
 			self.emit(f'\tlda ${self.scratch:02X}', f'\tldx ${self.scratch + 1:02X}')
 		else:
@@ -459,10 +459,13 @@ class Generator:
 			self.convert_value(node)
 			if byte: self.emit('\ttxa')
 		elif kind == 'index':
-			if node.get('access') in ('lo', 'hi'):
+			if node.get('access') in ('lo', 'mid', 'hi'):
 				base = node['base']
-				offset = int(node['access'] == 'hi')
-				if base['kind'] == 'name': self.load(base, offset)
+				offset = self.byte_offset(node)
+				if base['kind'] == 'name' and base.get('inferred_type') == 'bcd24' and self.symbols[base['symbol']].get('constant'):
+					data = self.bcd_bytes(self.symbols[base['symbol']]['value'])
+					self.emit(f'\tlda #${data[offset]:02X}')
+				elif base['kind'] == 'name': self.load(base, offset)
 				elif base['kind'] == 'index' and base['base'].get('inferred_type') == 'arr':
 					self.index_pointer(base)
 					self.emit(f'\tldy #${offset:02X}', f'\tlda (${self.scratch:02X}),y')
@@ -738,17 +741,22 @@ class Generator:
 			return self.address(base) + 1 + index * SIZES[element]
 		else: self.fail(target, 'unsupported assignment target')
 
+	def byte_offset(self, node):
+		if node['access'] == 'lo': return 0
+		if node['access'] == 'mid': return 1
+		return 2 if node['base'].get('inferred_type') == 'bcd24' else 1
+
 	def index_pointer(self, node, writing=False):
 		"""Evaluate a collection index once and put its effective address in scratch."""
 		base = node['base']
-		if node.get('access') in ('lo', 'hi'):
+		if node.get('access') in ('lo', 'mid', 'hi'):
 			if base['kind'] == 'name':
 				self.load_address_word(base)
 				self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
 			elif base['kind'] == 'index' and base['base'].get('inferred_type') == 'arr':
 				self.index_pointer(base, writing=writing)
 			else: self.fail(node, 'byte assignment requires a variable or array element')
-			if node['access'] == 'hi':
+			for _ in range(self.byte_offset(node)):
 				no_carry = self.label('byte_no_carry')
 				self.emit(f'\tinc ${self.scratch:02X}', f'\tbne {no_carry}', f'\tinc ${self.scratch + 1:02X}', no_carry + ':')
 			return
@@ -914,8 +922,9 @@ class Generator:
 	def bcd_bytes(self, value):
 		if value['kind'] == 'list': return [item['value'] for item in reversed(value['items'])]
 		if value['kind'] == 'literal':
-			number = value['value']
-			return [((number // (100 ** i) // 10) % 10 << 4) | (number // (100 ** i) % 10) for i in range(3)]
+			data = bcd_literal_bytes(value)
+			if data is None: self.fail(value, 'invalid bcd24 literal')
+			return data
 		if value['kind'] == 'name':
 			decl = self.symbols[value['symbol']]
 			if decl.get('constant') and decl.get('value'): return self.bcd_bytes(decl['value'])
@@ -987,7 +996,7 @@ class Generator:
 			if value['kind'] == 'conversion':
 				conversion_decl = {'name': decl['name'], 'symbol': decl['symbol'] + ':conversion', 'type': canonical(value['target_type']), 'value': value}
 				return self.constant_number(conversion_decl, node, active)
-			if value['kind'] == 'index' and value.get('access') in ('lo', 'hi'):
+			if value['kind'] == 'index' and value.get('access') in ('lo', 'mid', 'hi'):
 				byte_decl = {'name': decl['name'], 'symbol': decl['symbol'] + ':byte', 'type': 'u8', 'value': value}
 				return self.constant_number(byte_decl, node, active)
 			if value['kind'] == 'name':
@@ -1032,8 +1041,13 @@ class Generator:
 				if canonical(other['type']) in ('p8', 'p16') or value.get('conversion', {}).get('kind') == 'zero_extend':
 					return self.scalar_constant(other, node, active)
 				return self.constant_number(other, node, active)
-			if kind == 'index' and value.get('access') in ('lo', 'hi'):
-				return (evaluate(value['base']) >> (8 if value['access'] == 'hi' else 0)) & 0xFF
+			if kind == 'index' and value.get('access') in ('lo', 'mid', 'hi'):
+				base = value['base']
+				if base.get('inferred_type') == 'bcd24' and base['kind'] == 'name':
+					source = self.symbols[base['symbol']]
+					if not source.get('constant'): self.fail(node, 'constant expression requires constant values')
+					return self.bcd_bytes(source['value'])[self.byte_offset(value)]
+				return (evaluate(base) >> (8 * self.byte_offset(value))) & 0xFF
 			if kind == 'index' and value['base'].get('inferred_type') == 'bitmap' and value['base']['kind'] == 'name':
 				bitmap = self.symbols[value['base']['symbol']]
 				if not bitmap.get('constant'): self.fail(node, 'constant expression requires a constant bitmap')
@@ -1140,13 +1154,15 @@ class Generator:
 				name, part = match.group(1), match.group(2).lower()
 				decl = bindings.get(name.lower())
 				if decl is None: self.fail(node, f"unknown byte accessor value '{name}' in inline assembly")
-				if canonical(decl['type']) not in ('u16', 's16', 'p16'):
-					self.fail(node, 'lo and hi require a 16-bit value')
-				offset = int(part == 'hi')
+				type_name = canonical(decl['type'])
+				if type_name != 'bcd24' and (type_name not in ('u16', 's16', 'p16') or part == 'mid'):
+					self.fail(node, 'lo and hi require a 16-bit value or bcd24; mid requires bcd24')
+				offset = 0 if part == 'lo' else 1 if part == 'mid' or type_name != 'bcd24' else 2
 				if decl.get('constant'):
-					return f"${(self.scalar_constant(decl, node) >> (8 * offset)) & 255:02X}"
+					value = self.bcd_bytes(decl['value'])[offset] if type_name == 'bcd24' else (self.scalar_constant(decl, node) >> (8 * offset)) & 255
+					return f"${value:02X}"
 				return f'${self.address(decl) + offset:04X}'
-			operands = re.sub(r'''"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<![\w$])([A-Za-z_][A-Za-z_0-9]*)\s*\[\s*(lo|hi)\s*\]''',
+			operands = re.sub(r'''"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<![\w$])([A-Za-z_][A-Za-z_0-9]*)\s*\[\s*(lo|mid|hi)\s*\]''',
 				replace_byte, operands, flags=re.IGNORECASE)
 			def replace(match):
 				name = match.group(0)

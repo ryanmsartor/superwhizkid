@@ -6,7 +6,7 @@ WhizLang (WL) is a high-level programming language designed specifically for cre
 
 All WL source is assumed to be written in ASCII encoding.
 
-Numeric literals can be expressed in decimal, hexadecimal (prefixed with `$` or `0x`), or binary (prefixed with `%`) formats. Such representations must form complete bytes or words, e.g. `0xFF0A` or `%10101010`.
+Numeric literals can be expressed in decimal, hexadecimal (prefixed with `$` or `0x`), or binary (prefixed with `%`) formats. For example, `0xFF0A` and `%10101010` represent a word and a byte. A `bcd24` also accepts six-digit packed hexadecimal and an unprefixed `FF` suffix; see the [type reference](reference/TYPES.md#bcd24-type).
 
 WL keywords and identifiers are case-insensitive and must be separated by whitespace or other delimiters to be recognized correctly. The contents of character literals and string literals are treated as raw sequences of characters and **are** case-sensitive.
 
@@ -296,6 +296,24 @@ For a constant, the accessor supplies the byte value as an assembler operand; us
 immediate value is needed. For a variable, the accessor supplies the address of its byte. Inline
 assembly does not evaluate arbitrary WhizLang expressions or dynamic array indexes.
 
+
+## bcd24 byte accessors
+
+A named `bcd24` value has three `u8` byte views: `[lo]` is the least significant
+byte at offset 0, `[mid]` is at offset 1, and `[hi]` is the most significant byte at
+offset 2. They expose the packed bytes directly, including a `$FF` suffix in `[lo]`:
+
+```whizlang
+bcd24 score = [$12, $34, $FF]
+_format_score_for_display(score[hi], score[mid], score[lo])
+```
+
+Read and write these views, use them in expressions, or take their addresses with `@`.
+Constant views cannot be written. Named values also support the same accessors in inline
+assembly: variables resolve to byte addresses and constants to byte values, so use `#`
+for an immediate constant. These are raw byte writes; the program must maintain valid
+packed BCD digits and use `$FF` only in the low byte. Byte writes are not validated at
+runtime and do not provide automatic decimal arithmetic.
 
 ## Explicit zeropage
 

@@ -38,6 +38,12 @@ class WhizLangLexerTests(unittest.TestCase):
 			TokenType.BINARY_INTEGER,
 		])
 
+	def test_bcd_suffix_literal_is_one_token(self):
+		tokens = lex("1234FF 00_42ff $1234FF 0x1234FF 654321")
+		self.assertEqual([token.kind for token in tokens[:-1]], [TokenType.BCD_INTEGER,
+			TokenType.BCD_INTEGER, TokenType.HEX_INTEGER, TokenType.HEX_INTEGER, TokenType.INTEGER])
+		self.assertEqual([token.value for token in tokens[:-1]], [0x1234ff, 0x0042ff, 0x1234ff, 0x1234ff, 654321])
+
 	def test_character_string_and_escape_literals(self):
 		tokens = lex("'A' \"Hello\\n\"")
 		self.assertEqual(tokens[0].kind, TokenType.CHARACTER)

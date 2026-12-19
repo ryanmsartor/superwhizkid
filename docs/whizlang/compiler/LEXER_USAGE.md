@@ -23,6 +23,10 @@ or other token-specific value. The command prints `text` and `value` with Python
 line breaks and escape characters remain visible. Comments and non-newline whitespace are
 skipped.
 
+An unprefixed four-digit `bcd24` suffix literal such as `1234FF` is returned as a
+`BCD_INTEGER` token. Six-digit `$` and `0x` forms remain `HEX_INTEGER` tokens; the
+type checker interprets them as packed bytes in a `bcd24` context.
+
 An unquoted path following `import` is returned as a single `IMPORT_PATH` token, including
 slashes, dots, and hyphens. A quoted import path remains a `STRING` token.
 

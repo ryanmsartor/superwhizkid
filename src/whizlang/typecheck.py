@@ -25,6 +25,20 @@ FIXED_RANGES = {'p8': (Decimal('0'), Decimal('15.9375')),
 	'p16': (Decimal('0'), Decimal('255.99609375'))}
 
 
+def bcd_literal_bytes(node):
+	"""Return little-endian BCD bytes for a valid literal, or None."""
+	if node.get('kind') != 'literal': return None
+	value = node.get('value')
+	if not isinstance(value, int): return None
+	if node.get('packed_bcd') or node.get('type') == 'bcd_integer':
+		data = [(value >> (8 * i)) & 255 for i in range(3)]
+		if any(byte >> 4 > 9 or byte & 15 > 9 for byte in data[1:]): return None
+		if data[0] != 255 and (data[0] >> 4 > 9 or data[0] & 15 > 9): return None
+		return data
+	if not 0 <= value <= 999999: return None
+	return [((value // (100 ** i) // 10) % 10 << 4) | (value // (100 ** i) % 10) for i in range(3)]
+
+
 class TypeChecker:
 	def __init__(self, tree):
 		self.symbols = {}
@@ -61,8 +75,8 @@ class TypeChecker:
 
 	def compatible(self, target, source, node, warn=True):
 		if source == target: return True
-		if target[0] == 'bcd24' and source[0] == 'integer':
-			return node.get('kind') == 'literal' and 0 <= node['value'] <= 999999
+		if target[0] == 'bcd24' and source[0] in ('integer', 'bcd_literal'):
+			return bcd_literal_bytes(node) is not None
 		if source[0] == 'integer' and target[0] in NUMERIC:
 			value = node.get('value')
 			if node.get('kind') == 'unary' and node['operand'].get('kind') == 'literal':
@@ -104,7 +118,7 @@ class TypeChecker:
 			if node['type'] == 'string' and len(node['value']) > 255:
 				self.fail(node, 'string exceeds 255 characters')
 			type_name = {'integer': 'integer', 'hex_integer': 'integer', 'binary_integer': 'integer',
-				'fixed_point': 'fixed_literal', 'character': 'c8', 'string': 'str', 'keyword': 'b8'}[node['type']]
+				'fixed_point': 'fixed_literal', 'bcd_integer': 'bcd_literal', 'character': 'c8', 'string': 'str', 'keyword': 'b8'}[node['type']]
 			result = (type_name, None)
 		elif kind == 'name':
 			result = self.decl_type(self.symbols[node['symbol']])
@@ -137,8 +151,9 @@ class TypeChecker:
 			if node.get('access') in ('width', 'height'):
 				if base[0] != 'bitmap': self.fail(node, 'width and height require a bitmap')
 				result = ('u8', None)
-			elif node.get('access') in ('lo', 'hi'):
-				if base[0] not in ('u16', 's16', 'p16'): self.fail(node, 'lo and hi require a 16-bit value')
+			elif node.get('access') in ('lo', 'mid', 'hi'):
+				if base[0] != 'bcd24' and (base[0] not in ('u16', 's16', 'p16') or node['access'] == 'mid'):
+					self.fail(node, 'lo and hi require a 16-bit value or bcd24; mid requires bcd24')
 				result = ('u8', None)
 			elif node.get('access') == 'length':
 				if base[0] not in ('str', 'arr'): self.fail(node, 'len requires a string or array')
@@ -157,7 +172,7 @@ class TypeChecker:
 			operand = self.expr(node['operand'])
 			if node['operator'] == '@':
 				addressed = node['operand']
-				byte_view = addressed.get('access') in ('lo', 'hi') and (addressed['base']['kind'] == 'name' or (addressed['base']['kind'] == 'index' and addressed['base']['base'].get('inferred_type') == 'arr'))
+				byte_view = addressed.get('access') in ('lo', 'mid', 'hi') and (addressed['base']['kind'] == 'name' or (addressed['base']['kind'] == 'index' and addressed['base']['base'].get('inferred_type') == 'arr'))
 				if addressed['kind'] != 'name' and not byte_view and not (addressed['kind'] == 'index' and addressed['base'].get('inferred_type') in ('arr', 'bitmap') and addressed.get('access') not in ('length', 'width', 'height')):
 					self.fail(node, 'address-of requires a named variable, constant, array element, or byte view')
 				result = ('u16', None)
@@ -248,7 +263,7 @@ class TypeChecker:
 				target = self.expr(node['target'])
 				self.check_mutable(node['target'])
 				part = node['target']
-				if part.get('access') in ('lo', 'hi') and not (part['base']['kind'] == 'name' or (part['base']['kind'] == 'index' and part['base']['base'].get('inferred_type') == 'arr')):
+				if part.get('access') in ('lo', 'mid', 'hi') and not (part['base']['kind'] == 'name' or (part['base']['kind'] == 'index' and part['base']['base'].get('inferred_type') == 'arr')):
 					self.fail(part, 'byte assignment requires a variable or array element')
 				if kind == 'assignment':
 					value = self.expr(node['value'])

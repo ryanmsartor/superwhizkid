@@ -66,14 +66,25 @@ A `b8` is a one-byte Boolean value. Its canonical values are 0 and 1, also writt
 
 `bcd24` stores two decimal digits per byte. A normal value ranges from 0 to 999999.
 The least significant pair occupies the lowest address, followed by the middle and most
-significant pairs. Integer literals specify a numeric value, including when written in hex.
-For direct packed-byte initialization, give three bytes in most-to-least significant order:
+significant pairs. Decimal literals specify the numeric value. A six-digit hexadecimal literal
+in a `bcd24` context specifies the packed bytes directly, in high-to-low order. Four decimal
+digits followed by `FF` provide an unprefixed spelling for the suffix form:
 
 ```whizlang
-bcd24 score = 1234               ; stored as $34, $12, $00
-bcd24 score_with_suffix = [$12, $34, $FF] ; stored as $FF, $34, $12
+bcd24 score = 654321             ; stored as $21, $43, $65
+bcd24 same = $654321             ; same packed bytes
+bcd24 score_with_suffix = 1234FF ; stored as $FF, $34, $12
+bcd24 same_suffix = 0x1234FF     ; also $1234FF or [$12, $34, $FF]
 score_with_suffix += 1           ; now [$12, $35, $FF]
 ```
+
+Use leading zeroes to specify all four digits before an unprefixed `FF`, for example `0042FF`.
+Letter case and digit-separating underscores are allowed. The six-digit hexadecimal form is
+interpreted as packed bytes only when used as a `bcd24` value or arithmetic operand; shorter
+hexadecimal literals retain their ordinary numeric meaning. Thus `$001234` represents decimal
+1234 in a `bcd24`, while `$1234` represents decimal 4660. Other types continue to interpret
+hexadecimal literals as ordinary numbers. The bracketed form lists three packed bytes in
+most-to-least significant order.
 
 Each nibble must be a decimal digit, except that the least significant byte may be `$FF`.
 This suffix is preserved by arithmetic; the other two bytes represent a four-digit value.
@@ -86,7 +97,8 @@ The initial implementation supports named variables and constants, copying, `+=`
 `++`, and `--`, with a named `bcd24` or nonnegative integer literal as the right operand.
 Parameters, return values, arrays, comparisons, conversions, and general arithmetic
 expressions are not implemented yet. `@score` provides the address of the low byte;
-inline assembly can access the middle and high bytes at offsets 1 and 2, respectively.
+`score[lo]`, `score[mid]`, and `score[hi]` expose the three raw bytes. See
+[bcd24 byte accessors](../WHIZLANG.md#bcd24-byte-accessors) for usage and restrictions.
 Arithmetic temporarily enables decimal mode and restores binary mode afterward. WL IRQ
 and NMI callbacks clear decimal mode while they run and restore the interrupted status.
 

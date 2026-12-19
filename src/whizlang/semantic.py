@@ -98,7 +98,7 @@ class Resolver:
 			if (base is None or canonical(base['type']) in ('str', 'arr')) and index['kind'] == 'name' and index['name'].lower() == 'len':
 				node['access'] = 'length'
 				return {'type': 'u8'}
-			if (base is None or canonical(base['type']) not in ('arr', 'str', 'f8')) and index['kind'] == 'name' and index['name'].lower() in ('lo', 'hi'):
+			if (base is None or canonical(base['type']) not in ('arr', 'str', 'f8')) and index['kind'] == 'name' and index['name'].lower() in ('lo', 'mid', 'hi'):
 				node['access'] = index['name'].lower()
 				return {'type': 'u8'}
 			if base and canonical(base['type']) == 'f8' and index['kind'] == 'name':

@@ -133,6 +133,74 @@ asm(
 			self.assertEqual(actual, [0xCD, 0xAB, 0x12, 0x56, 0xCE, 0x12, 0xF0, 0x44, 3, 1, 4, 1, 0xCE, 0x12])
 
 
+	def test_bcd24_accessor_validation_and_constants(self):
+		source = ("const bcd24 original = [$12, $34, $FF]\n"
+			"const u8 upper = original[hi]\nconst u8 middle = original[mid]\nconst u8 lower = original[lo]\n"
+			"asm(\n lda #upper\n lda #middle\n lda #lower\n lda #original[hi]\n lda #original[mid]\n lda #original[lo]\n)\n")
+		tree, _ = analyze_tree(parse(source))
+		assembly = generate(tree)
+		for byte in ('$12', '$34', '$FF'):
+			self.assertGreaterEqual(assembly.count('lda #' + byte), 2)
+		for source in ('u16 value = 1\nu8 byteval = value[mid]\n',
+			'const bcd24 value = 123456\nvalue[mid] = 1\n',
+			'u16 value = 1\nasm(\n lda value[mid]\n)\n'):
+			with self.subTest(source=source), self.assertRaises((SemanticError, CodegenError)):
+				tree, _ = analyze_tree(parse(source))
+				generate(tree)
+		analyze_tree(parse('u8 mid = 0\narr u8 data = [1]\nu8 value = data[mid]\n'))
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_bcd24_accessors_and_f033_wrapper_on_cpu(self):
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			source = root / 'main.wl'
+			source.write_text('''import bios_calls
+const bcd24 fixed_score = [$12, $34, $FF]
+bcd24 score = fixed_score
+func void report(u8 value):
+ asm(
+  lda value
+  sta $00B
+  jsr $F009
+ )
+endfunc
+report(score[lo])
+report(score[mid])
+report(score[hi])
+report(fixed_score[hi])
+score[hi] = $56
+score[mid] += 1
+u16 base = @score
+u16 high = @score[hi]
+u16 mid = @score[mid]
+report(high == base + 2)
+report(mid == base + 1)
+_format_score_for_display(score[hi], score[mid], score[lo])
+asm(
+ lda #fixed_score[hi]
+ sta $00B
+ jsr $F009
+ lda score[mid]
+ sta $00B
+ jsr $F009
+)
+''')
+			tree, _ = analyze_tree(parse_file(source))
+			runner = (ROOT / 'tests/whizlang/codegen_runner.c').read_text()
+			runner = runner.replace('bios[0x12] = 0x60;', 'bios[0x33] = 0x60;\n\tbios[0x12] = 0x60;')
+			runner = runner.replace('if (machine.cpu.pc == 0xF009) {',
+				'if (machine.cpu.pc == 0xF033) printf("score=%u,%u,%u\\n", machine.cpu.a, machine.cpu.x, machine.cpu.y);\n\t\tif (machine.cpu.pc == 0xF009) {')
+			(root / 'runner.c').write_text(runner)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
+				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			(root / 'program.s').write_text(generate(tree))
+			subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+			subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+			result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+			self.assertEqual(result.stdout.splitlines(), ['wait counter=255', 'wait counter=52', 'wait counter=18',
+				'wait counter=18', 'wait counter=1', 'wait counter=1', 'score=86,53,255', 'wait counter=18', 'wait counter=53'])
+
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_bios_bitmap_wrapper_passes_pointer_bytes(self):
 		with tempfile.TemporaryDirectory() as directory:

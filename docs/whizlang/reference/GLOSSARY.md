@@ -81,7 +81,8 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md) so far.
 | `in` | Control-flow keyword | Connects a loop counter or iterator to a range or collection. | [for Loop](../WHIZLANG.md#for-loop) |
 | `irq` | Interrupt modifier | Marks the optional periodic IRQ callback function. | [Interrupt handlers](../WHIZLANG.md#interrupt-handlers) |
 | `import` | Import keyword | Includes a source file before the main program; quotes and the `.wl` extension are optional. | [Imports](../WHIZLANG.md#imports) |
-| `lo`, `hi` | Contextual indexes | Access the low or high `u8` byte of a 16-bit value. | [16-bit byte accessors](../WHIZLANG.md#16-bit-byte-accessors) |
+| `lo`, `hi` | Contextual indexes | Access the low or high `u8` byte of a 16-bit value or `bcd24`. | [16-bit byte accessors](../WHIZLANG.md#16-bit-byte-accessors), [bcd24 byte accessors](../WHIZLANG.md#bcd24-byte-accessors) |
+| `mid` | Contextual index | Access the middle `u8` byte of a `bcd24`. | [bcd24 byte accessors](../WHIZLANG.md#bcd24-byte-accessors) |
 | `len` | Contextual index | `value[len]` accesses the one-byte length prefix of an array or string. | [arr Type](TYPES.md#arr-type), [str Type](TYPES.md#str-type) |
 | `local` | Keyword alias | Alternative spelling for `temp`; declares a temporary variable. | [Temporary Variables](../WHIZLANG.md#temporary-variables) |
 | `p16` | Primitive type | 8:8-bit fixed-point number. | [Primitive Types](../WHIZLANG.md#primitive-types) |

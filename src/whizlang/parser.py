@@ -410,9 +410,11 @@ class Parser:
 		if token.text in ('-', '+', '@'):
 			self.pos += 1
 			left = {'kind': 'unary', 'operator': token.text, 'operand': self.expression(6, multiline)}
-		elif token.kind in (TokenType.INTEGER, TokenType.HEX_INTEGER, TokenType.BINARY_INTEGER, TokenType.FIXED_POINT, TokenType.STRING, TokenType.CHARACTER) or token.text.lower() in ('true', 'false'):
+		elif token.kind in (TokenType.INTEGER, TokenType.HEX_INTEGER, TokenType.BINARY_INTEGER, TokenType.BCD_INTEGER, TokenType.FIXED_POINT, TokenType.STRING, TokenType.CHARACTER) or token.text.lower() in ('true', 'false'):
 			self.pos += 1
 			left = {'kind': 'literal', 'type': token.kind.value.lower(), 'value': token.value}
+			if token.kind == TokenType.HEX_INTEGER and len(token.text.removeprefix('$').removeprefix('0x').removeprefix('0X').replace('_', '')) == 6:
+				left['packed_bcd'] = True
 		elif token.kind == TokenType.IDENTIFIER:
 			left = {'kind': 'name', 'name': self.name()}
 		elif self.accept('('):

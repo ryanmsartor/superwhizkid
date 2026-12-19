@@ -355,4 +355,11 @@ func void _format_score_for_display( u8 score_hi, u8 score_mid, u8 score_lo):
     )
 endfunc
 
-
+func void _format_score_for_display( bcd24 score ):
+    asm(
+        lda score[hi]
+        ldx score[mid]
+        ldy score[lo]
+        jsr $F033
+    )
+endfunc

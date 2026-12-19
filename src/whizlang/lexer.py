@@ -32,6 +32,7 @@ class TokenType(str, Enum):
 	FIXED_POINT = "FIXED_POINT"
 	HEX_INTEGER = "HEX_INTEGER"
 	BINARY_INTEGER = "BINARY_INTEGER"
+	BCD_INTEGER = "BCD_INTEGER"
 	GLYPH_ROW = "GLYPH_ROW"
 	TILE_ROW = "TILE_ROW"
 	CHARACTER = "CHARACTER"
@@ -433,6 +434,11 @@ class Lexer:
 				break
 
 		integer_text = self.source[start:self.position]
+		decimal_digits = integer_text.replace("_", "")
+		if (len(decimal_digits) == 4 and self.source[self.position:self.position + 2].lower() == "ff"
+				and (self.position + 2 == self.length or not (self.source[self.position + 2].isalnum() or self.source[self.position + 2] == "_"))):
+			self._advance(2)
+			return Token(TokenType.BCD_INTEGER, self.source[start:self.position], line, column, offset, int(decimal_digits + "ff", 16))
 		if self._peek() == "." and self._peek(1) != ".":
 			self._advance()
 			while self.position < self.length:

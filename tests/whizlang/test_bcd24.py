@@ -19,13 +19,28 @@ class Bcd24Tests(unittest.TestCase):
 	def test_invalid_initializers_and_unsupported_features(self):
 		for source in ('bcd24 n = 1000000', 'bcd24 n = [$FA, $00, $FF]',
 			'bcd24 n = [$00, $FF, $00]', 'bcd24 n = [$00, $00]',
-			'bcd24 n = 1\nn *= 2', 'func void handler(bcd24 n):\nendfunc'):
+			'bcd24 n = 1\nn *= 2', 'func void handler(bcd24 n):\nendfunc',
+			'bcd24 n = $123A45', 'bcd24 n = $12FF34', 'bcd24 n = $1234FA',
+			'u16 n = 1234FF', 'bcd24 n = 0\nn += $123A45'):
 			with self.subTest(source=source), self.assertRaises(SemanticError):
 				analyze_tree(parse(source + '\n'))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_arithmetic_on_cpu(self):
 		cases = [
+			('bcd24 value = 1234FF', [0xff, 0x34, 0x12]),
+			('bcd24 value = $1234FF', [0xff, 0x34, 0x12]),
+			('bcd24 value = 0x1234ff', [0xff, 0x34, 0x12]),
+			('bcd24 value = 00_42ff', [0xff, 0x42, 0]),
+			('bcd24 value = 654321', [0x21, 0x43, 0x65]),
+			('bcd24 value = $987654', [0x54, 0x76, 0x98]),
+			('bcd24 value = 0x98_76_54', [0x54, 0x76, 0x98]),
+			('bcd24 value = $1234', [0x60, 0x46, 0]),
+			('bcd24 value = $001234', [0x34, 0x12, 0]),
+			('bcd24 value = 0\nvalue = 1234FF', [0xff, 0x34, 0x12]),
+			('bcd24 value = 2\nvalue += 1234FF', [0x36, 0x12, 0]),
+			('bcd24 value = [$00,$00,$FF]\nvalue += $987654', [0xff, 0x54, 0x76]),
+			('const bcd24 seed = $1234FF\nbcd24 value = seed', [0xff, 0x34, 0x12]),
 			('bcd24 value = 999999\nvalue += 1', [0, 0, 0]),
 			('bcd24 value = 0\nvalue -= 1', [0x99, 0x99, 0x99]),
 			('bcd24 value = 9999\nvalue++', [0, 0, 1]),
