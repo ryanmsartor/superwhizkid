@@ -37,13 +37,102 @@ class BcdConstantConversionTests(unittest.TestCase):
 		with self.assertRaises(ValueError): constant_conversion(0x123aff, 'bcd24', 'u16')
 
 	def test_typechecker_restricts_unimplemented_and_invalid_cases(self):
-		for source in ('u16 n = 5\nbcd24 result = n[bcd24]\n',
-			'bcd24 n = 5\nu16 result = n[u16]\n',
+		for source in ('bcd24 n = 5\nu16 result = n[u16]\n',
 			"const c8 n = 'A'\nbcd24 result = n[bcd24]\n",
 			'const bcd24 n = 5\nc8 result = n[c8]\n'):
 			with self.subTest(source=source), self.assertRaises(SemanticError): analyze(source)
 		_, warnings = analyze('const bcd24 n = 1234FF\nbcd24 result = n[bcd24]\n')
 		self.assertTrue(any('same type' in warning for warning in warnings))
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_runtime_conversions_to_bcd_on_cpu(self):
+		def packed(number):
+			return [((number // 100**i // 10) % 10 << 4) | (number // 100**i % 10) for i in range(3)]
+		with tempfile.TemporaryDirectory() as directory:
+			p = Path(directory)
+			runner = p / 'runner'
+			runner_source = p / 'runner.c'
+			runner_source.write_text((root / 'tests/whizlang/codegen_runner.c').read_text().replace('steps < 10000', 'steps < 200000'))
+			subprocess.run(['cc', '-std=c11', '-I', str(root / 'src'), str(runner_source), str(root / 'src/core/gamate.c'), str(root / 'src/core/cpu.c'), str(root / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			(p / 'cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for kind in ('u8', 's8', 'u16', 's16', 'p8', 'p16', 'b8'):
+				init = 'false' if kind == 'b8' else '0.0' if kind in ('p8', 'p16') else '0'
+				source = f'{kind} inputvalue = {init}\nbcd24 output = 0\n'
+				values = [0, 1, 15, 127, 128, 255] if kind not in wide else [0, 1, 255, 256, 32767, 32768, 65535]
+				expected_values = []
+				for value in values:
+					source += f'asm(\n lda #${value & 255:02X}\n sta inputvalue\n'
+					if kind in wide: source += f' lda #${value >> 8:02X}\n sta inputvalue+1\n'
+					source += ')\noutput = inputvalue[bcd24]\nasm(\n lda output\n sta $00B\n jsr $F009\n lda output+1\n sta $00B\n jsr $F009\n lda output+2\n sta $00B\n jsr $F009\n)\n'
+					number = value
+					if kind == 's8' and value >= 128: number = 256 - value
+					if kind == 's16' and value >= 32768: number = 65536 - value
+					if kind == 'p8': number //= 16
+					if kind == 'p16': number //= 256
+					if kind == 'b8': number = int(value != 0)
+					expected_values += packed(number)
+				tree, _ = analyze(source)
+				for optimize in (True, False):
+					(p / 'program.s').write_text(generate(tree, optimize_assembly_output=optimize))
+					subprocess.run(['ca65', str(p / 'program.s'), '-o', str(p / 'program.o')], check=True)
+					subprocess.run(['ld65', '-C', str(p / 'cfg'), str(p / 'program.o'), '-o', str(p / 'rom')], check=True)
+					result = subprocess.run([str(runner), str(p / 'rom'), '0'], capture_output=True, text=True, check=True)
+					self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], expected_values, (kind, optimize))
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_runtime_indexed_bit_and_same_type_bcd_conversions(self):
+		source = """arr u16 numbers = [1234, 65535]
+u8 calls = 0
+func u8 next():
+ calls++
+ return 1
+endfunc
+f8 flags = [ready=1]
+bcd24 marked = 0042FF
+bcd24 result = numbers[next()][bcd24]
+asm(
+ lda result
+ sta $00B
+ jsr $F009
+ lda result+1
+ sta $00B
+ jsr $F009
+ lda result+2
+ sta $00B
+ jsr $F009
+)
+result = flags[ready][bcd24]
+asm(
+ lda result
+ sta $00B
+ jsr $F009
+)
+result = marked[bcd24]
+asm(
+ lda result
+ sta $00B
+ jsr $F009
+ lda result+1
+ sta $00B
+ jsr $F009
+ lda calls
+ sta $00B
+ jsr $F009
+)
+"""
+		tree, warnings = analyze(source)
+		self.assertTrue(any('same type' in warning for warning in warnings))
+		with tempfile.TemporaryDirectory() as directory:
+			p = Path(directory)
+			runner = p / 'runner'
+			subprocess.run(['cc', '-std=c11', '-I', str(root / 'src'), str(root / 'tests/whizlang/codegen_runner.c'), str(root / 'src/core/gamate.c'), str(root / 'src/core/cpu.c'), str(root / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			(p / 'cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for optimize in (True, False):
+				(p / 'program.s').write_text(generate(tree, optimize_assembly_output=optimize))
+				subprocess.run(['ca65', str(p / 'program.s'), '-o', str(p / 'program.o')], check=True)
+				subprocess.run(['ld65', '-C', str(p / 'cfg'), str(p / 'program.o'), '-o', str(p / 'rom')], check=True)
+				result = subprocess.run([str(runner), str(p / 'rom'), '0'], capture_output=True, text=True, check=True)
+				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()], [0x35, 0x55, 0x06, 1, 0xff, 0x42, 1])
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_constant_conversions_on_cpu(self):

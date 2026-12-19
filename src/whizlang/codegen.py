@@ -185,7 +185,7 @@ class Generator:
 			if isinstance(value, dict):
 				bcd_comparison = value.get('kind') == 'binary' and value.get('operator') in ('==', '!=', '<>', '<', '>', '<=', '>=') and any(operand.get('inferred_type') in ('bcd24', 'bcd_literal') for operand in (value.get('left', {}), value.get('right', {})))
 				bcd_range = value.get('kind') == 'for' and value.get('iterator_type') == 'bcd24'
-				return value.get('kind') == 'update' or (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or (value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%')) or bcd_comparison or bcd_range or any(needs_arithmetic(v) for v in value.values())
+				return value.get('kind') == 'update' or value.get('bcd_runtime_conversion', False) or (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or (value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%')) or bcd_comparison or bcd_range or any(needs_arithmetic(v) for v in value.values())
 			if isinstance(value, list): return any(needs_arithmetic(v) for v in value)
 			return False
 		self.arithmetic = None
@@ -547,6 +547,19 @@ class Generator:
 			result = self.bcd_constant_conversion(node)
 			self.emit(f'\tlda #${result & 0xff:02X}', f'\tldx #${(result >> 8) & 0xff:02X}')
 			if target == 'bcd24': self.emit(f'\tldy #${(result >> 16) & 0xff:02X}')
+			return
+		if node.get('bcd_runtime_conversion'):
+			if source == 'bcd24':
+				self.bcd_load_registers(value)
+				return
+			self.convert_value({'value': value, 'target_type': 'u16'})
+			binary, result = self.arithmetic, self.arithmetic + 4
+			self.emit(f'\tsta ${binary:04X}', f'\tstx ${binary + 1:04X}', '\tlda #$00',
+				f'\tsta ${result:04X}', f'\tsta ${result + 1:04X}', f'\tsta ${result + 2:04X}', '\tldx #$10')
+			loop = self.label('convert_binary_to_bcd')
+			self.emit(loop + ':', f'\tasl ${binary:04X}', f'\trol ${binary + 1:04X}', '\tsed')
+			for i in range(3): self.emit(f'\tlda ${result + i:04X}', f'\tadc ${result + i:04X}', f'\tsta ${result + i:04X}')
+			self.emit('\tcld', '\tdex', f'\tbne {loop}', f'\tlda ${result:04X}', f'\tldx ${result + 1:04X}', f'\tldy ${result + 2:04X}')
 			return
 		wide = source in ('u16', 's16', 'p16')
 		if wide: self.load_word(value, source)
@@ -1096,7 +1109,7 @@ class Generator:
 
 	def bcd_load_registers(self, value):
 		"""Load bcd24 into A (low), X (middle), and Y (high)."""
-		if value.get('bcd_constant_conversion'):
+		if value.get('bcd_constant_conversion') or value.get('bcd_runtime_conversion'):
 			self.convert_value(value)
 			return
 		if value.get('kind') == 'call':

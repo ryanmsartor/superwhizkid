@@ -144,10 +144,14 @@ class TypeChecker:
 					self.fail(node, 'conversion requires primitive types')
 				if source in ('c8', 'f8') or target in ('c8', 'f8'):
 					self.fail(node, f'cannot convert {source} to {target}')
-				if value['kind'] != 'name' or not self.symbols[value['symbol']].get('constant'):
-					self.fail(node, 'bcd24 conversions currently require a named constant')
+				if value['kind'] != 'name' and not (value['kind'] == 'index' and (value.get('access') == 'field' or value['base'].get('inferred_type') in ('arr', 'str', 'f8', 'bitmap'))):
+					self.fail(node, 'conversion operand must be a variable, constant, collection element, or bitfield member')
+				constant = value['kind'] == 'name' and self.symbols[value['symbol']].get('constant')
+				if not constant and source == 'bcd24' and target != 'bcd24':
+					self.fail(node, 'conversions from a runtime bcd24 value are not supported yet')
 				if source == target: self.warn(node, f'conversion from {source} to the same type')
-				node['bcd_constant_conversion'] = True
+				if constant: node['bcd_constant_conversion'] = True
+				else: node['bcd_runtime_conversion'] = True
 				node['inferred_type'] = target
 				return (target, None)
 			if target not in NUMERIC or source not in NUMERIC: self.fail(node, 'conversion requires primitive types')
