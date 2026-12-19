@@ -257,6 +257,19 @@ class Generator:
 		self.graphics_bank_selectors[symbol] = selector
 		return selector
 
+	def bank_graphic_access(self, node):
+		image = node['base']
+		if image['kind'] == 'name':
+			return self.bank_constant_graphic(self.symbols[image['symbol']], node)
+		collection = self.symbols[image['base']['symbol']]
+		_, items = self.constant_collection_value(collection, node)
+		if not items or items['kind'] != 'list': self.fail(node, 'graphics bank requires a constant array initializer')
+		index = self.literal(image['index'])
+		if not 0 <= index < len(items['items']): self.fail(node, 'graphics bank array index is out of bounds')
+		decl = {'symbol': collection['symbol'] + ':bank:' + str(index),
+			'type': collection['element_type'], 'constant': True, 'value': items['items'][index]}
+		return self.bank_constant_graphic(decl, node)
+
 	def check_graphics_layouts(self, consumers):
 		"""Check concrete mutable sprites after propagating consumer layouts."""
 		uses = graphics_layout_uses(self.tree, consumers)
@@ -501,8 +514,7 @@ class Generator:
 			elif byte == 2: self.emit('\ttya')
 		elif kind == 'index':
 			if node.get('access') in ('selector', 'plane_zero', 'plane_one'):
-				decl = self.symbols[node['base']['symbol']]
-				selector = self.bank_constant_graphic(decl, node)
+				selector = self.bank_graphic_access(node)
 				if node['access'] == 'selector':
 					self.emit(f'\tlda #${selector:02X}' if byte == 0 else '\tlda #$00')
 				else:
@@ -1556,7 +1568,7 @@ class Generator:
 				return constant_conversion(raw, value['value']['inferred_type'], canonical(value['target_type']))
 			if kind == 'literal': return self.literal(value)
 			if kind == 'index' and value.get('access') == 'selector':
-				return self.bank_constant_graphic(self.symbols[value['base']['symbol']], value)
+				return self.bank_graphic_access(value)
 			if kind == 'name':
 				other = self.symbols[value['symbol']]
 				if not other.get('constant'): self.fail(node, 'constant expression requires constant values')
@@ -1752,7 +1764,7 @@ class Generator:
 			self.call(value)
 			return
 		if value['kind'] == 'index' and value.get('access') in ('plane_zero', 'plane_one'):
-			self.bank_constant_graphic(self.symbols[value['base']['symbol']], value)
+			self.bank_graphic_access(value)
 			label = 'wl_graphics_plane_' + ('0' if value['access'] == 'plane_zero' else '1')
 			self.emit(f'\tlda #<{label}', f'\tldx #>{label}')
 			return

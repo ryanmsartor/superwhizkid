@@ -381,9 +381,11 @@ describe a background map:
 const arr u8 map_cells = [grass[sel], wall[sel], grass[sel]]
 ```
 
-These accessors are read-only and currently support named constants only. An F015 use or an
+These accessors are read-only and currently support named constants and literal-indexed elements
+of constant tile or sprite arrays. An F015 use or an
 explicit address of the image may also retain its normal image layout. Mutable graphics,
-graphics passed through parameters, and array elements cannot yet be banked by these accessors.
+graphics passed through parameters, and dynamically indexed elements cannot yet be banked by
+these accessors.
 
 ## `str` Type
 

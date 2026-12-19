@@ -358,9 +358,13 @@ class TypeChecker:
 			base = self.expr(node['base'])
 			index = node['index']
 			if node.get('access') in ('selector', 'plane_zero', 'plane_one'):
-				if base[0] not in ('tile', 'sprite') or node['base']['kind'] != 'name':
-					self.fail(node, 'graphics bank access requires a named tile or sprite')
-				decl = self.symbols[node['base']['symbol']]
+				image = node['base']
+				if image['kind'] == 'index' and image['base']['kind'] == 'name' and image.get('access') is None:
+					if image['index']['kind'] != 'literal': self.fail(node, 'graphics bank array index must be a literal')
+					decl = self.symbols[image['base']['symbol']]
+				elif image['kind'] == 'name': decl = self.symbols[image['symbol']]
+				else: self.fail(node, 'graphics bank access requires a named image or constant array element')
+				if base[0] not in ('tile', 'sprite'): self.fail(node, 'graphics bank access requires a tile or sprite')
 				if not decl.get('constant'): self.fail(node, 'graphics bank access currently requires a constant')
 				result = ('u8' if node['access'] == 'selector' else 'u16', None)
 			elif node.get('access') in ('width', 'height'):

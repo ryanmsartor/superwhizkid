@@ -10,6 +10,31 @@ from src.whizlang.semantic import SemanticError
 
 
 class GraphicsBankTests(unittest.TestCase):
+	def test_constant_array_elements_can_be_banked(self):
+		rows = ' '.join(['11111111'] * 8)
+		source = f'''const tile icon = [{rows}]
+const arr tile icons = [icon icon]
+const arr u8 mapdata = [icons[1][sel] icons[0][sel] icons[1][sel]]
+u8 value = mapdata[1]
+u16 basezero = icons[0][p0]
+asm(
+ lda value
+ lda basezero
+)
+'''
+		tree, _ = analyze(source)
+		assembly = generate(tree, optimize_assembly_output=False)
+		self.assertIn('\t.byte $03, $00, $01, $00', assembly)
+		self.assertIn('lda #<wl_graphics_plane_0', assembly)
+
+	def test_bank_array_index_must_be_constant_and_in_bounds(self):
+		rows = ' '.join(['11111111'] * 8)
+		prefix = f'const tile icon = [{rows}]\nconst arr tile icons = [icon]\n'
+		with self.assertRaisesRegex(SemanticError, 'index must be a literal'):
+			analyze(prefix + 'u8 i = 0\nu8 result = icons[i][sel]\n')
+		tree, _ = analyze(prefix + 'u8 result = icons[1][sel]\nasm(\n lda result\n)\n')
+		with self.assertRaisesRegex(CodegenError, 'index is out of bounds'):
+			generate(tree)
 	def test_selectors_are_constant_expressions_for_map_arrays(self):
 		rows = ' '.join(['11111111'] * 8)
 		source = f'''const tile first = [{rows}]
