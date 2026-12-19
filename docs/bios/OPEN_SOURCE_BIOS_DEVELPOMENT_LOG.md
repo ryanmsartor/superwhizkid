@@ -3440,7 +3440,7 @@ This is the evidence against arbitrary garbage, not evidence that entry VRAM nev
   writer; `$F015` two-plane rectangle copy; `$F018` tile-row blitter; `$F01B` plane-0 row-run
   stream service; `$F01E` two-plane tile-literal stream service; `$F021` plane-0
   row-literal stream service; `$F024` strided RAM initializer; `$F02A`
-  rectangle fill; `$F02D` plane-1 fill; `$F030` pseudorandom service; and `$F033` packed-BCD formatter.
+  rectangle fill; `$F02D` plane-1 fill; `$F030` pseudorandom service; and `$F033` packed-nibble formatter.
   `$F027` remains caller-dependent.
 - Used for: the replacement-ABI contracts, the 1,000-frame sweep default, and the conclusion that
   replacement firmware needs resident service and interrupt code, not just an entry-state jump.
@@ -4214,9 +4214,10 @@ Bricks, Famous 7, Fist of Thunder, Magic Jigsaw, Marauder, Mars Voyage, Money Ma
 Myth of Asamia, Nightmare of Santa Claus, Pipemania, Tornado, and Treasure Hunter. This corrects the
 earlier description of Tornado as the only observed caller.
 
-The candidate uninterrupted formatter model below extends the valid packed-BCD interface to
-synthetic invalid nibbles and a special Y input. Let the six nibbles of A, X, Y, in high-to-low
-order, be `d[0]` through `d[5]`.
+The uninterrupted formatter model covers all nibble values and a special Y input. Decimal digits
+are one use; `$A-$F` are also accepted and produce selectors `$3A-$3F`. These correspond to `A-F`
+in the WhizLang default font, though the displayed glyphs depend on the cartridge's font. Let the
+six nibbles of A, X, Y, in high-to-low order, be `d[0]` through `d[5]`.
 
 1. If input Y is `$FF`, set the last two characters to spaces and consider only `d[0..3]`.
    Otherwise consider all six nibbles.
@@ -4227,7 +4228,7 @@ order, be `d[0]` through `d[5]`.
 
 | Property | Uninterrupted model |
 | --- | --- |
-| Output | `$06` at `$0A1`, followed by the six characters at `$0A2-$0A7`. Invalid nibbles `$A-$F` yield `$3A-$3F`, except that Y=`$FF` produces two trailing spaces. |
+| Output | `$06` at `$0A1`, followed by the six selectors at `$0A2-$0A7`. Nibbles `$A-$F` yield `$3A-$3F`, except that Y=`$FF` produces two trailing spaces. |
 | Return | A=`$06`; X and S are preserved; Y=`first`. For Y=`$FF` and A=X=`$00`, `first` is 4 and all six characters are spaces. |
 | Status | N and Z clear. C clears only for Y=`$FF` and A=X=`$00`; otherwise C sets. B, I, D, and V are preserved, and bit 5 is set. |
 | Timing | For Y other than `$FF`, `222 + 44 * first` master clocks when `first < 5`, or 422 when `first = 5`. For Y=`$FF`, `190 + 44 * first` clocks. |

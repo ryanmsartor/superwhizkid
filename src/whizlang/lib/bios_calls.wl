@@ -250,21 +250,22 @@ endfunc
 ; F027
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F02A, F02D
+; F02A, F02D - fill_area() & clear_fixed_window()
 
 const u16 RECT_FILL_WIDTH_ADDR  = $01C
 const u16 RECT_FILL_HEIGHT_ADDR = $01D
 
 ; width is rounded down to the nearest multiple of 8
-; height or width of 0 actually = 256 pixels
+; width of zero actually = 256 COLUMNS, not pixels
+; height of 0 actually = 256 pixels
 
-func void rectangle_fill( f8 pattern,
-                          b8 plane,
-                          u8 start_x,
-                          u8 start_y, 
-                          u8 width, 
-                          u8 height
-                        ):
+func void fill_area( f8 pattern,
+                     b8 plane,
+                     u8 start_x,
+                     u8 start_y, 
+                     u8 width, 
+                     u8 height
+                    ):
     asm(
         lda width
         sta RECT_FILL_WIDTH_ADDR
@@ -285,6 +286,10 @@ func void rectangle_fill( f8 pattern,
     )
 endfunc
 
+func void clear_fixed_window():
+    fill_area( $00, $00, 0, 208, 160, 16 )
+    fill_area( $00, $01, 0, 208, 160, 16 )
+endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; F030 - pseudorandom number generator
@@ -333,6 +338,21 @@ func u16 get_pseudorandom_word():
 endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F033
+; F033 _format_score_for_display()
+
+
+; This BIOS call outputs a 6-digit string with descriptor
+; at RAM address $0A1, ready for consumption by $F012.
+; Pass $FF for score_lo for 4 digit scores with spaces at
+; the end. Leading zeroes are suppressed with spaces.
+
+func void _format_score_for_display( u8 score_hi, u8 score_mid, u8 score_lo):
+    asm(
+        lda score_hi
+        ldx score_mid
+        ldy score_lo
+        jsr $F033
+    )
+endfunc
 
 

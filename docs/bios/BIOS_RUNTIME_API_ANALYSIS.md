@@ -98,6 +98,10 @@ each audit.
 The labels describe measured effects rather than original firmware names. A replacement should
 implement the linked contract, not infer behavior from the short label alone.
 
+`$F033` formats all nibble values, not only packed decimal: `$A-$F` become selectors `$3A-$3F`
+(the default WhizLang font's `A-F`). It suppresses leading zeroes with `$20` selectors, and Y=`$FF`
+is a special request for two trailing spaces, so it is not a general zero-padded hexadecimal formatter.
+
 ## `$F024` initialized addresses
 
 With decimal mode clear, `$F024` sets these 32 physical RAM bytes to `$FF`:
