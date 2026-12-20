@@ -30,17 +30,20 @@ class GraphicsBankTests(unittest.TestCase):
 			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
 				str(ROOT / 'tests/whizlang/compositor_runner.c'), str(ROOT / 'src/core/gamate.c'),
 				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
-			for assignment in (False, True):
-				data = initial if assignment else replacement
+			for assignment in ('none', 'parameter', 'returned'):
+				data = initial if assignment != 'none' else replacement
+				maker = 'func sprite make_sprite():\n return replacement\nendfunc\n' if assignment == 'returned' else ''
+				source_value = 'make_sprite()' if assignment == 'returned' else 'replacement'
 				update = f'''const sprite replacement = [{replacement}]
+{maker}
 func void update(sprite graphic):
- graphic = replacement
+ graphic = {source_value}
 endfunc
 func void update_forward(sprite graphic):
  update(graphic)
 endfunc
 update_forward(image)
-''' if assignment else ''
+''' if assignment != 'none' else ''
 				source = f'''import bios_calls
 sprite image = [{data}]
 {update}image = image
@@ -48,6 +51,7 @@ func void configure(sprite graphic):
  u8 selected = graphic[sel]
  set_compositor_bases(graphic[p0], graphic[p1])
  asm(
+  jsr $F030
   lda #$10
   sta $021
   sta $022
@@ -83,6 +87,24 @@ asm(
 		tree, _ = analyze(source)
 		with self.assertRaisesRegex(CodegenError, 'known, non-aliasing memory access'):
 			generate(tree)
+
+	def test_writable_sprite_allows_fixed_input_bios_services(self):
+		rows = ' '.join(['................'] * 16)
+		for service in ('$F000', '$F003', '$F006', '$F009', '$F00C', '$F00F',
+			'$F024', '$F027', '$F02A', '$F02D', '$F030', '$F033'):
+			source = f'sprite image = [{rows}]\nu8 selected = image[sel]\nasm(\n lda selected\n jsr {service}\n)\n'
+			with self.subTest(service=service):
+				tree, _ = analyze(source)
+				self.assertIn(f'jsr {service}', generate(tree, optimize_assembly_output=False))
+
+	def test_writable_sprite_rejects_unchecked_pointer_services(self):
+		rows = ' '.join(['................'] * 16)
+		for service in ('$F012', '$F015', '$F018', '$F01E'):
+			source = f'sprite image = [{rows}]\nu8 selected = image[sel]\nasm(\n lda selected\n jsr {service}\n)\n'
+			with self.subTest(service=service):
+				tree, _ = analyze(source)
+				with self.assertRaisesRegex(CodegenError, 'known, non-aliasing memory access'):
+					generate(tree)
 	def test_writable_tile_reuses_its_ram_as_its_own_bank(self):
 		rows = ' '.join(['11111111'] * 8)
 		source = f'''tile image = [{rows}]

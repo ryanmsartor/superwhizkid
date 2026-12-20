@@ -29,7 +29,10 @@ def assembly_allows_bank_only(tree, allow_compositor=False):
 	collect(tree)
 	memory_ops = set('adc and asl bit cmp cpx cpy dec eor inc lda ldx ldy lsr ora rol ror sbc sta stx sty'.split())
 	safe_bios_calls = {'$f003', '$f006', '$f009'}
-	if allow_compositor: safe_bios_calls |= {'$f024', '$f027'}
+	if allow_compositor:
+		# These services do not use caller-supplied pointers to RAM graphics.
+		safe_bios_calls |= {'$f000', '$f00c', '$f00f', '$f024', '$f027',
+			'$f02a', '$f02d', '$f030', '$f033'}
 
 	def safe_address(address):
 		if not 0 <= address <= 0xffff: return False
