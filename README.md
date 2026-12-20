@@ -1,11 +1,11 @@
 # superwhizkid
 
-superwhizkid is an accuracy-focused emulator for the Bit Corporation Gamate handheld with
-additional quality of life and presentation options. This repo provides a standalone emulation
-library in C, a libretro core, and headless probing and validation tools.
+superwhizkid is an accuracy-first emulator for the Bit Corporation Gamate handheld, with
+additional quality of life and presentation options. This repo provides a standalone emulator and debugger, a libretro core,
+headless probing and validation tools, and a high level language for authoring homebrew.
 
 The emulator includes cartridge protection and banking, progressive four-shade LCD refresh,
-stereo AY-compatible audio, controller input, save states, and two-player Gamate link-cable play
+stereo AY-3-8910 audio, controller input, save states, and two-player Gamate link-cable play
 through the libretro Netpacket interface. Its NMOS 6502-compatible CPU has been validated with
 focused tests and the Klaus Dormann functional test. Hardware research, comparison sources, and 
 known uncertainties are recorded in [`docs/SOURCES.md`](docs/SOURCES.md).
@@ -13,8 +13,9 @@ known uncertainties are recorded in [`docs/SOURCES.md`](docs/SOURCES.md).
 ## Libretro Core
 
 Gamate emulation can use `gamate_bios_umc.bin` or `gamate_bios_bit.bin` from the frontend's system
-directory. The independently authored SWK BIOS is embedded in the core as a fallback and can be
-selected directly. It remains experimental and has broad compatibility across the library.
+directory. The independently authored SWK replacement BIOS is embedded in the core as a fallback
+and can be selected directly. It has broad tested cartridge compatibility; timing, full playthrough,
+and link behavior have not been established for every case.
 The core accepts `.bin` and `.gam` cartridges directly, or a `.zip` archive containing one of them.
 No commercial BIOS or game images are included with superwhizkid.
 
@@ -180,7 +181,7 @@ Browser navigation follows the remapped directions, A, and B. Remappings are sav
 
 ## Research and Development
 
-In addition to building the most accurate and enjoyable Gamate emulator around, this project also
+In addition to building the best dang Gamate emulator around, this project also
 focuses on targeted research on understanding the Gamate hardware and software.
 
 Current research revolves around implementing an open-source, clean room boot firmware replacement

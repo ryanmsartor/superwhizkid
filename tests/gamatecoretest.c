@@ -1445,6 +1445,7 @@ int main(int argc, char** argv) {
 	unsigned messagesBeforeSwk = messageCount;
 	assert(p_retro_load_game(&game));
 	assert(messageCount == messagesBeforeSwk + 1 && strstr(lastMessage, "embedded SWK"));
+	assert(!strstr(lastMessage, "experimental"));
 	/* A valid external SWK test image is present, but the core must ignore it. */
 	biosOption = "bit";
 	optionUpdate = true;

@@ -65,8 +65,8 @@ a compatibility policy that establishes a known silent entry state without assum
 power-on contents. It is not intended to reproduce authentic boot bus activity. Exact oscillator,
 noise, envelope, and output-sample phase remains a separate boot-timing concern, and differing phase
 can change diagnostic audio hashes even while the register state and cartridge sound program agree.
-Current audio-phase validation remains open; compare continuous, sample-aligned streams as well as
-frame hashes because instruction-boundary overshoot can split identical samples across frames.
+Post-entry continuous, sample-aligned comparisons are reported below. Boot audio and broader
+gameplay remain open; instruction-boundary overshoot can split identical samples across frames.
 
 ## Revision-dependent phase
 
@@ -101,7 +101,7 @@ entry contract supports `$6020` as the stop condition, not replacing execution w
 
 ### Independently authored replacement firmware
 
-The experimental resident firmware implements documented protection, header/checksum validation,
+The independently authored resident firmware implements documented protection, header/checksum validation,
 entry state, callbacks and runtime services from behavioral requirements, not authentic instruction
 sequences. The implementation and validation tables below define its supported scope.
 
@@ -134,9 +134,11 @@ boundary. Options include a small clean-room resident firmware or explicit high-
 interception. A resident replacement is easier to reason about with ordinary 6502 execution and less
 likely to create special CPU paths.
 
-## Experimental replacement implementation
+## Replacement implementation
 
-The independent SWK firmware is a 4 KiB resident experiment, not a drop-in BIOS replacement.
+The independent SWK firmware is a 4 KiB resident replacement BIOS with broad tested cartridge
+compatibility. Exact timing, complete gameplay, and live link compatibility are not established
+for every case.
 It targets the 18 observed service slots, preserving ordinary cartridge-facing ABI behavior rather
 than authentic instruction sequences or assets. The libretro core embeds this firmware: explicit
 SWK priority always selects the embedded image, and UMC/Bit selection falls back to it only after
@@ -188,7 +190,7 @@ record the gains, regressions, and scope.
 Modern and legacy core options use UMC priority as the default. UMC priority tries UMC, Bit, then
 SWK; Bit priority tries Bit, UMC, then SWK; SWK priority tries SWK, UMC, then Bit. Invalid values
 fall back to UMC priority. Reset retains the BIOS loaded with the content. Loading SWK displays an
-experimental-firmware notice and unsupported prototype service/NMI traps remain firmware halts
+replacement-BIOS notice and unsupported service/NMI traps remain firmware halts
 rather than frontend notifications.
 
 For unattended three-BIOS comparisons:
@@ -243,7 +245,7 @@ stay under temporary local storage.
 | `$F01B` row stream | Exact tested | Brick Blaster LCD timestamps, duration, ports, registers and peripherals match; 1,200 synthetic cases pass |
 | `$F01E` two-pass tile stream | Exact tested duration; partial live event phase | Address and data writes match UMC in the Insect War frame-502 replay. Tested matrices and callback cases retain A/X/Y/V/D/I. N/Z/C and final `$000-$003`/`$018-$01B` remain relaxed. Control and general live event timing remain partial |
 | `$F021` literal row stream | Exact tested duration; IRQ phase partial | 320 synthetic streams and 27 authentic-entry calls per BIOS match UMC/Bit duration and checked output; callback and general IRQ contexts remain open |
-| `$F024` record initialization | Exact controlled | 824 clocks and 32 `$FF` writes in D-clear synthetic calls; D-set/interrupt spans remain open |
+| `$F024` record initialization | Exact in tested D-clear cases | 6,144 synthetic D-clear cases match UMC including selected IRQ and callback conditions; D-set cases differ |
 | `$F027` compositor | Exact duration for measured ordinary masked calls; partial event/IRQ phase | Large background redraw matches UMC selector capture and writes tile rows at the measured 32-clock cadence before source page crossings. Tile starts differ by up to 86 clocks in the tested redraws. Large-object reads retain the 52-clock cadence and 32 clocks per selector group on each plane. The first large-object output write matches UMC in 896 masked cases. Column transitions still differ |
 | `$F02A` plane-0 fill | Exact controlled duration; IRQ phase partial | `126 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 202/350/19,582/4,792; address/data write phase matches the measured Dinosaur Park call |
 | `$F02D` plane-1 fill | Exact controlled duration; IRQ phase partial | `120 + 58*c + 18*c*r`; 1×1/2×3/256×1/1×256 examples 196/344/19,576/4,786; address/data write phase matches the measured Dinosaur Park call |
@@ -263,13 +265,13 @@ stay under temporary local storage.
 | Save/reset/UART lifecycle | Cleared emulator scope | Exact-size loads, failed-load immutability, reset clearing and paused `$6023` callback resume pass |
 | Decimal/aliased sources | Open | D-set behavior and mutable I/O, scratch and stack aliases remain outside ordinary contracts |
 | Startup presentation | Partial | Independently authored mark during boot and at entry; interactive validation and broad gameplay remain open |
-| Startup boot timing/audio | Partial | Synthetic entry timing matches UMC; continuous, sample-aligned audio comparison against UMC remains open |
+| Startup boot timing/audio | Partial | Synthetic entry timing matches UMC; post-entry continuous audio is compared below, but boot audio remains open |
 | Broad cartridge comparison | Complete for current scripted scope | All 62 cartridges completed the current 1,000-frame controller-cycle comparison; the tables below report LCD, VRAM, audio and controller-read results. Longer gameplay is not covered |
 | Complete gameplay/link | Open | No complete playthrough or live link/network validation |
 
 ### UMC versus SWK: current 62-cartridge input comparison
 
-This comparison uses the current experimental SWK firmware image with SHA-256
+This comparison uses the current SWK firmware image with SHA-256
 `6a5fcbe110c63450127e01380e79621662e0560f7d92d67b409ba3fe11624d69` and the same emulator core
 for both BIOSes. The table was refreshed after the layout-size trials; the restored firmware
 retains the previously reported aggregate totals.
@@ -470,7 +472,7 @@ Incantational Couple has an earlier continuous waveform difference at frame 217,
 Nightmare of Santa Claus first reports a different audio buffer at frame 780, previously 953,
 while all 788,716 continuous stereo samples still match UMC.
 
-To regenerate both tables with the current source, build the experimental firmware and comparison
+To regenerate both tables with the current source, build the replacement firmware and comparison
 tool, then run the corpus driver. The directory must contain `gamate_bios_umc.bin` and the
 cartridges; the driver prints Markdown to standard output and progress to standard error.
 
@@ -485,6 +487,32 @@ The driver compares all `.bin` cartridges in the directory and excludes BIOS ima
 an error if a cartridge fails or its display name would duplicate a row. It emits numerical
 summaries only; generate reports in temporary storage.
 
+### Continuous post-entry audio comparison
+
+At 48 kHz, 62 cartridges were compared against UMC for 2,000 post-entry frames each under
+both no input and the standard controller-cycle schedule. The latter's scripted inputs end at
+frame 851. Samples are aligned as continuous stereo streams, independent of frame buffer splits.
+The current SWK firmware SHA-256 is
+`6a5fcbe110c63450127e01380e79621662e0560f7d92d67b409ba3fe11624d69`.
+
+| Input | Cases | Stereo samples compared | Different samples | Cases with no differences | Unequal frame buffers |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| None | 62 | 97,840,278 | 39,799,249 | 17 | 52,489 |
+| Controller cycle | 62 | 97,840,278 | 32,923,818 | 16 | 43,783 |
+
+All streams ended with no unmatched trailing samples. Of the matching cases, 16 in each
+schedule contained nonzero audio. Some matching streams had unequal frame buffers: six without
+input and five with controller input. Sample differences can include phase differences and are
+not a count of audible defects. These tests exclude boot audio, complete playthroughs, live link,
+and physical hardware. See the [development log](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#continuous-audio-and-f024-boundary-campaigns) for the synthetic `$F024` results and method.
+
+To reproduce the continuous campaign after building `gamatebioscompare` and the replacement BIOS:
+
+```sh
+python3 tools/gamate-bios-audio-sweep.py path/to/cartridges build-bios/gamate_bios_swk.bin \
+  --comparator build-bios/gamatebioscompare --frames 2000 --jobs 4 > path/to/temporary/bios-audio.md
+```
+
 ## Current gaps and next work
 
 The 62-cartridge comparison shows the current output differences. Prioritize timing work when a
@@ -494,6 +522,7 @@ in the [runtime API](BIOS_RUNTIME_API_ANALYSIS.md); experiment history is in the
 
 | Area | Current gap | Next work |
 | --- | --- | --- |
+| `$F024` decimal mode | All 6,144 tested D-set calls differ from UMC in record contents, registers and duration; D-clear cases match in the tested matrix. | Investigate D-set callers and decide whether to reproduce this behavior, then validate any firmware change against the full corpus. |
 | `$F027` output timing | The first large-object write now matches UMC at the same entry phase. Galaxy Invaders first differs again at LCD frame 32 instead of 22. Magic Jigsaw next differs in VRAM at frame 19 after its earlier call-entry offset is cleared. Incantational Couple first differs in continuous audio at frame 217 instead of 220. | Trace IRQ phase in the calls leading to the Magic Jigsaw and Incantational Couple differences. Match the remaining column transition timings. [First-write evidence](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#matching-the-first-large-object-write) |
 | Tough Guy audio sync | The first audio difference moves from frame 372 to 208 after redraw retiming. | Trace the service and IRQ phase preceding the audible difference. |
 | Box Forum audio and frame sync | Frame 67 differs at eight pixels. A four-clock IRQ acceptance delay in the preceding `$F027` moves the next call entry 20 clocks later. Within that call, object record 0 writes plane-0 VRAM `$03D0` two clocks later again, crossing the row-30 latch. The first audio difference is frame 123. | A temporary writer and control schedule clears frame 67 and delays Box Forum's first continuous audio difference to frame 194. Trace the IRQ phase before the call returning in frame 172 and the later sound update in frame 190. [Write schedule and live replays](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#matching-the-large-object-lcd-write-schedule) |
@@ -503,11 +532,11 @@ in the [runtime API](BIOS_RUNTIME_API_ANALYSIS.md); experiment history is in the
 | Bomb Blaster frame-550 LCD phase | With entry display and `$F000` controlled, both dumps match LCD output through frame 549 and differ at frame 550. All 37 frame-550 `$F015` calls have matching order, duration, and IRQ counts; SWK enters them 16 clocks earlier, and neither BIOS calls `$F027` in that frame. The first IRQ-phase difference occurs in frame-7 `$F021`; IRQ-spanning `$F012` calls then move SWK's phase to 12 clocks ahead, and the frame-10 `$F003` wait returns 16 clocks early. A trial aligned the first `$F021` IRQ but added two clocks to the call and lost 19 controlled LCD, 25 VRAM, and 2,614 audio matches corpus-wide. | Trace the IRQ-spanning `$F012` boundaries and `$F003` poll/exit path; for `$F021`, seek a cycle-neutral boundary shift and verify the complete service duration before another corpus sweep. Then connect the upstream lead to the first differing frame-550 pixel/write. [Frame-550 upstream phase trace and `$F021` trial](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-frame-550-service-inventory) [Earlier glyph sampling evidence](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-frame-9-glyph-write-phase) |
 | Service interrupt phase | `$F015`, `$F018`, `$F027`, and `$F00F` have measured IRQ-boundary or live-event residuals outside their exact tested cases. | Extend representative caller, source-wrap, IRQ, and callback cases where output depends on the boundary; do not infer success from isolated IRQ matches alone. |
 | Callback and alias behavior | Arbitrary callback mutation, nested IRQ/NMI, D-set paths, and mutable I/O/stack aliases are not fully specified. | Add caller-shaped probes for demonstrated cases and document the supported boundary in each service contract. |
-| Startup display and audio | The independent mark is implemented, but interactive presentation and continuous sample-aligned UMC audio comparison remain incomplete. | Validate startup and gameplay interactively; compare continuous audio after the current artwork and timing changes. |
+| Startup display and audio | The independent mark is implemented; the continuous comparison starts at cartridge entry and does not cover boot audio or complete gameplay. | Validate startup and representative gameplay interactively, including audio during boot. |
 | Gameplay and link | The 1,000-frame scripted comparison does not establish complete playthrough or live link behavior. | Extend representative gameplay, NMI/link, and long-run coverage before claiming drop-in equivalence. |
 
-Authentic BIOS support remains the default until the open service, presentation, and gameplay gaps
-are closed; SWK remains experimental rather than drop-in equivalent.
+Authentic BIOS priority remains the default. SWK is available as a replacement BIOS; the open
+service timing, presentation, and gameplay gaps above define the limits of the current evidence.
 
 ## Entry-memory policy
 

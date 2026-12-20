@@ -730,7 +730,7 @@ static void readBios(uint8_t* out) {
 	for (size_t i = 0; i < count; i++) {
 		if (order[i] == SWK_BIOS_SOURCE_SWK) {
 			memcpy(out, embeddedSwkBios, GAMATE_BIOS_SIZE);
-			message("superwhizkid: using embedded SWK replacement BIOS (experimental)");
+			message("superwhizkid: using embedded SWK replacement BIOS");
 			return;
 		}
 		const char* name = order[i] == SWK_BIOS_SOURCE_UMC ?

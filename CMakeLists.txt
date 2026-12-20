@@ -190,6 +190,9 @@ target_link_libraries(gamatebiosprobe superwhizkid_diagnostics)
 add_executable(gamatebioscompare tests/gamatebioscompare.c)
 target_link_libraries(gamatebioscompare superwhizkid_diagnostics)
 
+add_executable(gamatebiosf024matrix tests/gamatebiosf024matrix.c)
+target_link_libraries(gamatebiosf024matrix superwhizkid_diagnostics)
+
 add_executable(gamatebioscomparetest tests/gamatebioscomparetest.c)
 target_link_libraries(gamatebioscomparetest superwhizkid_diagnostics)
 target_compile_options(gamatebioscomparetest PRIVATE -UNDEBUG)
@@ -254,6 +257,9 @@ if(SUPERWHIZKID_REPLACEMENT_BIOS)
 		BYPRODUCTS "${REPLACEMENT_BIOS_OBJECT}"
 		VERBATIM)
 	add_custom_target(gamate-replacement-bios DEPENDS "${REPLACEMENT_BIOS}")
+	add_dependencies(gamatebiosf024matrix gamate-replacement-bios)
+	add_test(NAME gamate-bios-f024-matrix-self
+		COMMAND gamatebiosf024matrix "${REPLACEMENT_BIOS}" "${REPLACEMENT_BIOS}")
 	add_executable(gamatebiosprototypetest tests/gamatebiosprototypetest.c)
 	target_link_libraries(gamatebiosprototypetest superwhizkid_diagnostics)
 	target_compile_options(gamatebiosprototypetest PRIVATE -UNDEBUG)

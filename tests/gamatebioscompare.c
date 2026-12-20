@@ -122,6 +122,70 @@ struct AudioMetrics {
 	unsigned differenceRun, longestDifference, longestDifferenceStart;
 };
 
+/* Keep only unmatched tails so frame-sized buffer boundaries cannot create false differences. */
+struct AudioStreamQueue {
+	int16_t* samples;
+	size_t count, capacity;
+};
+
+struct AudioStreamMetrics {
+	struct AudioStreamQueue pending[2];
+	uint64_t compared, different, firstDifferent, nonzero[2];
+	unsigned firstDifferentFrame, unequalBuffers, maxChannelDelta;
+};
+
+static bool appendAudio(struct AudioStreamQueue* queue, const int16_t* samples, size_t count) {
+	if (count > SIZE_MAX - queue->count || queue->count + count > SIZE_MAX / (2 * sizeof(*samples)))
+		return false;
+	size_t required = queue->count + count;
+	if (required > queue->capacity) {
+		int16_t* replacement = realloc(queue->samples, required * 2 * sizeof(*samples));
+		if (!replacement) return false;
+		queue->samples = replacement;
+		queue->capacity = required;
+	}
+	if (count) memcpy(queue->samples + queue->count * 2, samples, count * 2 * sizeof(*samples));
+	queue->count = required;
+	return true;
+}
+
+static bool recordAudioStream(struct AudioStreamMetrics* m, const struct Gamate* a,
+		const struct Gamate* b, unsigned frame) {
+	const struct Gamate* machines[2] = { a, b };
+	for (unsigned i = 0; i < 2; i++)
+		for (size_t j = 0; j < machines[i]->audioCount; j++)
+			m->nonzero[i] += machines[i]->audioOut[j * 2] != 0 || machines[i]->audioOut[j * 2 + 1] != 0;
+	if (a->audioCount != b->audioCount ||
+			(a->audioCount && memcmp(a->audioOut, b->audioOut, a->audioCount * 2 * sizeof(*a->audioOut))))
+		m->unequalBuffers++;
+	if (!appendAudio(&m->pending[0], a->audioOut, a->audioCount) ||
+			!appendAudio(&m->pending[1], b->audioOut, b->audioCount)) return false;
+	size_t count = m->pending[0].count < m->pending[1].count ? m->pending[0].count : m->pending[1].count;
+	for (size_t i = 0; i < count; i++) {
+		for (unsigned channel = 0; channel < 2; channel++) {
+			int difference = (int) m->pending[0].samples[2 * i + channel] - m->pending[1].samples[2 * i + channel];
+			unsigned magnitude = (unsigned) (difference < 0 ? -difference : difference);
+			if (magnitude > m->maxChannelDelta) m->maxChannelDelta = magnitude;
+		}
+		if (m->pending[0].samples[2 * i] != m->pending[1].samples[2 * i] ||
+				m->pending[0].samples[2 * i + 1] != m->pending[1].samples[2 * i + 1]) {
+			if (!m->firstDifferent) {
+				m->firstDifferent = m->compared + i + 1;
+				m->firstDifferentFrame = frame;
+			}
+			m->different++;
+		}
+	}
+	m->compared += count;
+	for (unsigned i = 0; i < 2; i++) {
+		struct AudioStreamQueue* queue = &m->pending[i];
+		queue->count -= count;
+		if (queue->count) memmove(queue->samples, queue->samples + count * 2,
+			queue->count * 2 * sizeof(*queue->samples));
+	}
+	return true;
+}
+
 static void recordAudioFrame(struct AudioMetrics* m, const struct Gamate* a,
 		const struct Gamate* b, unsigned frame) {
 	const struct Gamate* machines[2] = { a, b };
@@ -343,8 +407,80 @@ cleanup:
 	return status;
 }
 
+static int compareAudioStream(int argc, char** argv) {
+	if (argc != 7 || (strcmp(argv[5], "no_input") && strcmp(argv[5], "controller_cycle"))) {
+		fprintf(stderr, "usage: %s --audio-stream cartridge umc_bios swk_bios "
+			"no_input|controller_cycle frames\n", argv[0]);
+		return 2;
+	}
+	char* end;
+	errno = 0;
+	unsigned long value = strtoul(argv[6], &end, 10);
+	if (errno || *argv[6] == '-' || *end || !value || value > UINT_MAX) {
+		fprintf(stderr, "frames must be a positive integer\n");
+		return 2;
+	}
+	unsigned frames = (unsigned) value;
+	bool controllerCycle = !strcmp(argv[5], "controller_cycle");
+	size_t romSize = 0, biosSize[2] = { 0, 0 };
+	uint8_t* rom = readFile(argv[2], &romSize);
+	uint8_t* bios[2] = { readFile(argv[3], &biosSize[0]), readFile(argv[4], &biosSize[1]) };
+	struct Gamate* g = calloc(2, sizeof(*g));
+	struct AudioStreamMetrics metrics = { 0 };
+	if (!rom || !bios[0] || !bios[1] || !g) {
+		fprintf(stderr, "could not read inputs or allocate machines\n");
+		free(rom); free(bios[0]); free(bios[1]); free(g);
+		return 2;
+	}
+	int status = 1;
+	int16_t audio[2][2048 * 2];
+	for (unsigned i = 0; i < 2; i++) {
+		gamateInit(&g[i]);
+		gamateSetAudio(&g[i], audio[i], 2048, 48000);
+		if (!gamateLoad(&g[i], rom, romSize, bios[i], biosSize[i]) || !boot(&g[i])) {
+			fprintf(stderr, "machine %u did not reach cartridge entry\n", i);
+			goto cleanup_audio;
+		}
+	}
+	for (unsigned n = 0; n < frames; n++) {
+		unsigned frame = n + 1;
+		for (unsigned i = 0; i < 2; i++) {
+			g[i].buttons = buttonsForFrame(frame, controllerCycle);
+			g[i].frameDone = false;
+			g[i].audioCount = 0;
+			unsigned instructions = 0;
+			while (!g[i].frameDone) {
+				uint16_t pc = g[i].cpu.pc;
+				if (g[i].cpu.stopped || ++instructions > 100000 ||
+						(i == 1 && (pc == 0xF036 || pc == 0xF039 || pc == 0xF03C || pc == 0xF03F))) {
+					fprintf(stderr, "machine %u stopped at frame %u, PC=$%04X\n", i, frame, pc);
+					goto cleanup_audio;
+				}
+				unsigned cycles = gamateCpuStep(&g[i]);
+				gamateRunClocks(&g[i], cycles * 2);
+			}
+		}
+		if (g[0].audioCount > 2048 || g[1].audioCount > 2048 ||
+				!recordAudioStream(&metrics, &g[0], &g[1], frame)) {
+			fprintf(stderr, "audio comparison buffer failure at frame %u\n", frame);
+			goto cleanup_audio;
+		}
+	}
+	printf("%llu\t%llu\t%llu\t%u\t%u\t%zu\t%zu\t%llu\t%llu\t%u\n",
+		(unsigned long long) metrics.compared, (unsigned long long) metrics.different,
+		(unsigned long long) metrics.firstDifferent, metrics.firstDifferentFrame,
+		metrics.unequalBuffers, metrics.pending[0].count, metrics.pending[1].count,
+		(unsigned long long) metrics.nonzero[0], (unsigned long long) metrics.nonzero[1], metrics.maxChannelDelta);
+	status = 0;
+cleanup_audio:
+	for (unsigned i = 0; i < 2; i++) { free(metrics.pending[i].samples); gamateFree(&g[i]); }
+	free(rom); free(bios[0]); free(bios[1]); free(g);
+	return status;
+}
+
 int main(int argc, char** argv) {
 	if (argc >= 2 && !strcmp(argv[1], "--pair")) return comparePair(argc, argv);
+	if (argc >= 2 && !strcmp(argv[1], "--audio-stream")) return compareAudioStream(argc, argv);
 	if (argc < 5 || argc > 7) {
 		fprintf(stderr, "usage: %s cartridge umc_bios bit_bios swk_bios "
 			"[no_input|controller_cycle] [frames=1000]\n", argv[0]);

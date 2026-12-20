@@ -1,6 +1,6 @@
 # Open-source BIOS development log
 
-This log records the history, provenance, and validation of the experimental Gamate BIOS.
+This log records the history, provenance, and validation of the replacement Gamate BIOS.
 See the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md) for current status and the
 [runtime API](BIOS_RUNTIME_API_ANALYSIS.md) for the cartridge-facing contract.
 
@@ -22,6 +22,37 @@ See the [replacement analysis](BIOS_REPLACEMENT_ANALYSIS.md) for current status 
   complete playthroughs, and physical-device equivalence fall outside those results.
   Uninterrupted service timing excludes IRQ and NMI handler work. Live call totals can include
   effects from cartridge callbacks.
+
+## Continuous audio and F024 boundary campaigns
+
+These local emulator experiments compare UMC and the independently authored SWK firmware as
+black boxes. SWK SHA-256 was
+`6a5fcbe110c63450127e01380e79621662e0560f7d92d67b409ba3fe11624d69`.
+They do not establish physical timing or complete game compatibility. No original firmware,
+cartridge, or audio data is retained in the reports.
+
+The continuous-audio comparator collects 48 kHz stereo output from cartridge entry and aligns
+samples across frame-buffer boundaries. It reports aggregate sample differences, first mismatch,
+frame-buffer differences, nonzero samples, maximum amplitude delta and unmatched trailing samples.
+A 1,000-frame Brick Blaster SWK-versus-SWK control compared 788,716 samples without a difference.
+For 62 local cartridges, 2,000 frames each under both no input and the standard controller cycle
+(whose final input occurs at frame 851) produced the aggregate results in the
+[current analysis](BIOS_REPLACEMENT_ANALYSIS.md#continuous-post-entry-audio-comparison).
+The first difference under each schedule was detected by frame 9 in GP Race. Identical continuous
+streams can have different frame-buffer splits; for example Tornado without input had 56 unequal
+frame buffers but no sample difference. Differences can reflect phase and are not proof of audible
+or gameplay impact. Boot audio, longer play, and physical devices remain untested here.
+
+The separate synthetic `$F024` matrix varies all six C/Z/I/D/V/N flags, three stack pointers,
+two register sets, two initial RAM patterns, four IRQ deadlines (none, 100, 400 and 800 master
+clocks), and four callback behaviors: disabled, return, increment a record field, and increment
+unrelated RAM. It executes 12,288 paired calls, all of which returned. The SWK-versus-SWK control
+matched all measured outputs. Of the UMC-versus-SWK calls, all 6,144 D-clear cases matched in
+non-stack RAM, record fields, registers, duration and IRQ count; 2,304 accepted an IRQ. All 6,144
+D-set cases differed in record fields, non-stack RAM, registers and duration; IRQ counts matched
+in 5,376. These are bounded synthetic callback and interrupt cases, not arbitrary mutation, nested
+interrupt, or physical-hardware coverage. The prior corpus observations did not identify D-set
+`$F024` entries.
 
 ## Layout and padding inventory
 

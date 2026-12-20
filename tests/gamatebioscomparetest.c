@@ -73,6 +73,34 @@ static void testAudioComparison(void) {
 	assert(metrics.longestDifference == 2 && metrics.longestDifferenceStart == 3);
 }
 
+static void testContinuousAudioComparison(void) {
+	struct Gamate machines[2] = { 0 };
+	int16_t first[] = { 1, 11, 2, 12 };
+	int16_t firstOther[] = { 1, 11 };
+	int16_t second[] = { 3, 13 };
+	int16_t secondOther[] = { 2, 12, 3, 13 };
+	int16_t last[] = { 4, 14 };
+	int16_t different[] = { 4, 15 };
+	struct AudioStreamMetrics metrics = { 0 };
+	machines[0].audioOut = first; machines[0].audioCount = 2;
+	machines[1].audioOut = firstOther; machines[1].audioCount = 1;
+	assert(recordAudioStream(&metrics, machines, machines + 1, 1));
+	assert(metrics.compared == 1 && metrics.pending[0].count == 1 && !metrics.different);
+	machines[0].audioOut = second; machines[0].audioCount = 1;
+	machines[1].audioOut = secondOther; machines[1].audioCount = 2;
+	assert(recordAudioStream(&metrics, machines, machines + 1, 2));
+	assert(metrics.compared == 3 && !metrics.pending[0].count && !metrics.pending[1].count);
+	assert(!metrics.different && metrics.unequalBuffers == 2);
+	machines[0].audioOut = last; machines[1].audioOut = different;
+	machines[0].audioCount = machines[1].audioCount = 1;
+	assert(recordAudioStream(&metrics, machines, machines + 1, 3));
+	assert(metrics.compared == 4 && metrics.different == 1 && metrics.firstDifferent == 4);
+	assert(metrics.firstDifferentFrame == 3 && metrics.unequalBuffers == 3);
+	assert(metrics.nonzero[0] == 4 && metrics.nonzero[1] == 4 && metrics.maxChannelDelta == 1);
+	free(metrics.pending[0].samples);
+	free(metrics.pending[1].samples);
+}
+
 static void testNeutralizeBootDisplay(void) {
 	struct Gamate* g = calloc(1, sizeof(*g));
 	assert(g);
@@ -169,6 +197,7 @@ int main(void) {
 	free(machines);
 	testF000Control();
 	testAudioComparison();
+	testContinuousAudioComparison();
 	testNeutralizeBootDisplay();
 	puts("BIOS pair comparison tests passed");
 	return 0;
