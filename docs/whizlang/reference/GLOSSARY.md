@@ -5,7 +5,7 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md) so far.
 
 | Keyword or operator | Category | Meaning | `WHIZLANG.md` sections |
 |---------------------|----------|---------|------------------------|
-| `%` | Literal prefix | Prefixes a binary bitfield literal, as in `%00000000`. | [f8 Type](TYPES.md#f8-type) |
+| `%` | Arithmetic operator and literal prefix | Computes a remainder, or prefixes a binary literal such as `%00000000`. | [f8 Type](TYPES.md#f8-type) |
 | `%=` | Assignment shortcut operator | Modulo assignment. | [Assignment Shortcut Operators](../WHIZLANG.md#assignment-shortcut-operators) |
 | `$` | Numeric prefix | Starts a hexadecimal literal, as in `$FF0A`. | [Character and Number Encodings](../WHIZLANG.md#character-and-number-encodings) |
 | `@` | Address and placement operator | Returns a storage address; after a `const glyph` name, selects its F012 slot. | [Address-of operator](../WHIZLANG.md#address-of-operator), [glyph Type](TYPES.md#glyph-type) |
@@ -15,11 +15,11 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md) so far.
 | `*` | Arithmetic operator | Multiplies values. | [Arithmetic Operators](../WHIZLANG.md#arithmetic-operators) |
 | `*=` | Assignment shortcut operator | Multiplication assignment. | [Assignment Shortcut Operators](../WHIZLANG.md#assignment-shortcut-operators) |
 | `+` | Arithmetic operator | Adds values, as in `counter = counter + 1`. | [Assignment Statements](../WHIZLANG.md#assignment-statements) |
-| `++` | Increment operator | Increases a byte value by 1. | [Increment and Decrement Operators](../WHIZLANG.md#increment-and-decrement-operators) |
+| `++` | Increment operator | Increases a value by 1. | [Increment and Decrement Operators](../WHIZLANG.md#increment-and-decrement-operators) |
 | `+=` | Assignment shortcut operator | Addition assignment. | [Assignment Shortcut Operators](../WHIZLANG.md#assignment-shortcut-operators) |
 | `,` | Separator | Separates elements or fields in collection literals. | [Compound Types](../WHIZLANG.md#compound-types), [Assignment Statements](../WHIZLANG.md#assignment-statements) |
-| `-` | Negative sign | Prefixes a negative numeric literal, as in `-12` or `-200`. | [Primitive Types](../WHIZLANG.md#primitive-types) |
-| `--` | Decrement operator | Decreases a byte value by 1. | [Increment and Decrement Operators](../WHIZLANG.md#increment-and-decrement-operators) |
+| `-` | Arithmetic operator and negative sign | Subtracts values or prefixes a negative numeric literal. | [Primitive Types](../WHIZLANG.md#primitive-types) |
+| `--` | Decrement operator | Decreases a value by 1. | [Increment and Decrement Operators](../WHIZLANG.md#increment-and-decrement-operators) |
 | `-=` | Assignment shortcut operator | Subtraction assignment. | [Assignment Shortcut Operators](../WHIZLANG.md#assignment-shortcut-operators) |
 | `..` | Range operator | Expresses a numeric range in a `for` loop; the upper bound is excluded. | [for Loop](../WHIZLANG.md#for-loop) |
 | `.` | Fixed-point separator | Separates the whole and fractional parts of a fixed-point decimal literal, as in `10.5`. | [p8](TYPES.md#p8-type) and [p16](TYPES.md#p16-type) |
@@ -90,16 +90,21 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md) so far.
 | `p8` | Primitive type | Unsigned 4:4-bit fixed-point number. | [Primitive Types](../WHIZLANG.md#primitive-types) |
 | `point` | Type alias | Alternative for `p16`. | [Primitive Types](../WHIZLANG.md#primitive-types) |
 | `point8` | Type alias | Alternative for `p8`. | [Primitive Types](../WHIZLANG.md#primitive-types) |
+| `p0`, `p1` | Contextual indexes | Access the shared selector graphics bank’s plane-0 or plane-1 base address; `plane_zero` and `plane_one` are aliases. | [Selector graphics bank](TYPES.md#selector-graphics-bank) |
+| `sel` | Contextual index | Access a tile or sprite’s selector within its graphics bank; `selector` is an alias. | [Selector graphics bank](TYPES.md#selector-graphics-bank) |
 | `nmi` | Interrupt modifier | Marks the optional link-byte NMI callback function. | [Interrupt handlers](../WHIZLANG.md#interrupt-handlers) |
 | `return` | Control-flow keyword | Returns a value or control from a function. | [Functions](../WHIZLANG.md#functions) |
 | `s16` | Primitive type | Signed 16-bit integer: -32768 to 32767. | [Primitive Types](../WHIZLANG.md#primitive-types) |
 | `s8` | Primitive type | Signed 8-bit integer: -128 to 127. | [Primitive Types](../WHIZLANG.md#primitive-types) |
+| `scratch` | Keyword alias | Alternative spelling for `temp`; declares a temporary variable. | [Temporary Variables](../WHIZLANG.md#temporary-variables) |
 | `sbyte` | Type alias | Alternative for `s8`. | [Primitive Types](../WHIZLANG.md#primitive-types) |
 | `str` | Compound type | Length-prefixed sequence of F012-selector-encoded `c8` values. | [Compound Types](../WHIZLANG.md#compound-types), [str Type](TYPES.md#str-type) |
 | `string` | Type alias | Alternative for `str`. | [Compound Types](../WHIZLANG.md#compound-types) |
 | `sword` | Type alias | Alternative for `s16`. | [Primitive Types](../WHIZLANG.md#primitive-types) |
 | `t` | Keyword alias | Alternative spelling for `temp`; declares a temporary variable. | [Temporary Variables](../WHIZLANG.md#temporary-variables) |
-| `temp` | Declaration keyword | Declares a variable intended for block-local use; same-named temporary variables in separate blocks share storage. | [Temporary Variables](../WHIZLANG.md#temporary-variables) |
+| `temp` | Declaration keyword | Declares a block-local temporary; storage may be reused according to call relationships and escape analysis. | [Temporary Variables](../WHIZLANG.md#temporary-variables) |
+| `tile` | Compound type | Two-plane 8×8 image stored as 16 bytes. | [tile Type](TYPES.md#tile-type) |
+| `t128` | Type alias | Alternative for `tile`. | [tile Type](TYPES.md#tile-type) |
 | `true` | Boolean keyword | Boolean true, represented by 1. | [b8 and b1 Types](TYPES.md#b8-type), [if Statement](../WHIZLANG.md#if-statement), [while Loop](../WHIZLANG.md#while-loop) |
 | `u16` | Primitive type | Unsigned 16-bit integer: 0 to 65535. | [Primitive Types](../WHIZLANG.md#primitive-types) |
 | `u8` | Primitive type | Unsigned 8-bit integer: 0 to 255. | [Primitive Types](../WHIZLANG.md#primitive-types), [Assignment Statements](../WHIZLANG.md#assignment-statements) |

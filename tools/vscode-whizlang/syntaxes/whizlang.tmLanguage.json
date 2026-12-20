@@ -2,24 +2,146 @@
   "name": "WhizLang",
   "scopeName": "source.whizlang",
   "patterns": [
-    { "name": "comment.block.whizlang", "begin": ";\\(", "end": "\\)" },
-    { "name": "comment.line.semicolon.whizlang", "match": ";.*$" },
-    { "name": "string.quoted.double.whizlang", "begin": "\"", "end": "\"", "patterns": [{ "name": "constant.character.escape.whizlang", "match": "\\\\." }] },
-    { "name": "string.quoted.single.whizlang", "begin": "'", "end": "'", "patterns": [{ "name": "constant.character.escape.whizlang", "match": "\\\\." }] },
-    { "name": "meta.embedded.assembly.whizlang", "begin": "(?i)\\b(asm)\\s*(\\()", "beginCaptures": { "1": { "name": "keyword.control.whizlang" }, "2": { "name": "punctuation.section.block.begin.whizlang" } }, "end": "\\)", "patterns": [
-      { "name": "comment.line.semicolon.assembly", "match": ";.*$" },
-      { "name": "keyword.mnemonic.assembly", "match": "(?i)\\b(?:adc|and|asl|bcc|bcs|beq|bit|bmi|bne|bpl|brk|bvc|bvs|clc|cld|cli|clv|cmp|cpx|cpy|dec|dex|dey|eor|inc|inx|iny|jmp|jsr|lda|ldx|ldy|lsr|nop|ora|pha|php|pla|plp|rol|ror|rti|rts|sbc|sec|sed|sei|sta|stx|sty|tax|tay|tsx|txa|txs|tya)\\b" },
-      { "include": "#numbers" }
-    ] },
-    { "name": "storage.type.whizlang", "match": "(?i)\\b(?:arr|array|b1|b8|bitmap|bmp|sprite|bool|byte|c8|char|f8|field|g64|glyph|p8|p16|point|point8|s8|s16|sbyte|str|string|sword|t128|tile|u8|u16|void|word)\\b" },
-    { "name": "keyword.control.whizlang", "match": "(?i)\\b(?:const|done|elif|else|endf|endfor|endfunc|endwhile|f|for|func|if|import|in|irq|nmi|local|return|scratch|t|temp|while|zeropage|zp|fi)\\b" },
-    { "name": "constant.language.boolean.whizlang", "match": "(?i)\\b(?:true|false)\\b" },
-    { "include": "#numbers" },
-    { "name": "keyword.operator.whizlang", "match": "\\+=|-=|\\*=|/=|%=|\\+\\+|--|==|!=|<>|<=|>=|&&|\\|\\||\\.\\.|[+*/%=@<>-]" }
+    {
+      "name": "comment.block.whizlang",
+      "begin": ";\\(",
+      "end": "\\)"
+    },
+    {
+      "name": "comment.line.semicolon.whizlang",
+      "match": ";.*$"
+    },
+    {
+      "name": "string.quoted.double.whizlang",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.whizlang",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "string.quoted.single.whizlang",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        {
+          "name": "constant.character.escape.whizlang",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "meta.embedded.assembly.whizlang",
+      "begin": "(?i)\\b(asm)\\s*(\\()",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.whizlang"
+        },
+        "2": {
+          "name": "punctuation.section.block.begin.whizlang"
+        }
+      },
+      "end": "\\)",
+      "patterns": [
+        {
+          "include": "#assembly"
+        }
+      ]
+    },
+    {
+      "name": "variable.language.accessor.whizlang",
+      "match": "(?i)(?<=\\[)(?:len|lo|mid|hi|sel|selector|p0|p1|plane_zero|plane_one)(?=\\])"
+    },
+    {
+      "name": "storage.type.whizlang",
+      "match": "(?i)\\b(?:arr|array|b1|b8|bcd24|bitmap|bmp|sprite|bool|byte|c8|char|f8|field|g64|glyph|p8|p16|point|point8|s8|s16|sbyte|str|string|sword|t128|tile|u8|u16|void|word)\\b"
+    },
+    {
+      "name": "keyword.control.whizlang",
+      "match": "(?i)\\b(?:const|done|elif|else|endf|endfor|endfunc|endif|endwhile|f|for|func|if|import|in|irq|nmi|local|return|scratch|t|temp|while|zeropage|zp|fi)\\b"
+    },
+    {
+      "name": "constant.language.boolean.whizlang",
+      "match": "(?i)\\b(?:true|false)\\b"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "name": "keyword.operator.whizlang",
+      "match": "\\+=|-=|\\*=|/=|%=|\\+\\+|--|==|!=|<>|<=|>=|&&|\\|\\||\\.\\.|[+*/%=@<>-]"
+    }
   ],
-  "repository": { "numbers": { "patterns": [
-    { "name": "constant.numeric.hex.whizlang", "match": "(?i)(?<![\\w])(?:\\$|0x)[0-9a-f_]+" },
-    { "name": "constant.numeric.binary.whizlang", "match": "(?<![\\w])%[01_]+" },
-    { "name": "constant.numeric.whizlang", "match": "\\b[0-9][0-9_]*(?:\\.[0-9_]+)?\\b" }
-  ] } }
+  "repository": {
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.bcd.whizlang",
+          "match": "(?i)(?<![\\w])(?:[0-9]_*){4}ff(?![\\w])"
+        },
+        {
+          "name": "constant.numeric.hex.whizlang",
+          "match": "(?i)(?<![\\w])(?:\\$|0x)[0-9a-f_]+"
+        },
+        {
+          "name": "constant.numeric.binary.whizlang",
+          "match": "(?<![\\w])%[01_]+"
+        },
+        {
+          "name": "constant.numeric.whizlang",
+          "match": "\\b[0-9][0-9_]*(?:\\.[0-9_]+)?\\b"
+        }
+      ]
+    },
+    "assembly": {
+      "patterns": [
+        {
+          "name": "comment.line.semicolon.assembly",
+          "match": ";.*$"
+        },
+        {
+          "name": "string.quoted.double.assembly",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.assembly",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.assembly",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            {
+              "name": "constant.character.escape.assembly",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
+          "name": "meta.group.assembly",
+          "begin": "\\(",
+          "end": "\\)",
+          "patterns": [
+            {
+              "include": "#assembly"
+            }
+          ]
+        },
+        {
+          "name": "keyword.mnemonic.assembly",
+          "match": "(?i)\\b(?:adc|and|asl|bcc|bcs|beq|bit|bmi|bne|bpl|brk|bvc|bvs|clc|cld|cli|clv|cmp|cpx|cpy|dec|dex|dey|eor|inc|inx|iny|jmp|jsr|lda|ldx|ldy|lsr|nop|ora|pha|php|pla|plp|rol|ror|rti|rts|sbc|sec|sed|sei|sta|stx|sty|tax|tay|tsx|txa|txs|tya)\\b"
+        },
+        {
+          "include": "#numbers"
+        }
+      ]
+    }
+  }
 }
