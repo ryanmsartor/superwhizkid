@@ -38,7 +38,19 @@ endfunc
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; $F003, $F006, $F009 - wait_n_irqs()
 
+; 72,900 master clocks per frame / 32,768 clocks per IRQ
+; = 2.22473 IRQs per frame
+
+; 32,768 master clocks / 4,433,000 clocks/second
+; = ~ 0.007392 seconds per IRQ = ~ 7.392 ms per IRQ
+; = ~ 135.3 IRQs per second
+
+; 42 master clocks is approximately 0.00947 ms, 
+; or 9.47 microseconds.
+
+
 ; wait for (at least) n IRQs, between 0 and 255.
+; max wait time for this version is ~ 2 seconds
 func void wait_n_irqs( u8 count ):
 
     if count == 0:  ; take the 42-clock ready path
@@ -71,6 +83,14 @@ func void wait_n_irqs( u8 count ):
     done
 endfunc
 
+; max wait time ~8 minutes lol
+func void wait_n_irqs(u16 count):
+    while count > 255:
+        wait_n_irqs(255)
+        count -= 255
+    done
+    wait_n_irqs(count[lo])
+endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; F00C - clear_scrollable_area()
@@ -87,6 +107,13 @@ endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; $F00F - clear_background_map()
+
+; F00F clears a fixed rectangle in VRAM plane 0:
+; X: byte columns $00–$1E (0–30), corresponding to pixel columns 0–247.
+; Y: VRAM rows $E6–$FE (230–254).
+; 31 byte columns x 25 rows, or 775 bytes. 
+; Byte column $1F and VRAM row $FF are untouched, so it 
+; does not initialize every possible F027 background-map cell.
 
 func void clear_background_map():
     asm(
@@ -232,10 +259,11 @@ endfunc
     run length - 1 to 32 columns. don't use 0.
     repeat tile selector and run length as needed for the row.
     $FF - end of row marker
+    repeat for as many rows as needed
     $FE - end of command stream marker
 )
 
-; call set_compositor_bases() once before using this.
+; call set_compositor_bases() (sets bank bases) before using this.
 
 func void draw_tiles_from_command_stream(u16 pointer):
     asm(
@@ -247,12 +275,40 @@ func void draw_tiles_from_command_stream(u16 pointer):
     )
 endfunc
 
-
-
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F01B
+; F01B - write_background_map()
 
+; likely intended to set up for the compositor.
+; completely tears down the current map first, so not
+; useful for mere updates of the background map.
 
+; $000-$001: pointer to command stream
+
+; clears rows $E6-$FE in VRAM plane 0 first, then uses 
+; pointer to find the data stream.
+; data stream format:
+;(
+    row offset from $E6. takes $00–$FD. row is 1px high.
+    byte value - $00–$FE. $00 is NOT transparent
+    run length - 1 to 32 columns. don't use 0.
+    repeat tile selector and run length as needed for the row.
+    $FF - end of row marker
+    repeat for as many rows as needed
+    $FE - end of command stream marker
+)
+
+func void write_background_map(u16 pointer):
+    asm(
+        lda $015
+        and #%10111111  ; ensure LCD is in X increment mode
+        sta $015
+        lda pointer[lo]
+        sta $000
+        lda pointer[hi]
+        sta $001
+        jsr $F01B
+    )
+endfunc
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
