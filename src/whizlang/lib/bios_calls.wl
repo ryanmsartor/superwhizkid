@@ -109,8 +109,8 @@ endfunc
 ; $F00F - clear_background_map()
 
 ; F00F clears a fixed rectangle in VRAM plane 0:
-; X: byte columns $00–$1E (0-30), corresponding to pixel columns 0-247.
-; Y: VRAM rows $E6–$FE (230-254).
+; X: byte columns $00-$1E (0-30), corresponding to pixel columns 0-247.
+; Y: VRAM rows $E6-$FE (230-254).
 ; 31 byte columns x 25 rows, or 775 bytes. 
 ; Byte column $1F and VRAM row $FF are untouched, so it 
 ; does not initialize every possible F027 background-map cell.
@@ -276,7 +276,7 @@ func void draw_tiles_from_command_stream(u16 pointer):
 endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F01B - write_background_map()
+; F01B - draw_background_map_from_command_stream()
 
 ; likely intended to set up for the compositor.
 ; completely tears down the current map first, so not
@@ -288,8 +288,8 @@ endfunc
 ; pointer to find the data stream.
 ; data stream format:
 ;(
-    row offset from $E6. takes $00–$FD. row is 1px high.
-    byte value - $00–$FE. $00 is NOT transparent
+    row offset from $E6. takes $00-$FD. row is 1px high.
+    byte value - $00-$FE. $00 is NOT transparent
     run length - 1 to 32 columns. don't use 0.
     repeat tile selector and run length as needed for the row.
     $FF - end of row marker
@@ -297,7 +297,7 @@ endfunc
     $FE - end of command stream marker
 )
 
-func void write_background_map(u16 pointer):
+func void draw_background_map_from_command_stream(u16 pointer):
     asm(
         lda $015
         and #%10111111  ; ensure LCD is in X increment mode
@@ -312,16 +312,68 @@ endfunc
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F01E
+; F01E draw_tiles_from_literal_stream()
 
+; $000-$001: pointer to literal stream
+; $006-$009: tile bank bases (plane-0 and plane-1)
 
+; data stream format:
+;(
+    row selector - pass 0-31 {=$00-$1F}. row is 8px high.
+    tile selector - takes $00-$FE. $00 is transparent. 8px wide.
+    repeat tile selectors as needed for the row.
+    $FF - end of row marker
+    repeat for as many rows as needed
+    $FE - end of command stream marker
+)
 
+; each row starts at byte column 0 and writes both planes.
+; call set_compositor_bases() (sets bank bases) before using this.
+
+func void draw_tiles_from_literal_stream(u16 pointer):
+    asm(
+        lda pointer[lo]
+        sta $000
+        lda pointer[hi]
+        sta $001
+        jsr $F01E
+    )
+endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F021
+; F021 - draw_background_map_from_literal_stream()
+
+; likely intended to set up for the compositor.
+; completely tears down the current map first, so not
+; useful for mere updates of the background map.
+
+; $000-$001: pointer to command stream
+
+; clears rows $E6-$FE in VRAM plane 0 first, then uses 
+; pointer to find the data stream.
+; data stream format:
+;(
+    row offset from $E6. takes $00-$FF excluding $FE. row 1px high.
+    literal byte - $00-$FE. $00 is NOT transparent
+    repeat literal byte as needed for the row.
+    $FF - end of row marker
+    repeat for as many rows as needed
+    $FE - end of command stream marker
+)
 
 
-
+func void draw_background_map_from_literal_stream(u16 pointer):
+    asm(
+        lda $015
+        and #%10111111  ; ensure LCD is in X increment mode
+        sta $015
+        lda pointer[lo]
+        sta $000
+        lda pointer[hi]
+        sta $001
+        jsr $F021
+    )
+endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; F024 - disable_all_compositor_records()
