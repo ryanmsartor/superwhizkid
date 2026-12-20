@@ -390,11 +390,12 @@ A dynamic index reserves the entire array in consecutive selector slots; the ind
 8-bit value and stay within the array's bounds. An F015 use or an
 explicit address of the image may also retain its normal image layout. Mutable graphics cannot
 yet be banked by these accessors.
-Named constant tiles and sprites, and constant array elements with a constant index, may also be
+Named constant tiles and sprites, and constant array elements, may also be
 passed through graphics parameters to functions that use these accessors, including through
 intermediate wrapper functions. Each such parameter uses an additional byte of RAM for its
-selector. Passing a mutable graphic, a dynamically indexed element, or a returned graphic to
-such a parameter is not yet supported.
+selector. Dynamic array indexes must be 8-bit and are evaluated once. A program using a dynamic
+index for a banked parameter also reserves one shared byte of compiler scratch RAM. Passing a
+mutable graphic or a returned graphic to such a parameter is not yet supported.
 
 ## `str` Type
 

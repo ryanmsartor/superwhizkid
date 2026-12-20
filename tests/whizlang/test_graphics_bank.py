@@ -25,6 +25,11 @@ class GraphicsBankTests(unittest.TestCase):
 const sprite second = [{rows}]
 const arr sprite images = [first second]
 const u8 chosen = 1
+u8 counter = 0
+func u8 next_index():
+ counter += 1
+ return 1
+endfunc
 func void display(sprite graphic):
  u8 value = graphic[sel]
  u16 base = graphic[p0]
@@ -41,6 +46,12 @@ endfunc
 forward(first)
 forward(second)
 forward(images[chosen])
+forward(images[next_index()])
+asm(
+ lda counter
+ sta $00B
+ jsr $F009
+)
 '''
 		tree, _ = analyze(source)
 		with tempfile.TemporaryDirectory() as directory:
@@ -54,16 +65,16 @@ forward(images[chosen])
 				subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
 				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
 				result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
-				self.assertEqual(result.stdout.splitlines(), ['wait counter=0', 'wait counter=4', 'wait counter=8'])
+				self.assertEqual(result.stdout.splitlines(), ['wait counter=8', 'wait counter=12', 'wait counter=4', 'wait counter=4', 'wait counter=1'])
 
-	def test_banked_parameter_rejects_mutable_or_dynamically_indexed_arguments(self):
+	def test_banked_parameter_rejects_mutable_or_wide_indexed_arguments(self):
 		rows = ' '.join(['................'] * 16)
 		function = 'func void display(const sprite graphic):\n u8 value = graphic[sel]\n asm(\n lda value\n )\nendfunc\n'
 		for declaration, call in ((f'sprite image = [{rows}]\n', 'display(image)\n'),
-			(f'const sprite image = [{rows}]\nconst arr sprite images = [image]\nu8 i = 0\n', 'display(images[i])\n')):
+			(f'const sprite image = [{rows}]\nconst arr sprite images = [image]\nu16 i = 0\n', 'display(images[i])\n')):
 			with self.subTest(call=call):
 				tree, _ = analyze(declaration + function + call)
-				with self.assertRaisesRegex(CodegenError, 'banked graphics parameters currently require'):
+				with self.assertRaisesRegex(CodegenError, 'constant images|index must be an 8-bit value'):
 					generate(tree)
 		tree, _ = analyze(f'const sprite image = [{rows}]\nconst arr sprite images = [image]\n' + function + 'display(images[1])\n')
 		with self.assertRaisesRegex(CodegenError, 'index is out of bounds'):

@@ -169,16 +169,31 @@ class Generator:
 		self.graphics_bank = GraphicsBank()
 		self.graphics_bank_selectors = {}
 		self.dynamic_graphics_arrays = set()
+		self.dynamic_bank_arguments = False
 		def find_dynamic_graphics(value):
 			if isinstance(value, dict):
 				if value.get('access') in ('selector', 'plane_zero', 'plane_one'):
 					image = value['base']
 					if image['kind'] == 'index' and self.bank_static_index(image['index']) is None:
 						self.dynamic_graphics_arrays.add(image['base']['symbol'])
+				if value.get('kind') == 'call':
+					function = self.symbols.get(value['callee'].get('symbol'), {})
+					for arg, param in zip(value['arguments'], function.get('parameters', [])):
+						if (param['symbol'] in self.bank_parameter_slots and arg.get('kind') == 'index'
+								and arg['base'].get('kind') == 'name' and arg['base'].get('inferred_type') == 'arr'
+								and self.bank_static_index(arg['index']) is None):
+							self.dynamic_graphics_arrays.add(arg['base']['symbol'])
+							self.dynamic_bank_arguments = True
 				for child in value.values(): find_dynamic_graphics(child)
 			elif isinstance(value, list):
 				for child in value: find_dynamic_graphics(child)
 		find_dynamic_graphics(tree)
+		if self.dynamic_bank_arguments:
+			entry = {'name': 'graphics argument index', 'symbol': 'bank_argument_index',
+				'modifiers': [], 'location': {'line': 1, 'column': 1}}
+			self.addresses[entry['symbol']] = allocator.place(entry, 1, 'internal')['address']
+			self.symbols[entry['symbol']] = {'kind': 'declaration', 'name': entry['name'],
+				'symbol': entry['symbol'], 'type': 'u8'}
 		self.string_labels = {}
 		self.font_positions = positioned_glyphs(tree)
 		self.constant_labels = {decl['symbol']: 'wl_font_' + decl['symbol'] for _, decl in self.font_positions}
@@ -312,6 +327,8 @@ class Generator:
 	def reserve_dynamic_graphics_arrays(self):
 		for symbol in sorted(self.dynamic_graphics_arrays):
 			collection = self.symbols[symbol]
+			if not collection.get('constant'):
+				self.fail(collection, 'graphics bank currently requires a constant array')
 			_, items = self.constant_collection_value(collection, collection)
 			if not items or items['kind'] != 'list' or not items['items']:
 				self.fail(collection, 'dynamically indexed graphics bank requires a nonempty constant array')
@@ -927,15 +944,22 @@ class Generator:
 			type_name = canonical(param['type'])
 			size = 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr') else 1
 			if param.get('reference'):
+				address_arg = arg
 				if param['symbol'] in self.bank_parameter_slots:
 					if arg['kind'] == 'index' and arg['base']['kind'] == 'name' and arg['base'].get('inferred_type') == 'arr':
 						collection = self.symbols[arg['base']['symbol']]
 						if not collection.get('constant'):
 							self.fail(arg, 'banked graphics parameters currently require constant images')
 						if self.bank_static_index(arg['index']) is None:
-							self.fail(arg, 'banked graphics parameters currently require a constant array index')
-						selector = self.bank_graphic_access({'base': arg, 'location': arg['location']})
-						self.emit(f'\tlda #${selector:02X}')
+							if self.requires_word(arg['index']): self.fail(arg, 'graphics bank array index must be an 8-bit value')
+							self.load(arg['index'])
+							self.emit(f"\tsta ${self.addresses['bank_argument_index']:04X}")
+							index = {'kind': 'name', 'name': 'graphics argument index', 'symbol': 'bank_argument_index', 'inferred_type': 'u8'}
+							address_arg = dict(arg, index=index)
+							self.load({'kind': 'index', 'base': address_arg, 'access': 'selector'})
+						else:
+							selector = self.bank_graphic_access({'base': arg, 'location': arg['location']})
+							self.emit(f'\tlda #${selector:02X}')
 					elif arg['kind'] != 'name':
 						self.fail(arg, 'banked graphics parameters currently require a named constant or constant array element')
 					elif arg['symbol'] in self.bank_parameter_slots:
@@ -947,7 +971,7 @@ class Generator:
 						selector = self.bank_constant_graphic(decl, arg)
 						self.emit(f'\tlda #${selector:02X}')
 					self.emit('\tpha')
-				self.load_address_word(arg)
+				self.load_address_word(address_arg)
 				self.emit('\tpha', '\ttxa', '\tpha')
 				continue
 			if type_name in ('tile', 'glyph', 'sprite'):
