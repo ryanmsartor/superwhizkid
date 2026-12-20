@@ -177,10 +177,11 @@ preserve parameter and interrupt behavior, and handle those opaque uses conserva
 [selector graphics bank](../reference/TYPES.md#selector-graphics-bank) for the supported
 constant-bank behavior.
 
-A synthetic integration test assembles the replacement BIOS and WhizLang output, configures
-one large and one small `$F027` object, and checks both VRAM planes against their intended pixel
-patterns. It exercises optimized and unoptimized assembly with a sprite and a tile in the same
-selector bank. It does not test background-map redraw, commercial firmware, or physical hardware.
+Synthetic integration tests assemble the replacement BIOS and WhizLang output, configure one
+large and one small `$F027` object, and check both VRAM planes against their intended pixel
+patterns. A separate case writes a 2×2 selector map in VRAM and checks the resulting two-plane
+background redraw. Both cases exercise optimized and unoptimized assembly. They do not establish
+behavior with commercial firmware or physical hardware.
 
 Before allocation and generation, the compiler removes functions unreachable from top-level code
 and declarations with no remaining references, including unused parameters. It keeps calls and
