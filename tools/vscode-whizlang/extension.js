@@ -43,13 +43,20 @@ function activate(context) {
     let child;
     let generation = 0;
 
+    function compilerRoot(document, config) {
+        const folder = vscode.workspace.getWorkspaceFolder(document.uri);
+        const workspace = folder && folder.uri.fsPath;
+        const configured = config.get('compilerRoot', '');
+        if (configured) return path.resolve(workspace || process.cwd(), configured);
+        if (workspace && fs.existsSync(path.join(workspace, 'src', 'whizlang', 'diagnostics.py'))) return workspace;
+        if (context.extensionPath && fs.existsSync(path.join(context.extensionPath, 'src', 'whizlang', 'diagnostics.py'))) return context.extensionPath;
+        return workspace;
+    }
+
     function requestIndex(document, position, token) {
         if (document.uri.scheme !== 'file') return Promise.resolve(null);
         const config = vscode.workspace.getConfiguration('whizlang', document.uri);
-        const folder = vscode.workspace.getWorkspaceFolder(document.uri);
-        const configured = config.get('compilerRoot', '');
-        const root = configured ? path.resolve(folder ? folder.uri.fsPath : process.cwd(), configured)
-            : folder && folder.uri.fsPath;
+        const root = compilerRoot(document, config);
         const script = root && path.join(root, 'src', 'whizlang', 'diagnostics.py');
         if (!script || !fs.existsSync(script) || token.isCancellationRequested) return Promise.resolve(null);
         const sources = {};
@@ -138,10 +145,7 @@ function activate(context) {
 
     function validate(document, current) {
         const config = vscode.workspace.getConfiguration('whizlang', document.uri);
-        const folder = vscode.workspace.getWorkspaceFolder(document.uri);
-        const configured = config.get('compilerRoot', '');
-        const root = configured ? path.resolve(folder ? folder.uri.fsPath : process.cwd(), configured)
-            : folder && folder.uri.fsPath;
+        const root = compilerRoot(document, config);
         const script = root && path.join(root, 'src', 'whizlang', 'diagnostics.py');
         function failure(message) {
             if (current !== generation) return;
@@ -151,7 +155,7 @@ function activate(context) {
             diagnostics.set(document.uri, [issue]);
         }
         if (!script || !fs.existsSync(script)) {
-            failure('WhizLang compiler not found. Open the project folder or set whizlang.compilerRoot.');
+            failure('WhizLang compiler not found. Install the bundled extension or set whizlang.compilerRoot.');
             return;
         }
         const sources = {};

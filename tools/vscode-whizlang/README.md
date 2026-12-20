@@ -3,17 +3,19 @@
 This local extension highlights WhizLang source and common 6502 instructions in `asm(...)` blocks.
 It also reports compiler errors and warnings, suggests language and project symbols, and shows
 function parameter hints.
-Install or refresh it by copying this directory to the editor's extensions directory as
-`superwhizkid.whizlang-0.1.0`, then run **Developer: Reload Window** in VS Code.
+From the repository root, run `python3 tools/install-whizlang-vscode.py` to install or refresh the
+extension with its matching compiler, then run **Developer: Reload Window** in VS Code. A release
+bundle provides the same installer as `install-vscode.py` at its root. Pass `--extensions-dir PATH`
+if your editor uses a different extensions directory.
 
 The `.wl` extension is also used by other languages. If VS Code selects a different language,
 use **Change Language Mode** and choose **WhizLang**, or add a workspace file association for
 `*.wl` to `whizlang`.
 
-For diagnostics, open the superwhizkid repository as a workspace and ensure `python3` is available.
-If the compiler is elsewhere, set `whizlang.compilerRoot` to the repository directory; set
-`whizlang.pythonPath` to use a different Python executable. Relative compiler paths are resolved
-against the active workspace folder.
+For diagnostics and completion, ensure `python3` is available. The extension uses the active
+workspace's compiler when present, otherwise its bundled compiler. Set `whizlang.compilerRoot`
+to a repository or release bundle directory to override that choice, and set `whizlang.pythonPath`
+to use a different Python executable. Relative compiler paths use the active workspace folder.
 
 The active file is checked after a short pause while editing. Open WhizLang buffers, including
 imports, are analyzed with their unsaved contents; other imports are read from disk. Diagnostics

@@ -15,6 +15,7 @@ let text = 'u8 value = missing\n';
 let reported = new Map();
 let onChange;
 let completionProvider, signatureProvider;
+let workspaceRoot = process.cwd();
 const disposable = () => ({ dispose() {} });
 const document = { languageId: 'whizlang', uri: { scheme: 'file', fsPath: source }, getText: () => text,
     offsetAt: position => position.offset };
@@ -30,7 +31,7 @@ const vscode = {
     window: { activeTextEditor: { document }, onDidChangeActiveTextEditor: disposable },
     workspace: {
         textDocuments: [document],
-        getWorkspaceFolder: () => ({ uri: { fsPath: process.cwd() } }),
+        getWorkspaceFolder: () => ({ uri: { fsPath: workspaceRoot } }),
         getConfiguration: () => ({ get: (_key, fallback) => fallback }),
         onDidOpenTextDocument: disposable, onDidCloseTextDocument: disposable,
         onDidSaveTextDocument: disposable, onDidChangeConfiguration: disposable,
@@ -49,7 +50,7 @@ const vscode = {
 const originalLoad = Module._load;
 Module._load = function(request, ...args) { return request === 'vscode' ? vscode : originalLoad.call(this, request, ...args); };
 const extension = require('../../tools/vscode-whizlang/extension.js');
-const context = { subscriptions: [] };
+const context = { subscriptions: [], extensionPath: process.cwd() };
 const pause = () => new Promise(resolve => setTimeout(resolve, 1000));
 (async () => {
     try {
@@ -78,6 +79,13 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 1000));
         assert.strictEqual(hints.activeParameter, 1);
         text += '; ignored(,\n';
         assert.strictEqual(await signatureProvider.provideSignatureHelp(document, { offset: text.length - 1 }, token), null);
+        workspaceRoot = directory;
+        text = 'u8 value = missing\n';
+        onChange({ document });
+        await pause();
+        assert.match(reported.get(source)[0].message, /unknown name/);
+        const bundledItems = await completionProvider.provideCompletionItems(document, { offset: text.length }, token);
+        assert(bundledItems.some(item => item.label === 'u8'));
         console.log('VS Code diagnostics lifecycle passed');
     } finally {
         for (const item of context.subscriptions) item.dispose();

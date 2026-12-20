@@ -38,7 +38,7 @@
         "whizlang.compilerRoot": {
           "type": "string",
           "default": "",
-          "description": "Path to the superwhizkid repository containing the WhizLang compiler. Relative paths use the active workspace folder."
+          "description": "Path to a superwhizkid checkout or WhizLang bundle containing the compiler. Relative paths use the active workspace folder."
         },
         "whizlang.pythonPath": {
           "type": "string",

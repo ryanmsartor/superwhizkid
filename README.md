@@ -227,11 +227,19 @@ tools/gamate-sweep.sh /path/to/gamate/files 1000 build/gamateboot
 
 ## Releases
 
-The manual **Build and package cores** GitHub Action builds spruce-compatible ARMHF and ARM64
-libretro cores, ARMHF and ARM64 standalone frontends (`standalones/superwhizkid.arm32` and
-`standalones/superwhizkid.arm64`), and the independent SWK replacement BIOS, `gamate_bios_swk.bin`. Supply a release tag when
-invoking it; after both core builds, BIOS validation, and architecture/ABI checks pass, it creates
-or replaces that tag and uploads a combined package to a draft GitHub release.
+The manual **Build draft release** GitHub Action creates a draft release with separate assets:
+`superwhizkid.zip` contains the spruce-compatible ARMHF and ARM64 cores and their info file;
+`superwhizkid.arm32` and `superwhizkid.arm64` are the standalone frontends;
+`gamate_bios_swk.bin` is the independent SWK replacement BIOS; and `whizlang-<version>.zip`
+contains the WhizLang compiler, libraries, examples, documentation, and VS Code extension.
+The WhizLang bundle records the shared version, source commit, release tag, and SHA-256 of the
+matching SWK BIOS. It includes build and editor-installation instructions.
+After downloading a standalone executable, mark it executable if needed, for example
+`chmod +x superwhizkid.arm64`.
+
+Supply a release tag when invoking the workflow. After both core builds, BIOS validation, and
+architecture/ABI checks pass, it creates or replaces that tag and uploads the assets to a draft
+GitHub release.
 
 ## Screenshots of the emulator in action
 

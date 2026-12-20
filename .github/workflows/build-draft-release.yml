@@ -1,4 +1,4 @@
-name: Build and package cores
+name: Build draft release
 
 # Intentionally manual-only while release packaging is being established.
 on:
@@ -217,7 +217,10 @@ jobs:
           file output/standalones/superwhizkid.arm64 | grep -Eqi 'aarch64|ARM aarch64'
           file output/standalones/superwhizkid.arm32 | grep -q 'ARM, EABI5'
 
-      - name: Package spruce layout
+      - name: Test WhizLang release packaging
+        run: python3 -m unittest discover -s tests -p 'test_whizlang_release.py'
+
+      - name: Package release assets
         run: |
           set -euo pipefail
           mkdir -p output/info
@@ -235,21 +238,17 @@ jobs:
           done
           test -x output/standalones/superwhizkid.arm64
           test -x output/standalones/superwhizkid.arm32
-          contents=""
-          test -f output/cores64/superwhizkid_libretro.so && contents="$contents cores64/"
-          test -f output/cores/superwhizkid_libretro.so && contents="$contents cores/"
-          test -f output/bios/gamate_bios_swk.bin && contents="$contents bios/"
-          test -f output/info/superwhizkid_libretro.info && contents="$contents info/"
-          test -f output/standalones/superwhizkid.arm64 && contents="$contents standalones/"
-          if test -f output/cores64/superwhizkid_libretro.so || \
-             test -f output/cores/superwhizkid_libretro.so; then
-            cd output
-            # shellcheck disable=SC2086 # Intentional expansion into archive members.
-            zip -9 -r ../superwhizkid.zip $contents LICENSE OFL.TXT TERMINUS-FONT-NOTICE.md
-          else
-            echo "::error::No builds succeeded for superwhizkid"
-            exit 1
-          fi
+          rm -f superwhizkid.zip
+          (cd output && zip -9 -r ../superwhizkid.zip \
+            cores/ cores64/ info/ LICENSE OFL.TXT TERMINUS-FONT-NOTICE.md)
+          version=$(tr -d '\r\n' < version.txt)
+          whizlang_asset="whizlang-$version.zip"
+          python3 tools/package-whizlang.py \
+            --output "$whizlang_asset" \
+            --release-tag "$RELEASE_TAG" \
+            --commit "$GITHUB_SHA" \
+            --bios output/bios/gamate_bios_swk.bin
+          echo "WHIZLANG_ASSET=$whizlang_asset" >> "$GITHUB_ENV"
 
       - name: Create or replace draft release
         env:
@@ -269,12 +268,22 @@ jobs:
             --verify-tag \
             --draft \
             --title "$title" \
-            --notes "Spruce-compatible ARMHF and ARM64 libretro cores, ARMHF and ARM64 standalone frontends, and the independently authored SWK replacement BIOS built from commit $GITHUB_SHA. Source and GPL license are available at this tag."
-          gh release upload "$RELEASE_TAG" superwhizkid.zip --clobber
+            --notes "Spruce-compatible ARMHF and ARM64 libretro cores, separate ARMHF and ARM64 standalone frontends, the independently authored SWK replacement BIOS, and the WhizLang compiler bundle built from commit $GITHUB_SHA. Source and GPL license are available at this tag. The Terminus font license and notice are included in the core archive."
+          gh release upload "$RELEASE_TAG" \
+            superwhizkid.zip \
+            output/standalones/superwhizkid.arm32 \
+            output/standalones/superwhizkid.arm64 \
+            output/bios/gamate_bios_swk.bin \
+            "$WHIZLANG_ASSET" --clobber
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: superwhizkid
-          path: superwhizkid.zip
+          path: |
+            superwhizkid.zip
+            output/standalones/superwhizkid.arm32
+            output/standalones/superwhizkid.arm64
+            output/bios/gamate_bios_swk.bin
+            ${{ env.WHIZLANG_ASSET }}
           if-no-files-found: error
