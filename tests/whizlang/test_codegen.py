@@ -123,7 +123,7 @@ class CodegenTests(unittest.TestCase):
 			('u8 variable = 1\nconst arr u8 values = [variable]\nu8 result = values[0]\n', 'requires constant values'),
 			('const arr u8 values = [1]\nu8 result = values[1]\n', 'out of bounds'),
 		):
-			with self.subTest(source=source), self.assertRaisesRegex(CodegenError, message):
+			with self.subTest(source=source), self.assertRaisesRegex(SemanticError, message):
 				tree, _ = analyze_tree(parse(source + 'asm(\n lda result\n)\n'))
 				generate(tree)
 

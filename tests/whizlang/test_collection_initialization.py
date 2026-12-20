@@ -10,6 +10,7 @@ from pathlib import Path
 from src.whizlang.allocator import AllocationError, allocate
 from src.whizlang.codegen import CodegenError, generate
 from src.whizlang.parser import parse
+from src.whizlang.semantic import SemanticError
 from src.whizlang.typecheck import analyze_tree
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,7 +27,7 @@ class CollectionInitializationTests(unittest.TestCase):
 
 	def test_literal_index_uses_inherited_capacity(self):
 		source = 'arr u8 original = [1]\narr u8 clone = original\nu8 value = clone[1]\nasm(\n lda value\n)\n'
-		with self.assertRaisesRegex(CodegenError, 'out of bounds'):
+		with self.assertRaisesRegex(SemanticError, 'out of bounds'):
 			tree, _ = analyze_tree(parse(source))
 			generate(tree)
 

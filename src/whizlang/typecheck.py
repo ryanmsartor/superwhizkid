@@ -71,6 +71,54 @@ class TypeChecker:
 	def warn(self, node, message):
 		self.warnings.append(self.message(node, message))
 
+	def constant_index(self, node, active=None):
+		"""Evaluate an index only when its integer value is unambiguous."""
+		active = set() if active is None else active
+		kind = node.get('kind')
+		if kind == 'literal' and node.get('type') in ('integer', 'hex_integer', 'binary_integer'):
+			return node['value']
+		if kind == 'unary' and node.get('operator') in ('+', '-'):
+			value = self.constant_index(node['operand'], active)
+			if value is None: return None
+			result = -value if node['operator'] == '-' else value
+			return result if -65535 <= result <= 65535 else None
+		if kind == 'name':
+			decl = self.symbols.get(node.get('symbol'), {})
+			symbol = decl.get('symbol')
+			type_name = canonical(decl.get('type', ''))
+			if not decl.get('constant') or not decl.get('value') or symbol in active or type_name not in ('u8', 's8', 'u16', 's16'):
+				return None
+			value = self.constant_index(decl['value'], active | {symbol})
+			if value is None: return None
+			bits = 8 if type_name in ('u8', 's8') else 16
+			if not -(1 << (bits - 1)) <= value < (1 << bits): return None
+			return value & ((1 << bits) - 1)
+		if kind == 'binary' and node.get('operator') in ('+', '-', '*'):
+			left = self.constant_index(node['left'], active)
+			right = self.constant_index(node['right'], active)
+			if left is None or right is None or left < 0 or right < 0: return None
+			result = left + right if node['operator'] == '+' else left - right if node['operator'] == '-' else left * right
+			type_name = node.get('inferred_type')
+			limit = 255 if type_name == 'u8' else 65535 if type_name in ('u16', 'integer', None) else None
+			return result if limit is not None and 0 <= result <= limit else None
+		return None
+
+	def collection_capacity(self, node, active=None):
+		"""Return a known maximum element or bitmap-payload count, if available."""
+		active = set() if active is None else active
+		kind = node.get('kind')
+		if kind == 'literal' and node.get('type') == 'string': return len(node['value'])
+		if kind == 'list': return len(node['items'])
+		if kind == 'bitmap': return 2 * (node['width'] // 8) * node['height']
+		if kind == 'conversion' and canonical(node.get('target_type', '')) in ('arr', 'str'):
+			return self.collection_capacity(node['value'], active)
+		if kind == 'name':
+			decl = self.symbols.get(node.get('symbol'), {})
+			symbol = decl.get('symbol')
+			if symbol in active or not decl.get('value'): return None
+			return self.collection_capacity(decl['value'], active | {symbol})
+		return None
+
 	def validate_bcd_constant_arithmetic(self, tree):
 		"""Reject statically known BCD overflow before dead-code elimination."""
 		def collection_item(node, active):
@@ -381,6 +429,13 @@ class TypeChecker:
 			else:
 				it = self.expr(index)
 				if it[0] not in NUMERIC | {'integer'}: self.fail(index, 'index must be numeric')
+				if base[0] in ('arr', 'str', 'bitmap'):
+					position = self.constant_index(index)
+					capacity = self.collection_capacity(node['base'])
+					if capacity is None and base[0] in ('arr', 'str'): capacity = 255
+					if position is not None and (position < 0 or capacity is not None and position >= capacity):
+						detail = f'index {position}' + (f', maximum capacity {capacity}' if capacity is not None else '')
+						self.fail(node, f'collection index is out of bounds ({detail})')
 				if base[0] == 'arr': result = (base[1], None)
 				elif base[0] == 'str': result = ('c8', None)
 				elif base[0] == 'bitmap': result = ('u8', None)

@@ -17,6 +17,11 @@ applies to packed tile and glyph literals.
 
 `len` is contextual: inside an array or string index it selects the prefix, even if a variable named `len` exists. Array and string lengths are read-only through this accessor; assignment, compound assignment, increment, and decrement are errors. A whole-collection copy can still change the destination length. Inline assembly and raw addresses can bypass these checks.
 
+Provably out-of-bounds indexes are compile-time errors, including simple constant expressions
+outside a known capacity. Dynamic indexes are not checked at runtime. A mutable array's current
+length can be shorter than its capacity after assignment, so callers must keep indexes below the
+current length as well as within the allocated storage.
+
 A mutable string or array can also be initialized from a named collection of the same type. The
 new value gets the source's capacity and an independent copy of its current length and elements;
 later changes to either value do not affect the other. Initializing from a collection parameter is
@@ -426,6 +431,8 @@ does not need to scan for a terminator. This accessor is read-only, although who
 assignment can change the length. Characters are accessed by index starting from 0; indexing
 skips the prefix. A string's storage size is fixed after declaration and is one prefix byte plus
 one byte per character. The one-byte length supports 0–255 characters.
+Provably out-of-bounds constant indexes are errors. Dynamic indexes are not checked at runtime;
+they must remain below the current length, which can be shorter than the allocated capacity.
 
 This layout matches the `$F012` descriptor format: a width byte followed by selector bytes. The
 `display_text(str, ...)` wrapper in `text.wl` passes `@text` directly to `$F012`, so the string's

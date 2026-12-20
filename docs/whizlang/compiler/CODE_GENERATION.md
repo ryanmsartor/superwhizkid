@@ -205,9 +205,14 @@ Literal conditions and branches are not generally folded by this pass.
 
 This is not a complete compiler. Unsupported constructs raise a code-generation error; in
 particular, adding bit names after declaration, and signed/fixed-point mixed comparisons are not implemented.
-Literal indexes into locally declared collections are checked at compile time. Dynamic indexes and
-indexes through collection parameters have no runtime bounds check; callers must keep them within
-the allocated capacity. The analyzer rejects known writes through parameters that receive a ROM string literal or constant,
+The analyzer rejects provably out-of-bounds collection indexes, including negative literals,
+simple constant expressions, and indexes beyond a known array, string, or bitmap capacity. An
+array or string index of 255 or greater is always invalid because its length is at most 255.
+The check follows named collection initializers and runs before unused code is removed. For mutable
+collections, capacity can exceed the current length after a shorter whole-value assignment; the
+check does not prove an index is within that current length. Dynamic indexes and indexes through
+collection parameters have no runtime bounds check; callers must keep them within the live length
+and allocated capacity. Inline assembly and raw addresses bypass these checks. The analyzer rejects known writes through parameters that receive a ROM string literal or constant,
 but cannot inspect assembly or track writes through numeric pointers.
 A synthetic CPU integration test assembles the module and checks the `$F012` pointer and registers
 against a purpose-written BIOS stub. A local 120-frame boot of the generated `hello.wl` cartridge

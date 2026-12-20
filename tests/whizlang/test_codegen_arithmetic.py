@@ -151,6 +151,7 @@ class CompoundArithmeticTests(unittest.TestCase):
 				('u16 value = 255\nvalue++\n', 'value', 2, 256),
 				('p8 value = 1.0\nvalue++\n', 'value', 1, 17),
 				('arr u8 values = [10, 20, 30]\nu8 idx = 1\nu8 value = values[idx]\n', 'value', 1, 20),
+				('const u8 maximum = 255\narr u8 values = [9]\nu8 value = values[maximum + 1]\n', 'value', 1, 9),
 				('arr u8 values = [10, 20, 30]\nu8 idx = 1\nvalues[idx] = 77\nu8 value = values[1]\n', 'value', 1, 77),
 				('arr u16 values = [1000, 2000]\nu8 idx = 1\nu16 value = values[idx]\n', 'value', 2, 2000),
 				('arr u16 values = [1000, 2000]\nu8 idx = 1\nvalues[idx] = 1234\nu16 value = values[1]\n', 'value', 2, 1234),

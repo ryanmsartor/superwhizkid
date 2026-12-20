@@ -709,9 +709,8 @@ asm(
 				tree, _ = analyze(declaration + function + call)
 				with self.assertRaisesRegex(CodegenError, 'constant images|index must be an 8-bit value'):
 					generate(tree)
-		tree, _ = analyze(f'const sprite image = [{rows}]\nconst arr sprite images = [image]\n' + function + 'display(images[1])\n')
-		with self.assertRaisesRegex(CodegenError, 'index is out of bounds'):
-			generate(tree)
+		with self.assertRaisesRegex(SemanticError, 'index is out of bounds'):
+			analyze(f'const sprite image = [{rows}]\nconst arr sprite images = [image]\n' + function + 'display(images[1])\n')
 	def test_bios_compositor_helpers_accept_bank_bases(self):
 		rows = ' '.join(['11111111'] * 8)
 		with tempfile.TemporaryDirectory() as directory:
@@ -799,9 +798,8 @@ asm(
 	def test_bank_array_literal_index_must_be_in_bounds(self):
 		rows = ' '.join(['11111111'] * 8)
 		prefix = f'const tile icon = [{rows}]\nconst arr tile icons = [icon]\n'
-		tree, _ = analyze(prefix + 'u8 result = icons[1][sel]\nasm(\n lda result\n)\n')
-		with self.assertRaisesRegex(CodegenError, 'index is out of bounds'):
-			generate(tree)
+		with self.assertRaisesRegex(SemanticError, 'index is out of bounds'):
+			analyze(prefix + 'u8 result = icons[1][sel]\nasm(\n lda result\n)\n')
 
 	def test_dynamic_sprite_array_uses_contiguous_slots(self):
 		rows = ' '.join(['................'] * 16)

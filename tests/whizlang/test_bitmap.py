@@ -61,7 +61,7 @@ class BitmapTests(unittest.TestCase):
 		for source in ('bitmap x = [8 1 01230123]\nu8 value = x[2]\nasm(\n lda value\n)\n',
 			'bitmap x = [8 1 01230123]\nbitmap y = [8 2 01230123 01230123]\nx = y\n',
 			'bitmap x = [16 1 0123012301230123]\nbitmap y = [8 2 01230123 01230123]\nx = y\n'):
-			with self.subTest(source=source), self.assertRaises(CodegenError):
+			with self.subTest(source=source), self.assertRaises(SemanticError):
 				tree, _ = analyze(source)
 				generate(tree)
 
