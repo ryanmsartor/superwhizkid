@@ -14,6 +14,42 @@ from src.whizlang.typecheck import analyze_tree
 
 
 class GraphicsUsageTests(unittest.TestCase):
+	def test_inline_assembly_graphics_use_flows_through_wrappers(self):
+		rows = ' '.join(['................'] * 16)
+		source = f'''sprite image = [{rows}]
+func void direct(sprite graphic):
+ asm(
+  lda graphic
+ )
+endfunc
+func void banked(sprite graphic):
+ u8 selector = graphic[sel]
+ asm(
+  lda selector
+ )
+endfunc
+func void forward(sprite graphic):
+ direct(graphic)
+ banked(graphic)
+endfunc
+forward(image)
+'''
+		tree, _ = analyze(source)
+		with self.assertRaisesRegex(CodegenError, "mutable sprite 'image' requires both"):
+			Generator(tree)
+
+	def test_assembly_comments_do_not_count_as_graphics_use(self):
+		rows = ' '.join(['................'] * 16)
+		source = f'''const sprite image = [{rows}]
+u8 selected = image[sel]
+asm(
+ lda selected ; image is only mentioned here
+)
+'''
+		tree, _ = analyze(source)
+		tree = optimize(tree)
+		image = next(n for n in tree['body'] if n.get('name') == 'image')
+		self.assertEqual(graphics_layout_uses(tree, {})[image['symbol']], {'bank'})
 	def test_normal_generation_rejects_mutable_sprite_with_both_layouts(self):
 		rows = ' '.join(['................'] * 16)
 		with tempfile.TemporaryDirectory() as directory:
@@ -158,7 +194,7 @@ wrap(images[0])
 			by_name['banked']['symbol']: {0: 'bank'},
 		})
 		self.assertEqual(uses[by_name['a']['symbol']], {'f015', 'bank'})
-		self.assertEqual(uses[by_name['images']['symbol']], {'bank'})
+		self.assertEqual(uses[by_name['images']['symbol']], {'f015', 'bank'})
 		self.assertNotIn(by_name['b']['symbol'], uses)
 
 	def test_unused_function_is_not_considered_after_pruning(self):

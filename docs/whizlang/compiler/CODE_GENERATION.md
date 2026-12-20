@@ -164,13 +164,14 @@ the 256-selector hardware limit does not guarantee that such a bank fits in avai
 Before allocating a writable bank, the compiler needs to identify the live assets, their call
 relationships, and the layouts their consumers require. A mutable sprite that needs both its
 normal image layout and selector-bank layout must be rejected, as must uses whose requirements
-cannot be established safely. Taking the address of a tile or sprite requires its normal image
-layout; the layout-use analysis propagates this requirement and bank accessor requirements back
-through graphic parameters. Raw addresses and inline assembly need conservative handling.
+cannot be established safely. Taking the address of a tile or sprite or naming it in inline
+assembly requires its normal image layout; the layout-use analysis propagates this requirement
+and bank accessor requirements back through graphic parameters. Raw addresses need conservative
+handling.
 
 Normal generation now rejects a mutable sprite when this analysis detects both requirements,
 including through wrappers. Mutable bank use is otherwise still unsupported; raw addresses and
-inline assembly remain outside complete layout tracking. The remaining implementation must
+indirect inline assembly remain outside complete layout tracking. The remaining implementation must
 allocate and initialize the plane spans, write later image assignments in the selected layout,
 preserve parameter and interrupt behavior, and handle those opaque uses conservatively. See
 [selector graphics bank](../reference/TYPES.md#selector-graphics-bank) for the supported
