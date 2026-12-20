@@ -216,6 +216,15 @@ class AllocatorTests(unittest.TestCase):
 		values = {e['name']: e['address'] for e in entries}
 		self.assertNotEqual(values['value'], values['other'])
 
+	def test_writable_tile_bank_base_makes_temporary_exclusive(self):
+		rows = ' '.join(['11111111'] * 8)
+		source = (f'func u16 address():\n temp tile escaped = [{rows}]\n return escaped[p0]\nendfunc\n'
+			f'func void second():\n temp tile other = [{rows}]\n asm(\n lda other\n )\nendfunc\n'
+			'u16 pointer = address()\nsecond()\nasm(\n lda pointer\n)\n')
+		entries, _ = allocate(source)
+		values = {entry['name']: entry['address'] for entry in entries}
+		self.assertTrue(values['escaped'] + 16 <= values['other'] or values['other'] + 16 <= values['escaped'])
+
 	def test_temporary_addresses_and_opaque_calls_are_exclusive(self):
 		source = (
 			'func u16 address():\n temp u8 escaped = 0\n return @escaped\nendfunc\n'

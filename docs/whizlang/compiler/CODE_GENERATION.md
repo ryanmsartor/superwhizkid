@@ -154,7 +154,10 @@ indexing, and limits.
 
 ### Writable selector-bank design
 
-Writable selector-bank graphics are not implemented yet. `$F027` applies one plane-0 base and
+One named mutable tile can serve as an entire selector bank in its existing 16-byte RAM layout.
+The compiler rejects combining it with other banked graphics. Taking a temporary tile's plane
+base makes its RAM slot exclusive because the address can escape its function. Writable sprites
+and multi-asset writable banks are not implemented yet. `$F027` applies one plane-0 base and
 one plane-1 base to every selector in a call, so a mutable RAM tile cannot be mixed with the
 current ROM bank by giving that tile its own unrelated address. A single mixed bank in RAM would
 need `8 * slots` bytes for each plane, including copies of any constant tiles in the same bank.
@@ -170,7 +173,7 @@ and bank accessor requirements back through graphic parameters. Raw addresses ne
 handling.
 
 Normal generation now rejects a mutable sprite when this analysis detects both requirements,
-including through wrappers. Mutable bank use is otherwise still unsupported; raw addresses and
+including through wrappers. Mutable sprite bank use is otherwise still unsupported; raw addresses and
 indirect inline assembly remain outside complete layout tracking. The remaining implementation must
 allocate and initialize the plane spans, write later image assignments in the selected layout,
 preserve parameter and interrupt behavior, and handle those opaque uses conservatively. See

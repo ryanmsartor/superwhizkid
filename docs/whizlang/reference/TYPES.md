@@ -384,12 +384,16 @@ describe a background map:
 const arr u8 map_cells = [grass[sel], wall[sel], grass[sel]]
 ```
 
-These accessors are read-only and currently support named constants and elements of constant tile
+These accessors are read-only and support named constants and elements of constant tile
 or sprite arrays. An array used only with constant indexes reserves only the selected elements.
 A dynamic index reserves the entire array in consecutive selector slots; the index must be an
 8-bit value and stay within the array's bounds. An F015 use or an
-explicit address of the image may also retain its normal image layout. Mutable graphics cannot
-yet be banked by these accessors. The compiler reports a layout conflict when it detects a
+explicit address of the image may also retain its normal image layout. One named mutable `tile`
+can instead serve as the entire bank: its selector is zero and its plane bases point to its
+existing RAM. Assignments to it are visible to F027, and the same tile can be used with F015.
+The compiler rejects combining this writable tile bank with other banked graphics.
+
+Mutable sprites cannot yet be banked. The compiler reports a layout conflict when it detects a
 mutable sprite needing both its normal and bank layouts; a mutable bank-only use also reports
 an error until writable banks are implemented.
 Named constant tiles and sprites, and constant array elements, may also be

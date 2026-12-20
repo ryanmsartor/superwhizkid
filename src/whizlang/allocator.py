@@ -132,6 +132,11 @@ class Allocator:
 					while operand.get('kind') == 'index': operand = operand['base']
 					symbol = operand.get('symbol')
 					if symbol in self.slot_functions: self.exclusive_slots.add(symbol)
+				elif kind == 'index' and value.get('access') in ('plane_zero', 'plane_one'):
+					operand = value['base']
+					while operand.get('kind') == 'index': operand = operand['base']
+					symbol = operand.get('symbol')
+					if symbol in self.slot_functions: self.exclusive_slots.add(symbol)
 				elif kind == 'asm':
 					if unknown_assembly(value['body']):
 						if owner is None: top_level_unknown = True

@@ -18,6 +18,76 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GraphicsBankTests(unittest.TestCase):
+	def test_writable_tile_reuses_its_ram_as_its_own_bank(self):
+		rows = ' '.join(['11111111'] * 8)
+		source = f'''tile image = [{rows}]
+u8 selected = image[sel]
+u16 basezero = image[p0]
+u16 baseone = image[p1]
+u16 address = @image
+asm(
+ lda selected
+ lda basezero
+ lda baseone
+ lda address
+)
+'''
+		tree, _ = analyze(source)
+		generator = Generator(tree)
+		image = next(n for n in generator.tree['body'] if n.get('name') == 'image')
+		address = generator.addresses[image['symbol']]
+		assembly = generator.generate(optimize_assembly_output=False)
+		self.assertIn(f'\tlda #${address & 255:02X}\n\tldx #${address >> 8:02X}', assembly)
+		self.assertIn(f'\tlda #${(address + 8) & 255:02X}\n\tldx #${(address + 8) >> 8:02X}', assembly)
+		self.assertNotIn('wl_graphics_plane_0:', assembly)
+
+	def test_writable_tile_bank_rejects_other_banked_graphics_in_either_order(self):
+		rows = ' '.join(['11111111'] * 8)
+		declarations = f'tile image = [{rows}]\nconst tile icon = [{rows}]\n'
+		for first, second in (('image', 'icon'), ('icon', 'image')):
+			source = declarations + f'u8 a_value = {first}[sel]\nu8 b_value = {second}[sel]\nasm(\n lda a_value\n lda b_value\n)\n'
+			with self.subTest(first=first):
+				tree, _ = analyze(source)
+				with self.assertRaisesRegex(CodegenError, 'cannot currently be mixed'):
+					generate(tree)
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_f027_uses_updated_writable_tile(self):
+		initial = ' '.join(['11111111'] * 8)
+		replacement = ' '.join(['22222222'] * 8)
+		source = f'''import bios_calls
+tile image = [{initial}]
+const tile replacement = [{replacement}]
+image = replacement
+u8 selected = image[sel]
+disable_all_compositor_records()
+set_compositor_graphics(image[p0], image[p1])
+asm(
+ lda #$30
+ sta $061
+ lda #$10
+ sta $062
+ lda selected
+ sta $063
+)
+process_compositor_records()
+'''
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'game.wl').write_text(source, encoding='ascii')
+			tree, _ = analyze_tree(parse_file(root / 'game.wl'))
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			subprocess.run(['ca65', str(ROOT / 'src/bios/gamate_bios.s'), '-o', str(root / 'bios.o')], check=True)
+			subprocess.run(['ld65', '-C', str(ROOT / 'src/bios/gamate_bios.cfg'), '-o', str(root / 'bios.bin'), str(root / 'bios.o')], check=True)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/compositor_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			for optimized in (False, True):
+				(root / 'game.s').write_text(generate(tree, optimize_assembly_output=optimized), encoding='ascii')
+				subprocess.run(['ca65', str(root / 'game.s'), '-o', str(root / 'game.o')], check=True)
+				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'game.o'), '-o', str(root / 'game.bin')], check=True)
+				result = subprocess.run([str(root / 'runner'), str(root / 'game.bin'), str(root / 'bios.bin')], capture_output=True, text=True, check=True)
+				self.assertEqual(result.stdout.splitlines(), ['0000' * 4 + '00FF'] * 8 + ['0000' * 5] * 8)
 	def test_bank_only_parameter_omits_native_copy_without_assembly(self):
 		rows = ' '.join(['................'] * 16)
 		source = f'''const sprite image = [{rows}]

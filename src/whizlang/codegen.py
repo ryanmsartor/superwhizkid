@@ -175,6 +175,7 @@ class Generator:
 		self.data = []
 		self.graphics_bank = GraphicsBank()
 		self.graphics_bank_selectors = {}
+		self.writable_bank_tile = None
 		self.dynamic_graphics_arrays = set()
 		self.dynamic_bank_arguments = False
 		def find_dynamic_graphics(value):
@@ -284,6 +285,8 @@ class Generator:
 
 	def bank_constant_graphic(self, decl, node):
 		"""Reserve a selector for a constant image, emitting its planes on demand."""
+		if self.writable_bank_tile is not None:
+			self.fail(node, 'a writable tile bank cannot currently be mixed with other graphics')
 		symbol = decl['symbol']
 		if symbol in self.graphics_bank_selectors:
 			return self.graphics_bank_selectors[symbol]
@@ -320,7 +323,13 @@ class Generator:
 	def bank_graphic_access(self, node):
 		image = node['base']
 		if image['kind'] == 'name':
-			return self.bank_constant_graphic(self.symbols[image['symbol']], node)
+			decl = self.symbols[image['symbol']]
+			if not decl.get('constant') and not decl.get('reference') and canonical(decl['type']) == 'tile':
+				if self.graphics_bank_selectors or self.writable_bank_tile not in (None, image['symbol']):
+					self.fail(node, 'a writable tile bank cannot currently be mixed with other graphics')
+				self.writable_bank_tile = image['symbol']
+				return 0
+			return self.bank_constant_graphic(decl, node)
 		collection = self.symbols[image['base']['symbol']]
 		if not collection.get('constant'):
 			self.fail(node, 'graphics bank currently requires a constant array')
@@ -609,8 +618,12 @@ class Generator:
 					else: self.emit(f'\tlda #${selector:02X}' if byte == 0 else '\tlda #$00')
 				else:
 					if dynamic: self.load(image['index'])
-					label = 'wl_graphics_plane_' + ('0' if node['access'] == 'plane_zero' else '1')
-					self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
+					if image.get('symbol') == self.writable_bank_tile and self.writable_bank_tile is not None:
+						address = self.address(image) + (8 if node['access'] == 'plane_one' else 0)
+						self.emit(f'\tlda #${(address >> (8 * byte)) & 255:02X}')
+					else:
+						label = 'wl_graphics_plane_' + ('0' if node['access'] == 'plane_zero' else '1')
+						self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
 			elif node.get('access') in ('lo', 'mid', 'hi'):
 				base = node['base']
 				offset = self.byte_offset(node)
@@ -1892,8 +1905,12 @@ class Generator:
 				self.bank_graphic_access(value)
 			if value['base']['kind'] == 'index' and self.bank_static_index(value['base']['index']) is None:
 				self.load(value['base']['index'])
-			label = 'wl_graphics_plane_' + ('0' if value['access'] == 'plane_zero' else '1')
-			self.emit(f'\tlda #<{label}', f'\tldx #>{label}')
+			if value['base'].get('symbol') == self.writable_bank_tile and self.writable_bank_tile is not None:
+				address = self.address(value['base']) + (8 if value['access'] == 'plane_one' else 0)
+				self.emit(f'\tlda #${address & 255:02X}', f'\tldx #${address >> 8:02X}')
+			else:
+				label = 'wl_graphics_plane_' + ('0' if value['access'] == 'plane_zero' else '1')
+				self.emit(f'\tlda #<{label}', f'\tldx #>{label}')
 			return
 		if value['kind'] == 'index' and type_name in ('u16', 's16', 'p16'):
 			self.index_pointer(value)
