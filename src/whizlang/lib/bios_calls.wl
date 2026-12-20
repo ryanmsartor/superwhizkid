@@ -299,10 +299,6 @@ endfunc
     +-----------------------++-----------------------+
 )
 
-const arr u16 COMPOSITOR_RECORDS = [
-    $021, $029, $031, $039, $041, $049, $051, $059,
-    $061, $069, $071, $079, $081, $089, $091, $099
-]
 const u16 COMPOSITOR_BASE_ZERO_LO = $006
 const u16 COMPOSITOR_BASE_ZERO_HI = $007
 const u16 COMPOSITOR_BASE_ONE_LO = $008
@@ -324,7 +320,7 @@ func void set_compositor_bases( u16 plane_zero, u16 plane_one ):
     )
 endfunc
 
-; index clamped from 0 to 7 in all the following
+; index clamped from 0 to 7 in all the following.
 
 
 func void composite_small_object( u8 index,
@@ -335,7 +331,7 @@ func void composite_small_object( u8 index,
     if index >= 8:
         index = 7
     fi
-    t u8  selector = asset[sel]
+    t u8 selector = asset[sel]
     asm(
         lda index
         asl
@@ -359,7 +355,7 @@ func void composite_large_object( u8 index,
     if index >= 8:
         index = 7
     fi
-    t u8  selector = asset[sel]
+    t u8 selector = asset[sel]
     asm(
         lda index
         asl
@@ -451,6 +447,66 @@ func void enable_large_object_bg_composition(u8 index):
         asl
         tax
         lda #$80
+        sta $0028,x
+    )
+endfunc
+
+func void disable_small_object_composition(u8 index):
+    if index >= 8:
+        index = 7
+    fi
+    asm(
+        lda index
+        asl
+        asl
+        asl
+        tax
+        lda #$FF
+        sta $0063,x
+    )
+endfunc
+
+func void disable_small_object_bg_composition(u8 index):
+    if index >= 8:
+        index = 7
+    fi
+    asm(
+        lda index
+        asl
+        asl
+        asl
+        tax
+        lda #$FF
+        sta $0068,x
+    )
+endfunc
+
+func void disable_large_object_composition(u8 index):
+    if index >= 8:
+        index = 7
+    fi
+    asm(
+        lda index
+        asl
+        asl
+        asl
+        tax
+        lda #$FF
+        sta $0023,x
+    )
+endfunc
+
+func void disable_large_object_bg_composition(u8 index):
+    if index >= 8:
+        index = 7
+    fi
+    asm(
+        lda index
+        asl
+        asl
+        asl
+        tax
+        lda #$FF
         sta $0028,x
     )
 endfunc
