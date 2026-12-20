@@ -131,7 +131,8 @@ report(text[arr u8][1])
 forward(values)
 forward(longer)
 textlen("HELLOTHERE")
-values[len] = 0
+arr u8 empty_values = []
+values = empty_values
 report(values[str][len])
 '''
 		tree, _ = analyze(source)

@@ -15,7 +15,7 @@ parsed normally: `[1 - 2]` contains one expression, while `[1, -2]` contains two
 comma where an operator or postfix expression would otherwise join adjacent elements. This also
 applies to packed tile and glyph literals.
 
-`len` is contextual: inside an array or string index it selects the prefix, even if a variable named `len` exists. The prefix can be written directly; doing so does not resize the allocated storage, so the program must keep the value within the available capacity.
+`len` is contextual: inside an array or string index it selects the prefix, even if a variable named `len` exists. Array and string lengths are read-only through this accessor; assignment, compound assignment, increment, and decrement are errors. A whole-collection copy can still change the destination length. Inline assembly and raw addresses can bypass these checks.
 
 A mutable string or array can also be initialized from a named collection of the same type. The
 new value gets the source's capacity and an independent copy of its current length and elements;
@@ -37,8 +37,8 @@ accepts the copy only when it knows that the source's maximum capacity fits the 
 capacity, as determined by their initializers. It rejects assignments involving collection
 parameters because their capacities are not known, even if the current values might fit. Direct
 list-literal assignment is not supported. A shorter copy changes the destination length but does
-not clear the remaining storage. Programs that write a length prefix directly must keep it within
-the allocated capacity; copies rely on that invariant.
+not clear the remaining storage. Programs that modify a prefix through raw memory must keep it within the allocated capacity;
+copies rely on that invariant.
 
 EXAMPLE:
 
@@ -422,7 +422,8 @@ order, just like direct assignment. A banked tile parameter can be assigned thro
 The `str` type is stored as `[length][selector 0][selector 1]...`. The first byte is the number of
 characters, excluding the prefix; each character then occupies one byte according to the
 F012-selector character-encoding table. `text[len]` accesses this prefix directly, so the device
-does not need to scan for a terminator. Characters are accessed by index starting from 0; indexing
+does not need to scan for a terminator. This accessor is read-only, although whole-string
+assignment can change the length. Characters are accessed by index starting from 0; indexing
 skips the prefix. A string's storage size is fixed after declaration and is one prefix byte plus
 one byte per character. The one-byte length supports 0–255 characters.
 

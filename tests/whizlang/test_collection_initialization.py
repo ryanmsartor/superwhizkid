@@ -51,14 +51,15 @@ class CollectionInitializationTests(unittest.TestCase):
 		source = '''const str phrase = "AB"
 const str alias = phrase
 str original = alias
-original[len] = 1
+original = "A"
 str clone = original
 original[0] = 'C'
 clone = "AB"
 const arr u16 frozen = [$1234, $BEEF]
 const arr u16 alias_words = frozen
 arr u16 words = alias_words
-words[len] = 1
+const arr u16 short_words = [$1234]
+words = short_words
 arr u16 clone_words = words
 words[0] = 9
 const arr glyph icons = [[#....... ........ ........ ........ ........ ........ ........ ........]]

@@ -503,6 +503,9 @@ class TypeChecker:
 			elif kind in ('assignment', 'update'):
 				if node['target'].get('access') in ('width', 'height', 'selector', 'plane_zero', 'plane_one'): self.fail(node['target'], 'this accessor cannot be assigned')
 				target = self.expr(node['target'])
+				if node['target'].get('access') == 'length':
+					name = 'array' if node['target']['base'].get('inferred_type') == 'arr' else 'string'
+					self.fail(node['target'], f'{name} length is read-only')
 				self.check_mutable(node['target'])
 				part = node['target']
 				if part.get('access') in ('lo', 'mid', 'hi') and not (part['base']['kind'] == 'name' or (part['base']['kind'] == 'index' and part['base']['base'].get('inferred_type') == 'arr')):

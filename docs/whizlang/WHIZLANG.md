@@ -219,7 +219,9 @@ the source. For a source parameter, the compiler reserves enough elements for th
 declaration or string literal in the program, including imports and direct function arguments.
 If opaque assembly can introduce or replace a collection pointer, it conservatively reserves 255
 elements instead. Either allocation includes one additional length byte and can fail if RAM is
-insufficient. Direct writes to a collection's length must not exceed its allocated capacity.
+insufficient. Array and string `[len]` accessors are read-only; whole-collection copies can change
+the length. Bitmap `[width]` and `[height]` are also read-only. Inline assembly and raw addresses
+can bypass these checks.
 Assignments still require the source capacity to fit the destination. Constant conversions require
 constant sources and are stored in ROM.
 

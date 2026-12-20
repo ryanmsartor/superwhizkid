@@ -32,7 +32,6 @@ class TypeAnalysisTests(unittest.TestCase):
 			'const u8 value = 1\nvalue += 1\n',
 			'const u8 value = 1\nvalue++\n',
 			'const arr u8 values = [1]\nvalues[0] = 2\n',
-			'const str text = "AB"\ntext[len] = 0\n',
 			'const f8 flags = [jump = 1]\nflags[jump] = 0\n',
 		):
 			with self.subTest(source=source), self.assertRaisesRegex(SemanticError, 'cannot modify constant'):
@@ -134,6 +133,35 @@ class TypeAnalysisTests(unittest.TestCase):
 			analyze('const str text = "' + 'x' * 256 + '"\n')
 		with self.assertRaises(SemanticError): analyze('u8 data = 1\nu8 count = data[len]\n')
 		with self.assertRaises(SemanticError): analyze('str text = "Hi"\nu8 count = length(text)\n')
+
+	def test_array_length_is_read_only(self):
+		for operation in ('= 0', '+= 1', '-= 1', '*= 2', '/= 2', '%= 2', '++', '--'):
+			for declaration in ('arr u8 data = [1, 2]\n', 'array u16 data = [1, 2]\n',
+				'const arr u8 data = [1, 2]\n'):
+				with self.subTest(operation=operation, declaration=declaration):
+					with self.assertRaisesRegex(SemanticError, 'array length is read-only'):
+						analyze(declaration + 'data[len] ' + operation + '\n')
+		with self.assertRaisesRegex(SemanticError, 'array length is read-only'):
+			analyze('func void change(arr u8 data):\n data[len] = 0\nendfunc\n')
+		analyze('arr u8 data = [1, 2]\nu8 size = data[len]\nstr text = "Hi"\nu8 count = text[len]\n')
+
+	def test_string_length_and_bitmap_dimensions_are_read_only(self):
+		for operation in ('= 0', '+= 1', '-= 1', '*= 2', '/= 2', '%= 2', '++', '--'):
+			for declaration in ('str text = "Hi"\n', 'const str text = "Hi"\n'):
+				with self.subTest(operation=operation, declaration=declaration):
+					with self.assertRaisesRegex(SemanticError, 'string length is read-only'):
+						analyze(declaration + 'text[len] ' + operation + '\n')
+			for dimension in ('width', 'height'):
+				with self.subTest(operation=operation, dimension=dimension):
+					with self.assertRaisesRegex(SemanticError, 'this accessor cannot be assigned'):
+						analyze('bitmap image = [8 1 0 0]\nimage[' + dimension + '] ' + operation + '\n')
+		with self.assertRaisesRegex(SemanticError, 'string length is read-only'):
+			analyze('func void change(str text):\n text[len] = 0\nendfunc\n')
+		for dimension in ('width', 'height'):
+			with self.assertRaisesRegex(SemanticError, 'this accessor cannot be assigned'):
+				analyze('func void change(bitmap image):\n image[' + dimension + '] = 1\nendfunc\n')
+		analyze('str text = "Hi"\nu8 count = text[len]\nbitmap image = [8 1 0 0]\n'
+			'u8 width = image[width]\nu8 height = image[height]\n')
 
 	def test_direct_and_indirect_recursion(self):
 		for source in ('func void one():\none()\nendfunc\n',

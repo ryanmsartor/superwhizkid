@@ -87,7 +87,7 @@ asm(
 )
 text = "CD"
 report(text[0])
-other[len] = 0
+other = ""
 text = other
 report(text[len])
 '''
