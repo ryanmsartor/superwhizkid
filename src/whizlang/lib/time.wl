@@ -1,10 +1,18 @@
 ; Copyright (c) 2026 Ry
 ; SPDX-License-Identifier: GPL-2.0-or-later
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;         Time and IRQ wait library for WhizLang        ;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+
 const u8 IRQ_WAIT_ADDR = $0B
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; $F003, $F006, $F009 - wait_n_irqs()
+
+; only F009 is actually called because it can do the same
+; job as the other two, but with more flexibility.
 
 ; 72,900 master clocks per frame / 32,768 clocks per IRQ
 ; = 2.22473 IRQs per frame

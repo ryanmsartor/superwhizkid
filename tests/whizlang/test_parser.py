@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class ParserTests(unittest.TestCase):
 	def test_library(self):
-		program = parse((ROOT / 'src/whizlang/lib/bios_calls.wl').read_text())
+		program = parse((ROOT / 'src/whizlang/lib/text.wl').read_text())
 		array = next(node for node in program['body'] if node.get('name') == '_glyph_descriptor')
 		self.assertEqual((array['type'], array['element_type']), ('arr', 'c8'))
 		functions = [node for node in program['body'] if node['kind'] == 'function']

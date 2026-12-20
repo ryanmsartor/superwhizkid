@@ -1,7 +1,7 @@
 ; Copyright (c) 2026 Ry
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; Compare AY noise periods and sweeps.
-import "bios_calls.wl"
+import "text.wl"
 import "time.wl"
 import "audio.wl"
 

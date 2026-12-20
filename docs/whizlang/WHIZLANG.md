@@ -106,7 +106,8 @@ underscores, hyphens, dots, and slashes; use quotes for paths containing spaces 
 Missing files and malformed imports are errors. Compiler diagnostics retain the originating
 filename and location.
 
-Import `time` for `wait_n_irqs()` and `random` for pseudorandom seeding and values.
+Import `text` for text and score drawing and the BIOS logo, `time` for `wait_n_irqs()`,
+and `random` for pseudorandom seeding and values.
 
 # Variables and Constants
 
@@ -306,6 +307,7 @@ byte at offset 0, `[mid]` is at offset 1, and `[hi]` is the most significant byt
 offset 2. They expose the packed bytes directly, including a `$FF` suffix in `[lo]`:
 
 ```whizlang
+import text
 bcd24 score = [$12, $34, $FF]
 _format_score_for_display(score[hi], score[mid], score[lo])
 ```

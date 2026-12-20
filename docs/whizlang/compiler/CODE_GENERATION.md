@@ -96,7 +96,7 @@ provide the cartridge runtime and an F012-compatible font. Its initial code clea
 initializes top-level variables, runs
 ordinary top-level statements, and returns with `RTS`.
 
-The first supported path imports `bios_calls.wl` and calls `display_text` with a literal `str` or
+The first supported path imports `text.wl` and calls `display_text` with a literal `str` or
 `c8` and byte coordinates. String literals are emitted in ROM as a one-byte length followed by
 F012 selector bytes. The descriptor for a single character is initialized in allocated RAM.
 Function parameters and temporaries use static slots that the allocator can share between functions

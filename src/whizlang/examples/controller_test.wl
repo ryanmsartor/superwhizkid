@@ -1,4 +1,4 @@
-import "bios_calls.wl"
+import "text.wl"
 import "time.wl"
 import "controller.wl"
 

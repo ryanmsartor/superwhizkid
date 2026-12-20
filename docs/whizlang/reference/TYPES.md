@@ -427,7 +427,7 @@ skips the prefix. A string's storage size is fixed after declaration and is one 
 one byte per character. The one-byte length supports 0–255 characters.
 
 This layout matches the `$F012` descriptor format: a width byte followed by selector bytes. The
-`display_text(str, ...)` BIOS library wrapper passes `@text` directly to `$F012`, so the string's
+`display_text(str, ...)` wrapper in `text.wl` passes `@text` directly to `$F012`, so the string's
 prefix and payload need no temporary copy.
 
 An empty string has a zero length prefix. `$F012` interprets a zero descriptor width as 256 tiles,

@@ -154,7 +154,7 @@ asm(
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
 			source = root / 'main.wl'
-			source.write_text('''import bios_calls
+			source.write_text('''import text
 const bcd24 fixed_score = [$12, $34, $FF]
 bcd24 score = fixed_score
 func void report(u8 value):

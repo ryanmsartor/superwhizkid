@@ -1,6 +1,10 @@
 ; Copyright (c) 2026 Ry
 ; SPDX-License-Identifier: GPL-2.0-or-later
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;  Pseudorandom number generator library for WhizLang   ;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
 const u8 IRQ_COUNTER_LO_MID = $10
 const u8 IRQ_COUNTER_LO     = $11
 const u8 RANDOM_STATE_LO    = $12

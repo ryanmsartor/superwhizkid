@@ -66,7 +66,7 @@ class CodegenTests(unittest.TestCase):
 			]:
 				with self.subTest(source=source):
 					path = root / 'main.wl'
-					path.write_text('import "bios_calls.wl"\nimport time\n' + source + '\n')
+					path.write_text('import text\nimport time\n' + source + '\n')
 					tree, _ = analyze_tree(parse_file(path))
 					assembly = root / 'program.s'
 					assembly.write_text(generate(tree))

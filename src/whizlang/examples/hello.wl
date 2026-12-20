@@ -1,7 +1,7 @@
 ; Copyright (c) 2026 Ry
 ; SPDX-License-Identifier: GPL-2.0-or-later
 
-import "bios_calls.wl"
+import "text.wl"
 import "time.wl"
 
 zp u8 hello_x_pos

@@ -70,7 +70,7 @@ class TypeAnalysisTests(unittest.TestCase):
 			with self.subTest(name=name): analyze((ROOT / name).read_text())
 
 	def test_overload_resolution(self):
-		source = (ROOT / 'src/whizlang/lib/bios_calls.wl').read_text()
+		source = (ROOT / 'src/whizlang/lib/text.wl').read_text()
 		tree, warnings = analyze(source + '\ndisplay_text("Hello", 0, 0)\ndisplay_text(\'A\', 0, 0)\n')
 		functions = [n for n in tree['body'] if n['kind'] == 'function' and n['name'] == 'display_text']
 		self.assertEqual(tree['body'][-2]['expression']['callee']['symbol'], functions[0]['symbol'])

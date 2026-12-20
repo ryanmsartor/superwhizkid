@@ -16,6 +16,21 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ImportTests(unittest.TestCase):
+	def test_text_library_is_independent_of_bios_calls(self):
+		with tempfile.TemporaryDirectory() as directory:
+			main = Path(directory) / 'main.wl'
+			main.write_text('import text\ndraw_bios_logo()\ndisplay_text("Hi", 0, 0)\n'
+				"display_text('A', 0, 0)\nbcd24 score = 123456\ndisplay_score(score, 0, 0)\n", encoding='ascii')
+			tree, _ = analyze_tree(parse_file(main))
+			names = [node.get('name') for node in tree['body']]
+			self.assertIn('draw_bios_logo', names)
+			self.assertEqual(names.count('display_text'), 2)
+			self.assertIn('display_score', names)
+			self.assertNotIn('set_compositor_bases', names)
+			main.write_text('import bios_calls\ndisplay_text("Hi", 0, 0)\n', encoding='ascii')
+			with self.assertRaisesRegex(SemanticError, "unknown function 'display_text'"):
+				analyze_tree(parse_file(main))
+
 	def test_time_and_random_imports_are_independent(self):
 		with tempfile.TemporaryDirectory() as directory:
 			main = Path(directory) / 'main.wl'
@@ -44,9 +59,9 @@ class ImportTests(unittest.TestCase):
 	def test_standard_library_precedence_and_pipeline(self):
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
-			(root / 'bios_calls.wl').write_text('u8 shadow = 1\n')
+			(root / 'text.wl').write_text('u8 shadow = 1\n')
 			main = root / 'main.wl'
-			main.write_text('import "bios_calls.wl"\ndisplay_text(\'A\', 0, 0)\n')
+			main.write_text('import "text.wl"\ndisplay_text(\'A\', 0, 0)\n')
 			tree, _ = analyze_tree(parse_file(main))
 			self.assertNotIn('shadow', [n.get('name') for n in tree['body']])
 			self.assertEqual(tree['body'][-1]['expression']['callee']['symbol'],

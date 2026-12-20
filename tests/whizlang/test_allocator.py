@@ -126,7 +126,7 @@ class AllocatorTests(unittest.TestCase):
 		self.assertIn(params['own_arg']['address'], word_bytes)
 
 	def test_bios_descriptor_and_parameters(self):
-		entries, _ = allocate((ROOT / 'src/whizlang/lib/bios_calls.wl').read_text() + '\ndisplay_text("A", 0, 0)\ndisplay_text(\'A\', 0, 0)\n')
+		entries, _ = allocate((ROOT / 'src/whizlang/lib/text.wl').read_text() + '\ndisplay_text("A", 0, 0)\ndisplay_text(\'A\', 0, 0)\n')
 		descriptor = next(e for e in entries if e['name'] == '_glyph_descriptor')
 		self.assertEqual((descriptor['address'], descriptor['size']), (0x004, 2))
 		text = next(e for e in entries if e['name'] == 'text')
