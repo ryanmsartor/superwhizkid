@@ -325,10 +325,14 @@ asm(
 
 	def test_source_accessors_reject_mutation_and_mutable_assets(self):
 		rows = ' '.join(['................'] * 16)
-		for source in (f'sprite image = [{rows}]\nu8 value = image[sel]\n',
-			f'const sprite image = [{rows}]\nimage[sel] = 2\n'):
-			with self.subTest(source=source), self.assertRaises(SemanticError):
-				analyze(source)
+		with self.assertRaises(SemanticError):
+			analyze(f'const sprite image = [{rows}]\nimage[sel] = 2\n')
+		for declaration, accessor in ((f'sprite image = [{rows}]\n', 'image[sel]'),
+			(f'sprite image = [{rows}]\narr sprite images = [image]\n', 'images[0][sel]')):
+			with self.subTest(accessor=accessor):
+				tree, _ = analyze(declaration + f'u8 value = {accessor}\nasm(\n lda value\n)\n')
+				with self.assertRaisesRegex(CodegenError, 'graphics bank currently requires a constant'):
+					generate(tree)
 	def test_tile_and_sprite_are_packed_in_selector_order(self):
 		bank = GraphicsBank()
 		self.assertEqual(bank.add('tile', bytes([1] * 8 + [2] * 8)), 0)

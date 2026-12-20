@@ -389,7 +389,9 @@ or sprite arrays. An array used only with constant indexes reserves only the sel
 A dynamic index reserves the entire array in consecutive selector slots; the index must be an
 8-bit value and stay within the array's bounds. An F015 use or an
 explicit address of the image may also retain its normal image layout. Mutable graphics cannot
-yet be banked by these accessors.
+yet be banked by these accessors. The compiler reports a layout conflict when it detects a
+mutable sprite needing both its normal and bank layouts; a mutable bank-only use also reports
+an error until writable banks are implemented.
 Named constant tiles and sprites, and constant array elements, may also be
 passed through graphics parameters to functions that use these accessors, including through
 intermediate wrapper functions. Each such parameter uses an additional byte of RAM for its

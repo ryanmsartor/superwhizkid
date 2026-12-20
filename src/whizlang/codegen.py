@@ -315,6 +315,8 @@ class Generator:
 		if image['kind'] == 'name':
 			return self.bank_constant_graphic(self.symbols[image['symbol']], node)
 		collection = self.symbols[image['base']['symbol']]
+		if not collection.get('constant'):
+			self.fail(node, 'graphics bank currently requires a constant array')
 		_, items = self.constant_collection_value(collection, node)
 		if not items or items['kind'] != 'list': self.fail(node, 'graphics bank requires a constant array initializer')
 		index = self.bank_static_index(image['index'])

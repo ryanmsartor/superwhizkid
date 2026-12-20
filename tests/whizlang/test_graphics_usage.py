@@ -14,6 +14,19 @@ from src.whizlang.typecheck import analyze_tree
 
 
 class GraphicsUsageTests(unittest.TestCase):
+	def test_direct_mutable_bank_and_address_report_layout_conflict(self):
+		rows = ' '.join(['................'] * 16)
+		source = f'''sprite image = [{rows}]
+u8 selector = image[sel]
+u16 address = @image
+asm(
+ lda selector
+ lda address
+)
+'''
+		tree, _ = analyze(source)
+		with self.assertRaisesRegex(CodegenError, "mutable sprite 'image' requires both"):
+			Generator(tree)
 	def test_inline_assembly_graphics_use_flows_through_wrappers(self):
 		rows = ' '.join(['................'] * 16)
 		source = f'''sprite image = [{rows}]
