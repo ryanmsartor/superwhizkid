@@ -19,6 +19,48 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class GraphicsBankTests(unittest.TestCase):
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_compositor_renders_banked_tile_and_sprite_with_replacement_bios(self):
+		rows = ' '.join(['1111111122222222'] * 8 + ['3333333311111111'] * 8)
+		tile = ' '.join(['22222222'] * 8)
+		source = f'''import bios_calls
+const sprite hero = [{rows}]
+const tile icon = [{tile}]
+u8 hero_selector = hero[sel]
+u8 icon_selector = icon[sel]
+disable_all_compositor_records()
+set_compositor_graphics(hero[p0], hero[p1])
+asm(
+ lda #$10
+ sta $021
+ sta $022
+ lda hero_selector
+ sta $023
+ lda #$30
+ sta $061
+ lda #$10
+ sta $062
+ lda icon_selector
+ sta $063
+)
+process_compositor_records()
+'''
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'game.wl').write_text(source, encoding='ascii')
+			tree, _ = analyze_tree(parse_file(root / 'game.wl'))
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			subprocess.run(['ca65', str(ROOT / 'src/bios/gamate_bios.s'), '-o', str(root / 'bios.o')], check=True)
+			subprocess.run(['ld65', '-C', str(ROOT / 'src/bios/gamate_bios.cfg'), '-o', str(root / 'bios.bin'), str(root / 'bios.o')], check=True)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/compositor_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			for optimized in (False, True):
+				(root / 'game.s').write_text(generate(tree, optimize_assembly_output=optimized), encoding='ascii')
+				subprocess.run(['ca65', str(root / 'game.s'), '-o', str(root / 'game.o')], check=True)
+				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'game.o'), '-o', str(root / 'game.bin')], check=True)
+				result = subprocess.run([str(root / 'runner'), str(root / 'game.bin'), str(root / 'bios.bin')], capture_output=True, text=True, check=True)
+				self.assertEqual(result.stdout.splitlines(), ['FF0000FF0000000000FF'] * 8 + ['FFFFFF00000000000000'] * 8)
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_banked_constant_parameters_through_wrappers_at_runtime(self):
 		rows = ' '.join(['................'] * 16)
 		source = f'''const sprite first = [{rows}]
