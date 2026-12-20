@@ -18,6 +18,40 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GraphicsBankTests(unittest.TestCase):
+	def test_returned_tile_can_be_a_singleton_bank_argument(self):
+		rows = ' '.join(['11111111'] * 8)
+		source = f'''const tile original = [{rows}]
+func tile make_tile():
+ return original
+endfunc
+func u8 selector_of(tile graphic):
+ return graphic[sel]
+endfunc
+u8 result = selector_of(make_tile())
+'''
+		tree, _ = analyze(source)
+		generator = Generator(tree)
+		self.assertIsNotNone(generator.banked_return_id)
+		self.assertEqual(generator.symbols[generator.writable_bank_symbol]['type'], 'tile')
+		assembly = generator.generate(optimize_assembly_output=False)
+		self.assertNotIn('wl_graphics_plane_0:', assembly)
+		self.assertNotIn('bank_return_swap', assembly)
+
+	def test_returned_sprite_cannot_require_both_layouts_or_multiple_banks(self):
+		rows = ' '.join(['................'] * 16)
+		prefix = f'''const sprite original = [{rows}]
+func sprite make_sprite():
+ return original
+endfunc
+'''
+		sources = (
+			(prefix + 'func u16 use(sprite graphic):\n return @graphic + graphic[sel]\nendfunc\nu16 result = use(make_sprite())\n', 'both F015'),
+			(prefix + 'func u8 use(sprite graphic):\n return graphic[sel]\nendfunc\nu8 a_value = use(make_sprite())\nu8 b_value = use(make_sprite())\n', 'cannot currently be mixed'),
+		)
+		for source, error in sources:
+			with self.subTest(error=error):
+				tree, _ = analyze(source)
+				with self.assertRaisesRegex(CodegenError, error): generate(tree)
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_f027_uses_writable_sprite_initialization_and_assignment(self):
 		initial = ' '.join(['1111111111111111'] * 16)
@@ -30,7 +64,7 @@ class GraphicsBankTests(unittest.TestCase):
 			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
 				str(ROOT / 'tests/whizlang/compositor_runner.c'), str(ROOT / 'src/core/gamate.c'),
 				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
-			for assignment in ('none', 'parameter', 'returned'):
+			for assignment in ('none', 'parameter', 'returned', 'argument'):
 				data = initial if assignment != 'none' else replacement
 				maker = 'func sprite make_sprite():\n return replacement\nendfunc\n' if assignment == 'returned' else ''
 				source_value = 'make_sprite()' if assignment == 'returned' else 'replacement'
@@ -43,10 +77,15 @@ func void update_forward(sprite graphic):
  update(graphic)
 endfunc
 update_forward(image)
-''' if assignment != 'none' else ''
+''' if assignment in ('parameter', 'returned') else ''
+				if assignment == 'argument':
+					declaration = f'const sprite replacement = [{replacement}]\nfunc sprite make_sprite():\n return replacement\nendfunc\n'
+					invocation = 'u8 count = 0\nwhile count < 2:\n forward(make_sprite())\n count += 1\ndone'
+				else:
+					declaration = f'sprite image = [{data}]\n{update}image = image\n'
+					invocation = 'forward(image)'
 				source = f'''import bios_calls
-sprite image = [{data}]
-{update}image = image
+{declaration}
 func void configure(sprite graphic):
  u8 selected = graphic[sel]
  set_compositor_bases(graphic[p0], graphic[p1])
@@ -63,7 +102,7 @@ func void forward(sprite graphic):
  configure(graphic)
 endfunc
 disable_all_compositor_records()
-forward(image)
+{invocation}
 process_compositor_records()
 '''
 				(root / 'game.wl').write_text(source, encoding='ascii')

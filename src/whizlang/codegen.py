@@ -54,13 +54,16 @@ class Generator:
 		self.addresses = {e['symbol']: e['address'] for e in entries}
 		self.bits = {e['symbol']: e['field_index'] for e in entries if e['category'] == 'bit'}
 		self.graphic_results = {}
+		self.graphic_result_symbols = {}
 		def allocate_graphic_results(value, discard=False):
 			if isinstance(value, dict):
 				if value.get('kind') == 'call' and value.get('inferred_type') in ('tile', 'glyph', 'sprite') and not discard:
 					type_name = value['inferred_type']
 					entry = {'name': 'graphic call result', 'symbol': 'graphic_result_' + str(len(self.graphic_results)),
 						'modifiers': [], 'location': value.get('location', {'line': 1, 'column': 1})}
-					self.graphic_results[id(value)] = allocator.place(entry, SIZES[type_name], 'internal')['address']
+					address = allocator.place(entry, SIZES[type_name], 'internal')['address']
+					self.graphic_results[id(value)] = address
+					self.graphic_result_symbols[id(value)] = entry['symbol']
 				for key, child in value.items():
 					ignored = (value.get('kind') == 'expression_statement' and key == 'expression') or (value.get('kind') == 'discard' and key == 'value')
 					allocate_graphic_results(child, ignored)
@@ -82,10 +85,35 @@ class Generator:
 		self.symbols = {}
 		self.collect(tree)
 		layout_uses = self.check_graphics_layouts({})
+		banked_returns = []
+		def find_banked_returns(value):
+			if isinstance(value, dict):
+				if value.get('kind') == 'call':
+					function = self.symbols.get(value['callee'].get('symbol'), {})
+					for argument, parameter in zip(value['arguments'], function.get('parameters', [])):
+						if ('bank' in layout_uses.get(parameter['symbol'], set()) and argument.get('kind') == 'call'
+								and argument.get('inferred_type') in ('tile', 'sprite')):
+							if argument['inferred_type'] == 'sprite' and 'f015' in layout_uses.get(parameter['symbol'], set()):
+								self.fail(argument, 'returned sprite requires both F015 and selector-bank layouts')
+							banked_returns.append(argument)
+				for child in value.values(): find_banked_returns(child)
+			elif isinstance(value, list):
+				for child in value: find_banked_returns(child)
+		find_banked_returns(tree)
 		writable_images = [symbol for symbol, uses in layout_uses.items()
 			if 'bank' in uses and symbol not in allocator.parameter_functions
 			and symbol in self.symbols and canonical(self.symbols[symbol].get('type')) in ('tile', 'sprite')
 			and not self.symbols[symbol].get('constant')]
+		if len(banked_returns) > 1 or (banked_returns and writable_images):
+			self.fail(banked_returns[-1], 'a writable graphics bank cannot currently be mixed with other graphics')
+		self.banked_return_id = id(banked_returns[0]) if banked_returns else None
+		if banked_returns:
+			result = banked_returns[0]
+			symbol = self.graphic_result_symbols[id(result)]
+			self.addresses[symbol] = self.graphic_results[id(result)]
+			self.symbols[symbol] = {'kind': 'declaration', 'name': 'banked graphic return', 'symbol': symbol,
+				'type': result['inferred_type'], 'constant': False, 'location': result['location']}
+			writable_images.append(symbol)
 		if len(writable_images) > 1:
 			self.fail(self.symbols[writable_images[1]], 'a writable graphics bank cannot currently be mixed with other graphics')
 		writable_image = writable_images[0] if writable_images else None
@@ -1016,6 +1044,19 @@ class Generator:
 			if param.get('reference'):
 				address_arg = arg
 				if param['symbol'] in self.bank_parameter_slots:
+					if arg['kind'] == 'call' and id(arg) == self.banked_return_id:
+						self.load_address_word(arg)
+						address = self.graphic_results[id(arg)]
+						if type_name == 'sprite':
+							for plane in (0, 32):
+								loop = self.label('bank_return_swap')
+								self.emit('\tldx #$07', loop + ':', f'\tlda ${address + plane + 8:04X},x', '\tpha',
+									f'\tlda ${address + plane + 16:04X},x', f'\tsta ${address + plane + 8:04X},x',
+									'\tpla', f'\tsta ${address + plane + 16:04X},x', '\tdex', f'\tbpl {loop}')
+						self.emit('\tlda #$00', '\tpha')
+						if not param.get('bank_selector_only'):
+							self.emit(f'\tlda #${address & 255:02X}', '\tpha', f'\tlda #${address >> 8:02X}', '\tpha')
+						continue
 					if arg['kind'] == 'index' and arg['base']['kind'] == 'name' and arg['base'].get('inferred_type') == 'arr':
 						collection = self.symbols[arg['base']['symbol']]
 						if not collection.get('constant'):

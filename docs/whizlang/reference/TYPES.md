@@ -409,8 +409,11 @@ intermediate wrapper functions. Each such parameter uses one byte of RAM for its
 the parameter only needs the selector bank and inline assembly passes conservative checks, the
 compiler omits the normal image pointer and can omit the separate normal-format constant. Dynamic array
 indexes must be 8-bit and are evaluated once. A program using a dynamic
-index for a banked parameter also reserves one shared byte of compiler scratch RAM. Passing a
-mutable array element or a returned graphic to such a parameter is not yet supported.
+index for a banked parameter also reserves one shared byte of compiler scratch RAM. A returned
+tile or sprite can be passed directly to such a parameter as the sole writable bank asset; its
+existing return-value temporary supplies the bank storage. Returned sprites are rearranged in
+place, cannot require the F015 layout, and retain the writable sprite assembly restrictions.
+Multiple returned bank assets and mutable array elements are not yet supported.
 Whole-image assignment through a banked sprite parameter rearranges the source into selector
 order, just like direct assignment. A banked tile parameter can be assigned through normally.
 

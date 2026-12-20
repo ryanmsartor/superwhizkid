@@ -179,8 +179,10 @@ Normal generation now rejects a mutable sprite when this analysis detects both r
 including through wrappers. Writable sprite banks currently reject opaque or potentially aliased
 inline assembly. Single-bank mutable images can pass through graphics parameters, with plane
 bases that refer to the writable image. A whole-sprite write through a banked parameter snapshots
-64 source bytes on the stack and stores them in selector order. The remaining implementation must allocate and initialize
-multi-asset plane spans, handle mutable array elements and returned graphics, and expand alias and interrupt coverage. See
+64 source bytes on the stack and stores them in selector order. A returned tile or sprite can be
+the sole bank asset when passed directly to a banked parameter; its return temporary holds the bank,
+and returned sprites are rearranged in place. The remaining implementation must allocate and initialize
+multi-asset plane spans, handle mutable array elements, and expand alias and interrupt coverage. See
 [selector graphics bank](../reference/TYPES.md#selector-graphics-bank) for the supported
 constant-bank behavior.
 
