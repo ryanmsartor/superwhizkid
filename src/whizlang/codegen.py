@@ -928,8 +928,17 @@ class Generator:
 			size = 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr') else 1
 			if param.get('reference'):
 				if param['symbol'] in self.bank_parameter_slots:
-					if arg['kind'] != 'name': self.fail(arg, 'banked graphics parameters currently require a named constant or parameter')
-					if arg['symbol'] in self.bank_parameter_slots:
+					if arg['kind'] == 'index' and arg['base']['kind'] == 'name' and arg['base'].get('inferred_type') == 'arr':
+						collection = self.symbols[arg['base']['symbol']]
+						if not collection.get('constant'):
+							self.fail(arg, 'banked graphics parameters currently require constant images')
+						if self.bank_static_index(arg['index']) is None:
+							self.fail(arg, 'banked graphics parameters currently require a constant array index')
+						selector = self.bank_graphic_access({'base': arg, 'location': arg['location']})
+						self.emit(f'\tlda #${selector:02X}')
+					elif arg['kind'] != 'name':
+						self.fail(arg, 'banked graphics parameters currently require a named constant or constant array element')
+					elif arg['symbol'] in self.bank_parameter_slots:
 						self.emit(f"\tlda ${self.bank_parameter_slots[arg['symbol']]:04X}")
 					else:
 						decl = self.symbols[arg['symbol']]
