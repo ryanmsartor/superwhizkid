@@ -3,7 +3,7 @@
 Run the initial type analysis with:
 
 ```sh
-python3 src/whizlang/typecheck.py src/whizlang/lib/bios_calls.wl
+python3 src/whizlang/typecheck.py src/whizlang/lib/graphics.wl
 ```
 
 The command parses and resolves names, prints an annotated syntax tree as JSON, and reports

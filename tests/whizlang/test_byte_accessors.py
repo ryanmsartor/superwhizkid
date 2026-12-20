@@ -205,7 +205,7 @@ asm(
 	def test_bios_bitmap_wrapper_passes_pointer_bytes(self):
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
-			(root / 'main.wl').write_text('import "bios_calls.wl"\n_two_plane_bitmap_copy(8, 20, 16, 8, $1234, $ABCD)\n')
+			(root / 'main.wl').write_text('import "graphics.wl"\n_two_plane_bitmap_copy(8, 20, 16, 8, $1234, $ABCD)\n')
 			tree, _ = analyze_tree(parse_file(root / 'main.wl'))
 			runner = (ROOT / 'tests/whizlang/codegen_runner.c').read_text()
 			runner = runner.replace('bios[0x12] = 0x60;', 'bios[0x15] = 0x60;\n\tbios[0x12] = 0x60;')

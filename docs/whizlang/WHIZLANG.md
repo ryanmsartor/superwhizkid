@@ -87,8 +87,8 @@ Use `import` at top level to include another WhizLang source file. Paths may be 
 unquoted, and the `.wl` extension may be omitted:
 
 ```whizlang
-import bios_calls
-import bios_calls.wl
+import graphics
+import graphics.wl
 import "./shared/helpers"
 import ./shared/helpers.wl
 ```
@@ -106,8 +106,8 @@ underscores, hyphens, dots, and slashes; use quotes for paths containing spaces 
 Missing files and malformed imports are errors. Compiler diagnostics retain the originating
 filename and location.
 
-Import `text` for text and score drawing and the BIOS logo, `time` for `wait_n_irqs()`,
-and `random` for pseudorandom seeding and values.
+Import `graphics` for drawing and compositor helpers, `text` for text, scores and the BIOS logo,
+`time` for `wait_n_irqs()`, and `random` for pseudorandom seeding and values.
 
 # Variables and Constants
 

@@ -66,7 +66,7 @@ class TypeAnalysisTests(unittest.TestCase):
 			with self.subTest(body=body): analyze('func u8 get():\n' + body + 'endfunc\n')
 
 	def test_existing_programs(self):
-		for name in ('src/whizlang/examples/example1.wl', 'src/whizlang/lib/bios_calls.wl'):
+		for name in ('src/whizlang/examples/example1.wl', 'src/whizlang/lib/graphics.wl'):
 			with self.subTest(name=name): analyze((ROOT / name).read_text())
 
 	def test_overload_resolution(self):

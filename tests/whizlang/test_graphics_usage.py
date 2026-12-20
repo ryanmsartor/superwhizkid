@@ -68,7 +68,7 @@ asm(
 		with tempfile.TemporaryDirectory() as directory:
 			source = Path(directory) / 'game.wl'
 			for prefix, rejected in (('', True), ('const ', False)):
-				source.write_text(f'''import bios_calls
+				source.write_text(f'''import graphics
 {prefix}sprite image = [{rows}]
 func void show(sprite graphic):
  u8 selector = graphic[sel]
@@ -92,7 +92,7 @@ forward(image)
 		rows = ' '.join(['................'] * 16)
 		with tempfile.TemporaryDirectory() as directory:
 			source = Path(directory) / 'game.wl'
-			source.write_text(f'''import bios_calls
+			source.write_text(f'''import graphics
 const sprite image = [{rows}]
 draw_sprite(image, 0, 0)
 u8 selected = image[sel]

@@ -72,7 +72,7 @@ access union and the limits of service attribution are recorded in the
 Run the current allocator with:
 
 ```sh
-python3 src/whizlang/allocator.py src/whizlang/lib/bios_calls.wl
+python3 src/whizlang/allocator.py src/whizlang/lib/graphics.wl
 ```
 
 The command runs parsing, name resolution, and type analysis, then prints a JSON allocation map.

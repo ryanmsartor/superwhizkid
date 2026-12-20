@@ -11,7 +11,7 @@ the standard library directory and the main source file's directory as described
 [Imports](../WHIZLANG.md#imports). The Python `parse(source)` function returns import nodes; use
 `parse_file(path)` to load dependencies and preserve their source locations.
 
-It handles the constructs used by `example1.wl` and `bios_calls.wl`, including typed arrays,
+It handles the constructs used by `example1.wl` and `graphics.wl`, including typed arrays,
 function parameters, conditionals, returns, and opaque assembly blocks. It also accepts list literals,
 unary expressions, call arguments, range and collection `for` loops, increment and decrement,
 named bitfield initializers, tile rows (including `.` for zero pixels), and multiline block headers and parenthesized expressions.

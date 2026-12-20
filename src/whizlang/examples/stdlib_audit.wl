@@ -4,7 +4,7 @@
 ; Mostly used to test maximum ROM, RAM, and CPU consumption of the standard library.
 
 import audio
-import bios_calls
+import graphics
 import controller
 import default_font
 import lcd_control

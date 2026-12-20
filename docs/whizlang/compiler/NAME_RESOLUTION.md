@@ -3,7 +3,7 @@
 The first semantic pass resolves declarations and references in the parser's syntax tree:
 
 ```sh
-python3 src/whizlang/semantic.py src/whizlang/lib/bios_calls.wl
+python3 src/whizlang/semantic.py src/whizlang/lib/graphics.wl
 ```
 
 The output is JSON with source locations, symbol identifiers on declarations and references, and

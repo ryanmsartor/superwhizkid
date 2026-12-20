@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ImportTests(unittest.TestCase):
-	def test_text_library_is_independent_of_bios_calls(self):
+	def test_text_library_is_independent_of_graphics(self):
 		with tempfile.TemporaryDirectory() as directory:
 			main = Path(directory) / 'main.wl'
 			main.write_text('import text\ndraw_bios_logo()\ndisplay_text("Hi", 0, 0)\n'
@@ -26,8 +26,8 @@ class ImportTests(unittest.TestCase):
 			self.assertIn('draw_bios_logo', names)
 			self.assertEqual(names.count('display_text'), 2)
 			self.assertIn('display_score', names)
-			self.assertNotIn('set_compositor_bases', names)
-			main.write_text('import bios_calls\ndisplay_text("Hi", 0, 0)\n', encoding='ascii')
+			self.assertNotIn('set_graphics_bank_bases', names)
+			main.write_text('import graphics\ndisplay_text("Hi", 0, 0)\n', encoding='ascii')
 			with self.assertRaisesRegex(SemanticError, "unknown function 'display_text'"):
 				analyze_tree(parse_file(main))
 
@@ -52,7 +52,7 @@ class ImportTests(unittest.TestCase):
 			self.assertEqual(names.count('IRQ_WAIT_ADDR'), 1)
 			self.assertEqual(names.count('wait_n_irqs'), 2)
 			self.assertNotIn('display_text', names)
-			main.write_text('import bios_calls\nwait_n_irqs(1)\n', encoding='ascii')
+			main.write_text('import graphics\nwait_n_irqs(1)\n', encoding='ascii')
 			with self.assertRaisesRegex(SemanticError, "unknown function 'wait_n_irqs'"):
 				analyze_tree(parse_file(main))
 
@@ -105,8 +105,8 @@ class ImportTests(unittest.TestCase):
 			(root / 'bare.wl').write_text('u8 suffixed = 1\n')
 			main.write_text('import ./bare\n')
 			self.assertEqual(parse_file(main)['body'][0]['name'], 'exact')
-			(root / 'bios_calls').write_text('u8 shadow = 1\n')
-			main.write_text('import bios_calls\n')
+			(root / 'graphics').write_text('u8 shadow = 1\n')
+			main.write_text('import graphics\n')
 			self.assertNotIn('shadow', [n.get('name') for n in parse_file(main)['body']])
 
 	def test_import_path_tokens(self):
@@ -133,7 +133,7 @@ class ImportTests(unittest.TestCase):
 			(root / 'other.wl').write_text('import "./main.wl"\n')
 			with self.assertRaisesRegex(ParseError, 'circular import'): parse_file(main)
 		with self.assertRaisesRegex(SemanticError, 'file-based parsing'):
-			resolve(parse('import "bios_calls.wl"\n'))
+			resolve(parse('import "graphics.wl"\n'))
 		with self.assertRaises(ParseError): parse('func void x():\nimport "x.wl"\nendfunc\n')
 
 

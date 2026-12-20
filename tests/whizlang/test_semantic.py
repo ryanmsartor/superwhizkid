@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class NameResolutionTests(unittest.TestCase):
 	def test_existing_programs(self):
-		for name in ('src/whizlang/examples/example1.wl', 'src/whizlang/lib/bios_calls.wl'):
+		for name in ('src/whizlang/examples/example1.wl', 'src/whizlang/lib/graphics.wl'):
 			with self.subTest(name=name):
 				resolve(parse((ROOT / name).read_text()))
 

@@ -359,14 +359,14 @@ helper supplies the fixed 16×16 dimensions and plane addresses to `$F015`.
 
 Named constant `sprite` and `tile` values can also be placed in a shared selector graphics
 bank for `$F027` and other services with the same tile layout. Accessing any of these
-properties adds the image to the bank. After importing `bios_calls`, a program can set the
+properties adds the image to the bank. After importing `graphics`, a program can set the
 shared bases and process the compositor records it has configured:
 
 ```whizlang
 u8 index = block[sel]
 u16 base_zero = block[p0]
 u16 base_one = block[p1]
-set_compositor_bases(base_zero, base_one)
+set_graphics_bank_bases(base_zero, base_one)
 process_compositor_records()
 ```
 

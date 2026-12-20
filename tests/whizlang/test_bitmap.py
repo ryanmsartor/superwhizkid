@@ -76,7 +76,7 @@ class BitmapTests(unittest.TestCase):
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_drawing_and_mutable_copy_on_cpu(self):
-		library = (ROOT / 'src/whizlang/lib/bios_calls.wl').read_text()
+		library = (ROOT / 'src/whizlang/lib/graphics.wl').read_text()
 		source = (library + '\nfunc void transfer(bitmap destination, bitmap source):\n destination = source\nendfunc\n'
 			'bitmap original = ' + VISUAL + '\nbitmap copy = original\nbitmap other = [8 1 01230123]\n'
 			'bitmap other_shape = [8 6 00000000 00000000 00000000 00000000 00000000 00000000]\n'

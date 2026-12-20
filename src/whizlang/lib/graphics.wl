@@ -2,7 +2,7 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;            BIOS calls library for WhizLang            ;;
+;;     BIOS-supported graphics library for WhizLang      ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 
@@ -121,7 +121,7 @@ endfunc
 ; data stream format:
 ;(
     row selector - 0 to 31. row is 8px high
-    tile selector - 0 to 255. 0 is transparent
+    tile selector - $00 to $FE. $00 is transparent
     run length - 1 to 32 columns. don't use 0.
     repeat tile selector and run length as needed for the row.
     $FF - end of row marker
@@ -129,7 +129,7 @@ endfunc
     $FE - end of command stream marker
 )
 
-; call set_compositor_bases() (sets bank bases) before using this.
+; call set_graphics_bank_bases() (sets bank bases) before using this.
 
 func void draw_tiles_from_command_stream(u16 pointer):
     asm(
@@ -145,8 +145,8 @@ endfunc
 ; F01B - draw_background_map_from_command_stream()
 
 ; likely intended to set up for the compositor.
-; completely tears down the current map first, so not
-; useful for mere updates of the background map.
+; clears the fixed $E6-$FE map rows first, so it is not
+; suitable for preserving prior contents in that region.
 
 ; $000-$001: pointer to command stream
 
@@ -154,10 +154,10 @@ endfunc
 ; pointer to find the data stream.
 ; data stream format:
 ;(
-    row offset from $E6. takes $00-$FD. row is 1px high.
+    row offset from $E6. $00-$FF except $FE. row is 1px high.
     byte value - $00-$FE. $00 is NOT transparent
     run length - 1 to 32 columns. don't use 0.
-    repeat tile selector and run length as needed for the row.
+    repeat byte value and run length as needed for the row.
     $FF - end of row marker
     repeat for as many rows as needed
     $FE - end of command stream marker
@@ -194,7 +194,7 @@ endfunc
 )
 
 ; each row starts at byte column 0 and writes both planes.
-; call set_compositor_bases() (sets bank bases) before using this.
+; call set_graphics_bank_bases() (sets bank bases) before using this.
 
 func void draw_tiles_from_literal_stream(u16 pointer):
     asm(
@@ -210,8 +210,8 @@ endfunc
 ; F021 - draw_background_map_from_literal_stream()
 
 ; likely intended to set up for the compositor.
-; completely tears down the current map first, so not
-; useful for mere updates of the background map.
+; clears the fixed $E6-$FE map rows first, so it is not
+; suitable for preserving prior contents in that region.
 
 ; $000-$001: pointer to command stream
 
@@ -298,15 +298,15 @@ endfunc
     +-----------------------++-----------------------+
 )
 
-const u16 COMPOSITOR_BASE_ZERO_LO = $006
-const u16 COMPOSITOR_BASE_ZERO_HI = $007
-const u16 COMPOSITOR_BASE_ONE_LO = $008
-const u16 COMPOSITOR_BASE_ONE_HI = $009
+; zero page addresses for compositor plane base pointers
+const u8 COMPOSITOR_BASE_ZERO_LO = $06
+const u8 COMPOSITOR_BASE_ZERO_HI = $07
+const u8 COMPOSITOR_BASE_ONE_LO = $08
+const u8 COMPOSITOR_BASE_ONE_HI = $09
 
-; Set the shared plane bases used by all F027 records.
-; pass any asset[p0] and asset[p1] to calibrate the compositor
-; for all other assets in the same bank of graphics data.
-func void set_compositor_bases( u16 plane_zero, u16 plane_one ):
+; Set the shared plane bases used by F018, F01E and F027.
+; Pass any asset[p0] and asset[p1] to use its graphics bank.
+func void set_graphics_bank_bases( u16 plane_zero, u16 plane_one ):
     asm(
         lda plane_zero[lo]
         sta COMPOSITOR_BASE_ZERO_LO
@@ -520,6 +520,9 @@ endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; F02A, F02D - fill_area() & clear_fixed_window()
+
+; F02A owns the rectangle fill operation in VRAM plane 0
+; $F02D owns the rectangle fill operation in VRAM plane 1
 
 const u16 RECT_FILL_WIDTH_ADDR  = $01C
 const u16 RECT_FILL_HEIGHT_ADDR = $01D

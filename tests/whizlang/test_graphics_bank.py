@@ -60,7 +60,7 @@ asm(
 		first = ' '.join(['1111111122222222'] * 8 + ['3333333311111111'] * 8)
 		second = ' '.join(['3333333311111111'] * 8 + ['2222222233333333'] * 8)
 		third = ' '.join(['2222222233333333'] * 8 + ['1111111122222222'] * 8)
-		source = f'''import bios_calls
+		source = f'''import graphics
 sprite first = [{blank}]
 sprite second = [{blank}]
 sprite third = [{blank}]
@@ -77,7 +77,7 @@ u8 first_selector = first[sel]
 u8 second_selector = second[sel]
 u8 third_selector = third[sel]
 disable_all_compositor_records()
-set_compositor_bases(first[p0], third[p1])
+set_graphics_bank_bases(first[p0], third[p1])
 asm(
  lda #$10
  sta $021
@@ -119,7 +119,7 @@ process_compositor_records()
 		blank = ' '.join(['................'] * 16)
 		left = ' '.join(['1111111122222222'] * 8 + ['3333333311111111'] * 8)
 		right = ' '.join(['3333333311111111'] * 8 + ['2222222233333333'] * 8)
-		source = f'''import bios_calls
+		source = f'''import graphics
 sprite first = [{blank}]
 sprite second = [{blank}]
 const sprite left_image = [{left}]
@@ -156,7 +156,7 @@ second = right_image
 update_first(first)
 update_second(second)
 disable_all_compositor_records()
-set_compositor_bases(first[p0], second[p1])
+set_graphics_bank_bases(first[p0], second[p1])
 place_first(first)
 place_second(second)
 process_compositor_records()
@@ -301,11 +301,11 @@ update_forward(image)
 				else:
 					declaration = f'sprite image = [{data}]\n{update}image = image\n'
 					invocation = 'forward(image)'
-				source = f'''import bios_calls
+				source = f'''import graphics
 {declaration}
 func void configure(sprite graphic):
  u8 selected = graphic[sel]
- set_compositor_bases(graphic[p0], graphic[p1])
+ set_graphics_bank_bases(graphic[p0], graphic[p1])
  asm(
   jsr $F030
   lda #$10
@@ -430,7 +430,7 @@ update(image)
 	def test_f027_uses_updated_writable_tile(self):
 		initial = ' '.join(['11111111'] * 8)
 		replacement = ' '.join(['22222222'] * 8)
-		source = f'''import bios_calls
+		source = f'''import graphics
 tile image = [{initial}]
 const tile replacement = [{replacement}]
 func void update(tile graphic):
@@ -438,7 +438,7 @@ func void update(tile graphic):
 endfunc
 func void configure(tile graphic):
  u8 selected = graphic[sel]
- set_compositor_bases(graphic[p0], graphic[p1])
+ set_graphics_bank_bases(graphic[p0], graphic[p1])
  asm(
   lda #$30
   sta $061
@@ -561,13 +561,13 @@ asm(
 	def test_compositor_redraws_background_from_selector_map(self):
 		first = ' '.join(['11111111'] * 8)
 		second = ' '.join(['22222222'] * 8)
-		source = f'''import bios_calls
+		source = f'''import graphics
 const tile left = [{first}]
 const tile right = [{second}]
 u8 left_selector = left[sel]
 u8 right_selector = right[sel]
 disable_all_compositor_records()
-set_compositor_bases(left[p0], left[p1])
+set_graphics_bank_bases(left[p0], left[p1])
 asm(
  lda #$00
  sta $5001
@@ -612,13 +612,13 @@ process_compositor_records()
 	def test_compositor_renders_banked_tile_and_sprite_with_replacement_bios(self):
 		rows = ' '.join(['1111111122222222'] * 8 + ['3333333311111111'] * 8)
 		tile = ' '.join(['22222222'] * 8)
-		source = f'''import bios_calls
+		source = f'''import graphics
 const sprite hero = [{rows}]
 const tile icon = [{tile}]
 u8 hero_selector = hero[sel]
 u8 icon_selector = icon[sel]
 disable_all_compositor_records()
-set_compositor_bases(hero[p0], hero[p1])
+set_graphics_bank_bases(hero[p0], hero[p1])
 asm(
  lda #$10
  sta $021
@@ -716,14 +716,16 @@ asm(
 		rows = ' '.join(['11111111'] * 8)
 		with tempfile.TemporaryDirectory() as directory:
 			source = Path(directory) / 'game.wl'
-			source.write_text(f'''import bios_calls
+			source.write_text(f'''import graphics
 const tile image = [{rows}]
-set_compositor_bases(image[p0], image[p1])
+set_graphics_bank_bases(image[p0], image[p1])
 process_compositor_records()
 ''', encoding='ascii')
 			tree, _ = analyze_tree(parse_file(source))
 			assembly = generate(tree, optimize_assembly_output=False)
-			for line in ('sta $0006', 'sta $0007', 'sta $0008', 'sta $0009', 'jsr $F027',
+			for address in ('6', '7', '8', '9'):
+				self.assertRegex(assembly, rf'sta \$0*{address}\b')
+			for line in ('jsr $F027',
 				'lda #<wl_graphics_plane_0', 'lda #<wl_graphics_plane_1'):
 				self.assertIn(line, assembly)
 	def test_constant_indexes_only_reserve_selected_elements(self):
