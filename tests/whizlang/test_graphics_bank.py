@@ -18,6 +18,57 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GraphicsBankTests(unittest.TestCase):
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_f027_uses_writable_sprite_initialization_and_assignment(self):
+		initial = ' '.join(['1111111111111111'] * 16)
+		replacement = ' '.join(['1111111122222222'] * 8 + ['3333333311111111'] * 8)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			subprocess.run(['ca65', str(ROOT / 'src/bios/gamate_bios.s'), '-o', str(root / 'bios.o')], check=True)
+			subprocess.run(['ld65', '-C', str(ROOT / 'src/bios/gamate_bios.cfg'), '-o', str(root / 'bios.bin'), str(root / 'bios.o')], check=True)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/compositor_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			for assignment in (False, True):
+				data = initial if assignment else replacement
+				update = f'const sprite replacement = [{replacement}]\nimage = replacement\n' if assignment else ''
+				source = f'''import bios_calls
+sprite image = [{data}]
+{update}image = image
+u8 selected = image[sel]
+disable_all_compositor_records()
+set_compositor_graphics(image[p0], image[p1])
+asm(
+ lda #$10
+ sta $021
+ sta $022
+ lda selected
+ sta $023
+)
+process_compositor_records()
+'''
+				(root / 'game.wl').write_text(source, encoding='ascii')
+				tree, _ = analyze_tree(parse_file(root / 'game.wl'))
+				for optimized in (False, True):
+					(root / 'game.s').write_text(generate(tree, optimize_assembly_output=optimized), encoding='ascii')
+					subprocess.run(['ca65', str(root / 'game.s'), '-o', str(root / 'game.o')], check=True)
+					subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'game.o'), '-o', str(root / 'game.bin')], check=True)
+					result = subprocess.run([str(root / 'runner'), str(root / 'game.bin'), str(root / 'bios.bin')], capture_output=True, text=True, check=True)
+					self.assertEqual(result.stdout.splitlines(), ['FF0000FF' + '0000' * 3] * 8 + ['FFFFFF00' + '0000' * 3] * 8)
+
+	def test_writable_sprite_rejects_opaque_assembly(self):
+		rows = ' '.join(['................'] * 16)
+		source = f'''sprite image = [{rows}]
+u8 selected = image[sel]
+asm(
+ lda selected
+ lda ($16),y
+)
+'''
+		tree, _ = analyze(source)
+		with self.assertRaisesRegex(CodegenError, 'known, non-aliasing memory access'):
+			generate(tree)
 	def test_writable_tile_reuses_its_ram_as_its_own_bank(self):
 		rows = ' '.join(['11111111'] * 8)
 		source = f'''tile image = [{rows}]
@@ -487,8 +538,7 @@ asm(
 		rows = ' '.join(['................'] * 16)
 		with self.assertRaises(SemanticError):
 			analyze(f'const sprite image = [{rows}]\nimage[sel] = 2\n')
-		for declaration, accessor in ((f'sprite image = [{rows}]\n', 'image[sel]'),
-			(f'sprite image = [{rows}]\narr sprite images = [image]\n', 'images[0][sel]')):
+		for declaration, accessor in ((f'sprite image = [{rows}]\narr sprite images = [image]\n', 'images[0][sel]'),):
 			with self.subTest(accessor=accessor):
 				tree, _ = analyze(declaration + f'u8 value = {accessor}\nasm(\n lda value\n)\n')
 				with self.assertRaisesRegex(CodegenError, 'graphics bank currently requires a constant'):

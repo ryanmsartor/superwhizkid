@@ -14,7 +14,7 @@ except ImportError:
 	from optimizer import unknown_assembly
 
 
-def assembly_allows_bank_only(tree):
+def assembly_allows_bank_only(tree, allow_compositor=False):
 	"""Allow only assembly whose memory operands cannot alias parameter storage."""
 	declarations = {}
 	blocks = []
@@ -29,6 +29,7 @@ def assembly_allows_bank_only(tree):
 	collect(tree)
 	memory_ops = set('adc and asl bit cmp cpx cpy dec eor inc lda ldx ldy lsr ora rol ror sbc sta stx sty'.split())
 	safe_bios_calls = {'$f003', '$f006', '$f009'}
+	if allow_compositor: safe_bios_calls |= {'$f024', '$f027'}
 
 	def safe_address(address):
 		if not 0 <= address <= 0xffff: return False
@@ -154,6 +155,12 @@ def graphics_layout_uses(tree, consumers):
 					if arg.get('kind') == 'index': direct_uses(arg['index'])
 					elif arg.get('kind') != 'name': direct_uses(arg)
 				else: direct_uses(arg)
+			return
+		if (kind == 'assignment' and value.get('target', {}).get('kind') == 'name'
+				and value['target'].get('inferred_type') == 'sprite'
+				and not declarations.get(value['target'].get('symbol'), {}).get('reference')):
+			if value['value'].get('kind') != 'name' or value['value'].get('symbol') != value['target'].get('symbol'):
+				direct_uses(value['value'])
 			return
 		if kind in ('name', 'index') and value.get('inferred_type') in ('tile', 'sprite'):
 			symbol = origin(value)

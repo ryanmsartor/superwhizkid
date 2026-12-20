@@ -82,6 +82,15 @@ class Generator:
 		self.symbols = {}
 		self.collect(tree)
 		layout_uses = self.check_graphics_layouts({})
+		writable_sprites = [symbol for symbol, uses in layout_uses.items()
+			if 'bank' in uses and symbol not in allocator.parameter_functions
+			and symbol in self.symbols and canonical(self.symbols[symbol].get('type')) == 'sprite'
+			and not self.symbols[symbol].get('constant')]
+		if len(writable_sprites) > 1:
+			self.fail(self.symbols[writable_sprites[1]], 'a writable graphics bank cannot currently be mixed with other graphics')
+		self.writable_bank_sprite = writable_sprites[0] if writable_sprites else None
+		if self.writable_bank_sprite and not assembly_allows_bank_only(tree, allow_compositor=True):
+			self.fail(self.symbols[self.writable_bank_sprite], 'writable sprite bank requires assembly with known, non-aliasing memory access')
 		self.bank_parameter_slots = {}
 		for function in (n for n in tree['body'] if n['kind'] == 'function'):
 			for param in function['parameters']:
@@ -175,7 +184,7 @@ class Generator:
 		self.data = []
 		self.graphics_bank = GraphicsBank()
 		self.graphics_bank_selectors = {}
-		self.writable_bank_tile = None
+		self.writable_bank_symbol = self.writable_bank_sprite
 		self.dynamic_graphics_arrays = set()
 		self.dynamic_bank_arguments = False
 		def find_dynamic_graphics(value):
@@ -285,8 +294,8 @@ class Generator:
 
 	def bank_constant_graphic(self, decl, node):
 		"""Reserve a selector for a constant image, emitting its planes on demand."""
-		if self.writable_bank_tile is not None:
-			self.fail(node, 'a writable tile bank cannot currently be mixed with other graphics')
+		if self.writable_bank_symbol is not None:
+			self.fail(node, 'a writable graphics bank cannot currently be mixed with other graphics')
 		symbol = decl['symbol']
 		if symbol in self.graphics_bank_selectors:
 			return self.graphics_bank_selectors[symbol]
@@ -324,10 +333,10 @@ class Generator:
 		image = node['base']
 		if image['kind'] == 'name':
 			decl = self.symbols[image['symbol']]
-			if not decl.get('constant') and not decl.get('reference') and canonical(decl['type']) == 'tile':
-				if self.graphics_bank_selectors or self.writable_bank_tile not in (None, image['symbol']):
-					self.fail(node, 'a writable tile bank cannot currently be mixed with other graphics')
-				self.writable_bank_tile = image['symbol']
+			if not decl.get('constant') and not decl.get('reference') and canonical(decl['type']) in ('tile', 'sprite'):
+				if self.graphics_bank_selectors or self.writable_bank_symbol not in (None, image['symbol']):
+					self.fail(node, 'a writable graphics bank cannot currently be mixed with other graphics')
+				self.writable_bank_symbol = image['symbol']
 				return 0
 			return self.bank_constant_graphic(decl, node)
 		collection = self.symbols[image['base']['symbol']]
@@ -439,6 +448,17 @@ class Generator:
 		loop = self.label(type_name + '_copy')
 		self.emit('\tldy #$00', loop + ':', f'\tlda {source}', f'\tsta ${address:04X},y',
 			'\tiny', f'\tcpy #${SIZES[type_name]:02X}', f'\tbne {loop}')
+
+	def copy_sprite_to_bank(self, value, address):
+		"""Snapshot a normal sprite, then write its quadrants in selector order."""
+		self.load_address_word(value)
+		self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
+		for offset in range(64):
+			self.emit(f'\tldy #${offset:02X}', f'\tlda (${self.scratch:02X}),y', '\tpha')
+		for offset in reversed(range(64)):
+			block = offset & 0x18
+			destination = offset ^ 0x18 if block in (0x08, 0x10) else offset
+			self.emit('\tpla', f'\tsta ${address + destination:04X}')
 
 	def bitmap_shape(self, node, active=None):
 		if node.get('kind') == 'bitmap': return node['width'], node['height']
@@ -618,8 +638,8 @@ class Generator:
 					else: self.emit(f'\tlda #${selector:02X}' if byte == 0 else '\tlda #$00')
 				else:
 					if dynamic: self.load(image['index'])
-					if image.get('symbol') == self.writable_bank_tile and self.writable_bank_tile is not None:
-						address = self.address(image) + (8 if node['access'] == 'plane_one' else 0)
+					if image.get('symbol') == self.writable_bank_symbol and self.writable_bank_symbol is not None:
+						address = self.address(image) + (SIZES[image['inferred_type']] // 2 if node['access'] == 'plane_one' else 0)
 						self.emit(f'\tlda #${(address >> (8 * byte)) & 255:02X}')
 					else:
 						label = 'wl_graphics_plane_' + ('0' if node['access'] == 'plane_zero' else '1')
@@ -1905,8 +1925,8 @@ class Generator:
 				self.bank_graphic_access(value)
 			if value['base']['kind'] == 'index' and self.bank_static_index(value['base']['index']) is None:
 				self.load(value['base']['index'])
-			if value['base'].get('symbol') == self.writable_bank_tile and self.writable_bank_tile is not None:
-				address = self.address(value['base']) + (8 if value['access'] == 'plane_one' else 0)
+			if value['base'].get('symbol') == self.writable_bank_symbol and self.writable_bank_symbol is not None:
+				address = self.address(value['base']) + (SIZES[value['base']['inferred_type']] // 2 if value['access'] == 'plane_one' else 0)
 				self.emit(f'\tlda #${address & 255:02X}', f'\tldx #${address >> 8:02X}')
 			else:
 				label = 'wl_graphics_plane_' + ('0' if value['access'] == 'plane_zero' else '1')
@@ -2320,8 +2340,15 @@ class Generator:
 					self.copy_bitmap(value, node)
 			elif decl_type in ('tile', 'glyph', 'sprite'):
 				if value['kind'] == decl_type:
-					for offset, item in enumerate(self.graphic_bytes(value, node, decl_type)):
+					data = self.graphic_bytes(value, node, decl_type)
+					if node['symbol'] == self.writable_bank_sprite:
+						bank = GraphicsBank()
+						bank.add('sprite', data)
+						data = bank.planes[0] + bank.planes[1]
+					for offset, item in enumerate(data):
 						self.emit(f'\tlda #${item:02X}', f'\tsta ${self.address(node) + offset:04X}')
+				elif node['symbol'] == self.writable_bank_sprite:
+					self.copy_sprite_to_bank(value, self.address(node))
 				else: self.copy_graphic(value, self.address(node), decl_type)
 			elif decl_type == 'arr' and value['kind'] == 'list' and canonical(node['element_type']) in ('u8', 's8', 'c8', 'b8', 'p8', 'f8', 'u16', 's16', 'p16', 'bcd24', 'tile', 'glyph', 'sprite'):
 				element_type = canonical(node['element_type'])
@@ -2369,6 +2396,10 @@ class Generator:
 					self.copy_collection(node['target'], node['value'])
 				elif target_type in ('tile', 'glyph', 'sprite'):
 					target = node['target']
+					if target.get('symbol') == self.writable_bank_sprite and self.writable_bank_sprite is not None:
+						if node['value'].get('kind') != 'name' or node['value'].get('symbol') != target['symbol']:
+							self.copy_sprite_to_bank(node['value'], self.address(target))
+						return
 					if target['kind'] == 'index' and target['base'].get('inferred_type') == 'arr':
 						self.copy_graphic_to_index(node['value'], target, target_type)
 						return

@@ -393,9 +393,14 @@ can instead serve as the entire bank: its selector is zero and its plane bases p
 existing RAM. Assignments to it are visible to F027, and the same tile can be used with F015.
 The compiler rejects combining this writable tile bank with other banked graphics.
 
-Mutable sprites cannot yet be banked. The compiler reports a layout conflict when it detects a
-mutable sprite needing both its normal and bank layouts; a mutable bank-only use also reports
-an error until writable banks are implemented.
+A single named mutable `sprite` can likewise serve as its own bank, using its existing 64 bytes
+of RAM in selector order. Initialization and whole-sprite assignments arrange its quadrants for
+F027. Assignment from another sprite temporarily snapshots 64 bytes on the stack. A mutable sprite
+cannot also require the normal F015 layout; the compiler reports a layout
+conflict for tracked dual-layout uses. Until alias analysis is broader, a writable sprite bank
+also requires inline assembly with known, non-aliasing memory access. Its currently supported
+BIOS calls are `$F003`, `$F006`, `$F009`, `$F024`, and `$F027`. Mutable sprite banks cannot be
+combined with other banked graphics.
 Named constant tiles and sprites, and constant array elements, may also be
 passed through graphics parameters to functions that use these accessors, including through
 intermediate wrapper functions. Each such parameter uses one byte of RAM for its selector. When
