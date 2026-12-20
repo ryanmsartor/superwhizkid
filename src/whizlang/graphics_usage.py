@@ -108,6 +108,7 @@ def graphics_layout_uses(tree, consumers):
 	visit(tree)
 	uses = {}
 	edges = []
+	reference_sprite_writes = set()
 
 	def origin(value):
 		while value.get('kind') == 'index':
@@ -157,9 +158,10 @@ def graphics_layout_uses(tree, consumers):
 				else: direct_uses(arg)
 			return
 		if (kind == 'assignment' and value.get('target', {}).get('kind') == 'name'
-				and value['target'].get('inferred_type') == 'sprite'
-				and not declarations.get(value['target'].get('symbol'), {}).get('reference')):
+				and value['target'].get('inferred_type') == 'sprite'):
 			if value['value'].get('kind') != 'name' or value['value'].get('symbol') != value['target'].get('symbol'):
+				if declarations.get(value['target'].get('symbol'), {}).get('reference'):
+					reference_sprite_writes.add(value['target']['symbol'])
 				direct_uses(value['value'])
 			return
 		if kind in ('name', 'index') and value.get('inferred_type') in ('tile', 'sprite'):
@@ -183,6 +185,29 @@ def graphics_layout_uses(tree, consumers):
 			if layout is not None:
 				uses.setdefault(symbol, set()).add(layout)
 
+	parameter_symbols = {param['symbol'] for function in functions.values() for param in function['parameters']}
+	write_reaching = set(reference_sprite_writes)
+	changed = True
+	while changed:
+		changed = False
+		for parameter, argument in edges:
+			if parameter in write_reaching and argument in parameter_symbols and argument not in write_reaching:
+				write_reaching.add(argument)
+				changed = True
+
+	changed = True
+	while changed:
+		changed = False
+		for parameter, argument in edges:
+			if parameter in write_reaching and 'bank' in uses.get(argument, set()) and 'bank' not in uses.get(parameter, set()):
+				uses.setdefault(parameter, set()).add('bank')
+				changed = True
+			layouts = uses.get(parameter, set())
+			if layouts - uses.get(argument, set()):
+				uses.setdefault(argument, set()).update(layouts)
+				changed = True
+	for symbol in reference_sprite_writes:
+		uses.setdefault(symbol, set()).add('write_address' if 'bank' in uses.get(symbol, set()) else 'f015')
 	changed = True
 	while changed:
 		changed = False

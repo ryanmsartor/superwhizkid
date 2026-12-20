@@ -472,6 +472,19 @@ class Generator:
 			destination = offset ^ 0x18 if block in (0x08, 0x10) else offset
 			self.emit('\tpla', f'\tsta ${address + destination:04X}')
 
+	def copy_sprite_to_bank_reference(self, value, target):
+		"""Snapshot a normal sprite and write reordered bytes through a parameter."""
+		self.load_address_word(value)
+		self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
+		for offset in range(64):
+			self.emit(f'\tldy #${offset:02X}', f'\tlda (${self.scratch:02X}),y', '\tpha')
+		self.load_address_word(target)
+		self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
+		for offset in reversed(range(64)):
+			block = offset & 0x18
+			destination = offset ^ 0x18 if block in (0x08, 0x10) else offset
+			self.emit('\tpla', f'\tldy #${destination:02X}', f'\tsta (${self.scratch:02X}),y')
+
 	def bitmap_shape(self, node, active=None):
 		if node.get('kind') == 'bitmap': return node['width'], node['height']
 		if node.get('kind') not in ('name', 'declaration'): self.fail(node, 'bitmap dimensions must be known')
@@ -2411,6 +2424,13 @@ class Generator:
 					self.copy_collection(node['target'], node['value'])
 				elif target_type in ('tile', 'glyph', 'sprite'):
 					target = node['target']
+					if (target_type == 'sprite' and target.get('symbol') in self.bank_parameter_slots
+							and self.symbols[target['symbol']].get('reference')):
+						if self.writable_bank_sprite is None:
+							self.fail(target, 'banked sprite assignment requires a writable sprite')
+						if node['value'].get('kind') != 'name' or node['value'].get('symbol') != target['symbol']:
+							self.copy_sprite_to_bank_reference(node['value'], target)
+						return
 					if target.get('symbol') == self.writable_bank_sprite and self.writable_bank_sprite is not None:
 						if node['value'].get('kind') != 'name' or node['value'].get('symbol') != target['symbol']:
 							self.copy_sprite_to_bank(node['value'], self.address(target))

@@ -32,7 +32,15 @@ class GraphicsBankTests(unittest.TestCase):
 				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
 			for assignment in (False, True):
 				data = initial if assignment else replacement
-				update = f'const sprite replacement = [{replacement}]\nimage = replacement\n' if assignment else ''
+				update = f'''const sprite replacement = [{replacement}]
+func void update(sprite graphic):
+ graphic = replacement
+endfunc
+func void update_forward(sprite graphic):
+ update(graphic)
+endfunc
+update_forward(image)
+''' if assignment else ''
 				source = f'''import bios_calls
 sprite image = [{data}]
 {update}image = image
@@ -119,7 +127,7 @@ asm(
 				with self.assertRaisesRegex(CodegenError, 'cannot currently be mixed'):
 					generate(tree)
 
-	def test_writable_sprite_parameter_rejects_normal_layout_assignment(self):
+	def test_writable_sprite_parameter_accepts_bank_layout_assignment(self):
 		rows = ' '.join(['................'] * 16)
 		source = f'''sprite image = [{rows}]
 const sprite replacement = [{rows}]
@@ -133,8 +141,7 @@ endfunc
 update(image)
 '''
 		tree, _ = analyze(source)
-		with self.assertRaisesRegex(CodegenError, "mutable sprite 'image' requires both"):
-			generate(tree)
+		self.assertIn('wl_fn_', generate(tree, optimize_assembly_output=False))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_f027_uses_updated_writable_tile(self):

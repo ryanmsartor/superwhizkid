@@ -409,8 +409,8 @@ compiler omits the normal image pointer and can omit the separate normal-format 
 indexes must be 8-bit and are evaluated once. A program using a dynamic
 index for a banked parameter also reserves one shared byte of compiler scratch RAM. Passing a
 mutable array element or a returned graphic to such a parameter is not yet supported.
-Writing through a banked sprite parameter is also not yet supported; update the named sprite
-directly before passing it. A banked tile parameter can be assigned through normally.
+Whole-image assignment through a banked sprite parameter rearranges the source into selector
+order, just like direct assignment. A banked tile parameter can be assigned through normally.
 
 ## `str` Type
 
