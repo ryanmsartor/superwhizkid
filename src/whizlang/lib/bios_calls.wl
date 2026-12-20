@@ -109,8 +109,8 @@ endfunc
 ; $F00F - clear_background_map()
 
 ; F00F clears a fixed rectangle in VRAM plane 0:
-; X: byte columns $00–$1E (0–30), corresponding to pixel columns 0–247.
-; Y: VRAM rows $E6–$FE (230–254).
+; X: byte columns $00–$1E (0-30), corresponding to pixel columns 0-247.
+; Y: VRAM rows $E6–$FE (230-254).
 ; 31 byte columns x 25 rows, or 775 bytes. 
 ; Byte column $1F and VRAM row $FF are untouched, so it 
 ; does not initialize every possible F027 background-map cell.

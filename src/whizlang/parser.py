@@ -487,9 +487,10 @@ def parse(source):
 	return Parser(source).parse()
 
 
-def parse_file(path):
-	"""Load and expand imports before the main program, retaining source locations."""
+def parse_file(path, sources=None):
+	"""Load imports, optionally using in-memory source text keyed by file path."""
 	main_path = Path(path).resolve()
+	sources = {Path(name).resolve(): text for name, text in (sources or {}).items()}
 	library = Path(__file__).resolve().parent / 'lib'
 	loaded = set()
 	active = []
@@ -503,7 +504,13 @@ def parse_file(path):
 		active.append(filename)
 		try:
 			try:
-				tree = parse(filename.read_text(encoding='ascii'))
+				text = sources[filename] if filename in sources else filename.read_text(encoding='utf-8')
+				for offset, char in enumerate(text):
+					if not char.isascii():
+						line = text.count('\n', 0, offset) + 1
+						column = offset - text.rfind('\n', 0, offset)
+						raise ParseError(f'non-ASCII character at line {line}, column {column}')
+				tree = parse(text)
 			except (OSError, UnicodeError, ValueError) as error:
 				raise ParseError(f'{filename}: {error}') from error
 			def tag(value):
@@ -527,7 +534,7 @@ def parse_file(path):
 				roots = [main_path.parent] if requested.startswith(('./', '../')) else [library, main_path.parent]
 				names = [requested] if requested.endswith('.wl') else [requested, requested + '.wl']
 				candidates = [root / name for root in roots for name in names]
-				target = next((candidate for candidate in candidates if candidate.is_file()), None)
+				target = next((candidate for candidate in candidates if candidate.resolve() in sources or candidate.is_file()), None)
 				if target is None:
 					raise ParseError(f"{filename}:{loc['line']}:{loc['column']}: import not found: {requested!r}")
 				dependencies.extend(load(target))

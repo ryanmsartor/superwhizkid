@@ -1,14 +1,55 @@
 {
   "name": "whizlang",
   "displayName": "WhizLang",
-  "description": "Syntax highlighting for WhizLang",
+  "description": "Syntax highlighting and compiler diagnostics for WhizLang",
   "version": "0.1.0",
   "publisher": "superwhizkid",
   "license": "GPL-2.0-or-later",
-  "engines": { "vscode": "^1.85.0" },
-  "categories": ["Programming Languages"],
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
   "contributes": {
-    "languages": [{ "id": "whizlang", "aliases": ["WhizLang", "whizlang"], "extensions": [".wl"], "configuration": "./language-configuration.json" }],
-    "grammars": [{ "language": "whizlang", "scopeName": "source.whizlang", "path": "./syntaxes/whizlang.tmLanguage.json" }]
-  }
+    "languages": [
+      {
+        "id": "whizlang",
+        "aliases": [
+          "WhizLang",
+          "whizlang"
+        ],
+        "extensions": [
+          ".wl"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "whizlang",
+        "scopeName": "source.whizlang",
+        "path": "./syntaxes/whizlang.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "WhizLang",
+      "properties": {
+        "whizlang.compilerRoot": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the superwhizkid repository containing the WhizLang compiler. Relative paths use the active workspace folder."
+        },
+        "whizlang.pythonPath": {
+          "type": "string",
+          "default": "python3",
+          "description": "Python executable used for WhizLang diagnostics."
+        }
+      }
+    }
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:whizlang"
+  ]
 }
