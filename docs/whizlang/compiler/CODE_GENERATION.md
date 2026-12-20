@@ -166,6 +166,9 @@ current ROM bank by giving that tile its own unrelated address. A single mixed b
 need `8 * slots` bytes for each plane, including copies of any constant tiles in the same bank.
 The existing allocator must find a contiguous span for each plane in its permitted RAM ranges;
 the 256-selector hardware limit does not guarantee that such a bank fits in available RAM.
+The allocator provides an atomic two-plane reservation: each plane gets eight bytes per selector,
+and a failure to fit either plane leaves the allocator unchanged. Code generation does not yet
+use this reservation for multi-asset banks.
 
 Before allocating a writable bank, the compiler needs to identify the live assets, their call
 relationships, and the layouts their consumers require. A mutable sprite that needs both its

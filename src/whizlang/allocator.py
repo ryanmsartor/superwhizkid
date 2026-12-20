@@ -278,6 +278,24 @@ class Allocator:
 					return entry
 		self.fail(node, f"no contiguous {'zero-page ' if zp else ''}RAM block of {size} bytes for '{node['name']}'")
 
+	def place_planar_bank(self, node, slots):
+		"""Reserve two non-overlapping, contiguous eight-byte-per-slot planes."""
+		if not isinstance(slots, int) or not 1 <= slots <= 256:
+			self.fail(node, 'graphics bank must contain between 1 and 256 selector slots')
+		previous_used = set(self.used)
+		previous_count = len(self.entries)
+		try:
+			planes = []
+			for plane in range(2):
+				entry = dict(node, name=f"{node['name']} plane {plane}",
+					symbol=f"{node['symbol']}_plane_{plane}")
+				planes.append(self.place(entry, slots * 8, 'internal'))
+			return tuple(planes)
+		except AllocationError:
+			self.used = previous_used
+			del self.entries[previous_count:]
+			raise
+
 	def add_fields(self, node, address, parent):
 		value = node.get('value')
 		if not value or value['kind'] != 'list': return

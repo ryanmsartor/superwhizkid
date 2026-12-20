@@ -6,13 +6,39 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from src.whizlang.allocator import AllocationError, allocate
+from src.whizlang.allocator import AllocationError, Allocator, GENERAL, ZERO_PAGE, allocate
 from src.whizlang.semantic import SemanticError
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class AllocatorTests(unittest.TestCase):
+	def test_planar_bank_reserves_two_disjoint_contiguous_planes(self):
+		allocator = Allocator()
+		node = {'name': 'graphics bank', 'symbol': 'bank', 'modifiers': [],
+			'location': {'line': 1, 'column': 1}}
+		first, second = allocator.place_planar_bank(node, 8)
+		self.assertEqual((first['size'], second['size']), (64, 64))
+		self.assertTrue(first['address'] + 64 <= second['address'] or second['address'] + 64 <= first['address'])
+		self.assertEqual(len(allocator.used), 128)
+		for entry in (first, second):
+			self.assertTrue(any(start <= entry['address'] and entry['address'] + 63 <= end
+				for start, end in ZERO_PAGE + GENERAL))
+
+	def test_planar_bank_rolls_back_when_second_plane_does_not_fit(self):
+		allocator = Allocator()
+		allocator.used = {address for start, end in ZERO_PAGE + GENERAL for address in range(start, end + 1)}
+		allocator.used.difference_update(range(0x200, 0x240))
+		before = set(allocator.used)
+		node = {'name': 'graphics bank', 'symbol': 'bank', 'modifiers': [],
+			'location': {'line': 1, 'column': 1}}
+		with self.assertRaisesRegex(AllocationError, 'no contiguous'):
+			allocator.place_planar_bank(node, 8)
+		self.assertEqual(allocator.used, before)
+		self.assertEqual(allocator.entries, [])
+		for slots in (0, 257):
+			with self.subTest(slots=slots), self.assertRaisesRegex(AllocationError, 'between 1 and 256'):
+				allocator.place_planar_bank(node, slots)
 	def test_graphic_parameters_use_two_byte_reference_slots(self):
 		rows = '[00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]'
 		for type_name in ('tile', 'glyph'):
