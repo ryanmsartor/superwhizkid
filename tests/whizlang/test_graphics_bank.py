@@ -111,8 +111,13 @@ process_compositor_records()
 					(root / 'game.s').write_text(generate(tree, optimize_assembly_output=optimized), encoding='ascii')
 					subprocess.run(['ca65', str(root / 'game.s'), '-o', str(root / 'game.o')], check=True)
 					subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'game.o'), '-o', str(root / 'game.bin')], check=True)
-					result = subprocess.run([str(root / 'runner'), str(root / 'game.bin'), str(root / 'bios.bin')], capture_output=True, text=True, check=True)
-					self.assertEqual(result.stdout.splitlines(), ['FF0000FF' + '0000' * 3] * 8 + ['FFFFFF00' + '0000' * 3] * 8)
+					modes = (None, 'irq', 'nmi') if assignment in ('parameter', 'returned') else (None,)
+					for mode in modes:
+						command = [str(root / 'runner'), str(root / 'game.bin'), str(root / 'bios.bin')]
+						if mode: command.append(mode)
+						with self.subTest(assignment=assignment, optimized=optimized, interrupt=mode):
+							result = subprocess.run(command, capture_output=True, text=True, check=True)
+							self.assertEqual(result.stdout.splitlines(), ['FF0000FF' + '0000' * 3] * 8 + ['FFFFFF00' + '0000' * 3] * 8)
 
 	def test_writable_sprite_rejects_opaque_assembly(self):
 		rows = ' '.join(['................'] * 16)

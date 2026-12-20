@@ -198,6 +198,10 @@ large and one small `$F027` object, and check both VRAM planes against their int
 patterns. A separate case writes a 2×2 selector map in VRAM and checks the resulting two-plane
 background redraw. Both cases exercise optimized and unoptimized assembly. They do not establish
 behavior with commercial firmware or physical hardware.
+The writable-sprite assignment case also injects an IRQ or NMI while the 64-byte source snapshot
+is on the stack, using a purpose-written register-preserving handler and temporary in-memory
+vectors. Both optimized and unoptimized output still render the expected pixels. This does not
+cover every handler, nesting pattern, or stack-depth scenario.
 
 Before allocation and generation, the compiler removes functions unreachable from top-level code
 and declarations with no remaining references, including unused parameters. It keeps calls and
