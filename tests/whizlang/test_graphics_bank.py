@@ -36,16 +36,22 @@ class GraphicsBankTests(unittest.TestCase):
 				source = f'''import bios_calls
 sprite image = [{data}]
 {update}image = image
-u8 selected = image[sel]
+func void configure(sprite graphic):
+ u8 selected = graphic[sel]
+ set_compositor_bases(graphic[p0], graphic[p1])
+ asm(
+  lda #$10
+  sta $021
+  sta $022
+  lda selected
+  sta $023
+ )
+endfunc
+func void forward(sprite graphic):
+ configure(graphic)
+endfunc
 disable_all_compositor_records()
-set_compositor_graphics(image[p0], image[p1])
-asm(
- lda #$10
- sta $021
- sta $022
- lda selected
- sta $023
-)
+forward(image)
 process_compositor_records()
 '''
 				(root / 'game.wl').write_text(source, encoding='ascii')
@@ -102,6 +108,34 @@ asm(
 				with self.assertRaisesRegex(CodegenError, 'cannot currently be mixed'):
 					generate(tree)
 
+	def test_writable_parameter_bank_rejects_multiple_assets(self):
+		rows = ' '.join(['11111111'] * 8)
+		function = 'func u8 selected(tile graphic):\n return graphic[sel]\nendfunc\n'
+		for other in ('tile', 'const tile'):
+			source = (f'tile image = [{rows}]\n{other} extra = [{rows}]\n' + function +
+				'u8 first = selected(image)\nu8 second = selected(extra)\nasm(\n lda first\n lda second\n)\n')
+			with self.subTest(other=other):
+				tree, _ = analyze(source)
+				with self.assertRaisesRegex(CodegenError, 'cannot currently be mixed'):
+					generate(tree)
+
+	def test_writable_sprite_parameter_rejects_normal_layout_assignment(self):
+		rows = ' '.join(['................'] * 16)
+		source = f'''sprite image = [{rows}]
+const sprite replacement = [{rows}]
+func void update(sprite graphic):
+ graphic = replacement
+ u8 selected = graphic[sel]
+ asm(
+  lda selected
+ )
+endfunc
+update(image)
+'''
+		tree, _ = analyze(source)
+		with self.assertRaisesRegex(CodegenError, "mutable sprite 'image' requires both"):
+			generate(tree)
+
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_f027_uses_updated_writable_tile(self):
 		initial = ' '.join(['11111111'] * 8)
@@ -109,18 +143,24 @@ asm(
 		source = f'''import bios_calls
 tile image = [{initial}]
 const tile replacement = [{replacement}]
-image = replacement
-u8 selected = image[sel]
+func void update(tile graphic):
+ graphic = replacement
+endfunc
+func void configure(tile graphic):
+ u8 selected = graphic[sel]
+ set_compositor_bases(graphic[p0], graphic[p1])
+ asm(
+  lda #$30
+  sta $061
+  lda #$10
+  sta $062
+  lda selected
+  sta $063
+ )
+endfunc
+update(image)
 disable_all_compositor_records()
-set_compositor_graphics(image[p0], image[p1])
-asm(
- lda #$30
- sta $061
- lda #$10
- sta $062
- lda selected
- sta $063
-)
+configure(image)
 process_compositor_records()
 '''
 		with tempfile.TemporaryDirectory() as directory:
@@ -237,7 +277,7 @@ const tile right = [{second}]
 u8 left_selector = left[sel]
 u8 right_selector = right[sel]
 disable_all_compositor_records()
-set_compositor_graphics(left[p0], left[p1])
+set_compositor_bases(left[p0], left[p1])
 asm(
  lda #$00
  sta $5001
@@ -288,7 +328,7 @@ const tile icon = [{tile}]
 u8 hero_selector = hero[sel]
 u8 icon_selector = icon[sel]
 disable_all_compositor_records()
-set_compositor_graphics(hero[p0], hero[p1])
+set_compositor_bases(hero[p0], hero[p1])
 asm(
  lda #$10
  sta $021
@@ -371,11 +411,10 @@ asm(
 				result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
 				self.assertEqual(result.stdout.splitlines(), ['wait counter=8', 'wait counter=12', 'wait counter=4', 'wait counter=4', 'wait counter=1'])
 
-	def test_banked_parameter_rejects_mutable_or_wide_indexed_arguments(self):
+	def test_banked_parameter_rejects_wide_indexed_arguments(self):
 		rows = ' '.join(['................'] * 16)
 		function = 'func void display(const sprite graphic):\n u8 value = graphic[sel]\n asm(\n lda value\n )\nendfunc\n'
-		for declaration, call in ((f'sprite image = [{rows}]\n', 'display(image)\n'),
-			(f'const sprite image = [{rows}]\nconst arr sprite images = [image]\nu16 i = 0\n', 'display(images[i])\n')):
+		for declaration, call in ((f'const sprite image = [{rows}]\nconst arr sprite images = [image]\nu16 i = 0\n', 'display(images[i])\n'),):
 			with self.subTest(call=call):
 				tree, _ = analyze(declaration + function + call)
 				with self.assertRaisesRegex(CodegenError, 'constant images|index must be an 8-bit value'):
@@ -389,7 +428,7 @@ asm(
 			source = Path(directory) / 'game.wl'
 			source.write_text(f'''import bios_calls
 const tile image = [{rows}]
-set_compositor_graphics(image[p0], image[p1])
+set_compositor_bases(image[p0], image[p1])
 process_compositor_records()
 ''', encoding='ascii')
 			tree, _ = analyze_tree(parse_file(source))

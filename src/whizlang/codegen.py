@@ -82,13 +82,14 @@ class Generator:
 		self.symbols = {}
 		self.collect(tree)
 		layout_uses = self.check_graphics_layouts({})
-		writable_sprites = [symbol for symbol, uses in layout_uses.items()
+		writable_images = [symbol for symbol, uses in layout_uses.items()
 			if 'bank' in uses and symbol not in allocator.parameter_functions
-			and symbol in self.symbols and canonical(self.symbols[symbol].get('type')) == 'sprite'
+			and symbol in self.symbols and canonical(self.symbols[symbol].get('type')) in ('tile', 'sprite')
 			and not self.symbols[symbol].get('constant')]
-		if len(writable_sprites) > 1:
-			self.fail(self.symbols[writable_sprites[1]], 'a writable graphics bank cannot currently be mixed with other graphics')
-		self.writable_bank_sprite = writable_sprites[0] if writable_sprites else None
+		if len(writable_images) > 1:
+			self.fail(self.symbols[writable_images[1]], 'a writable graphics bank cannot currently be mixed with other graphics')
+		writable_image = writable_images[0] if writable_images else None
+		self.writable_bank_sprite = writable_image if writable_image and canonical(self.symbols[writable_image]['type']) == 'sprite' else None
 		if self.writable_bank_sprite and not assembly_allows_bank_only(tree, allow_compositor=True):
 			self.fail(self.symbols[self.writable_bank_sprite], 'writable sprite bank requires assembly with known, non-aliasing memory access')
 		self.bank_parameter_slots = {}
@@ -184,7 +185,7 @@ class Generator:
 		self.data = []
 		self.graphics_bank = GraphicsBank()
 		self.graphics_bank_selectors = {}
-		self.writable_bank_symbol = self.writable_bank_sprite
+		self.writable_bank_symbol = writable_image
 		self.dynamic_graphics_arrays = set()
 		self.dynamic_bank_arguments = False
 		def find_dynamic_graphics(value):
@@ -350,6 +351,17 @@ class Generator:
 		decl = {'symbol': collection['symbol'] + ':bank:' + str(index),
 			'type': collection['element_type'], 'constant': True, 'value': items['items'][index]}
 		return self.bank_constant_graphic(decl, node)
+
+	def writable_bank_plane(self, node):
+		"""Resolve a writable singleton bank base, including through parameters."""
+		if self.writable_bank_symbol is None: return None
+		image = node['base']
+		if image.get('symbol') != self.writable_bank_symbol and image.get('symbol') not in self.bank_parameter_slots:
+			return None
+		address = self.addresses[self.writable_bank_symbol]
+		if node['access'] == 'plane_one':
+			address += SIZES[canonical(self.symbols[self.writable_bank_symbol]['type'])] // 2
+		return address
 
 	def reserve_dynamic_graphics_arrays(self):
 		for symbol in sorted(self.dynamic_graphics_arrays):
@@ -624,8 +636,11 @@ class Generator:
 					if node['access'] == 'selector':
 						self.emit(f'\tlda ${param_slot:04X}' if byte == 0 else '\tlda #$00')
 					else:
-						label = 'wl_graphics_plane_' + ('0' if node['access'] == 'plane_zero' else '1')
-						self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
+						address = self.writable_bank_plane(node)
+						if address is not None: self.emit(f'\tlda #${(address >> (8 * byte)) & 255:02X}')
+						else:
+							label = 'wl_graphics_plane_' + ('0' if node['access'] == 'plane_zero' else '1')
+							self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
 					return
 				selector = self.bank_graphic_access(node)
 				image = node['base']
@@ -638,8 +653,8 @@ class Generator:
 					else: self.emit(f'\tlda #${selector:02X}' if byte == 0 else '\tlda #$00')
 				else:
 					if dynamic: self.load(image['index'])
-					if image.get('symbol') == self.writable_bank_symbol and self.writable_bank_symbol is not None:
-						address = self.address(image) + (SIZES[image['inferred_type']] // 2 if node['access'] == 'plane_one' else 0)
+					address = self.writable_bank_plane(node)
+					if address is not None:
 						self.emit(f'\tlda #${(address >> (8 * byte)) & 255:02X}')
 					else:
 						label = 'wl_graphics_plane_' + ('0' if node['access'] == 'plane_zero' else '1')
@@ -1008,9 +1023,9 @@ class Generator:
 						self.emit(f"\tlda ${self.bank_parameter_slots[arg['symbol']]:04X}")
 					else:
 						decl = self.symbols[arg['symbol']]
-						if not decl.get('constant') or decl.get('reference'):
-							self.fail(arg, 'banked graphics parameters currently require constant images')
-						selector = self.bank_constant_graphic(decl, arg)
+						if decl.get('reference'):
+							self.fail(arg, 'banked graphics parameters currently require a tracked image')
+						selector = self.bank_graphic_access({'base': arg, 'location': arg['location']})
 						self.emit(f'\tlda #${selector:02X}')
 					self.emit('\tpha')
 				if param.get('bank_selector_only'):
@@ -1925,8 +1940,8 @@ class Generator:
 				self.bank_graphic_access(value)
 			if value['base']['kind'] == 'index' and self.bank_static_index(value['base']['index']) is None:
 				self.load(value['base']['index'])
-			if value['base'].get('symbol') == self.writable_bank_symbol and self.writable_bank_symbol is not None:
-				address = self.address(value['base']) + (SIZES[value['base']['inferred_type']] // 2 if value['access'] == 'plane_one' else 0)
+			address = self.writable_bank_plane(value)
+			if address is not None:
 				self.emit(f'\tlda #${address & 255:02X}', f'\tldx #${address >> 8:02X}')
 			else:
 				label = 'wl_graphics_plane_' + ('0' if value['access'] == 'plane_zero' else '1')

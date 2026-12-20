@@ -177,8 +177,9 @@ handling.
 
 Normal generation now rejects a mutable sprite when this analysis detects both requirements,
 including through wrappers. Writable sprite banks currently reject opaque or potentially aliased
-inline assembly. The remaining implementation must allocate and initialize multi-asset plane spans,
-handle mutable graphics parameters and returned graphics, and expand alias and interrupt coverage. See
+inline assembly. Single-bank mutable images can pass through graphics parameters, with plane
+bases that refer to the writable image. The remaining implementation must allocate and initialize
+multi-asset plane spans, handle mutable array elements and returned graphics, and expand alias and interrupt coverage. See
 [selector graphics bank](../reference/TYPES.md#selector-graphics-bank) for the supported
 constant-bank behavior.
 

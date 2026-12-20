@@ -366,7 +366,7 @@ shared bases and process the compositor records it has configured:
 u8 index = block[sel]
 u16 base_zero = block[p0]
 u16 base_one = block[p1]
-set_compositor_graphics(base_zero, base_one)
+set_compositor_bases(base_zero, base_one)
 process_compositor_records()
 ```
 
@@ -401,14 +401,16 @@ conflict for tracked dual-layout uses. Until alias analysis is broader, a writab
 also requires inline assembly with known, non-aliasing memory access. Its currently supported
 BIOS calls are `$F003`, `$F006`, `$F009`, `$F024`, and `$F027`. Mutable sprite banks cannot be
 combined with other banked graphics.
-Named constant tiles and sprites, and constant array elements, may also be
+Named constant or single-bank mutable tiles and sprites, and constant array elements, may also be
 passed through graphics parameters to functions that use these accessors, including through
 intermediate wrapper functions. Each such parameter uses one byte of RAM for its selector. When
 the parameter only needs the selector bank and inline assembly passes conservative checks, the
 compiler omits the normal image pointer and can omit the separate normal-format constant. Dynamic array
 indexes must be 8-bit and are evaluated once. A program using a dynamic
 index for a banked parameter also reserves one shared byte of compiler scratch RAM. Passing a
-mutable graphic or a returned graphic to such a parameter is not yet supported.
+mutable array element or a returned graphic to such a parameter is not yet supported.
+Writing through a banked sprite parameter is also not yet supported; update the named sprite
+directly before passing it. A banked tile parameter can be assigned through normally.
 
 ## `str` Type
 
