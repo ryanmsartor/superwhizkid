@@ -285,18 +285,18 @@ endfunc
 )
 
 ;(                  Record layout for F027
-    +------------------------++------------------------+
-    |  # |  Size | Addresses ||  # |  Size | Addresses |
-    |----|-------|-----------||----|-------|-----------|
-    |  0 | Large | $021-$028 ||  8 | Small | $061-$068 |
-    |  1 | Large | $029-$030 ||  9 | Small | $069-$070 |
-    |  2 | Large | $031-$038 || 10 | Small | $071-$078 |
-    |  3 | Large | $039-$040 || 11 | Small | $079-$080 |
-    |  4 | Large | $041-$048 || 12 | Small | $081-$088 |
-    |  5 | Large | $049-$050 || 13 | Small | $089-$090 |
-    |  6 | Large | $051-$058 || 14 | Small | $091-$098 |
-    |  7 | Large | $059-$060 || 15 | Small | $099-$0A0 |
-    +------------------------++------------------------+
+    +-----------------------++-----------------------+
+    | # |  Size | Addresses || # |  Size | Addresses |
+    |---|-------|-----------||---|-------|-----------|
+    | 0 | Large | $021-$028 || 0 | Small | $061-$068 |
+    | 1 | Large | $029-$030 || 1 | Small | $069-$070 |
+    | 2 | Large | $031-$038 || 2 | Small | $071-$078 |
+    | 3 | Large | $039-$040 || 3 | Small | $079-$080 |
+    | 4 | Large | $041-$048 || 4 | Small | $081-$088 |
+    | 5 | Large | $049-$050 || 5 | Small | $089-$090 |
+    | 6 | Large | $051-$058 || 6 | Small | $091-$098 |
+    | 7 | Large | $059-$060 || 7 | Small | $099-$0A0 |
+    +-----------------------++-----------------------+
 )
 
 const arr u16 COMPOSITOR_RECORDS = [
@@ -309,6 +309,8 @@ const u16 COMPOSITOR_BASE_ONE_LO = $008
 const u16 COMPOSITOR_BASE_ONE_HI = $009
 
 ; Set the shared plane bases used by all F027 records.
+; pass any asset[p0] and asset[p1] to calibrate the compositor
+; for all other assets in the same bank of graphics data.
 func void set_compositor_bases( u16 plane_zero, u16 plane_one ):
     asm(
         lda plane_zero[lo]
@@ -322,7 +324,139 @@ func void set_compositor_bases( u16 plane_zero, u16 plane_one ):
     )
 endfunc
 
+; index clamped from 0 to 7 in all the following
+
+
+func void composite_small_object( u8 index,
+                             tile asset,
+                               u8 x_pos,
+                               u8 y_pos
+                            ):
+    if index >= 8:
+        index = 7
+    fi
+    t u8  selector = asset[sel]
+    asm(
+        lda index
+        asl
+        asl
+        asl
+        tax
+        lda x_pos
+        sta $0061,x
+        lda y_pos
+        sta $0062,x
+        lda selector
+        sta $0063,x
+    )
+endfunc
+
+func void composite_large_object( u8 index,
+                           sprite asset,
+                               u8 x_pos,
+                               u8 y_pos
+                            ):
+    if index >= 8:
+        index = 7
+    fi
+    t u8  selector = asset[sel]
+    asm(
+        lda index
+        asl
+        asl
+        asl
+        tax
+        lda x_pos
+        sta $0021,x
+        lda y_pos
+        sta $0022,x
+        lda selector
+        sta $0023,x
+    )
+endfunc
+
+; only move objects once before each process_compositor_records()
+; or else risk streaks
+func void move_small_object( u8 index,
+                             u8 x_pos,
+                             u8 y_pos
+                            ):
+    if index >= 8:
+        index = 7
+    fi
+    asm(
+        lda index
+        asl
+        asl
+        asl
+        tax
+        lda $0061,x
+        sta $0066,x
+        lda $0062,x
+        sta $0067,x
+        lda x_pos
+        sta $0061,x
+        lda y_pos
+        sta $0062,x
+    )
+endfunc
+
+func void move_large_object( u8 index,
+                             u8 x_pos,
+                             u8 y_pos
+                            ):
+    if index >= 8:
+        index = 7
+    fi
+    asm(
+        lda index
+        asl
+        asl
+        asl
+        tax
+        lda $0021,x
+        sta $0026,x
+        lda $0022,x
+        sta $0027,x
+        lda x_pos
+        sta $0021,x
+        lda y_pos
+        sta $0022,x
+    )
+endfunc
+
+func void enable_small_object_bg_composition(u8 index):
+    if index >= 8:
+        index = 7
+    fi
+    asm(
+        lda index
+        asl
+        asl
+        asl
+        tax
+        lda #$80
+        sta $0068,x
+    )
+endfunc
+
+func void enable_large_object_bg_composition(u8 index):
+    if index >= 8:
+        index = 7
+    fi
+    asm(
+        lda index
+        asl
+        asl
+        asl
+        tax
+        lda #$80
+        sta $0028,x
+    )
+endfunc
+
 ; Redraw enabled backgrounds, then composite enabled objects.
+; Call this to apply all pending compositor changes
 func void process_compositor_records():
     asm(
         jsr $F027
