@@ -86,6 +86,26 @@ u16 value = get_address(image)
 		self.assertFalse(function['parameters'][0].get('bank_selector_only'))
 		self.assertIn(function['parameters'][0]['symbol'], generator.addresses)
 		self.assertIn('wl_constant_', generator.generate(optimize_assembly_output=False))
+
+	def test_opaque_or_aliasing_assembly_retains_parameter_pointer(self):
+		rows = ' '.join(['................'] * 16)
+		for instruction in ('lda $04', 'lda ($16),y', 'jsr $F027', 'tsx'):
+			source = f'''const sprite image = [{rows}]
+func u8 read_selector(sprite graphic):
+ return graphic[sel]
+endfunc
+u8 value = read_selector(image)
+asm(
+ lda value
+ {instruction}
+)
+'''
+			with self.subTest(instruction=instruction):
+				tree, _ = analyze(source)
+				generator = Generator(tree)
+				function = next(n for n in generator.tree['body'] if n['kind'] == 'function')
+				self.assertFalse(function['parameters'][0].get('bank_selector_only'))
+				self.assertIn('wl_constant_', generator.generate(optimize_assembly_output=False))
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_compositor_redraws_background_from_selector_map(self):
 		first = ' '.join(['11111111'] * 8)
@@ -222,7 +242,9 @@ asm(
 				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
 				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
 			for optimized in (False, True):
-				(root / 'program.s').write_text(generate(tree, optimize_assembly_output=optimized))
+				assembly = generate(tree, optimize_assembly_output=optimized)
+				self.assertNotIn('wl_constant_', assembly)
+				(root / 'program.s').write_text(assembly)
 				subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
 				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
 				result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)

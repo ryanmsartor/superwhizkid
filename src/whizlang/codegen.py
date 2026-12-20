@@ -18,7 +18,7 @@ try:
 	from .assembly_optimizer import inline_single_call_functions, optimize_assembly, INLINE_OPS
 	from .font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
 	from .graphics_bank import GraphicsBank
-	from .graphics_usage import graphics_layout_uses
+	from .graphics_usage import graphics_layout_uses, assembly_allows_bank_only
 except ImportError:
 	from allocator import Allocator, SIZES, collection_limit
 	from constant_conversion import constant_conversion
@@ -29,7 +29,7 @@ except ImportError:
 	from assembly_optimizer import inline_single_call_functions, optimize_assembly, INLINE_OPS
 	from font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
 	from graphics_bank import GraphicsBank
-	from graphics_usage import graphics_layout_uses
+	from graphics_usage import graphics_layout_uses, assembly_allows_bank_only
 
 
 class CodegenError(SemanticError):
@@ -41,11 +41,7 @@ class Generator:
 		max_collection_length = collection_limit(tree)
 		tree = optimize(tree)
 		layout_uses = graphics_layout_uses(tree, {})
-		def has_assembly(value):
-			if isinstance(value, dict): return value.get('kind') == 'asm' or any(has_assembly(v) for v in value.values())
-			if isinstance(value, list): return any(has_assembly(v) for v in value)
-			return False
-		if not has_assembly(tree):
+		if assembly_allows_bank_only(tree):
 			for function in (n for n in tree['body'] if n['kind'] == 'function'):
 				for param in function['parameters']:
 					if param.get('reference') and layout_uses.get(param['symbol']) == {'bank'}:

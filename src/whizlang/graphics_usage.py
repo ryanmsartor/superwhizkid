@@ -6,8 +6,67 @@ import re
 
 try:
 	from .semantic import canonical
+	from .allocator import ZERO_PAGE, GENERAL
+	from .optimizer import unknown_assembly
 except ImportError:
 	from semantic import canonical
+	from allocator import ZERO_PAGE, GENERAL
+	from optimizer import unknown_assembly
+
+
+def assembly_allows_bank_only(tree):
+	"""Allow only assembly whose memory operands cannot alias parameter storage."""
+	declarations = {}
+	blocks = []
+	def collect(value):
+		if isinstance(value, dict):
+			if value.get('kind') == 'declaration' and value.get('symbol'):
+				declarations[value['symbol']] = value
+			elif value.get('kind') == 'asm': blocks.append(value)
+			for child in value.values(): collect(child)
+		elif isinstance(value, list):
+			for child in value: collect(child)
+	collect(tree)
+	memory_ops = set('adc and asl bit cmp cpx cpy dec eor inc lda ldx ldy lsr ora rol ror sbc sta stx sty'.split())
+	safe_bios_calls = {'$f003', '$f006', '$f009'}
+
+	def safe_address(address):
+		if not 0 <= address <= 0xffff: return False
+		if address >= 0x2000: return True
+		physical = address & 0x3ff
+		if 0x100 <= physical <= 0x1ff: return False
+		return not any(start <= physical <= end for start, end in ZERO_PAGE + GENERAL)
+
+	for block in blocks:
+		if unknown_assembly(block['body']): return False
+		bindings = {name.lower(): symbol for name, symbol in block.get('bindings', {}).items()}
+		for line in block['body'].splitlines():
+			code = line.split(';', 1)[0].strip().lower()
+			while match := re.match(r'^(?:[.@a-z_][\w.@]*\s*:|:)\s*', code):
+				code = code[match.end():]
+			if not code: continue
+			parts = code.split(None, 1)
+			op, operand = parts[0], parts[1].strip() if len(parts) == 2 else ''
+			if op in ('pha', 'pla', 'php', 'plp', 'tsx', 'txs'): return False
+			if op == 'jsr':
+				if operand not in safe_bios_calls: return False
+				continue
+			if op not in memory_ops or not operand or operand == 'a' or operand.startswith('#'):
+				continue
+			if '(' in operand or ',' in operand: return False
+			if re.fullmatch(r'\$[0-9a-f]+|%[01]+|[0-9]+', operand):
+				address = int(operand[1:], 16 if operand[0] == '$' else 2) if operand[0] in '$%' else int(operand)
+				if not safe_address(address): return False
+				continue
+			match = re.fullmatch(r'([a-z_][\w]*)(?:\[(lo|hi|mid)\])?', operand)
+			if not match or match.group(1) not in bindings: return False
+			decl = declarations.get(bindings[match.group(1)], {})
+			if not decl: return False
+			if decl.get('constant'):
+				value = decl.get('value') or {}
+				if value.get('kind') != 'literal' or not isinstance(value.get('value'), int): return False
+				if not safe_address(value['value']): return False
+	return True
 
 
 def graphics_layout_uses(tree, consumers):
