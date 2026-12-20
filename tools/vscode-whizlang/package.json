@@ -1,7 +1,7 @@
 {
   "name": "whizlang",
   "displayName": "WhizLang",
-  "description": "Syntax highlighting and compiler diagnostics for WhizLang",
+  "description": "Syntax highlighting, diagnostics, and completion for WhizLang",
   "version": "0.1.0",
   "publisher": "superwhizkid",
   "license": "GPL-2.0-or-later",

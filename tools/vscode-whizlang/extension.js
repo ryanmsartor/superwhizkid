@@ -7,12 +7,120 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 
+// Track nesting and quoted/comment text while the user is partway through a call.
+function callContext(text) {
+    const stack = [];
+    let quote = '', comment = '', escaped = false;
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i], next = text[i + 1];
+        if (comment === 'line') { if (c === '\n') comment = ''; continue; }
+        if (comment === 'block') { if (c === ')') comment = ''; continue; }
+        if (quote) {
+            if (escaped) escaped = false;
+            else if (c === '\\') escaped = true;
+            else if (c === quote) quote = '';
+            continue;
+        }
+        if (c === ';') { comment = next === '(' ? 'block' : 'line'; if (next === '(') i++; continue; }
+        if (c === '"' || c === "'") { quote = c; continue; }
+        if (c === '(' || c === '[') {
+            const match = c === '(' && /([a-zA-Z_][a-zA-Z_0-9]*)\s*$/.exec(text.slice(0, i));
+            stack.push({ close: c === '(' ? ')' : ']', name: match && match[1], argument: 0 });
+        } else if (stack.length && c === stack[stack.length - 1].close) stack.pop();
+        else if (c === ',' && stack.length) stack[stack.length - 1].argument++;
+    }
+    if (quote || comment) return null;
+    for (let i = stack.length - 1; i >= 0; i--) {
+        if (stack[i].name) return stack[i];
+    }
+    return null;
+}
+
 function activate(context) {
     const diagnostics = vscode.languages.createDiagnosticCollection('whizlang');
     context.subscriptions.push(diagnostics);
     let timer;
     let child;
     let generation = 0;
+
+    function requestIndex(document, position, token) {
+        if (document.uri.scheme !== 'file') return Promise.resolve(null);
+        const config = vscode.workspace.getConfiguration('whizlang', document.uri);
+        const folder = vscode.workspace.getWorkspaceFolder(document.uri);
+        const configured = config.get('compilerRoot', '');
+        const root = configured ? path.resolve(folder ? folder.uri.fsPath : process.cwd(), configured)
+            : folder && folder.uri.fsPath;
+        const script = root && path.join(root, 'src', 'whizlang', 'diagnostics.py');
+        if (!script || !fs.existsSync(script) || token.isCancellationRequested) return Promise.resolve(null);
+        const sources = {};
+        for (const open of vscode.workspace.textDocuments) {
+            if (open.uri.scheme === 'file' && open.languageId === 'whizlang') sources[open.uri.fsPath] = open.getText();
+        }
+        const version = document.version;
+        return new Promise(resolve => {
+            const processHandle = spawn(config.get('pythonPath', 'python3'), [script], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] });
+            let output = '', finished = false;
+            let cancellation = { dispose() {} };
+            cancellation = token.onCancellationRequested(() => { processHandle.kill(); finish(null); });
+            function finish(value) { if (!finished) { finished = true; cancellation.dispose(); resolve(value); } }
+            processHandle.stdout.setEncoding('utf8');
+            processHandle.stdout.on('data', chunk => { output += chunk; });
+            processHandle.stderr.resume();
+            processHandle.on('error', () => finish(null));
+            processHandle.stdin.on('error', () => {});
+            processHandle.on('close', code => {
+                if (code !== 0 || token.isCancellationRequested || document.version !== version) { finish(null); return; }
+                try { finish(JSON.parse(output)); } catch (_) { finish(null); }
+            });
+            processHandle.stdin.end(JSON.stringify({ action: 'index', path: document.uri.fsPath, sources,
+                offset: document.offsetAt(position) }));
+        });
+    }
+
+    const completionProvider = {
+        async provideCompletionItems(document, position, token) {
+            const data = await requestIndex(document, position, token);
+            if (!data || !data.symbols) return [];
+            const items = [], seen = new Set();
+            function add(name, kind, detail) {
+                const key = name.toLowerCase();
+                if (seen.has(key)) return;
+                seen.add(key);
+                const item = new vscode.CompletionItem(name, kind);
+                item.detail = detail;
+                items.push(item);
+            }
+            for (const symbol of [...data.symbols].reverse()) {
+                add(symbol.name, symbol.kind === 'constant' ? vscode.CompletionItemKind.Constant : vscode.CompletionItemKind.Variable, symbol.detail);
+            }
+            for (const func of data.functions) add(func.name, vscode.CompletionItemKind.Function, `${func.name}(${func.parameters.join(', ')})`);
+            for (const type of data.types) add(type, vscode.CompletionItemKind.TypeParameter, 'WhizLang type');
+            for (const keyword of data.keywords) add(keyword, vscode.CompletionItemKind.Keyword, 'WhizLang keyword');
+            for (const accessor of data.accessors) add(accessor, vscode.CompletionItemKind.Property, 'WhizLang accessor');
+            return items;
+        }
+    };
+
+    const signatureProvider = {
+        async provideSignatureHelp(document, position, token) {
+            const contextAtCursor = callContext(document.getText().slice(0, document.offsetAt(position)));
+            if (!contextAtCursor) return null;
+            const data = await requestIndex(document, position, token);
+            if (!data || !data.functions) return null;
+            const matches = data.functions.filter(func => func.name.toLowerCase() === contextAtCursor.name.toLowerCase());
+            if (!matches.length) return null;
+            const help = new vscode.SignatureHelp();
+            help.signatures = matches.map(func => {
+                const signature = new vscode.SignatureInformation(`${func.name}(${func.parameters.join(', ')})`);
+                signature.parameters = func.parameters.map(param => new vscode.ParameterInformation(param));
+                return signature;
+            });
+            const suitable = matches.findIndex(func => func.parameters.length > contextAtCursor.argument);
+            help.activeSignature = Math.max(0, suitable);
+            help.activeParameter = Math.min(contextAtCursor.argument, Math.max(0, matches[help.activeSignature].parameters.length - 1));
+            return help;
+        }
+    };
 
     function schedule() {
         generation++;
@@ -87,6 +195,8 @@ function activate(context) {
     }
 
     context.subscriptions.push(
+        vscode.languages.registerCompletionItemProvider('whizlang', completionProvider, '['),
+        vscode.languages.registerSignatureHelpProvider('whizlang', signatureProvider, '(', ','),
         vscode.window.onDidChangeActiveTextEditor(schedule),
         vscode.workspace.onDidOpenTextDocument(schedule),
         vscode.workspace.onDidCloseTextDocument(schedule),

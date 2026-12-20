@@ -10,9 +10,11 @@ from pathlib import Path
 try:
 	from .parser import parse_file
 	from .typecheck import analyze_tree
+	from .editor_index import index
 except ImportError:
 	from parser import parse_file
 	from typecheck import analyze_tree
+	from editor_index import index
 
 
 def diagnostic(message, severity, default_path):
@@ -43,8 +45,11 @@ def check(path, sources=None):
 def main():
 	try:
 		request = json.load(sys.stdin)
-		result = check(request['path'], request.get('sources'))
-		json.dump({'diagnostics': result}, sys.stdout, ensure_ascii=True)
+		if request.get('action') == 'index':
+			result = index(request['path'], request.get('sources'), request.get('offset', 0))
+		else:
+			result = {'diagnostics': check(request['path'], request.get('sources'))}
+		json.dump(result, sys.stdout, ensure_ascii=True)
 	except (OSError, UnicodeError, ValueError, KeyError, TypeError) as error:
 		json.dump({'error': str(error)}, sys.stdout, ensure_ascii=True)
 		return 1

@@ -14,10 +14,15 @@ fs.writeFileSync(source, 'u8 value = 1\n');
 let text = 'u8 value = missing\n';
 let reported = new Map();
 let onChange;
+let completionProvider, signatureProvider;
 const disposable = () => ({ dispose() {} });
-const document = { languageId: 'whizlang', uri: { scheme: 'file', fsPath: source }, getText: () => text };
+const document = { languageId: 'whizlang', uri: { scheme: 'file', fsPath: source }, getText: () => text,
+    offsetAt: position => position.offset };
 const vscode = {
-    languages: { createDiagnosticCollection: () => ({
+    languages: {
+        registerCompletionItemProvider(_language, provider) { completionProvider = provider; return disposable(); },
+        registerSignatureHelpProvider(_language, provider) { signatureProvider = provider; return disposable(); },
+        createDiagnosticCollection: () => ({
         clear() { reported = new Map(); },
         set(uri, issues) { reported.set(uri.fsPath, issues); },
         dispose() {}
@@ -34,7 +39,12 @@ const vscode = {
     Uri: { file: fsPath => ({ fsPath, toString: () => fsPath }) },
     Range: class { constructor(...positions) { this.positions = positions; } },
     Diagnostic: class { constructor(range, message, severity) { Object.assign(this, { range, message, severity }); } },
-    DiagnosticSeverity: { Error: 0, Warning: 1 }
+    DiagnosticSeverity: { Error: 0, Warning: 1 },
+    CompletionItem: class { constructor(label, kind) { Object.assign(this, { label, kind }); } },
+    CompletionItemKind: { Constant: 1, Variable: 2, Function: 3, TypeParameter: 4, Keyword: 5, Property: 6 },
+    SignatureHelp: class {},
+    SignatureInformation: class { constructor(label) { this.label = label; } },
+    ParameterInformation: class { constructor(label) { this.label = label; } }
 };
 const originalLoad = Module._load;
 Module._load = function(request, ...args) { return request === 'vscode' ? vscode : originalLoad.call(this, request, ...args); };
@@ -55,6 +65,19 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 1000));
         onChange({ document });
         await pause();
         assert.strictEqual(reported.size, 0);
+        const helpers = path.join(directory, 'helpers.wl');
+        fs.writeFileSync(helpers, 'func void wait_n_irqs(u8 count, u8 speed):\nendfunc\nfunc void wait_n_irqs(u16 count, u8 speed):\nendfunc\n');
+        text = 'import ./helpers\nfunc void play(u8 count):\n t u8 speed = 1\n wait_n_irqs(other(1, 2), ';
+        const token = { isCancellationRequested: false, onCancellationRequested: disposable };
+        const position = { offset: text.length };
+        const items = await completionProvider.provideCompletionItems(document, position, token);
+        assert(items.some(item => item.label === 'wait_n_irqs'));
+        assert(items.some(item => item.label === 'speed'));
+        const hints = await signatureProvider.provideSignatureHelp(document, position, token);
+        assert.deepStrictEqual(hints.signatures.map(signature => signature.label), ['wait_n_irqs(u8 count, u8 speed)', 'wait_n_irqs(u16 count, u8 speed)']);
+        assert.strictEqual(hints.activeParameter, 1);
+        text += '; ignored(,\n';
+        assert.strictEqual(await signatureProvider.provideSignatureHelp(document, { offset: text.length - 1 }, token), null);
         console.log('VS Code diagnostics lifecycle passed');
     } finally {
         for (const item of context.subscriptions) item.dispose();
