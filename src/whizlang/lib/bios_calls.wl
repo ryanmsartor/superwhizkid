@@ -86,15 +86,13 @@ endfunc
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F00F
+; $F00F - clear_background_map()
 
-;( Presently unimplemented. This BIOS call clears a fixed 
-    25-row by 31-column area of plane 0 of the framebuffer,
-    but this area is outside both the scrollable area and
-    the fixed window. It only partly overlaps the "special"
-    window modes too, which are unused in any known software
-    anyhow. I'm not convinced yet that this would ever be
-    useful to implement in WL. )
+func void clear_background_map():
+    asm(
+        jsr $F00F
+    )
+endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; $F012 - display_text()
@@ -222,9 +220,32 @@ endfunc
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F018
+; F018 - draw_tiles_from_command_stream()
 
+; $000-$001: pointer to command stream
+; $006-$009: tile bank bases (plane-0 and plane-1)
 
+; data stream format:
+;(
+    row selector - 0 to 31. row is 8px high
+    tile selector - 0 to 255. 0 is transparent
+    run length - 1 to 32 columns. don't use 0.
+    repeat tile selector and run length as needed for the row.
+    $FF - end of row marker
+    $FE - end of command stream marker
+)
+
+; call set_compositor_bases() once before using this.
+
+func void draw_tiles_from_command_stream(u16 pointer):
+    asm(
+        lda pointer[lo]
+        sta $000
+        lda pointer[hi]
+        sta $001
+        jsr $F018
+    )
+endfunc
 
 
 

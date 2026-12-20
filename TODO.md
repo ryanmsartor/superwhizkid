@@ -21,6 +21,9 @@ native  160x150
 
 ## WhizLang ideas to revisit
 
+- Investigate reserving selector `$00` as an all-zero tile in graphics banks. Consider F027's
+  default background behavior, F018's transparent selector, and the ROM and RAM cost of reserving
+  a slot; VRAM maps would still need initialization.
 - Consider sharing ROM storage for identical address-taken constants, and possibly reusing matching
   byte sequences within other ROM data. Decide whether constant addresses may compare equal and
   preserve explicit font placements.
