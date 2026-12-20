@@ -154,40 +154,28 @@ indexing, and limits.
 
 ### Writable selector-bank design
 
-One named mutable tile or sprite can serve as an entire selector bank in its existing RAM.
-The tile retains its normal layout. A sprite uses selector order; initialization and whole-image
-assignment reorder its quadrant bytes. The compiler rejects sprite uses requiring both layouts,
-combining a writable image with other banked graphics, and writable sprite programs with opaque
-or potentially aliased inline assembly. Taking a temporary image's plane base makes its RAM slot
-exclusive because the address can escape its function. Multi-asset writable banks are not yet
-implemented. `$F027` applies one plane-0 base and
-one plane-1 base to every selector in a call, so a mutable RAM tile cannot be mixed with the
-current ROM bank by giving that tile its own unrelated address. A single mixed bank in RAM would
-need `8 * slots` bytes for each plane, including copies of any constant tiles in the same bank.
-The existing allocator must find a contiguous span for each plane in its permitted RAM ranges;
-the 256-selector hardware limit does not guarantee that such a bank fits in available RAM.
-The allocator provides an atomic two-plane reservation: each plane gets eight bytes per selector,
-and a failure to fit either plane leaves the allocator unchanged. Code generation does not yet
-use this reservation for multi-asset banks.
+One named mutable tile or one or more named mutable sprites can form a writable selector bank.
+The tile retains its normal layout. Sprites use selector order; initialization and whole-image
+assignment reorder their quadrant bytes. Each sprite occupies four consecutive selector slots.
+For multiple sprites, the allocator reserves two separate contiguous plane spans, each with
+32 bytes per sprite. The spans can reside in different RAM ranges. They are game state rather
+than reusable compiler workspace, so interrupt wrappers do not restore them over intentional
+handler changes. Allocation fails if both spans cannot fit in the available RAM.
 
-Before allocating a writable bank, the compiler needs to identify the live assets, their call
-relationships, and the layouts their consumers require. A mutable sprite that needs both its
-normal image layout and selector-bank layout must be rejected, as must uses whose requirements
-cannot be established safely. Taking the address of a tile or sprite or naming it in inline
-assembly requires its normal image layout; the layout-use analysis propagates this requirement
-and bank accessor requirements back through graphic parameters. Raw addresses need conservative
-handling.
+The compiler rejects a mutable sprite that requires both normal and selector-bank layouts,
+including through wrappers. It also rejects opaque or potentially aliased inline assembly with
+writable sprite banks. A writable tile cannot be combined with other banked graphics; writable
+sprite banks cannot currently include banked constants, mutable tiles, mutable array elements,
+or returned images. A mixed ROM/RAM bank would require copying the constants into the same RAM
+planes because `$F027` uses a shared pair of plane bases.
 
-Normal generation now rejects a mutable sprite when this analysis detects both requirements,
-including through wrappers. Writable sprite banks currently reject opaque or potentially aliased
-inline assembly. Single-bank mutable images can pass through graphics parameters, with plane
-bases that refer to the writable image. A whole-sprite write through a banked parameter snapshots
-64 source bytes on the stack and stores them in selector order. A returned tile or sprite can be
-the sole bank asset when passed directly to a banked parameter; its return temporary holds the bank,
-and returned sprites are rearranged in place. The remaining implementation must allocate and initialize
-multi-asset plane spans, handle mutable array elements, and expand alias and interrupt coverage. See
-[selector graphics bank](../reference/TYPES.md#selector-graphics-bank) for the supported
-constant-bank behavior.
+Banked mutable images can pass through graphics parameters. A whole-sprite write through a
+banked parameter snapshots 64 source bytes on the stack and stores them in selector order. A
+returned tile or sprite can be the sole bank asset when passed directly to a banked parameter;
+its return temporary holds the bank, and returned sprites are rearranged in place. Taking a
+temporary image's plane base makes its RAM slot exclusive because the address can escape its
+function. See [selector graphics bank](../reference/TYPES.md#selector-graphics-bank) for the
+supported behavior.
 
 Bank-only graphics parameters can pass just the selector without allocating the usual two-byte
 image pointer. The layout analysis follows calls, copies, returns, and address-taking; if the
@@ -201,7 +189,8 @@ large and one small `$F027` object, and check both VRAM planes against their int
 patterns. A separate case writes a 2×2 selector map in VRAM and checks the resulting two-plane
 background redraw. Both cases exercise optimized and unoptimized assembly. They do not establish
 behavior with commercial firmware or physical hardware.
-The writable-sprite assignment case also injects an IRQ or NMI while the 64-byte source snapshot
+The writable-sprite tests also render two and three independently assigned sprites from shared
+planes. A two-sprite assignment case injects an IRQ or NMI while the 64-byte source snapshot
 is on the stack, using a purpose-written register-preserving handler and temporary in-memory
 vectors. Both optimized and unoptimized output still render the expected pixels. This does not
 cover every handler, nesting pattern, or stack-depth scenario.

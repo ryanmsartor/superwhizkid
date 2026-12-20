@@ -393,17 +393,17 @@ can instead serve as the entire bank: its selector is zero and its plane bases p
 existing RAM. Assignments to it are visible to F027, and the same tile can be used with F015.
 The compiler rejects combining this writable tile bank with other banked graphics.
 
-A single named mutable `sprite` can likewise serve as its own bank, using its existing 64 bytes
-of RAM in selector order. Initialization and whole-sprite assignments arrange its quadrants for
-F027. Assignment from another sprite, including a function return, temporarily snapshots 64 bytes
-on the stack. A mutable sprite
-cannot also require the normal F015 layout; the compiler reports a layout
+One or more named mutable `sprite` values can share a bank. Each occupies 64 bytes of RAM
+in selector order, split evenly between the two shared planes, and receives four consecutive
+selector slots. Initialization and whole-sprite assignments arrange its quadrants for F027.
+Assignment from another sprite, including a function return, temporarily snapshots 64 bytes
+on the stack. A mutable sprite cannot also require the normal F015 layout; the compiler reports a layout
 conflict for tracked dual-layout uses. Until alias analysis is broader, a writable sprite bank
 also requires inline assembly with known, non-aliasing memory access. Its currently supported
 BIOS calls are `$F000`, `$F003`, `$F006`, `$F009`, `$F00C`, `$F00F`, `$F024`, `$F027`,
-`$F02A`, `$F02D`, `$F030`, and `$F033`. Mutable sprite banks cannot be combined with other
-banked graphics.
-Named constant or single-bank mutable tiles and sprites, and constant array elements, may also be
+`$F02A`, `$F02D`, `$F030`, and `$F033`. A mutable sprite bank cannot currently include banked
+constants, mutable tiles, mutable array elements, or returned images.
+Named constant or banked mutable tiles and sprites, and constant array elements, may also be
 passed through graphics parameters to functions that use these accessors, including through
 intermediate wrapper functions. Each such parameter uses one byte of RAM for its selector. When
 the parameter only needs the selector bank and inline assembly passes conservative checks, the

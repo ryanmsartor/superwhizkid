@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 import unittest
+import json
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
 from src.whizlang.graphics_bank import GraphicsBank
+from src.whizlang.allocator import Allocator
 from src.whizlang.codegen import CodegenError, Generator, generate
 from src.whizlang.typecheck import analyze
 from src.whizlang.semantic import SemanticError
@@ -18,6 +20,221 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GraphicsBankTests(unittest.TestCase):
+	def test_multi_sprite_allocation_map_matches_codegen(self):
+		blank = ' '.join(['................'] * 16)
+		source = f'''sprite first = [{blank}]
+sprite second = [{blank}]
+u8 a = first[sel]
+u8 b = second[sel]
+asm(
+ lda a
+ sta $021
+ lda b
+ sta $029
+)
+'''
+		tree, _ = analyze(source)
+		generator = Generator(tree)
+		allocations = Allocator().allocate(tree)
+		assets = [entry for entry in allocations if entry['category'] == 'graphics_asset']
+		self.assertEqual(len(assets), 2)
+		for entry in assets:
+			index = generator.multi_bank_indices[entry['symbol']]
+			self.assertEqual(entry['selector'], index * 4)
+			self.assertEqual(entry['address'], generator.multi_bank_bases[0] + index * 32)
+			self.assertEqual(entry['plane_one_address'], generator.multi_bank_bases[1] + index * 32)
+		with tempfile.TemporaryDirectory() as directory:
+			path = Path(directory) / 'game.wl'
+			path.write_text(source, encoding='ascii')
+			result = subprocess.run(['python3', str(ROOT / 'src/whizlang/allocator.py'), str(path)],
+				capture_output=True, text=True, check=True)
+			cli_assets = [entry for entry in json.loads(result.stdout)['allocations'] if entry['category'] == 'graphics_asset']
+			for entry, cli in zip(assets, cli_assets):
+				self.assertEqual(cli['address'], f"${entry['address']:04X}")
+				self.assertEqual(cli['plane_one_address'], f"${entry['plane_one_address']:04X}")
+				self.assertEqual(cli['selector'], entry['selector'])
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_three_sprite_bank_updates_through_shared_parameter(self):
+		blank = ' '.join(['................'] * 16)
+		first = ' '.join(['1111111122222222'] * 8 + ['3333333311111111'] * 8)
+		second = ' '.join(['3333333311111111'] * 8 + ['2222222233333333'] * 8)
+		third = ' '.join(['2222222233333333'] * 8 + ['1111111122222222'] * 8)
+		source = f'''import bios_calls
+sprite first = [{blank}]
+sprite second = [{blank}]
+sprite third = [{blank}]
+const sprite first_source = [{first}]
+const sprite second_source = [{second}]
+const sprite third_source = [{third}]
+func void update(sprite graphic, const sprite source):
+ graphic = source
+endfunc
+update(first, first_source)
+update(second, second_source)
+update(third, third_source)
+u8 first_selector = first[sel]
+u8 second_selector = second[sel]
+u8 third_selector = third[sel]
+disable_all_compositor_records()
+set_compositor_bases(first[p0], third[p1])
+asm(
+ lda #$10
+ sta $021
+ sta $022
+ sta $02A
+ sta $032
+ lda first_selector
+ sta $023
+ lda #$30
+ sta $029
+ lda second_selector
+ sta $02B
+ lda #$50
+ sta $031
+ lda third_selector
+ sta $033
+)
+process_compositor_records()
+'''
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'game.wl').write_text(source, encoding='ascii')
+			tree, _ = analyze_tree(parse_file(root / 'game.wl'))
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			subprocess.run(['ca65', str(ROOT / 'src/bios/gamate_bios.s'), '-o', str(root / 'bios.o')], check=True)
+			subprocess.run(['ld65', '-C', str(ROOT / 'src/bios/gamate_bios.cfg'), '-o', str(root / 'bios.bin'), str(root / 'bios.o')], check=True)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(ROOT / 'tests/whizlang/compositor_runner.c'),
+				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			for optimized in (False, True):
+				(root / 'game.s').write_text(generate(tree, optimize_assembly_output=optimized), encoding='ascii')
+				subprocess.run(['ca65', str(root / 'game.s'), '-o', str(root / 'game.o')], check=True)
+				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'game.o'), '-o', str(root / 'game.bin')], check=True)
+				result = subprocess.run([str(root / 'runner'), str(root / 'game.bin'), str(root / 'bios.bin'), 'superwide'], capture_output=True, text=True, check=True)
+				expected = ['FF0000FF' + '0000' * 2 + 'FFFFFF00' + '0000' * 2 + '00FFFFFF'] * 8
+				expected += ['FFFFFF00' + '0000' * 2 + '00FFFFFF' + '0000' * 2 + 'FF0000FF'] * 8
+				self.assertEqual(result.stdout.splitlines(), expected)
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_two_writable_sprites_share_planes_and_update_independently(self):
+		blank = ' '.join(['................'] * 16)
+		left = ' '.join(['1111111122222222'] * 8 + ['3333333311111111'] * 8)
+		right = ' '.join(['3333333311111111'] * 8 + ['2222222233333333'] * 8)
+		source = f'''import bios_calls
+sprite first = [{blank}]
+sprite second = [{blank}]
+const sprite left_image = [{left}]
+const sprite right_image = [{right}]
+func void update_first(sprite graphic):
+ graphic = left_image
+endfunc
+func void update_second(sprite graphic):
+ graphic = right_image
+endfunc
+func void place_first(sprite graphic):
+ u8 selected_first = graphic[sel]
+ asm(
+  lda #$10
+  sta $021
+  sta $022
+  lda selected_first
+  sta $023
+ )
+endfunc
+func void place_second(sprite graphic):
+ u8 selected_second = graphic[sel]
+ asm(
+  lda #$30
+  sta $029
+  lda #$10
+  sta $02A
+  lda selected_second
+  sta $02B
+ )
+endfunc
+first = left_image
+second = right_image
+update_first(first)
+update_second(second)
+disable_all_compositor_records()
+set_compositor_bases(first[p0], second[p1])
+place_first(first)
+place_second(second)
+process_compositor_records()
+'''
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'game.wl').write_text(source, encoding='ascii')
+			tree, _ = analyze_tree(parse_file(root / 'game.wl'))
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			subprocess.run(['ca65', str(ROOT / 'src/bios/gamate_bios.s'), '-o', str(root / 'bios.o')], check=True)
+			subprocess.run(['ld65', '-C', str(ROOT / 'src/bios/gamate_bios.cfg'), '-o', str(root / 'bios.bin'), str(root / 'bios.o')], check=True)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/compositor_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			for optimized in (False, True):
+				generator = Generator(tree)
+				self.assertEqual(len(generator.multi_bank_indices), 2)
+				(root / 'game.s').write_text(generator.generate(optimize_assembly_output=optimized), encoding='ascii')
+				subprocess.run(['ca65', str(root / 'game.s'), '-o', str(root / 'game.o')], check=True)
+				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'game.o'), '-o', str(root / 'game.bin')], check=True)
+				for mode in ('wide', 'wide_irq', 'wide_nmi'):
+					with self.subTest(optimized=optimized, mode=mode):
+						result = subprocess.run([str(root / 'runner'), str(root / 'game.bin'), str(root / 'bios.bin'), mode], capture_output=True, text=True, check=True)
+						self.assertEqual(result.stdout.splitlines(), ['FF0000FF' + '0000' * 2 + 'FFFFFF00'] * 8 +
+							['FFFFFF00' + '0000' * 2 + '00FFFFFF'] * 8)
+
+	def test_multiple_writable_sprites_reject_dual_layout(self):
+		rows = ' '.join(['................'] * 16)
+		source = f'''sprite first = [{rows}]
+sprite second = [{rows}]
+u8 sela = first[sel]
+u8 selb = second[sel]
+u16 ptr = @second
+asm(
+ lda sela
+ lda selb
+ lda ptr
+)
+'''
+		tree, _ = analyze(source)
+		with self.assertRaisesRegex(CodegenError, "mutable sprite 'second' requires both"):
+			generate(tree)
+
+	def test_three_writable_sprites_get_sequential_slots_and_disjoint_planes(self):
+		rows = ' '.join(['................'] * 16)
+		source = f'''sprite first = [{rows}]
+sprite second = [{rows}]
+sprite third = [{rows}]
+u8 sela = first[sel]
+u8 selb = second[sel]
+u8 selc = third[sel]
+asm(
+ lda sela
+ lda selb
+ lda selc
+)
+'''
+		tree, _ = analyze(source)
+		generator = Generator(tree)
+		images = [n for n in generator.tree['body'] if n.get('name') in ('first', 'second', 'third')]
+		self.assertEqual([generator.multi_bank_indices[n['symbol']] * 4 for n in images], [0, 4, 8])
+		self.assertEqual([generator.addresses[n['symbol']] for n in images],
+			[generator.multi_bank_bases[0] + i * 32 for i in range(3)])
+		planes = [e for e in generator.allocator.entries if e['category'] == 'graphics_bank']
+		self.assertEqual([e['size'] for e in planes], [96, 96])
+		self.assertTrue(planes[0]['address'] + 96 <= planes[1]['address'] or planes[1]['address'] + 96 <= planes[0]['address'])
+		generator.generate()
+
+	def test_writable_sprite_bank_fails_if_ram_cannot_hold_both_planes(self):
+		rows = ' '.join(['................'] * 16)
+		names = ('first', 'second', 'third', 'fourth', 'fifth')
+		selectors = ('sela', 'selb', 'selc', 'seld', 'sele')
+		source = ''.join(f'sprite {name} = [{rows}]\n' for name in names)
+		source += ''.join(f'u8 {sel} = {name}[sel]\n' for name, sel in zip(names, selectors))
+		source += 'asm(\n' + ''.join(f' lda {sel}\n' for sel in selectors) + ')\n'
+		tree, _ = analyze(source)
+		with self.assertRaisesRegex(SemanticError, 'no contiguous.*RAM block of 160 bytes'):
+			Generator(tree)
 	def test_returned_tile_can_be_a_singleton_bank_argument(self):
 		rows = ' '.join(['11111111'] * 8)
 		source = f'''const tile original = [{rows}]

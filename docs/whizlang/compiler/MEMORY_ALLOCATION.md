@@ -80,11 +80,16 @@ Addresses in the command's JSON map are physical RAM offsets in the `address` fi
 `$`-prefixed, four-digit hexadecimal strings. The Python allocator API returns integer addresses
 for arithmetic. The map identifies each allocation
 by its resolved symbol. Named bitfield entries have a `field_index` corresponding to bit positions from least to most
-significant. The map covers RAM; constants stored in ROM are omitted.
+significant. The map covers RAM; constants stored in ROM are omitted. For a multi-sprite writable selector
+bank, two `graphics_bank` entries reserve the plane spans. Each `graphics_asset` entry is an
+overlapping description of a sprite within those spans, with its selector and both plane addresses;
+its 64-byte size is the total across the two planes, not a contiguous allocation. The JSON map
+formats `plane_one_address` as hexadecimal as well.
 
 After removing unreachable functions and unreferenced declarations, the allocator places `zp`
-declarations first, then uses remaining zero page for other variables
-when they fit, followed by general RAM.
+declarations first, then reserves any multi-sprite writable bank, then uses remaining zero page
+for other variables when they fit, followed by general RAM. Each bank plane must fit within one
+candidate range, but the two planes need not be adjacent.
 Each object must fit contiguously within one candidate range. It sizes primitive values and tiles
 directly, arrays from their initializer plus one length byte, and strings from their literal length plus the prefix. It reports a source location when a
 size cannot be determined or a suitable contiguous block is unavailable. Top-level temporaries

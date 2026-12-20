@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 try:
-	from .allocator import Allocator, SIZES, collection_limit
+	from .allocator import Allocator, SIZES, collection_limit, plan_multi_sprite_bank
 	from .constant_conversion import constant_conversion
 	from .parser import parse_file
 	from .semantic import SemanticError, canonical
@@ -20,7 +20,7 @@ try:
 	from .graphics_bank import GraphicsBank
 	from .graphics_usage import graphics_layout_uses, assembly_allows_bank_only
 except ImportError:
-	from allocator import Allocator, SIZES, collection_limit
+	from allocator import Allocator, SIZES, collection_limit, plan_multi_sprite_bank
 	from constant_conversion import constant_conversion
 	from parser import parse_file
 	from semantic import SemanticError, canonical
@@ -47,11 +47,18 @@ class Generator:
 					if param.get('reference') and layout_uses.get(param['symbol']) == {'bank'}:
 						param['bank_selector_only'] = True
 						param['unused'] = True
+		self.multi_bank_indices, bank_reservation = plan_multi_sprite_bank(tree, layout_uses)
 		self.tree = tree
 		allocator = Allocator(max_collection_length)
-		entries = allocator.allocate(tree)
+		entries = allocator.allocate(tree, planar_bank=bank_reservation)
 		self.allocator = allocator
 		self.addresses = {e['symbol']: e['address'] for e in entries}
+		self.multi_bank_bases = None
+		if bank_reservation:
+			self.multi_bank_bases = (self.addresses['writable_graphics_bank_plane_0'],
+				self.addresses['writable_graphics_bank_plane_1'])
+			for symbol, index in self.multi_bank_indices.items():
+				self.addresses[symbol] = self.multi_bank_bases[0] + index * 32
 		self.bits = {e['symbol']: e['field_index'] for e in entries if e['category'] == 'bit'}
 		self.graphic_results = {}
 		self.graphic_result_symbols = {}
@@ -114,9 +121,11 @@ class Generator:
 			self.symbols[symbol] = {'kind': 'declaration', 'name': 'banked graphic return', 'symbol': symbol,
 				'type': result['inferred_type'], 'constant': False, 'location': result['location']}
 			writable_images.append(symbol)
-		if len(writable_images) > 1:
+		if len(writable_images) > 1 and set(writable_images) != set(self.multi_bank_indices):
 			self.fail(self.symbols[writable_images[1]], 'a writable graphics bank cannot currently be mixed with other graphics')
 		writable_image = writable_images[0] if writable_images else None
+		self.writable_bank_sprites = {symbol for symbol in writable_images
+			if canonical(self.symbols[symbol]['type']) == 'sprite'}
 		self.writable_bank_sprite = writable_image if writable_image and canonical(self.symbols[writable_image]['type']) == 'sprite' else None
 		if self.writable_bank_sprite and not assembly_allows_bank_only(tree, allow_compositor=True):
 			self.fail(self.symbols[self.writable_bank_sprite], 'writable sprite bank requires assembly with known, non-aliasing memory access')
@@ -363,6 +372,8 @@ class Generator:
 		if image['kind'] == 'name':
 			decl = self.symbols[image['symbol']]
 			if not decl.get('constant') and not decl.get('reference') and canonical(decl['type']) in ('tile', 'sprite'):
+				if image['symbol'] in self.multi_bank_indices:
+					return self.multi_bank_indices[image['symbol']] * 4
 				if self.graphics_bank_selectors or self.writable_bank_symbol not in (None, image['symbol']):
 					self.fail(node, 'a writable graphics bank cannot currently be mixed with other graphics')
 				self.writable_bank_symbol = image['symbol']
@@ -381,11 +392,14 @@ class Generator:
 		return self.bank_constant_graphic(decl, node)
 
 	def writable_bank_plane(self, node):
-		"""Resolve a writable singleton bank base, including through parameters."""
+		"""Resolve a writable bank base, including through parameters."""
 		if self.writable_bank_symbol is None: return None
 		image = node['base']
-		if image.get('symbol') != self.writable_bank_symbol and image.get('symbol') not in self.bank_parameter_slots:
+		if (image.get('symbol') != self.writable_bank_symbol and image.get('symbol') not in self.multi_bank_indices
+				and image.get('symbol') not in self.bank_parameter_slots):
 			return None
+		if self.multi_bank_bases is not None:
+			return self.multi_bank_bases[1 if node['access'] == 'plane_one' else 0]
 		address = self.addresses[self.writable_bank_symbol]
 		if node['access'] == 'plane_one':
 			address += SIZES[canonical(self.symbols[self.writable_bank_symbol]['type'])] // 2
@@ -489,7 +503,12 @@ class Generator:
 		self.emit('\tldy #$00', loop + ':', f'\tlda {source}', f'\tsta ${address:04X},y',
 			'\tiny', f'\tcpy #${SIZES[type_name]:02X}', f'\tbne {loop}')
 
-	def copy_sprite_to_bank(self, value, address):
+	def sprite_bank_address(self, symbol, offset):
+		if symbol in self.multi_bank_indices:
+			return self.multi_bank_bases[offset // 32] + self.multi_bank_indices[symbol] * 32 + offset % 32
+		return self.addresses[symbol] + offset
+
+	def copy_sprite_to_bank(self, value, address, symbol=None):
 		"""Snapshot a normal sprite, then write its quadrants in selector order."""
 		self.load_address_word(value)
 		self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
@@ -498,7 +517,8 @@ class Generator:
 		for offset in reversed(range(64)):
 			block = offset & 0x18
 			destination = offset ^ 0x18 if block in (0x08, 0x10) else offset
-			self.emit('\tpla', f'\tsta ${address + destination:04X}')
+			actual = self.sprite_bank_address(symbol, destination) if symbol in self.multi_bank_indices else address + destination
+			self.emit('\tpla', f'\tsta ${actual:04X}')
 
 	def copy_sprite_to_bank_reference(self, value, target):
 		"""Snapshot a normal sprite and write reordered bytes through a parameter."""
@@ -506,11 +526,22 @@ class Generator:
 		self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
 		for offset in range(64):
 			self.emit(f'\tldy #${offset:02X}', f'\tlda (${self.scratch:02X}),y', '\tpha')
-		self.load_address_word(target)
-		self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
+		if self.multi_bank_bases is not None:
+			base = self.multi_bank_bases[1]
+			selector = self.bank_parameter_slots[target['symbol']]
+			self.emit(f'\tlda ${selector:04X}', '\tasl a', '\tasl a', '\tasl a', '\tclc',
+				f'\tadc #${base & 255:02X}', f'\tsta ${self.scratch:02X}',
+				f'\tlda #${base >> 8:02X}', '\tadc #$00', f'\tsta ${self.scratch + 1:02X}')
+		else:
+			self.load_address_word(target)
+			self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
 		for offset in reversed(range(64)):
+			if self.multi_bank_bases is not None and offset == 31:
+				self.load_address_word(target)
+				self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
 			block = offset & 0x18
 			destination = offset ^ 0x18 if block in (0x08, 0x10) else offset
+			if self.multi_bank_bases is not None: destination %= 32
 			self.emit('\tpla', f'\tldy #${destination:02X}', f'\tsta (${self.scratch:02X}),y')
 
 	def bitmap_shape(self, node, active=None):
@@ -2410,14 +2441,15 @@ class Generator:
 			elif decl_type in ('tile', 'glyph', 'sprite'):
 				if value['kind'] == decl_type:
 					data = self.graphic_bytes(value, node, decl_type)
-					if node['symbol'] == self.writable_bank_sprite:
+					if node['symbol'] in self.writable_bank_sprites:
 						bank = GraphicsBank()
 						bank.add('sprite', data)
 						data = bank.planes[0] + bank.planes[1]
 					for offset, item in enumerate(data):
-						self.emit(f'\tlda #${item:02X}', f'\tsta ${self.address(node) + offset:04X}')
-				elif node['symbol'] == self.writable_bank_sprite:
-					self.copy_sprite_to_bank(value, self.address(node))
+						address = self.sprite_bank_address(node['symbol'], offset) if node['symbol'] in self.multi_bank_indices else self.address(node) + offset
+						self.emit(f'\tlda #${item:02X}', f'\tsta ${address:04X}')
+				elif node['symbol'] in self.writable_bank_sprites:
+					self.copy_sprite_to_bank(value, self.address(node), node['symbol'])
 				else: self.copy_graphic(value, self.address(node), decl_type)
 			elif decl_type == 'arr' and value['kind'] == 'list' and canonical(node['element_type']) in ('u8', 's8', 'c8', 'b8', 'p8', 'f8', 'u16', 's16', 'p16', 'bcd24', 'tile', 'glyph', 'sprite'):
 				element_type = canonical(node['element_type'])
@@ -2472,9 +2504,9 @@ class Generator:
 						if node['value'].get('kind') != 'name' or node['value'].get('symbol') != target['symbol']:
 							self.copy_sprite_to_bank_reference(node['value'], target)
 						return
-					if target.get('symbol') == self.writable_bank_sprite and self.writable_bank_sprite is not None:
+					if target.get('symbol') in self.writable_bank_sprites:
 						if node['value'].get('kind') != 'name' or node['value'].get('symbol') != target['symbol']:
-							self.copy_sprite_to_bank(node['value'], self.address(target))
+							self.copy_sprite_to_bank(node['value'], self.address(target), target['symbol'])
 						return
 					if target['kind'] == 'index' and target['base'].get('inferred_type') == 'arr':
 						self.copy_graphic_to_index(node['value'], target, target_type)

@@ -18,9 +18,11 @@ static int readExact(const char* path, uint8_t* data, size_t size) {
 int main(int argc, char** argv) {
 	uint8_t rom[0x4000], bios[GAMATE_BIOS_SIZE];
 	int background = argc == 4 && !strcmp(argv[3], "background");
-	int injectNmi = argc == 4 && !strcmp(argv[3], "nmi");
-	int injectIrq = argc == 4 && !strcmp(argv[3], "irq");
-	if ((argc != 3 && argc != 4) || (argc == 4 && !background && !injectNmi && !injectIrq) ||
+	int superwide = argc == 4 && !strcmp(argv[3], "superwide");
+	int wide = argc == 4 && (!strcmp(argv[3], "wide") || !strcmp(argv[3], "wide_nmi") || !strcmp(argv[3], "wide_irq"));
+	int injectNmi = argc == 4 && (!strcmp(argv[3], "nmi") || !strcmp(argv[3], "wide_nmi"));
+	int injectIrq = argc == 4 && (!strcmp(argv[3], "irq") || !strcmp(argv[3], "wide_irq"));
+	if ((argc != 3 && argc != 4) || (argc == 4 && !background && !wide && !superwide && !injectNmi && !injectIrq) ||
 			!readExact(argv[1], rom, sizeof(rom)) ||
 			!readExact(argv[2], bios, sizeof(bios))) return 2;
 	if (injectNmi || injectIrq) {
@@ -44,14 +46,19 @@ int main(int argc, char** argv) {
 	machine.cpu.irqMask = !injectIrq;
 	machine.ram[0x1FE] = 0xFE;
 	machine.ram[0x1FF] = 0x5F;
-	int injected = 0;
+	int injected = 0, inDeepCopy = 0;
+	unsigned deepCopies = 0;
 	for (unsigned steps = 0; steps < 200000 && machine.cpu.pc != 0x5FFF; steps++) {
-		if (!injected && (injectNmi || injectIrq) && machine.cpu.pc >= 0x6000 &&
+		if (machine.cpu.s > 0xE0) inDeepCopy = 0;
+		if (!injected && !inDeepCopy && (injectNmi || injectIrq) && machine.cpu.pc >= 0x6000 &&
 				machine.cpu.pc < 0x9F00 && machine.cpu.s <= 0xD0 &&
 				gamatePeek(&machine, machine.cpu.pc) == 0x48) {
-			if (injectNmi) machine.nmi = true;
-			else machine.irq = true;
-			injected = 1;
+			inDeepCopy = 1;
+			if (++deepCopies == (wide ? 3u : 1u)) {
+				if (injectNmi) machine.nmi = true;
+				else machine.irq = true;
+				injected = 1;
+			}
 		}
 		unsigned cycles = gamateCpuStep(&machine);
 		gamateRunClocks(&machine, cycles * 2);
@@ -62,7 +69,7 @@ int main(int argc, char** argv) {
 	if (completed) {
 		unsigned firstRow = background ? 0 : 16;
 		unsigned firstColumn = background ? 0 : 2;
-		unsigned columnCount = background ? 2 : 5;
+		unsigned columnCount = background ? 2 : superwide ? 10 : wide ? 6 : 5;
 		for (unsigned row = firstRow; row < firstRow + 16; row++) {
 			for (unsigned column = firstColumn; column < firstColumn + columnCount; column++) {
 				unsigned offset = 2 * (row * 32 + column);

@@ -32,6 +32,33 @@ SIZES = {'u8': 1, 's8': 1, 'p8': 1, 'c8': 1, 'b8': 1, 'f8': 1,
 	'u16': 2, 's16': 2, 'p16': 2, 'bcd24': 3, 'tile': 16, 'glyph': 8, 'sprite': 64}
 
 
+def plan_multi_sprite_bank(tree, layout_uses):
+	"""Mark named mutable sprites that share a bank and describe its reservation."""
+	declarations, parameters = [], set()
+	def visit(value):
+		if isinstance(value, dict):
+			if value.get('kind') == 'function':
+				parameters.update(param['symbol'] for param in value['parameters'])
+			if value.get('kind') == 'declaration' and value.get('symbol'):
+				declarations.append(value)
+			for child in value.values(): visit(child)
+		elif isinstance(value, list):
+			for child in value: visit(child)
+	visit(tree)
+	sprites = [d for d in declarations if d['symbol'] not in parameters
+		and canonical(d.get('type')) == 'sprite' and not d.get('constant')
+		and 'bank' in layout_uses.get(d['symbol'], set())]
+	if len(sprites) <= 1: return {}, None
+	indices = {}
+	for index, decl in enumerate(sprites):
+		decl['bank_storage'] = True
+		indices[decl['symbol']] = index
+	node = {'name': 'writable graphics bank', 'symbol': 'writable_graphics_bank',
+		'modifiers': ['zeropage'] if any('zeropage' in d['modifiers'] for d in sprites) else [],
+		'location': sprites[0]['location']}
+	return indices, (node, len(sprites) * 4)
+
+
 def collection_limit(tree):
 	"""Conservatively bound collection lengths in analyzed source code."""
 	parameters = set()
@@ -244,7 +271,7 @@ class Allocator:
 			kind = node['kind']
 			if kind == 'declaration' and node['constant'] and ('zeropage' in node['modifiers'] or 'temp' in node['modifiers']):
 				self.fail(node, 'constant cannot use RAM allocation modifiers')
-			if kind == 'declaration' and not node['constant']:
+			if kind == 'declaration' and not node['constant'] and not node.get('bank_storage'):
 				self.pending.append((node, self.size(node), 'variable'))
 			elif kind == 'function':
 				for param in node['parameters']:
@@ -289,7 +316,7 @@ class Allocator:
 			for plane in range(2):
 				entry = dict(node, name=f"{node['name']} plane {plane}",
 					symbol=f"{node['symbol']}_plane_{plane}")
-				planes.append(self.place(entry, slots * 8, 'internal'))
+				planes.append(self.place(entry, slots * 8, 'graphics_bank'))
 			return tuple(planes)
 		except AllocationError:
 			self.used = previous_used
@@ -306,9 +333,15 @@ class Allocator:
 				self.entries.append({'name': field['name'], 'symbol': field['symbol'], 'category': 'bit',
 					'address': address, 'size': 1, 'field_index': bit, 'parent': parent, 'location': field['location']})
 
-	def allocate(self, tree):
+	def allocate(self, tree, planar_bank=None):
 		if self.max_collection_length is None: self.max_collection_length = collection_limit(tree)
 		tree = optimize(tree)
+		if planar_bank is None:
+			try:
+				from .graphics_usage import graphics_layout_uses
+			except ImportError:
+				from graphics_usage import graphics_layout_uses
+			_, planar_bank = plan_multi_sprite_bank(tree, graphics_layout_uses(tree, {}))
 		def collect_declarations(value):
 			if isinstance(value, dict):
 				if value.get('kind') == 'declaration' and value.get('symbol'):
@@ -319,14 +352,28 @@ class Allocator:
 		collect_declarations(tree)
 		self.analyze_calls(tree)
 		self.collect(tree['body'])
-		# Allocate constrained declarations first, independently of source order.
-		for node, size, category in sorted(self.pending, key=lambda item: 'zeropage' not in item[0]['modifiers']):
+		# Allocate constrained declarations first, then any graphics bank, then the rest.
+		ordered = sorted(self.pending, key=lambda item: 'zeropage' not in item[0]['modifiers'])
+		bank_placed = False
+		for node, size, category in ordered:
+			if planar_bank and not bank_placed and 'zeropage' not in node['modifiers']:
+				self.place_planar_bank(*planar_bank)
+				bank_placed = True
 			is_temp = category == 'variable' and 'temp' in node['modifiers']
 			if category == 'parameter' or (is_temp and self.slot_functions.get(node['symbol']) is not None):
 				entry = self.place_reusable(node, size, category)
 			else:
 				entry = self.place(node, size, category)
 			if category == 'variable': self.add_fields(node, entry['address'], node['symbol'])
+		if planar_bank and not bank_placed: self.place_planar_bank(*planar_bank)
+		banked = [decl for decl in self.declarations.values() if decl.get('bank_storage')]
+		if banked:
+			bases = {entry['symbol']: entry['address'] for entry in self.entries if entry['category'] == 'graphics_bank'}
+			for index, decl in enumerate(banked):
+				self.entries.append({'name': decl['name'], 'symbol': decl['symbol'], 'category': 'graphics_asset',
+					'address': bases['writable_graphics_bank_plane_0'] + index * 32,
+					'plane_one_address': bases['writable_graphics_bank_plane_1'] + index * 32,
+					'size': 64, 'selector': index * 4, 'location': decl['location']})
 		return self.entries
 
 
@@ -343,7 +390,9 @@ def main():
 		tree, warnings = analyze_tree(parse_file(args.source))
 		allocations = Allocator().allocate(tree)
 		for warning in warnings: print(f'warning: {warning}', file=sys.stderr)
-		formatted = [{**entry, 'address': f"${entry['address']:04X}"} for entry in allocations]
+		formatted = [{**entry, 'address': f"${entry['address']:04X}",
+			**({'plane_one_address': f"${entry['plane_one_address']:04X}"} if 'plane_one_address' in entry else {})}
+			for entry in allocations]
 		print(json.dumps({'allocations': formatted}, indent=2))
 	except (OSError, UnicodeError, ValueError) as error:
 		cli.exit(1, f'{cli.prog}: {error}\n')
