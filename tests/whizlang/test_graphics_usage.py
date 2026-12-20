@@ -2,14 +2,80 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 import unittest
+import tempfile
+from pathlib import Path
 
 from src.whizlang.graphics_usage import graphics_layout_uses
 from src.whizlang.codegen import CodegenError, Generator
 from src.whizlang.optimizer import optimize
 from src.whizlang.typecheck import analyze
+from src.whizlang.parser import parse_file
+from src.whizlang.typecheck import analyze_tree
 
 
 class GraphicsUsageTests(unittest.TestCase):
+	def test_normal_generation_rejects_mutable_sprite_with_both_layouts(self):
+		rows = ' '.join(['................'] * 16)
+		with tempfile.TemporaryDirectory() as directory:
+			source = Path(directory) / 'game.wl'
+			for prefix, rejected in (('', True), ('const ', False)):
+				source.write_text(f'''import bios_calls
+{prefix}sprite image = [{rows}]
+func void show(sprite graphic):
+ u8 selector = graphic[sel]
+ asm(
+  lda selector
+ )
+endfunc
+func void forward(sprite graphic):
+ show(graphic)
+endfunc
+draw_sprite(image, 0, 0)
+forward(image)
+''', encoding='ascii')
+				tree, _ = analyze_tree(parse_file(source))
+				if rejected:
+					with self.assertRaisesRegex(CodegenError, "mutable sprite 'image' requires both"):
+						Generator(tree)
+				else:
+					Generator(tree).generate()
+	def test_real_f015_helper_and_bank_accessor_require_both_layouts(self):
+		rows = ' '.join(['................'] * 16)
+		with tempfile.TemporaryDirectory() as directory:
+			source = Path(directory) / 'game.wl'
+			source.write_text(f'''import bios_calls
+const sprite image = [{rows}]
+draw_sprite(image, 0, 0)
+u8 selected = image[sel]
+asm(
+ lda selected
+)
+''', encoding='ascii')
+			tree, _ = analyze_tree(parse_file(source))
+			tree = optimize(tree)
+			image = next(n for n in tree['body'] if n.get('name') == 'image')
+			self.assertEqual(graphics_layout_uses(tree, {})[image['symbol']], {'f015', 'bank'})
+	def test_address_requirement_propagates_through_wrappers(self):
+		rows = ' '.join(['................'] * 16)
+		source = f'''sprite image = [{rows}]
+func void display(sprite graphic):
+ u16 address = @graphic
+ asm(
+  lda address
+ )
+endfunc
+func void forward(sprite graphic):
+ display(graphic)
+endfunc
+forward(image)
+'''
+		tree, _ = analyze(source)
+		tree = optimize(tree)
+		by_name = {node['name']: node for node in tree['body'] if node.get('name')}
+		uses = graphics_layout_uses(tree, {})
+		self.assertEqual(uses[by_name['image']['symbol']], {'f015'})
+		self.assertEqual(uses[by_name['forward']['parameters'][0]['symbol']], {'f015'})
+
 	def test_bank_accessor_requirement_propagates_across_wrappers(self):
 		rows = ' '.join(['................'] * 16)
 		source = f'''const sprite image = [{rows}]

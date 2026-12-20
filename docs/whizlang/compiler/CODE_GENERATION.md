@@ -152,6 +152,30 @@ additional zero-page scratch bytes. Known dimension mismatches are compile error
 mismatches leave the destination unchanged. See [bitmap](../reference/TYPES.md#bitmap-type) for literals,
 indexing, and limits.
 
+### Writable selector-bank design
+
+Writable selector-bank graphics are not implemented yet. `$F027` applies one plane-0 base and
+one plane-1 base to every selector in a call, so a mutable RAM tile cannot be mixed with the
+current ROM bank by giving that tile its own unrelated address. A single mixed bank in RAM would
+need `8 * slots` bytes for each plane, including copies of any constant tiles in the same bank.
+The existing allocator must find a contiguous span for each plane in its permitted RAM ranges;
+the 256-selector hardware limit does not guarantee that such a bank fits in available RAM.
+
+Before allocating a writable bank, the compiler needs to identify the live assets, their call
+relationships, and the layouts their consumers require. A mutable sprite that needs both its
+normal image layout and selector-bank layout must be rejected, as must uses whose requirements
+cannot be established safely. Taking the address of a tile or sprite requires its normal image
+layout; the layout-use analysis propagates this requirement and bank accessor requirements back
+through graphic parameters. Raw addresses and inline assembly need conservative handling.
+
+Normal generation now rejects a mutable sprite when this analysis detects both requirements,
+including through wrappers. Mutable bank use is otherwise still unsupported; raw addresses and
+inline assembly remain outside complete layout tracking. The remaining implementation must
+allocate and initialize the plane spans, write later image assignments in the selected layout,
+preserve parameter and interrupt behavior, and handle those opaque uses conservatively. See
+[selector graphics bank](../reference/TYPES.md#selector-graphics-bank) for the supported
+constant-bank behavior.
+
 Before allocation and generation, the compiler removes functions unreachable from top-level code
 and declarations with no remaining references, including unused parameters. It keeps calls and
 other side effects in unused variable initializers, in their original order, and still evaluates

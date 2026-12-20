@@ -74,7 +74,7 @@ class Generator:
 		allocate_loops(tree)
 		self.symbols = {}
 		self.collect(tree)
-		layout_uses = graphics_layout_uses(tree, {})
+		layout_uses = self.check_graphics_layouts({})
 		self.bank_parameter_slots = {}
 		for function in (n for n in tree['body'] if n['kind'] == 'function'):
 			for param in function['parameters']:
@@ -342,7 +342,7 @@ class Generator:
 		uses = graphics_layout_uses(self.tree, consumers)
 		for symbol, layouts in uses.items():
 			decl = self.symbols.get(symbol)
-			if not decl or decl.get('kind') != 'declaration' or decl.get('constant'):
+			if not decl or decl.get('kind') != 'declaration' or decl.get('constant') or symbol in self.allocator.parameter_functions:
 				continue
 			kind = canonical(decl['type'])
 			if kind == 'arr': kind = canonical(decl.get('element_type'))

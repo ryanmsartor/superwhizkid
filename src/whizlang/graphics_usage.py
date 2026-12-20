@@ -14,6 +14,7 @@ def graphics_layout_uses(tree, consumers):
 	functions = {}
 	calls = []
 	bank_accesses = []
+	address_accesses = []
 
 	def visit(value):
 		if isinstance(value, dict):
@@ -23,6 +24,8 @@ def graphics_layout_uses(tree, consumers):
 				calls.append(value)
 			elif value.get('kind') == 'index' and value.get('access') in ('selector', 'plane_zero', 'plane_one'):
 				bank_accesses.append(value)
+			elif value.get('kind') == 'unary' and value.get('operator') == '@':
+				address_accesses.append(value['operand'])
 			for child in value.values():
 				visit(child)
 		elif isinstance(value, list):
@@ -42,6 +45,13 @@ def graphics_layout_uses(tree, consumers):
 		symbol = origin(access['base'])
 		if symbol is not None:
 			uses.setdefault(symbol, set()).add('bank')
+
+	for access in address_accesses:
+		if access.get('inferred_type') not in ('tile', 'sprite'):
+			continue
+		symbol = origin(access)
+		if symbol is not None:
+			uses.setdefault(symbol, set()).add('f015')
 
 	for call in calls:
 		function = functions.get(call['callee'].get('symbol'))
