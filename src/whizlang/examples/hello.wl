@@ -2,6 +2,7 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 
 import "bios_calls.wl"
+import "time.wl"
 
 zp u8 hello_x_pos
 zp u8 hello_y_pos

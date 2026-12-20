@@ -2,6 +2,7 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; Compare AY noise periods and sweeps.
 import "bios_calls.wl"
+import "time.wl"
 import "audio.wl"
 
 u8 noise_step = 0
@@ -24,7 +25,7 @@ endfunc
 
 func void fixed_noise(u8 period):
     sound_off()
-    _set_noise_period(period)
+    set_noise_period(period)
     wait_n_irqs(30)
     sound_on()
     wait_n_irqs(200)
@@ -59,23 +60,23 @@ while true:
     fixed_noise(31)
     sound_off()
     display_text("SWEEP 01 TO 31     ", 0, 40)
-    _set_noise_period(1)
+    set_noise_period(1)
     wait_n_irqs(30)
     sound_on()
     noise_step = 1
     while noise_step <= 31:
-        _set_noise_period(noise_step)
+        set_noise_period(noise_step)
         wait_n_irqs(10)
         noise_step += 1
     done
     sound_off()
     display_text("SWEEP 31 TO 01     ", 0, 40)
-    _set_noise_period(31)
+    set_noise_period(31)
     wait_n_irqs(30)
     sound_on()
     noise_step = 31
     while noise_step > 0:
-        _set_noise_period(noise_step)
+        set_noise_period(noise_step)
         wait_n_irqs(10)
         noise_step -= 1
     done

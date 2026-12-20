@@ -1,4 +1,5 @@
 import "bios_calls.wl"
+import "time.wl"
 import "controller.wl"
 
 const glyph PLAYER @ 'A' = [

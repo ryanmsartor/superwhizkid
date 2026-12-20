@@ -5,14 +5,6 @@
 ;;            BIOS calls library for WhizLang            ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-const u16 IRQ_WAIT_ADDR      = $00B
-const u16 IRQ_COUNTER_HI     = $00E ; unused here
-const u16 IRQ_COUNTER_HI_MID = $00F ; unused here
-const u16 IRQ_COUNTER_LO_MID = $010
-const u16 IRQ_COUNTER_LO     = $011
-const u16 RANDOM_STATE_LO    = $012
-const u16 RANDOM_STATE_HI    = $013
-
 const u8 MAX_TEXT_LENGTH = 32
 arr c8 _glyph_descriptor = [0]
 
@@ -34,63 +26,6 @@ func void draw_bios_logo():
     )
 endfunc
 
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; $F003, $F006, $F009 - wait_n_irqs()
-
-; 72,900 master clocks per frame / 32,768 clocks per IRQ
-; = 2.22473 IRQs per frame
-
-; 32,768 master clocks / 4,433,000 clocks/second
-; = ~ 0.007392 seconds per IRQ = ~ 7.392 ms per IRQ
-; = ~ 135.3 IRQs per second
-
-; 42 master clocks is approximately 0.00947 ms, 
-; or 9.47 microseconds.
-
-
-; wait for (at least) n IRQs, between 0 and 255.
-; max wait time for this version is ~ 2 seconds
-func void wait_n_irqs( u8 count ):
-
-    if count == 0:  ; take the 42-clock ready path
-        asm(
-            lda #$FF
-            sta IRQ_WAIT_ADDR
-            jsr $F009
-        )
-        return
-    fi
-
-    while count > 0:
-        if count > 24:
-            asm(
-                lda #$00
-                sta IRQ_WAIT_ADDR
-                jsr $F009
-            )
-            count -= 24
-        else:
-            asm(
-                sec
-                lda #$18
-                sbc count
-                sta IRQ_WAIT_ADDR
-                jsr $F009
-            )
-            count = 0
-        fi
-    done
-endfunc
-
-; max wait time ~8 minutes lol
-func void wait_n_irqs(u16 count):
-    while count > 255:
-        wait_n_irqs(255)
-        count -= 255
-    done
-    wait_n_irqs(count[lo])
-endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; F00C - clear_scrollable_area()
@@ -692,52 +627,6 @@ endfunc
 func void clear_fixed_window():
     fill_area( $00, $00, 0, 208, 160, 16 )
     fill_area( $00, $01, 0, 208, 160, 16 )
-endfunc
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F030 - pseudorandom number generator
-
-; these functions advance the pseudorandom state, then
-; return the next pseudorandom byte or word. To get those
-; values without advancing the state, read RANDOM_STATE_LO
-; and RANDOM_STATE_HI directly.
-
-func void seed_pseudorandom_state( u16 seed ):
-    asm(
-        lda seed[lo]
-        sta RANDOM_STATE_LO
-        lda seed[hi]
-        sta RANDOM_STATE_HI
-    )
-endfunc
-
-func void seed_pseudorandom_state():
-    asm(
-        lda IRQ_COUNTER_LO
-        sta RANDOM_STATE_LO
-        lda IRQ_COUNTER_LO_MID
-        sta RANDOM_STATE_HI
-    )
-endfunc
-
-func u8 get_pseudorandom_byte():
-    t u8 pseudorandom
-    asm(
-        jsr $F030
-        sta pseudorandom
-    )
-    return pseudorandom
-endfunc
-
-func u16 get_pseudorandom_word():
-    t u16 pseudorandom
-    asm(
-        jsr $F030
-        sta pseudorandom[lo]
-        lda RANDOM_STATE_HI
-        sta pseudorandom[hi]
-    )
-    return pseudorandom
 endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

@@ -106,6 +106,8 @@ underscores, hyphens, dots, and slashes; use quotes for paths containing spaces 
 Missing files and malformed imports are errors. Compiler diagnostics retain the originating
 filename and location.
 
+Import `time` for `wait_n_irqs()` and `random` for pseudorandom seeding and values.
+
 # Variables and Constants
 
 In WL, variables are named storage locations in RAM, and as such can change during program execution.

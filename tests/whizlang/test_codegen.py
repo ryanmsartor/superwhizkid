@@ -42,6 +42,8 @@ class CodegenTests(unittest.TestCase):
 				('wait_n_irqs(25)', 'wait counter=0\nwait counter=23\n'),
 				('wait_n_irqs(48)', 'wait counter=0\nwait counter=0\n'),
 				('wait_n_irqs(255)', 'wait counter=0\n' * 10 + 'wait counter=9\n'),
+				('wait_n_irqs(256)', 'wait counter=0\n' * 10 + 'wait counter=9\nwait counter=23\n'),
+				('wait_n_irqs(300)', 'wait counter=0\n' * 10 + 'wait counter=9\nwait counter=0\nwait counter=3\n'),
 				('f8 flags = [first=1 second=0 third=1]\n'
 					'asm(\n sta $00B\n jsr $F009\n lda flags\n sta $00B\n jsr $F009\n)\n'
 					'flags[first] = 0\nflags[1] = 1\nflags[third] = 1\n'
@@ -64,7 +66,7 @@ class CodegenTests(unittest.TestCase):
 			]:
 				with self.subTest(source=source):
 					path = root / 'main.wl'
-					path.write_text('import "bios_calls.wl"\n' + source + '\n')
+					path.write_text('import "bios_calls.wl"\nimport time\n' + source + '\n')
 					tree, _ = analyze_tree(parse_file(path))
 					assembly = root / 'program.s'
 					assembly.write_text(generate(tree))

@@ -16,6 +16,31 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ImportTests(unittest.TestCase):
+	def test_time_and_random_imports_are_independent(self):
+		with tempfile.TemporaryDirectory() as directory:
+			main = Path(directory) / 'main.wl'
+			main.write_text('import random\nseed_pseudorandom_state()\n', encoding='ascii')
+			random_tree, _ = analyze_tree(parse_file(main))
+			random_names = [node.get('name') for node in random_tree['body']]
+			self.assertIn('IRQ_COUNTER_LO', random_names)
+			self.assertIn('IRQ_COUNTER_LO_MID', random_names)
+			self.assertNotIn('wait_n_irqs', random_names)
+			main.write_text('import time\nwait_n_irqs(1)\n', encoding='ascii')
+			time_tree, _ = analyze_tree(parse_file(main))
+			self.assertNotIn('seed_pseudorandom_state', [node.get('name') for node in time_tree['body']])
+			main.write_text('import random\nimport time\n'
+				'seed_pseudorandom_state()\nseed_pseudorandom_state($1234)\n'
+				'u8 byte_value = get_pseudorandom_byte()\nu16 word_value = get_pseudorandom_word()\n'
+				'wait_n_irqs(300)\n', encoding='ascii')
+			tree, _ = analyze_tree(parse_file(main))
+			names = [node.get('name') for node in tree['body']]
+			self.assertEqual(names.count('IRQ_WAIT_ADDR'), 1)
+			self.assertEqual(names.count('wait_n_irqs'), 2)
+			self.assertNotIn('display_text', names)
+			main.write_text('import bios_calls\nwait_n_irqs(1)\n', encoding='ascii')
+			with self.assertRaisesRegex(SemanticError, "unknown function 'wait_n_irqs'"):
+				analyze_tree(parse_file(main))
+
 	def test_standard_library_precedence_and_pipeline(self):
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
