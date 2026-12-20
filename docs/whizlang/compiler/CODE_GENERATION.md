@@ -177,6 +177,12 @@ preserve parameter and interrupt behavior, and handle those opaque uses conserva
 [selector graphics bank](../reference/TYPES.md#selector-graphics-bank) for the supported
 constant-bank behavior.
 
+In programs without inline assembly, bank-only graphics parameters pass just the selector and
+do not allocate the usual two-byte image pointer. The layout analysis follows calls, copies,
+returns, and address-taking; if the normal image layout is required, the pointer is retained.
+Programs with inline assembly retain the pointer conservatively. This can avoid emitting an
+otherwise unused normal-format constant as well as save two RAM bytes per affected parameter.
+
 Synthetic integration tests assemble the replacement BIOS and WhizLang output, configure one
 large and one small `$F027` object, and check both VRAM planes against their intended pixel
 patterns. A separate case writes a 2×2 selector map in VRAM and checks the resulting two-plane

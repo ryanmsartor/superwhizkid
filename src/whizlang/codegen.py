@@ -40,6 +40,17 @@ class Generator:
 	def __init__(self, tree):
 		max_collection_length = collection_limit(tree)
 		tree = optimize(tree)
+		layout_uses = graphics_layout_uses(tree, {})
+		def has_assembly(value):
+			if isinstance(value, dict): return value.get('kind') == 'asm' or any(has_assembly(v) for v in value.values())
+			if isinstance(value, list): return any(has_assembly(v) for v in value)
+			return False
+		if not has_assembly(tree):
+			for function in (n for n in tree['body'] if n['kind'] == 'function'):
+				for param in function['parameters']:
+					if param.get('reference') and layout_uses.get(param['symbol']) == {'bank'}:
+						param['bank_selector_only'] = True
+						param['unused'] = True
 		self.tree = tree
 		allocator = Allocator(max_collection_length)
 		entries = allocator.allocate(tree)
@@ -973,6 +984,8 @@ class Generator:
 						selector = self.bank_constant_graphic(decl, arg)
 						self.emit(f'\tlda #${selector:02X}')
 					self.emit('\tpha')
+				if param.get('bank_selector_only'):
+					continue
 				self.load_address_word(address_arg)
 				self.emit('\tpha', '\ttxa', '\tpha')
 				continue
@@ -1002,7 +1015,7 @@ class Generator:
 				self.emit('\tpha')
 		for param in reversed(params):
 			type_name = canonical(param['type'])
-			size = 2 if param.get('reference') else SIZES[type_name] if type_name in ('tile', 'glyph', 'sprite') else 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr') else SIZES[type_name]
+			size = 0 if param.get('bank_selector_only') else 2 if param.get('reference') else SIZES[type_name] if type_name in ('tile', 'glyph', 'sprite') else 2 if type_name in ('u16', 's16', 'p16', 'str', 'arr') else SIZES[type_name]
 			for byte in reversed(range(size)):
 				self.emit('\tpla')
 				if not param.get('unused'): self.emit(f'\tsta ${self.address(param) + byte:04X}')

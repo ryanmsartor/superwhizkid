@@ -75,6 +75,35 @@ def graphics_layout_uses(tree, consumers):
 			if kind in ('tile', 'sprite') and re.search(r'(?<![\w$])' + re.escape(name) + r'(?!\w)', code, re.IGNORECASE):
 				uses.setdefault(symbol, set()).add('f015')
 
+	def direct_uses(value):
+		if isinstance(value, list):
+			for child in value: direct_uses(child)
+			return
+		if not isinstance(value, dict): return
+		kind = value.get('kind')
+		if kind == 'asm': return
+		if (kind == 'declaration' and value.get('constant') and canonical(value.get('type')) == 'arr'
+				and canonical(value.get('element_type')) in ('tile', 'sprite')):
+			return
+		if kind == 'index' and value.get('access') in ('selector', 'plane_zero', 'plane_one'):
+			image = value['base']
+			if image.get('kind') == 'index': direct_uses(image['index'])
+			return
+		if kind == 'call':
+			for arg in value['arguments']:
+				if arg.get('inferred_type') in ('tile', 'sprite'):
+					if arg.get('kind') == 'index': direct_uses(arg['index'])
+					elif arg.get('kind') != 'name': direct_uses(arg)
+				else: direct_uses(arg)
+			return
+		if kind in ('name', 'index') and value.get('inferred_type') in ('tile', 'sprite'):
+			symbol = origin(value)
+			if symbol is not None: uses.setdefault(symbol, set()).add('f015')
+			if kind == 'index': direct_uses(value['index'])
+			return
+		for child in value.values(): direct_uses(child)
+	direct_uses(tree)
+
 	for call in calls:
 		function = functions.get(call['callee'].get('symbol'))
 		if not function:

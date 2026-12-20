@@ -394,8 +394,10 @@ mutable sprite needing both its normal and bank layouts; a mutable bank-only use
 an error until writable banks are implemented.
 Named constant tiles and sprites, and constant array elements, may also be
 passed through graphics parameters to functions that use these accessors, including through
-intermediate wrapper functions. Each such parameter uses an additional byte of RAM for its
-selector. Dynamic array indexes must be 8-bit and are evaluated once. A program using a dynamic
+intermediate wrapper functions. Each such parameter uses one byte of RAM for its selector. When
+the parameter only needs the selector bank and the program has no inline assembly, the compiler
+omits the normal image pointer and can omit the separate normal-format constant. Dynamic array
+indexes must be 8-bit and are evaluated once. A program using a dynamic
 index for a banked parameter also reserves one shared byte of compiler scratch RAM. Passing a
 mutable graphic or a returned graphic to such a parameter is not yet supported.
 

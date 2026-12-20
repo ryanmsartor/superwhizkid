@@ -243,7 +243,7 @@ class Allocator:
 				self.pending.append((node, self.size(node), 'variable'))
 			elif kind == 'function':
 				for param in node['parameters']:
-					if param.get('unused'): continue
+					if param.get('unused') or param.get('bank_selector_only'): continue
 					kind_name = canonical(param['type'])
 					if param.get('reference') or kind_name in ('str', 'arr'):
 						size = 2
