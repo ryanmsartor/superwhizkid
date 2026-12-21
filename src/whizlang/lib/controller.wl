@@ -7,6 +7,8 @@
 
 const u16 CONTROLLER_ADDR = $4400
 
+f8 controller_state = $FF
+
 ;( From Kevtris:
 Reading 4400h returns the controller data:
 bit:
@@ -26,16 +28,14 @@ When not pressed, it returns HIGH.)
     pass the state to the appropriate is_*_pressed
     in order to avoid repeated hardware reads.)
 
-func f8 read_controller():
-    t f8 _controller_state
+func void read_controller():
     asm(
         lda CONTROLLER_ADDR
-        sta _controller_state
+        sta controller_state
     )
-    return _controller_state
 endfunc
 
-func b8 is_up_pressed(f8 controller_state):
+func b8 is_up_pressed():
     if controller_state[0] == 0:
         return true
     else:
@@ -43,7 +43,7 @@ func b8 is_up_pressed(f8 controller_state):
     fi
 endfunc
 
-func b8 is_down_pressed(f8 controller_state):
+func b8 is_down_pressed():
     if controller_state[1] == 0:
         return true
     else:
@@ -51,7 +51,7 @@ func b8 is_down_pressed(f8 controller_state):
     fi
 endfunc
 
-func b8 is_left_pressed(f8 controller_state):
+func b8 is_left_pressed():
     if controller_state[2] == 0:
         return true
     else:
@@ -59,7 +59,7 @@ func b8 is_left_pressed(f8 controller_state):
     fi
 endfunc
 
-func b8 is_right_pressed(f8 controller_state):
+func b8 is_right_pressed():
     if controller_state[3] == 0:
         return true
     else:
@@ -67,7 +67,7 @@ func b8 is_right_pressed(f8 controller_state):
     fi
 endfunc
 
-func b8 is_a_pressed(f8 controller_state):
+func b8 is_a_pressed():
     if controller_state[4] == 0:
         return true
     else:
@@ -75,7 +75,7 @@ func b8 is_a_pressed(f8 controller_state):
     fi
 endfunc
 
-func b8 is_b_pressed(f8 controller_state):
+func b8 is_b_pressed():
     if controller_state[5] == 0:
         return true
     else:
@@ -83,7 +83,7 @@ func b8 is_b_pressed(f8 controller_state):
     fi
 endfunc
 
-func b8 is_start_pressed(f8 controller_state):
+func b8 is_start_pressed():
     if controller_state[6] == 0:
         return true
     else:
@@ -91,7 +91,7 @@ func b8 is_start_pressed(f8 controller_state):
     fi
 endfunc
 
-func b8 is_select_pressed(f8 controller_state):
+func b8 is_select_pressed():
     if controller_state[7] == 0:
         return true
     else:

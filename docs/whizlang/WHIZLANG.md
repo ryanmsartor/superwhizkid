@@ -472,7 +472,7 @@ c8 playerInitial = 'A'
 
 if playerInitial == 'A':
     ; do something if the condition is true
-else:
+else
     ; do something if the condition is false
 fi
 ```
@@ -488,12 +488,12 @@ if playerInitial == 'A':
     ; do something if the condition is true
 elif playerInitial == 'B':
     ; do something if the condition is true for 'B'
-else:
+else
     ; do something if none of the above conditions are true
 fi
 ```
 
-Note that the condition being checked is not required to be enclosed in parentheses, but must be followed by a colon(`:`). It can be a `b8`, `b1`, or any expression that evaluates to a Boolean value.
+Note that the condition being checked is not required to be enclosed in parentheses, but must be followed by a colon(`:`). The `else` keyword may be followed by a colon, but the colon is optional. It can be a `b8`, `b1`, or any expression that evaluates to a Boolean value.
 
 Comparison expressions may use the following operators:
 

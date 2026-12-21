@@ -259,7 +259,7 @@ func void disable_all_compositor_records():
 endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; F027 - process_compositor_records()
+; F027 - process_compositor_records() & friends
 
 ;( F027 processes 16 records. Each record can independently
     enable a foreground draw {+2} and a background redraw 
@@ -319,10 +319,15 @@ func void set_graphics_bank_bases( u16 plane_zero, u16 plane_one ):
     )
 endfunc
 
+;( Use the below init_* functions to select the graphics for
+    whatever small and large objects you want to display.
+    It also initializes their positions and enables background
+    composition for them.
+)
+
+
 ; index clamped from 0 to 7 in all the following.
-
-
-func void composite_small_object( u8 index,
+func void init_small_object( u8 index,
                              tile asset,
                                u8 x_pos,
                                u8 y_pos
@@ -339,14 +344,18 @@ func void composite_small_object( u8 index,
         tax
         lda x_pos
         sta $0061,x
+        sta $0066,x
         lda y_pos
         sta $0062,x
+        sta $0067,x
         lda selector
         sta $0063,x
+        lda #$80
+        sta $0068,x
     )
 endfunc
 
-func void composite_large_object( u8 index,
+func void init_large_object( u8 index,
                            sprite asset,
                                u8 x_pos,
                                u8 y_pos
@@ -363,10 +372,14 @@ func void composite_large_object( u8 index,
         tax
         lda x_pos
         sta $0021,x
+        sta $0026,x
         lda y_pos
         sta $0022,x
+        sta $0027,x
         lda selector
         sta $0023,x
+        lda #$80
+        sta $0028,x
     )
 endfunc
 
@@ -561,4 +574,31 @@ endfunc
 func void clear_fixed_window():
     fill_area( $00, $00, 0, 208, 160, 16 )
     fill_area( $00, $01, 0, 208, 160, 16 )
+endfunc
+
+func void fill_fixed_window(u8 color):
+    t f8 color_zero = 0
+    t f8 color_one = 0
+
+    if color == 0:
+        color_one = $00
+        color_zero = $00
+    elif color == 1:
+        color_zero = $FF
+        color_one = $00
+    elif color == 2:
+        color_zero = $00
+        color_one = $FF
+    elif color == 3:
+        color_zero = $FF
+        color_one = $FF
+    fi
+
+    fill_area( color_zero, $00, 0, 208, 160, 16 )
+    fill_area( color_one, $01, 0, 208, 160, 16 )
+endfunc
+
+func void draw_horizontal_div(u8 y):
+    fill_area( $FF, $00, 0, y, 255, 1 )
+    fill_area( $FF, $01, 0, y, 255, 1 )
 endfunc

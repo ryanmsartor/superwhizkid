@@ -176,8 +176,7 @@ class Parser:
 					break
 			otherwise = None
 			if self.accept('else'):
-				self.newlines()
-				self.expect(':')
+				self.accept(':')
 				self.line_end()
 				otherwise = self.block(('endif', 'fi'))
 			if not self.accept('endif'): self.expect('fi')
