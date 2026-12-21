@@ -47,7 +47,7 @@ measurements do not include interrupt handling or other system activity.
 | `/=` variable | `1234FF` | 29 | 798 | 1526 | 0.689 |
 | `%=` variable | `1234FF` | 29 | 751 | 1460 | 0.659 |
 
-Literal `+= 1`, `-= 1`, `+= 10`, and `-= 10` compound updates now use a direct decimal path for
+Literal `+= 1`, `-= 1`, `+= 10`, and `-= 10` compound updates use a direct decimal path for
 named variables. Minimal single-update programs used 130 `CODE` bytes before and 67 afterward
 for unit updates, and 142 before and 79 afterward for ten updates. These sizes were the same for
 six-digit values and four-digit `$FF` suffix values. A separate cycle probe initialized each value
@@ -65,10 +65,19 @@ totals:
 | `120000 -= 10` | 184 | 95 | 89 |
 | `0010FF -= 10` | 175 | 87 | 88 |
 
-The probe ran at `$6000` in the project CPU emulator with no IRQ activity. On the current
-PaddleMate source, which has no literal ten-point updates, generated `CODE` stayed at 8,713 bytes
-before and after this change. The specialization does not add compiler workspace or change
-allocator reservations.
+The direct literal ±100 path uses 67 `CODE` bytes, down from 142 in the same minimal update
+program using the prior ±1/±10-only generator. The cycle probe produced:
+
+| Update case | Before cycles | After cycles | Saved cycles |
+| --- | ---: | ---: | ---: |
+| `129900 += 100` | 186 | 89 | 97 |
+| `9900FF += 100` | 175 | 79 | 96 |
+| `120000 -= 100` | 184 | 87 | 97 |
+| `0100FF -= 100` | 175 | 79 | 96 |
+
+Both probes ran at `$6000` in the project CPU emulator with no IRQ activity. Current PaddleMate
+has no literal ±10 or ±100 updates, so its generated `CODE` stayed at 8,713 bytes. These paths do
+not add compiler workspace or change allocator reservations.
 
 The general variable multiplication path takes more cycles when multiplier digits require more
 additions. General division and remainder costs vary with their operands and take a short path for

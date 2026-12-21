@@ -465,8 +465,6 @@ func play_sustained_noise_center(u8 noise_period,
     set_channel_a_volume(volume)
 endfunc
 
-func
-
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Complex sound playback
 

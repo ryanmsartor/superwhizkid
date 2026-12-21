@@ -52,6 +52,10 @@ bcd24 six_ten_up = 123490
 bcd24 four_ten_up = 9990FF
 bcd24 six_ten_down = 120000
 bcd24 four_ten_down = 0010FF
+bcd24 six_hundred_up = 129900
+bcd24 four_hundred_up = 9900FF
+bcd24 six_hundred_down = 120000
+bcd24 four_hundred_down = 0100FF
 six_up += 1
 four_up += 1
 six_down -= 1
@@ -60,6 +64,10 @@ six_ten_up += 10
 four_ten_up += 10
 six_ten_down -= 10
 four_ten_down -= 10
+six_hundred_up += 100
+four_hundred_up += 100
+six_hundred_down -= 100
+four_hundred_down -= 100
 report(six_up[lo])
 report(six_up[mid])
 report(six_up[hi])
@@ -84,6 +92,18 @@ report(six_ten_down[hi])
 report(four_ten_down[lo])
 report(four_ten_down[mid])
 report(four_ten_down[hi])
+report(six_hundred_up[lo])
+report(six_hundred_up[mid])
+report(six_hundred_up[hi])
+report(four_hundred_up[lo])
+report(four_hundred_up[mid])
+report(four_hundred_up[hi])
+report(six_hundred_down[lo])
+report(six_hundred_down[mid])
+report(six_hundred_down[hi])
+report(four_hundred_down[lo])
+report(four_hundred_down[mid])
+report(four_hundred_down[hi])
 ''', encoding='ascii')
 			tree, _ = analyze_tree(parse_file(source))
 			runner = root / 'runner'
@@ -101,7 +121,8 @@ report(four_ten_down[hi])
 				self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
 					[0, 0, 0, 0xFF, 0, 0, 0x99, 0x99, 0x99, 0xFF, 0x99, 0x99,
-						0, 0x35, 0x12, 0xFF, 0, 0, 0x90, 0x99, 0x11, 0xFF, 0, 0])
+						0, 0x35, 0x12, 0xFF, 0, 0, 0x90, 0x99, 0x11, 0xFF, 0, 0,
+						0, 0, 0x13, 0xFF, 0, 0, 0, 0x99, 0x11, 0xFF, 0, 0])
 
 	def test_bcd24_comparisons_require_matching_bcd24_operands(self):
 		tree, _ = analyze_tree(parse('''

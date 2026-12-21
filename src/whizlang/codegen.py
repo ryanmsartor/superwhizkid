@@ -1786,7 +1786,7 @@ class Generator:
 			return
 		address = self.address(target)
 		step = self.bcd_numeric(value) if value.get('kind') == 'literal' else None
-		if (self.optimize_assembly_output and step in (1, 10) and
+		if (self.optimize_assembly_output and step in (1, 10, 100) and
 			node['operator'] in ('+=', '-=')):
 			self.bcd_small_compound(address, node['operator'] == '-=', step)
 			return
@@ -1794,21 +1794,23 @@ class Generator:
 		self.emit(f'\tsta ${address:04X}', f'\tstx ${address + 1:04X}', f'\tsty ${address + 2:04X}')
 
 	def bcd_small_compound(self, address, subtract, step):
-		"""Update a named bcd24 by one or ten without staging a general expression."""
-		four, done = self.label('bcd_unit_four'), self.label('bcd_unit_done')
+		"""Update a named bcd24 by one, ten, or one hundred directly."""
+		four, done = self.label('bcd_small_four'), self.label('bcd_small_done')
 		operation = 'sbc' if subtract else 'adc'
-		operand = {1: 0x01, 10: 0x10}[step]
+		first_byte = {1: 0, 10: 0, 100: 1}[step]
+		four_byte = 1 if first_byte == 0 else first_byte + 1
+		operand = {1: 0x01, 10: 0x10, 100: 0x01}[step]
 		def adjust(offset, amount):
 			self.emit(f'\tlda ${address + offset:04X}', f'\t{operation} #${amount:02X}',
 				f'\tsta ${address + offset:04X}')
 		self.emit(f'\tlda ${address:04X}', '\tcmp #$FF', f'\tbeq {four}', '\tsed',
 			'\tsec' if subtract else '\tclc')
-		for offset in range(3):
-			adjust(offset, operand if offset == 0 else 0)
+		for offset in range(first_byte, 3):
+			adjust(offset, operand if offset == first_byte else 0)
 		self.emit('\tcld', f'\tjmp {done}', four + ':', '\tsed',
 			'\tsec' if subtract else '\tclc')
-		for offset in (1, 2):
-			adjust(offset, operand if offset == 1 else 0)
+		for offset in range(four_byte, 3):
+			adjust(offset, operand if offset == four_byte else 0)
 		self.emit('\tcld', done + ':', f'\tlda ${address:04X}',
 			f'\tldx ${address + 1:04X}', f'\tldy ${address + 2:04X}')
 
