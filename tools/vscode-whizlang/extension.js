@@ -65,6 +65,60 @@ function bitmapCanvas(document, position) {
     return item;
 }
 
+// Resize only recognizable visual rows; retain their existing separators.
+function bitmapResize(document, position) {
+    const text = document.getText(), offset = document.offsetAt(position);
+    const masked = text.replace(/;\([\s\S]*?\)|;[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,
+        match => match.replace(/[^\n]/g, ' '));
+    const header = /\b(?:bitmap|bmp)\s+[a-z_][a-z_0-9]*(?:\s*@\s*[^=\n]+)?\s*=\s*\[\s*(\d+)(?:\s*,\s*|\s+)(\d+)[ \t]*,?/gi;
+    let match;
+    while ((match = header.exec(masked))) {
+        const dimensionStart = match.index + match[0].indexOf('[') + 1;
+        if (offset < dimensionStart || (offset > header.lastIndex && !/^\s*$/.test(text.slice(header.lastIndex, offset))) ||
+            text.slice(match.index, header.lastIndex) !== match[0]) continue;
+        const width = Number(match[1]), height = Number(match[2]);
+        if (width < 8 || width > 248 || width % 8 || height < 1 || height > 255) return null;
+        const end = masked.indexOf(']', header.lastIndex);
+        if (end < 0) return null;
+        const body = text.slice(header.lastIndex, end);
+        if (body !== masked.slice(header.lastIndex, end) || /[^.0123,\s]/.test(body)) return null;
+        const rows = [...body.matchAll(/[.0123]+/g)];
+        if (!rows.length || rows.some(row => row[0].length !== rows[0][0].length) ||
+            rows[0][0].length < 8 || rows[0][0].length > 248 || rows[0][0].length % 8) return null;
+        const oldWidth = rows[0][0].length, oldHeight = rows.length;
+        if (oldWidth === width && oldHeight === height) return null;
+        const removed = rows.reduce((count, row, index) => count +
+            [...(index >= height ? row[0] : row[0].slice(width))].filter(pixel => pixel !== '.' && pixel !== '0').length, 0);
+        const separator = rows.length > 1 ? body.slice(rows[0].index + oldWidth, rows[1].index) : (() => {
+            const lineStart = body.lastIndexOf('\n', rows[0].index - 1) + 1;
+            const indent = body.slice(lineStart, rows[0].index);
+            return (text.includes('\r\n') ? '\r\n' : '\n') + (/^[ \t]*$/.test(indent) ? indent : '    ');
+        })();
+        const output = [];
+        for (let i = 0; i < height; i++) {
+            const old = i < oldHeight ? rows[i][0] : '';
+            output.push(old.slice(0, width).padEnd(width, '.'));
+        }
+        let replacement = output[0];
+        for (let i = 1; i < output.length; i++) {
+            const between = i < oldHeight ? body.slice(rows[i - 1].index + oldWidth, rows[i].index) : separator;
+            replacement += between + output[i];
+        }
+        const first = header.lastIndex + rows[0].index;
+        const last = header.lastIndex + rows[oldHeight - 1].index + oldWidth;
+        if (offset >= first) return null;
+        const label = `Resize bitmap canvas to ${width} × ${height}` + (removed ? ` (removes ${removed} drawn pixel${removed === 1 ? '' : 's'})` : '');
+        const item = new vscode.CompletionItem(label, vscode.CompletionItemKind.Snippet);
+        item.detail = removed ? 'Crops drawn pixels outside the new dimensions' : 'Keep existing pixels and fill new space with dots';
+        item.insertText = '';
+        item.range = new vscode.Range(position, position);
+        item.additionalTextEdits = [vscode.TextEdit.replace(new vscode.Range(document.positionAt(first), document.positionAt(last)), replacement)];
+        item.sortText = '0000';
+        return item;
+    }
+    return null;
+}
+
 function activate(context) {
     registerDrawing(context);
     const diagnostics = vscode.languages.createDiagnosticCollection('whizlang');
@@ -238,9 +292,12 @@ function activate(context) {
     }
 
     const completionProvider = {
-        async provideCompletionItems(document, position, token) {
+        async provideCompletionItems(document, position, token, completionContext) {
+            const resize = bitmapResize(document, position);
+            if (resize) return [resize];
             const canvas = bitmapCanvas(document, position);
             if (canvas) return [canvas];
+            if (completionContext && /^[0-9]$/.test(completionContext.triggerCharacter || '')) return [];
             const data = await requestIndex(document, position, token);
             if (!data || !data.symbols) return [];
             const items = [], seen = new Set();
@@ -358,7 +415,7 @@ function activate(context) {
     }
 
     context.subscriptions.push(
-        vscode.languages.registerCompletionItemProvider('whizlang', completionProvider, '[', ','),
+        vscode.languages.registerCompletionItemProvider('whizlang', completionProvider, '[', ',', ...'0123456789'),
         vscode.languages.registerSignatureHelpProvider('whizlang', signatureProvider, '(', ','),
         vscode.window.onDidChangeActiveTextEditor(schedule),
         vscode.window.onDidChangeTextEditorSelection(event => {

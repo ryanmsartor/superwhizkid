@@ -27,7 +27,10 @@ reported when analysis succeeds. This initial check covers parsing, name resolut
 analysis, not code generation, assembly, or linking. Only saved-path files are supported.
 
 After entering the dimensions of an empty bitmap, choose **Create bitmap canvas** from completion
-to insert the matching rows of dots. Completion also includes keywords, types, accessors, visible
+to insert the matching rows of dots. When bitmap dimensions change, choose **Resize bitmap canvas**
+to preserve the top-left pixels and fill new space with dots. The suggestion identifies when shrinking
+would remove drawn pixels. Resize completion supports visual rows without comments; packed data is
+left alone. Completion also includes keywords, types, accessors, visible
 local names, and imported declarations.
 Parameter hints show available function overloads and track the current argument. Both use a
 tolerant token index so they can work while a call or declaration is incomplete. The index does

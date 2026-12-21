@@ -112,8 +112,8 @@ body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); 
 #palette { display: flex; gap: 6px; align-items: center; margin: 12px 0; }
 button { color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 2px solid transparent; padding: 5px 10px; cursor: pointer; }
 button.selected { border-color: var(--vscode-focusBorder); }
-#grid { display: inline-grid; gap: 1px; background: var(--vscode-panel-border); user-select: none; touch-action: none; }
-.cell { width: 24px; height: 24px; display: grid; place-items: center; font: 14px monospace; background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); cursor: crosshair; }
+#grid { --pixel-size: 19px; display: inline-grid; gap: 1px; background: var(--vscode-panel-border); user-select: none; touch-action: none; }
+.cell { width: var(--pixel-size); height: var(--pixel-size); display: grid; place-items: center; font: 12px monospace; background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); cursor: crosshair; }
 .v1 { background: #a8c9a0; color: #172b19; } .v2 { background: #507e59; color: white; } .v3 { background: #1c304b; color: white; }
 </style></head><body><h2 id="title">Drawing</h2><div>Scroll to select a value. Left-drag to draw; right-drag to erase.</div>
 <div id="palette"></div><div id="status"></div><div id="grid"></div>
@@ -125,7 +125,7 @@ function render(message) {
  data = message; stroke = null; document.getElementById('title').textContent = 'Drawing ' + message.name;
  document.getElementById('status').textContent = message.glyph ? 'Glyphs use 0 and 1.' : '';
  palette.replaceChildren(); for (let i = 0; i <= (message.glyph ? 1 : 3); i++) { const button = document.createElement('button'); button.textContent = i; button.dataset.value = i; button.onclick = () => choose(i); palette.appendChild(button); }
- choose(Math.min(selected, message.glyph ? 1 : 3)); grid.replaceChildren(); grid.style.gridTemplateColumns = 'repeat(' + message.rows[0].length + ', 24px)';
+ choose(Math.min(selected, message.glyph ? 1 : 3)); grid.replaceChildren(); grid.style.gridTemplateColumns = 'repeat(' + message.rows[0].length + ', var(--pixel-size))';
  message.rows.forEach((row, y) => [...row].forEach((value, x) => { const cell = document.createElement('div'); cell.dataset.row = y; cell.dataset.column = x; setCell(cell, value); grid.appendChild(cell); }));
 }
 function setCell(cell, value) { cell.textContent = value; const shade = value === '#' || (data.glyph && value === '1') ? 3 : Number(value) || 0; cell.className = 'cell' + (shade ? ' v' + shade : ''); }

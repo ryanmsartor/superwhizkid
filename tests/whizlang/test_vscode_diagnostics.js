@@ -18,7 +18,7 @@ let completionProvider, signatureProvider;
 let workspaceRoot = process.cwd();
 const disposable = () => ({ dispose() {} });
 const document = { languageId: 'whizlang', uri: { scheme: 'file', fsPath: source }, getText: () => text,
-    offsetAt: position => position.offset };
+    offsetAt: position => position.offset, positionAt: offset => ({ offset }) };
 const vscode = {
     commands: { registerCommand: disposable },
     StatusBarAlignment: { Right: 1 },
@@ -45,6 +45,7 @@ const vscode = {
     },
     Uri: { file: fsPath => ({ fsPath, toString: () => fsPath }) },
     Range: class { constructor(...positions) { this.positions = positions; } },
+    TextEdit: { replace: (range, newText) => ({ range, newText }) },
     Diagnostic: class { constructor(range, message, severity) { Object.assign(this, { range, message, severity }); } },
     DiagnosticSeverity: { Error: 0, Warning: 1 },
     CompletionItem: class { constructor(label, kind) { Object.assign(this, { label, kind }); } },
@@ -94,6 +95,33 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 1000));
             assert.strictEqual(rows.length, 24);
             assert(rows.every(row => row === '.'.repeat(64)));
         }
+        async function resize(sourceText, cursor, width, height) {
+            text = sourceText;
+            const results = await completionProvider.provideCompletionItems(document, { offset: cursor }, token);
+            return results.find(item => item.label.startsWith(`Resize bitmap canvas to ${width} × ${height}`));
+        }
+        function applyResize(sourceText, item) {
+            const edit = item.additionalTextEdits[0];
+            return sourceText.slice(0, edit.range.positions[0].offset) + edit.newText + sourceText.slice(edit.range.positions[1].offset);
+        }
+        let original = 'bitmap image = [16, 3,\n    1.......\n    .......2\n]';
+        let resizeItem = await resize(original, original.indexOf('16') + 2, 16, 3);
+        assert(resizeItem && !resizeItem.label.includes('removes'));
+        assert(await resize(original, original.indexOf('    1.......'), 16, 3));
+        assert.strictEqual(applyResize(original, resizeItem), 'bitmap image = [16, 3,\n    1...............\n    .......2........\n    ................\n]');
+        original = 'bitmap image = [8, 1,\n    1...............\n    ................\n]';
+        resizeItem = await resize(original, original.indexOf('1,') + 1, 8, 1);
+        assert(resizeItem && !resizeItem.label.includes('removes'));
+        assert.strictEqual(applyResize(original, resizeItem), 'bitmap image = [8, 1,\n    1.......\n]');
+        original = original.replace('1...............', '1..............3');
+        resizeItem = await resize(original, original.indexOf('1,') + 1, 8, 1);
+        assert(resizeItem.label.includes('removes 1 drawn pixel'));
+        original = 'bitmap image = [16, 2,\n    ........ ; keep this comment\n]';
+        assert.strictEqual(await resize(original, original.indexOf('16') + 2, 16, 2), undefined);
+        original = 'bitmap image = [16, 2, $55, $AA]';
+        assert.strictEqual(await resize(original, original.indexOf('16') + 2, 16, 2), undefined);
+        original = 'bitmap image = [8, 1,\n    ........\n]';
+        assert.strictEqual(await resize(original, original.indexOf('8') + 1, 8, 1), undefined);
         text = 'bitmap image = [8, 1,\n........\n]';
         let suggestions = await completionProvider.provideCompletionItems(document, { offset: text.indexOf('\n') }, token);
         assert(!suggestions.some(item => item.label.includes('bitmap canvas')));
