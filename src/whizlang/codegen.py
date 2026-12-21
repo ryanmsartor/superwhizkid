@@ -2279,14 +2279,24 @@ class Generator:
 				self.emit(f'\tlda ${a + i:04X}', f"\t{'adc' if op == '+=' else 'sbc'} ${b + i:04X}", f'\tsta ${address + i:04X}')
 			return
 		if op == '*=':
+			right = node.get('right') if node.get('kind') == 'binary' else node.get('value')
+			byte_multiplier = (self.optimize_assembly_output and type_name == 'u16' and
+				isinstance(right, dict) and right.get('kind') == 'conversion' and
+				canonical(right.get('target_type', '')) == 'u16' and
+				right.get('value', {}).get('inferred_type') == 'u8')
 			self.emit('\tlda #$00')
 			for i in range(4): self.emit(f'\tsta ${result + i:04X}')
 			loop, skip, end = self.label('mul_loop'), self.label('mul_skip'), self.label('mul_end')
-			self.emit('\tldx #$10', loop + ':', f'\tlda ${b:04X}', '\tand #$01', f'\tbeq {skip}', '\tclc')
+			self.emit('\tldx #$08' if byte_multiplier else '\tldx #$10', loop + ':', f'\tlda ${b:04X}', '\tand #$01', f'\tbeq {skip}', '\tclc')
 			for i in range(4): self.emit(f'\tlda ${result + i:04X}', f'\tadc ${a + i:04X}', f'\tsta ${result + i:04X}')
 			self.emit(skip + ':', f'\tasl ${a:04X}')
 			for i in range(1, 4): self.emit(f'\trol ${a + i:04X}')
 			self.emit(f'\tlsr ${b + 1:04X}', f'\tror ${b:04X}', '\tdex', f'\tbeq {end}', f'\tjmp {loop}', end + ':')
+			if byte_multiplier:
+				# The upper multiplier byte is zero. Reproduce the eight remaining
+				# multiplicand shifts in one byte move, including scratch residue.
+				for i in range(3, 0, -1): self.emit(f'\tlda ${a + i - 1:04X}', f'\tsta ${a + i:04X}')
+				self.emit('\tlda #$00', f'\tsta ${a:04X}', '\tclc')
 			fraction = 4 if type_name == 'p8' else 8 if type_name == 'p16' else 0
 			for _ in range(fraction):
 				self.emit(f'\tlsr ${result + 3:04X}', f'\tror ${result + 2:04X}', f'\tror ${result + 1:04X}', f'\tror ${result:04X}')

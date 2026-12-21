@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.whizlang.codegen import generate
+from src.whizlang.codegen import Generator, generate
 from src.whizlang.parser import parse
 from src.whizlang.typecheck import analyze_tree
 
@@ -16,6 +16,52 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 class CompoundArithmeticTests(unittest.TestCase):
+	def test_zero_extended_byte_multiplier_preserves_state(self):
+		cases = ((0, 255, False), (1, 128, False), (255, 255, False),
+			(0x8001, 128, False), (0xffff, 255, False), (0x1234, 0, False), (0x1234, 255, True))
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for left, right, decimal in cases:
+				for expression in (False, True):
+					with self.subTest(left=left, right=right, expression=expression, decimal=decimal):
+						operation = 'value = value * factor[u16]' if expression else 'value *= factor[u16]'
+						prefix = f'u16 value = {left}\nu8 factor = {right}\n'
+						if decimal: prefix += 'asm(\n sed\n)\n'
+						prefix += operation + '\n'
+						placeholder = prefix + 'asm(\n lda value\n)\n'
+						tree, _ = analyze_tree(parse(placeholder))
+						scratch = Generator(tree).arithmetic
+						asm = 'asm(\n php\n sta $00B\n jsr $F009\n txa\n sta $00B\n jsr $F009\n tya\n sta $00B\n jsr $F009\n pla\n and #$CB\n sta $00B\n jsr $F009\n'
+						asm += ''.join(f' lda ${scratch + i:04X}\n sta $00B\n jsr $F009\n' for i in range(13))
+						asm += ' lda value\n sta $00B\n jsr $F009\n lda value+1\n sta $00B\n jsr $F009\n)\n'
+						tree, _ = analyze_tree(parse(prefix + asm))
+						outputs = []
+						for enabled in (False, True):
+							generator = Generator(tree)
+							self.assertEqual(generator.arithmetic, scratch)
+							assembly = generator.generate(optimize_assembly_output=enabled)
+							loop_count = '$08' if enabled else '$10'
+							self.assertIn(f'\tldx #{loop_count}\nwl_mul_loop_', assembly)
+							(root / 'program.s').write_text(assembly)
+							subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+							subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+							result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+							outputs.append([int(line.split('=')[1]) for line in result.stdout.splitlines()])
+						self.assertEqual(outputs[0], outputs[1])
+						if not decimal:
+							self.assertEqual(outputs[1][-2] | outputs[1][-1] << 8, left * right & 0xffff)
+
+	def test_wide_and_signed_multipliers_keep_full_loop(self):
+		for source in ('u16 value = 300\nu16 factor = 256\nvalue *= factor\n',
+			's16 value = 300\ns8 factor = -1\nvalue *= factor[s16]\n'):
+			with self.subTest(source=source):
+				tree, _ = analyze_tree(parse(source))
+				self.assertIn('\tldx #$10\nwl_mul_loop_', generate(tree))
+
 	def test_cpu_results(self):
 		cases = [
 			('u8', 250, '+=', 10, 4), ('u16', 65535, '+=', 2, 1),
