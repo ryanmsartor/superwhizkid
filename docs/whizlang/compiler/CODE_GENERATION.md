@@ -86,11 +86,11 @@ three, five, and ten; and signed division by positive powers of two. Fixed-point
 division by zero or one, and remainder by zero, also use shorter paths. This applies to compound
 assignments as well. Literal right operands on these expression paths need no stack staging; other
 operand expressions are still evaluated in their original order.
-Named `bcd24` variables updated by literal `+= 1`, `-= 1`, `+= 10`, `-= 10`, `+= 100`,
-`-= 100`, `+= 1000`, or `-= 1000` use a direct decimal adjustment instead of staging a general
-three-byte expression. The generated path handles both six-digit values and values with the `$FF`
-four-digit suffix, including wraparound. This specialization is disabled by
-`--no-assembly-optimization`.
+Named `bcd24` variables updated by literal `+=` or `-=` 1, 10, 100, 1,000, 10,000, or 100,000
+use a direct decimal adjustment instead of staging a general three-byte expression. The generated
+path handles both six-digit values and values with the `$FF` four-digit suffix, including
+wraparound. Deltas of 10,000 or 100,000 leave four-digit suffix values unchanged. This
+specialization is disabled by `--no-assembly-optimization`.
 Integer comparisons with a literal or named scalar constant on the right use immediate comparisons
 when the operands are not mixed signed and unsigned. Both 8-bit and 16-bit paths retain the
 existing signed ordering and evaluation rules. Fixed-point and mixed-signedness comparisons use

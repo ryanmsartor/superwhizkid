@@ -60,6 +60,14 @@ bcd24 six_thousand_up = 129000
 bcd24 four_thousand_up = 9000FF
 bcd24 six_thousand_down = 120000
 bcd24 four_thousand_down = 1000FF
+bcd24 six_ten_thousand_up = 990000
+bcd24 four_ten_thousand_up = 1234FF
+bcd24 six_ten_thousand_down = 120000
+bcd24 four_ten_thousand_down = 1234FF
+bcd24 six_hundred_thousand_up = 900000
+bcd24 four_hundred_thousand_up = 1234FF
+bcd24 six_hundred_thousand_down = 120000
+bcd24 four_hundred_thousand_down = 1234FF
 six_up += 1
 four_up += 1
 six_down -= 1
@@ -76,6 +84,14 @@ six_thousand_up += 1000
 four_thousand_up += 1000
 six_thousand_down -= 1000
 four_thousand_down -= 1000
+six_ten_thousand_up += 10000
+four_ten_thousand_up += 10000
+six_ten_thousand_down -= 10000
+four_ten_thousand_down -= 10000
+six_hundred_thousand_up += 100000
+four_hundred_thousand_up += 100000
+six_hundred_thousand_down -= 100000
+four_hundred_thousand_down -= 100000
 report(six_up[lo])
 report(six_up[mid])
 report(six_up[hi])
@@ -124,6 +140,30 @@ report(six_thousand_down[hi])
 report(four_thousand_down[lo])
 report(four_thousand_down[mid])
 report(four_thousand_down[hi])
+report(six_ten_thousand_up[lo])
+report(six_ten_thousand_up[mid])
+report(six_ten_thousand_up[hi])
+report(four_ten_thousand_up[lo])
+report(four_ten_thousand_up[mid])
+report(four_ten_thousand_up[hi])
+report(six_ten_thousand_down[lo])
+report(six_ten_thousand_down[mid])
+report(six_ten_thousand_down[hi])
+report(four_ten_thousand_down[lo])
+report(four_ten_thousand_down[mid])
+report(four_ten_thousand_down[hi])
+report(six_hundred_thousand_up[lo])
+report(six_hundred_thousand_up[mid])
+report(six_hundred_thousand_up[hi])
+report(four_hundred_thousand_up[lo])
+report(four_hundred_thousand_up[mid])
+report(four_hundred_thousand_up[hi])
+report(six_hundred_thousand_down[lo])
+report(six_hundred_thousand_down[mid])
+report(six_hundred_thousand_down[hi])
+report(four_hundred_thousand_down[lo])
+report(four_hundred_thousand_down[mid])
+report(four_hundred_thousand_down[hi])
 ''', encoding='ascii')
 			tree, _ = analyze_tree(parse_file(source))
 			runner = root / 'runner'
@@ -143,7 +183,9 @@ report(four_thousand_down[hi])
 					[0, 0, 0, 0xFF, 0, 0, 0x99, 0x99, 0x99, 0xFF, 0x99, 0x99,
 						0, 0x35, 0x12, 0xFF, 0, 0, 0x90, 0x99, 0x11, 0xFF, 0, 0,
 						0, 0, 0x13, 0xFF, 0, 0, 0, 0x99, 0x11, 0xFF, 0, 0,
-						0, 0, 0x13, 0xFF, 0, 0, 0, 0x90, 0x11, 0xFF, 0, 0])
+						0, 0, 0x13, 0xFF, 0, 0, 0, 0x90, 0x11, 0xFF, 0, 0,
+						0, 0, 0, 0xFF, 0x34, 0x12, 0, 0, 0x11, 0xFF, 0x34, 0x12,
+						0, 0, 0, 0xFF, 0x34, 0x12, 0, 0, 0x02, 0xFF, 0x34, 0x12])
 
 	def test_bcd24_comparisons_require_matching_bcd24_operands(self):
 		tree, _ = analyze_tree(parse('''
