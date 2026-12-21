@@ -163,6 +163,18 @@ class AssemblyOptimizerTests(unittest.TestCase):
 			rewritten = (value >> 1) & 0xfffe
 			self.assertEqual(rewritten, original)
 
+	def test_zero_or_after_single_return_a_flag_function_call(self):
+		lines = ['jsr wl_fn_1', 'ora #$00', 'sta $20', 'wl_fn_1:',
+			'lda $21', 'wl_return_1:', 'rts']
+		self.assertEqual(optimize_assembly(lines),
+			['jsr wl_fn_1', 'sta $20', 'wl_fn_1:', 'lda $21', 'wl_return_1:', 'rts'])
+		for body in (
+			['lda $21', 'rts', 'lda $22', 'rts'],
+			['lda $21', 'wl_return_1:', 'rts', 'bne wl_return_1'],
+		):
+			candidate = ['jsr wl_fn_1', 'ora #$00', 'wl_fn_1:', *body]
+			self.assertEqual(optimize_assembly(candidate), candidate)
+
 	def test_repeated_immediate_load_after_inline_stores(self):
 		inline = ['lda #$80', 'sta $20', 'sta $21', 'lda #$80', 'sta $22', 'lda #$80']
 		opaque = set(range(len(inline)))

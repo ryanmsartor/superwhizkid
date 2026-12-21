@@ -169,8 +169,41 @@ def optimize_assembly(lines, opaque=(), protected=()):
 		# A_FLAG operations already set N/Z from A; ORA #0 leaves A and all
 		# other flags unchanged. Apply after other rewrites that can create it.
 		filtered, filtered_marks = [], []
+		# A call can also establish A's N/Z flags when its single generated
+		# return path ends with an A-flag-writing instruction. Require one RTS,
+		# a generated return label with no incoming branches, and no opaque body.
+		returns_with_a_flags = set()
+		function_starts = [i for i, line in enumerate(result)
+			if re.fullmatch(r'wl_fn_[a-z0-9_]+:', line.strip().lower())]
+		for position, start in enumerate(function_starts):
+			end = function_starts[position + 1] if position + 1 < len(function_starts) else len(result)
+			returns = [i for i in range(start + 1, end) if instruction(result[i]) == ('rts', '')]
+			if len(returns) != 1: continue
+			rts = returns[0]
+			if any(marked[start:end]): continue
+			if rts == start + 1 or not re.fullmatch(r'wl_return_[a-z0-9_]+:', result[rts - 1].strip().lower()): continue
+			return_label = result[rts - 1].strip()[:-1].lower()
+			if any(result[i].strip() == ':' for i in range(start + 1, end)): continue
+			if any((parsed := instruction(result[i])) and parsed[0] in CONTROL and parsed[1] == return_label
+				for i in range(start + 1, end)): continue
+			if any((parsed := instruction(result[i])) and parsed[0] in CONTROL
+				and re.fullmatch(r':(?:\++|-+)', parsed[1]) for i in range(start + 1, end)): continue
+			last = next((instruction(result[i]) for i in range(rts - 2, start, -1)
+				if instruction(result[i]) is not None), None)
+			if last and last[0] in A_FLAGS:
+				returns_with_a_flags.add(result[start].strip()[:-1].lower())
+		for index in range(len(result) - 1):
+			call = instruction(result[index])
+			if (call and call[0] == 'jsr' and call[1] in returns_with_a_flags
+				and instruction(result[index + 1]) == ('ora', '#$00')
+				and not marked[index] and not marked[index + 1]):
+				result[index + 1] = ''
+				marked[index + 1] = True
 		index = 0
 		while index < len(result):
+			if not result[index]:
+				index += 1
+				continue
 			if index + 10 < len(result) and not any(marked[index:index + 11]):
 				ops = [instruction(line) for line in result[index:index + 11]]
 				if (ops[0] and ops[0][0] == 'lsr' and ops[1] and ops[1][0] == 'ror'
