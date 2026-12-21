@@ -3,6 +3,8 @@
 This local extension highlights WhizLang source and common 6502 instructions in `asm(...)` blocks.
 It also reports compiler errors and warnings, suggests language and project symbols, and shows
 function parameter hints.
+Visual rows in tile, sprite, bitmap and glyph definitions are shaded by pixel value. Packed-byte
+representations retain ordinary numeric highlighting.
 From the repository root, run `python3 tools/install-whizlang-vscode.py` to install or refresh the
 extension with its matching compiler, then run **Developer: Reload Window** in VS Code. A release
 bundle provides the same installer as `install-vscode.py` at its root. Pass `--extensions-dir PATH`

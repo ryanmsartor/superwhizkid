@@ -39,6 +39,49 @@ function callContext(text) {
 function activate(context) {
     const diagnostics = vscode.languages.createDiagnosticCollection('whizlang');
     context.subscriptions.push(diagnostics);
+    const pixelStyles = [
+        null,
+        { backgroundColor: '#a8c9a0', color: '#172b19' },
+        { backgroundColor: '#507e59', color: '#ffffff' },
+        { backgroundColor: '#1c304b', color: '#ffffff' }
+    ].map(style => style && vscode.window.createTextEditorDecorationType(style));
+    context.subscriptions.push(...pixelStyles.filter(Boolean));
+
+    function decorateGraphics(editor) {
+        if (!editor || editor.document.languageId !== 'whizlang') return;
+        const text = editor.document.getText();
+        // Hide comments and strings without changing offsets or line breaks.
+        const masked = text.replace(/;\([\s\S]*?\)|;[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,
+            match => match.replace(/[^\n]/g, ' '));
+        const ranges = pixelStyles.map(() => []);
+        const declaration = /\b(glyph|g64|tile|t128|sprite|bitmap|bmp)\s+[a-z_][a-z_0-9]*(?:\s*@\s*[^=\n]+)?\s*=\s*\[/gi;
+        let match;
+        while ((match = declaration.exec(masked))) {
+            const start = declaration.lastIndex;
+            let depth = 1, end = start;
+            while (end < masked.length && depth) {
+                if (masked[end] === '[') depth++;
+                else if (masked[end] === ']') depth--;
+                end++;
+            }
+            const content = masked.slice(start, depth ? masked.length : end - 1);
+            // Visual rows are runs of at least eight pixels. This leaves packed
+            // numeric bytes, selectors and bitmap dimensions as normal text.
+            const rows = /(?<![\w.$%#])[.0123#]{8,}(?![\w.#])/g;
+            let row;
+            const glyph = /^(glyph|g64)$/i.test(match[1]);
+            while ((row = rows.exec(content))) {
+                for (let i = 0; i < row[0].length; i++) {
+                    const char = row[0][i];
+                    const shade = char === '.' || char === '0' ? 0 : char === '#' ? 3 : glyph && char === '1' ? 3 : Number(char);
+                    const offset = start + row.index + i;
+                    if (shade) ranges[shade].push(new vscode.Range(editor.document.positionAt(offset), editor.document.positionAt(offset + 1)));
+                }
+            }
+            declaration.lastIndex = end;
+        }
+        pixelStyles.forEach((style, i) => { if (style) editor.setDecorations(style, ranges[i]); });
+    }
     const graphicsButton = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
     graphicsButton.command = 'whizlang.toggleGraphicsFont';
     graphicsButton.text = '$(symbol-color) WL Grid';
@@ -168,6 +211,7 @@ function activate(context) {
         clearTimeout(timer);
         if (child) { child.kill(); child = undefined; }
         const editor = vscode.window.activeTextEditor;
+        for (const visible of vscode.window.visibleTextEditors) decorateGraphics(visible);
         if (editor && editor.document.languageId === 'whizlang') graphicsButton.show();
         else graphicsButton.hide();
         if (!editor || editor.document.languageId !== 'whizlang' || editor.document.uri.scheme !== 'file') {
@@ -242,6 +286,7 @@ function activate(context) {
         vscode.workspace.onDidCloseTextDocument(schedule),
         vscode.workspace.onDidSaveTextDocument(schedule),
         vscode.workspace.onDidChangeTextDocument(event => { if (event.document.languageId === 'whizlang') schedule(); }),
+        vscode.window.onDidChangeVisibleTextEditors(editors => { for (const editor of editors) decorateGraphics(editor); }),
         vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration('whizlang')) schedule(); }),
         { dispose() { clearTimeout(timer); if (child) child.kill(); } }
     );
