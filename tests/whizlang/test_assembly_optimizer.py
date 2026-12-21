@@ -125,6 +125,18 @@ class AssemblyOptimizerTests(unittest.TestCase):
 			['lda $20', 'sta $21', 'lda $20'], ['lda #$00', 'sta $20', 'lda #$00', 'tsx']):
 			self.assertEqual(optimize_assembly(candidate, {3} if candidate[-1] == 'tsx' else ()), candidate)
 
+	def test_zero_page_load_storeback_is_redundant(self):
+		lines = ['lda $00A9', 'sta $00A9', 'sta $00AA']
+		self.assertEqual(optimize_assembly(lines), [lines[0], lines[2]])
+		self.assertEqual(optimize_assembly(lines, {1}), lines)
+		for candidate in (
+			['lda $0100', 'sta $0100'],
+			['lda $4000', 'sta $4000'],
+			['lda $00A9', 'sta $00AA'],
+			['lda $00A9,x', 'sta $00A9,x'],
+		):
+			self.assertEqual(optimize_assembly(candidate), candidate)
+
 	def test_repeated_immediate_load_after_inline_stores(self):
 		inline = ['lda #$80', 'sta $20', 'sta $21', 'lda #$80', 'sta $22', 'lda #$80']
 		opaque = set(range(len(inline)))

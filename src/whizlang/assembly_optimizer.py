@@ -235,6 +235,14 @@ def optimize_assembly(lines, opaque=(), protected=()):
 		parsed = instruction(lines[index])
 		if parsed and parsed[0] == 'jmp' and re.fullmatch(r'wl_[a-z0-9_]+', parsed[1]) and lines[index + 1].strip().lower() == parsed[1] + ':':
 			remove.add(index)
+	# Storing an accumulator value straight back to the zero-page byte just
+	# loaded is redundant. Zero page is RAM, and STA does not alter flags.
+	for index in range(len(lines) - 1):
+		if index in opaque or index + 1 in opaque or index in remove or index + 1 in remove: continue
+		load, store = instruction(lines[index]), instruction(lines[index + 1])
+		if not load or load[0] != 'lda' or not store or store[0] != 'sta' or load[1] != store[1]: continue
+		if not re.fullmatch(r'\$[0-9a-f]+', load[1]) or int(load[1][1:], 16) > 0xff: continue
+		remove.add(index + 1)
 	# An immediate load following stores of the same A value repeats its N/Z
 	# flags as well. Keep all stores and stop at opaque or non-store lines.
 	for index in range(len(lines)):
