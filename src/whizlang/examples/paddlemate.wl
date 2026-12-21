@@ -138,11 +138,11 @@ const bmp TITLE = [ 88, 24,
 const u8 bs = blank[sel]
 
 const arr u8 background_map = [
-    0, bs, 32, $FF,   1, bs, 32, $FF,
-    2, bs, 32, $FF,   3, bs, 32, $FF,
-    4, bs, 32, $FF,   5, bs, 32, $FF,
-    6, bs, 32, $FF,   7, bs, 32, $FF,
-    8, bs, 32, $FF,   9, bs, 32, $FF,
+     0, bs, 32, $FF,    1, bs, 32, $FF,
+     2, bs, 32, $FF,    3, bs, 32, $FF,
+     4, bs, 32, $FF,    5, bs, 32, $FF,
+     6, bs, 32, $FF,    7, bs, 32, $FF,
+     8, bs, 32, $FF,    9, bs, 32, $FF,
     10, bs, 32, $FF,   11, bs, 32, $FF,
     12, bs, 32, $FF,   13, bs, 32, $FF,
     14, bs, 32, $FF,   15, bs, 32, $FF,
@@ -167,20 +167,21 @@ const u8 player_x = 8
 const u8 player_base_speed = 8
 u8 player_y = (SCREEN_HEIGHT / 2) - 8
 u8 player_speed = player_base_speed
-bcd24 player_score = 0001FF
+bcd24 player_score = 0000FF
 
 
 const u8 opponent_x = SCREEN_WIDTH - 16
-const u8 opponent_base_speed = 8
+const u8 opponent_base_speed = 4
 u8 opponent_y = (SCREEN_HEIGHT / 2) - 8
 u8 opponent_speed = opponent_base_speed
-bcd24 opponent_score = 0001FF
+bcd24 opponent_score = 0000FF
 
 
 const u8 ball_origin_x = SCREEN_WIDTH / 2
 const u8 ball_origin_y = SCREEN_HEIGHT / 2
 const u8 ball_base_speed = 2
-u8 ball_speed = ball_base_speed
+u8 ball_speed_x = ball_base_speed
+u8 ball_speed_y = ball_base_speed
 u8 ball_x = ball_origin_x
 u8 ball_y = ball_origin_y
 
@@ -274,8 +275,10 @@ func move_player_up():
     if player_y > 12:
         player_y -= player_speed
         flags[player_has_moved] = 1
+        flags[player_moving_up] = 1
     else:
         player_y = 12
+        flags[player_moving_up] = 0
     fi
 endfunc
 
@@ -283,8 +286,10 @@ func move_player_down():
     if player_y < SCREEN_HEIGHT - 20:
         player_y += player_speed
         flags[player_has_moved] = 1
+        flags[player_moving_down] = 1
     else:
         player_y = SCREEN_HEIGHT - 20
+        flags[player_moving_down] = 0
     fi
 endfunc
 
@@ -292,8 +297,10 @@ func move_opponent_up():
     if opponent_y > 12:
         opponent_y -= opponent_speed
         flags[opponent_has_moved] = 1
+        flags[opponent_moving_up] = 1
     else:
         opponent_y = 12
+        flags[opponent_moving_up] = 0
     fi
 endfunc
 
@@ -301,8 +308,10 @@ func move_opponent_down():
     if opponent_y < SCREEN_HEIGHT - 20:
         opponent_y += opponent_speed
         flags[opponent_has_moved] = 1
+        flags[opponent_moving_down] = 1
     else:
         opponent_y = SCREEN_HEIGHT - 20
+        flags[opponent_moving_down] = 0
     fi
 endfunc
 
@@ -331,11 +340,33 @@ func control_player():
 
     if is_up_pressed():
         move_player_up()
+        flags[player_moving_down] = 0
     elif is_down_pressed():
         move_player_down()
+        flags[player_moving_up] = 0
+    else
+        flags[player_moving_up] = 0
+        flags[player_moving_down] = 0
     fi
 
 endfunc
+
+func calculate_opponent_speed():
+    opponent_speed = opponent_base_speed + ball_speed_y - 1
+endfunc
+
+func automate_opponent():
+    calculate_opponent_speed()
+    if ball_y < opponent_y - 8:
+        move_opponent_up()
+    elif ball_y > opponent_y + 24:
+        move_opponent_down()
+    else
+        flags[opponent_moving_up] = 0
+        flags[opponent_moving_down] = 0
+    fi
+endfunc
+
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Ball movement and collision
@@ -355,7 +386,8 @@ endfunc
     decreasing if the opponent is ahead.
 )
 
-func set_ball_speed():
+func u8 get_ball_speed():
+    t u8 ball_speed
     if player_score > opponent_score + 20:
         ball_speed = ball_base_speed + 4
     elif player_score > opponent_score + 15:
@@ -369,6 +401,7 @@ func set_ball_speed():
     else:
         ball_speed = ball_base_speed
     fi
+    return ball_speed
 endfunc
 
 func randomize_ball_direction():
@@ -387,7 +420,8 @@ endfunc
 func respawn_ball():
     ball_x = ball_origin_x
     ball_y = ball_origin_y
-    set_ball_speed()
+    ball_speed_x = get_ball_speed()
+    ball_speed_y = get_ball_speed()
     randomize_ball_direction()
 endfunc
 
@@ -403,20 +437,40 @@ func handle_collision():
         flags[ball_moving_down] = 0
     fi
 
-    ; check collision with paddles
-    if (ball_x <= player_x + paddle_width) && 
-            (ball_x >= player_x) &&
-            (ball_y + ball_height >= player_y) && 
-            (ball_y <= player_y + paddle_height):
-        ball_x = player_x + paddle_width
-        flags[ball_moving_right] = 1
+    ; Ignore the paddles' blank end rows and the ball's rounded edges.
+    ; Only bounce while the ball is travelling toward the paddle.
+    if ! flags[ball_moving_right]:
+        if (ball_x <= player_x + 7) &&
+                (ball_x + 7 >= player_x) &&
+                (ball_y + 5 >= player_y + 2) &&
+                (ball_y + 2 <= player_y + 21):
+            ball_x = player_x + 7
+            flags[ball_moving_right] = 1
+            if flags[player_moving_up] || flags[player_moving_down]:
+                ball_speed_x = get_ball_speed()
+                ball_speed_y = get_ball_speed() * 2
+            else
+                ball_speed_x = get_ball_speed() * 2
+                ball_speed_y = get_ball_speed()
+            fi
+        fi
     fi
-    if (ball_x + ball_width >= opponent_x) && 
-            (ball_x <= opponent_x + paddle_width) && 
-            (ball_y + ball_height >= opponent_y) && 
-            (ball_y <= opponent_y + paddle_height):
-        ball_x = opponent_x - ball_width
-        flags[ball_moving_right] = 0
+
+    if flags[ball_moving_right]:
+        if (ball_x + 7 >= opponent_x) &&
+                (ball_x <= opponent_x + paddle_width) &&
+                (ball_y + 5 >= opponent_y + 2) &&
+                (ball_y + 2 <= opponent_y + 21):
+            ball_x = opponent_x - 7
+            flags[ball_moving_right] = 0
+            if flags[opponent_moving_up] || flags[opponent_moving_down]:
+                ball_speed_x = get_ball_speed()
+                ball_speed_y = get_ball_speed() * 2
+            else
+                ball_speed_x = get_ball_speed() * 2
+                ball_speed_y = get_ball_speed()
+            fi
+        fi
     fi
 
     ; check collision with left and right boundaries
@@ -436,15 +490,15 @@ endfunc
 
 func move_ball():
     if flags[ball_moving_right]:
-        ball_x += ball_speed
+        ball_x += ball_speed_x
     else:
-        ball_x -= ball_speed
+        ball_x -= ball_speed_x
     fi
 
     if flags[ball_moving_down]:
-        ball_y += ball_speed
+        ball_y += ball_speed_y
     else:
-        ball_y -= ball_speed
+        ball_y -= ball_speed_y
     fi
 endfunc
 
@@ -454,14 +508,33 @@ endfunc
 const str copyright = "COPYRIGHT RY 2026"
 
 func show_title_screen():
-    draw_bitmap(TITLE, 40, 40)
-    display_text(copyright, (SCREEN_WIDTH - copyright[len] - 8), SCREEN_HEIGHT - 16)
+    t u8 blink_counter = 0
+    t b8 blink_visible = 1
 
-    read_controller()
-    if is_start_pressed():
-        title_screen_active = 0
-    fi
-    wait_n_irqs(2)
+    while title_screen_active:
+        draw_bitmap(TITLE, 40, 20)
+        display_text(copyright, 8, SCREEN_HEIGHT - 16)
+
+        if blink_counter % 16 == 0:
+            blink_visible = ! blink_visible
+        fi
+
+        if blink_visible:
+            display_text("PRESS START", 40, SCREEN_HEIGHT / 2 + 8)
+        else:
+            display_text("           ", 40, SCREEN_HEIGHT / 2 + 8)
+        fi
+
+        blink_counter += 1
+
+        read_controller()
+        if is_start_pressed():
+            title_screen_active = 0
+        fi
+
+        wait_n_irqs(3)
+    endwhile
+
 endfunc
 
 
@@ -495,14 +568,12 @@ endfunc
 
 func void main():
 
-    while title_screen_active:
-        show_title_screen()
-    endwhile
-
+    show_title_screen()
     init()
 
     while true:
         control_player()
+        automate_opponent()
         handle_collision()
         move_ball()
 
