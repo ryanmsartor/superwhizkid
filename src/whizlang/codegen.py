@@ -2291,7 +2291,10 @@ class Generator:
 			for i in range(4): self.emit(f'\tlda ${result + i:04X}', f'\tadc ${a + i:04X}', f'\tsta ${result + i:04X}')
 			self.emit(skip + ':', f'\tasl ${a:04X}')
 			for i in range(1, 4): self.emit(f'\trol ${a + i:04X}')
-			self.emit(f'\tlsr ${b + 1:04X}', f'\tror ${b:04X}', '\tdex', f'\tbeq {end}', f'\tjmp {loop}', end + ':')
+			# For a zero-extended byte the high multiplier stays zero, so
+			# clearing carry has the same effect before rotating the low byte.
+			self.emit('\tclc' if byte_multiplier else f'\tlsr ${b + 1:04X}',
+				f'\tror ${b:04X}', '\tdex', f'\tbeq {end}', f'\tjmp {loop}', end + ':')
 			if byte_multiplier:
 				# The upper multiplier byte is zero. Reproduce the eight remaining
 				# multiplicand shifts in one byte move, including scratch residue.

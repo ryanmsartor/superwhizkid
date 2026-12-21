@@ -46,6 +46,9 @@ class CompoundArithmeticTests(unittest.TestCase):
 							assembly = generator.generate(optimize_assembly_output=enabled)
 							loop_count = '$08' if enabled else '$10'
 							self.assertIn(f'\tldx #{loop_count}\nwl_mul_loop_', assembly)
+							multiplier = generator.arithmetic + 4
+							shift = '\tclc' if enabled else f'\tlsr ${multiplier + 1:04X}'
+							self.assertIn(f'{shift}\n\tror ${multiplier:04X}', assembly)
 							(root / 'program.s').write_text(assembly)
 							subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
 							subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
