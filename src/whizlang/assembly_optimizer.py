@@ -158,6 +158,28 @@ def optimize_assembly(lines, opaque=(), protected=()):
 	protected = set(protected)
 	remove = set()
 	replacements = {}
+	def finish():
+		result, marked = [], []
+		for index, original in enumerate(lines):
+			if index in remove: continue
+			generated = replacements.get(index, [original])
+			for line in generated:
+				result.append(line)
+				marked.append(index in opaque and line == original)
+		# PLA sets N/Z from A; ORA #0 leaves A and all other flags unchanged.
+		# Apply after other rewrites, which can create this adjacent sequence.
+		filtered, filtered_marks = [], []
+		index = 0
+		while index < len(result):
+			if (index + 1 < len(result) and not marked[index] and not marked[index + 1]
+				and instruction(result[index]) == ('pla', '')
+				and instruction(result[index + 1]) == ('ora', '#$00')):
+				filtered.append(result[index]); filtered_marks.append(False)
+				index += 2
+			else:
+				filtered.append(result[index]); filtered_marks.append(marked[index])
+				index += 1
+		return filtered
 	# A generated jump immediately following another generated jump has no
 	# fallthrough entry. Labels, directives and inline assembly are boundaries.
 	for index in range(1, len(lines)):
@@ -172,7 +194,7 @@ def optimize_assembly(lines, opaque=(), protected=()):
 			and re.fullmatch(r'wl_[a-z0-9_]+', second[1])):
 			remove.add(index)
 	if inline_may_observe_stack(lines, opaque):
-		return [line for index, line in enumerate(lines) if index not in remove]
+		return finish()
 	# Inline assembly remains opaque except for local immediate reloads:
 	# stores do not change their register or flags, so the same immediate load
 	# repeats its register value and N/Z flags.
@@ -355,5 +377,4 @@ def optimize_assembly(lines, opaque=(), protected=()):
 		previous = instruction(lines[index - 1])
 		if previous and previous[0] in A_FLAGS and instruction(lines[index]) == ('cmp', '#$00'):
 			replacements[index] = ['\tsec']
-	return [line for index, original in enumerate(lines) if index not in remove
-		for line in replacements.get(index, [original])]
+	return finish()
