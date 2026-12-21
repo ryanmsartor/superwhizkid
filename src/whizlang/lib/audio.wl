@@ -342,6 +342,11 @@ endfunc
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Simple sound playback with envelope
 
+; The play_* functions play a note with a configured
+; envelope, overriding any other mixer settings, meaning
+; they can only be used one at a time. Really intended for
+; simple sound effects.
+
 func play_note_left(u16 period, 
                      f8 env_shape, 
                     u16 env_ramp_ms):
@@ -407,6 +412,60 @@ func play_noise_center(u8 noise_period,
     set_envelope_shape(env_shape)
     trigger_envelope()
 endfunc
+
+; The following functions start a sustained note or noise,
+; without turning off any other mixer channels, meaning
+; they can be layered on top of each other.
+
+func play_sustained_note_left(u16 period, 
+                              u8 volume):
+    mixer[tone_a] = 0
+    _configure_mixer()
+    set_channel_a_pitch(period)
+    set_channel_a_volume(volume)
+endfunc
+
+func play_sustained_note_right(u16 period, 
+                               u8 volume):
+    mixer[tone_b] = 0
+    _configure_mixer()
+    set_channel_a_pitch(period)
+    set_channel_a_volume(volume)
+endfunc
+
+func play_sustained_note_center(u16 period, 
+                                u8 volume):
+    mixer[tone_c] = 0
+    _configure_mixer()
+    set_channel_a_pitch(period)
+    set_channel_a_volume(volume)
+endfunc
+
+func play_sustained_noise_left(u8 noise_period, 
+                               u8 volume):
+    mixer[noise_a] = 0
+    _configure_mixer()
+    set_noise_period(noise_period)
+    set_channel_a_volume(volume)
+endfunc
+
+func play_sustained_noise_right(u8 noise_period, 
+                                u8 volume):
+    mixer[noise_b] = 0
+    _configure_mixer()
+    set_noise_period(noise_period)
+    set_channel_a_volume(volume)
+endfunc
+
+func play_sustained_noise_center(u8 noise_period, 
+                                 u8 volume):
+    mixer[noise_c] = 0
+    _configure_mixer()
+    set_noise_period(noise_period)
+    set_channel_a_volume(volume)
+endfunc
+
+func
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Complex sound playback
