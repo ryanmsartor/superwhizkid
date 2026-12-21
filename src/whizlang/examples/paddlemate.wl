@@ -273,21 +273,11 @@ endfunc
 ; In-game audio
 
 func play_audio_left_collision():
-    play_complex_sound(
-        %00111110,
-        ENV_FALL_LO,
-        250,
-        NOTE_E[3], 0, 0, 0
-    )
+    play_note_left(NOTE_E[3], ENV_FALL_LO, 250)
 endfunc
 
 func play_audio_right_collision():
-    play_complex_sound(
-        %00111101,
-        ENV_FALL_LO,
-        250,
-        0, NOTE_C[3], 0, 0
-    )
+    play_note_right(NOTE_C[3], ENV_FALL_LO, 250)
 endfunc
 
 func play_audio_wall_collision():

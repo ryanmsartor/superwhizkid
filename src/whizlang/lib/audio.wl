@@ -339,6 +339,74 @@ func void set_envelope_shape(f8 env_shape):
     current_envelope = env_shape
 endfunc
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Simple sound playback with envelope
+
+func play_note_left(u16 period, 
+                     f8 env_shape, 
+                    u16 env_ramp_ms):
+    mixer = %00111110
+    _configure_mixer()
+    set_channel_a_pitch(period)
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
+endfunc
+
+func play_note_right(u16 period, 
+                      f8 env_shape, 
+                      u16 env_ramp_ms):
+    mixer = %00111101
+    _configure_mixer()
+    set_channel_a_pitch(period)
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
+endfunc
+
+func play_note_center(u16 period, 
+                      f8 env_shape, 
+                      u16 env_ramp_ms):
+    mixer = %00111011
+    _configure_mixer()
+    set_channel_a_pitch(period)
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
+endfunc
+
+func play_noise_left(u8 noise_period, 
+                     f8 env_shape, 
+                    u16 env_ramp_ms):
+    mixer = %00110111
+    _configure_mixer()
+    set_noise_period(noise_period)
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
+endfunc
+
+func play_noise_right(u8 noise_period, 
+                      f8 env_shape, 
+                      u16 env_ramp_ms):
+    mixer = %00101111
+    _configure_mixer()
+    set_noise_period(noise_period)
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
+endfunc
+
+func play_noise_center(u8 noise_period, 
+                       f8 env_shape, 
+                       u16 env_ramp_ms):
+    mixer = %00011111
+    _configure_mixer()
+    set_noise_period(noise_period)
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
+endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Complex sound playback
