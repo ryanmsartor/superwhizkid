@@ -1786,7 +1786,7 @@ class Generator:
 			return
 		address = self.address(target)
 		step = self.bcd_numeric(value) if value.get('kind') == 'literal' else None
-		if (self.optimize_assembly_output and step in (1, 10, 100) and
+		if (self.optimize_assembly_output and step in (1, 10, 100, 1000) and
 			node['operator'] in ('+=', '-=')):
 			self.bcd_small_compound(address, node['operator'] == '-=', step)
 			return
@@ -1794,12 +1794,12 @@ class Generator:
 		self.emit(f'\tsta ${address:04X}', f'\tstx ${address + 1:04X}', f'\tsty ${address + 2:04X}')
 
 	def bcd_small_compound(self, address, subtract, step):
-		"""Update a named bcd24 by one, ten, or one hundred directly."""
+		"""Update a named bcd24 by a decimal power of ten directly."""
 		four, done = self.label('bcd_small_four'), self.label('bcd_small_done')
 		operation = 'sbc' if subtract else 'adc'
-		first_byte = {1: 0, 10: 0, 100: 1}[step]
+		first_byte = {1: 0, 10: 0, 100: 1, 1000: 1}[step]
 		four_byte = 1 if first_byte == 0 else first_byte + 1
-		operand = {1: 0x01, 10: 0x10, 100: 0x01}[step]
+		operand = {1: 0x01, 10: 0x10, 100: 0x01, 1000: 0x10}[step]
 		def adjust(offset, amount):
 			self.emit(f'\tlda ${address + offset:04X}', f'\t{operation} #${amount:02X}',
 				f'\tsta ${address + offset:04X}')

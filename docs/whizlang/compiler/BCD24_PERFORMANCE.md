@@ -75,9 +75,19 @@ program using the prior ±1/±10-only generator. The cycle probe produced:
 | `120000 -= 100` | 184 | 87 | 97 |
 | `0100FF -= 100` | 175 | 79 | 96 |
 
-Both probes ran at `$6000` in the project CPU emulator with no IRQ activity. Current PaddleMate
-has no literal ±10 or ±100 updates, so its generated `CODE` stayed at 8,713 bytes. These paths do
-not add compiler workspace or change allocator reservations.
+The direct literal ±1000 path uses 67 `CODE` bytes, down from 142 with the prior ±1/±10/±100
+generator. The cycle probe produced:
+
+| Update case | Before cycles | After cycles | Saved cycles |
+| --- | ---: | ---: | ---: |
+| `129000 += 1000` | 186 | 89 | 97 |
+| `9000FF += 1000` | 175 | 79 | 96 |
+| `120000 -= 1000` | 184 | 87 | 97 |
+| `1000FF -= 1000` | 175 | 79 | 96 |
+
+All probes ran at `$6000` in the project CPU emulator with no IRQ activity. Current PaddleMate
+has no literal ±10, ±100, or ±1000 updates, so its generated `CODE` stays at 8,713 bytes. These
+paths do not add compiler workspace or change allocator reservations.
 
 The general variable multiplication path takes more cycles when multiplier digits require more
 additions. General division and remainder costs vary with their operands and take a short path for
