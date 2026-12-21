@@ -20,6 +20,8 @@ const disposable = () => ({ dispose() {} });
 const document = { languageId: 'whizlang', uri: { scheme: 'file', fsPath: source }, getText: () => text,
     offsetAt: position => position.offset };
 const vscode = {
+    commands: { registerCommand: disposable },
+    StatusBarAlignment: { Right: 1 },
     languages: {
         registerCompletionItemProvider(_language, provider) { completionProvider = provider; return disposable(); },
         registerSignatureHelpProvider(_language, provider) { signatureProvider = provider; return disposable(); },
@@ -28,7 +30,11 @@ const vscode = {
         set(uri, issues) { reported.set(uri.fsPath, issues); },
         dispose() {}
     }) },
-    window: { activeTextEditor: { document }, onDidChangeActiveTextEditor: disposable },
+    window: { activeTextEditor: { document, selection: { active: { offset: 0 } } }, visibleTextEditors: [],
+        createTextEditorDecorationType: disposable,
+        createStatusBarItem: () => ({ ...disposable(), show() {}, hide() {} }),
+        onDidChangeTextEditorSelection: disposable, onDidChangeVisibleTextEditors: disposable,
+        onDidChangeActiveTextEditor: disposable },
     workspace: {
         textDocuments: [document],
         getWorkspaceFolder: () => ({ uri: { fsPath: workspaceRoot } }),
@@ -42,7 +48,7 @@ const vscode = {
     Diagnostic: class { constructor(range, message, severity) { Object.assign(this, { range, message, severity }); } },
     DiagnosticSeverity: { Error: 0, Warning: 1 },
     CompletionItem: class { constructor(label, kind) { Object.assign(this, { label, kind }); } },
-    CompletionItemKind: { Constant: 1, Variable: 2, Function: 3, TypeParameter: 4, Keyword: 5, Property: 6 },
+    CompletionItemKind: { Constant: 1, Variable: 2, Function: 3, TypeParameter: 4, Keyword: 5, Property: 6, Snippet: 7 },
     SignatureHelp: class {},
     SignatureInformation: class { constructor(label) { this.label = label; } },
     ParameterInformation: class { constructor(label) { this.label = label; } }
@@ -77,6 +83,27 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 1000));
         const hints = await signatureProvider.provideSignatureHelp(document, position, token);
         assert.deepStrictEqual(hints.signatures.map(signature => signature.label), ['wait_n_irqs(u8 count, u8 speed)', 'wait_n_irqs(u16 count, u8 speed)']);
         assert.strictEqual(hints.activeParameter, 1);
+        for (const prefix of ['const bmp TITLE = [ 64, 24,', 'bitmap image = [64,24,']) {
+            text = prefix + ']';
+            const cursor = { offset: prefix.length };
+            const suggestions = await completionProvider.provideCompletionItems(document, cursor, token);
+            const canvas = suggestions.find(item => item.label === 'Create 64 × 24 bitmap canvas');
+            assert(canvas);
+            assert.strictEqual(canvas.range.positions[0], cursor);
+            const rows = canvas.insertText.trim().split('\n').map(row => row.trim());
+            assert.strictEqual(rows.length, 24);
+            assert(rows.every(row => row === '.'.repeat(64)));
+        }
+        text = 'bitmap image = [8, 1,\n........\n]';
+        let suggestions = await completionProvider.provideCompletionItems(document, { offset: text.indexOf('\n') }, token);
+        assert(!suggestions.some(item => item.label.includes('bitmap canvas')));
+        text = 'bitmap image = [7, 2,]';
+        suggestions = await completionProvider.provideCompletionItems(document, { offset: text.indexOf(']') }, token);
+        assert(!suggestions.some(item => item.label.includes('bitmap canvas')));
+        text = '; bitmap image = [8, 2,';
+        suggestions = await completionProvider.provideCompletionItems(document, { offset: text.length }, token);
+        assert(!suggestions.some(item => item.label.includes('bitmap canvas')));
+        text = 'import ./helpers\nfunc void play(u8 count):\n t u8 speed = 1\n wait_n_irqs(other(1, 2), ';
         text += '; ignored(,\n';
         assert.strictEqual(await signatureProvider.provideSignatureHelp(document, { offset: text.length - 1 }, token), null);
         workspaceRoot = directory;

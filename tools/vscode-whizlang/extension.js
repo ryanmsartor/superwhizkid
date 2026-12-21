@@ -6,7 +6,7 @@ const vscode = require('vscode');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { registerDrawing } = require('./drawing');
+const { registerDrawing, graphics } = require('./drawing');
 
 // Track nesting and quoted/comment text while the user is partway through a call.
 function callContext(text) {
@@ -35,6 +35,34 @@ function callContext(text) {
         if (stack[i].name) return stack[i];
     }
     return null;
+}
+
+// Offer a canvas only for an empty bitmap literal, never over existing data.
+function bitmapCanvas(document, position) {
+    const text = document.getText(), offset = document.offsetAt(position);
+    const masked = text.replace(/;\([\s\S]*?\)|;[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,
+        match => match.replace(/[^\n]/g, ' '));
+    const before = masked.slice(0, offset);
+    const match = /\b(?:bitmap|bmp)\s+[a-z_][a-z_0-9]*(?:\s*@\s*[^=\n]+)?\s*=\s*\[\s*(\d+)(?:\s*,\s*|\s+)(\d+)(?:\s*,\s*|\s+)$/i.exec(before);
+    if (!match || text.slice(match.index, offset) !== match[0] || !/^[\s]*(?:\]|$)/.test(text.slice(offset))) return null;
+    const width = Number(match[1]), height = Number(match[2]);
+    if (width < 8 || width > 248 || width % 8 || height < 1 || height > 255) return null;
+    const newline = text.includes('\r\n') ? '\r\n' : '\n';
+    const declarationLine = before.slice(before.lastIndexOf('\n', match.index - 1) + 1, match.index);
+    const baseIndent = /^\s*/.exec(declarationLine)[0];
+    const currentLine = before.slice(before.lastIndexOf('\n') + 1);
+    const atIndent = /^[ \t]*$/.test(currentLine);
+    const indent = atIndent && currentLine.length ? currentLine : baseIndent + '    ';
+    const first = atIndent ? (currentLine.length ? '' : indent) : newline + indent;
+    const rows = Array(height).fill('.'.repeat(width)).join(newline + indent);
+    const after = text.slice(offset);
+    const end = /^[ \t]*\r?\n/.test(after) ? '' : newline + baseIndent;
+    const item = new vscode.CompletionItem(`Create ${width} × ${height} bitmap canvas`, vscode.CompletionItemKind.Snippet);
+    item.detail = 'Fill the empty bitmap with dots';
+    item.insertText = first + rows + end;
+    item.range = new vscode.Range(position, position);
+    item.sortText = '0000';
+    return item;
 }
 
 function activate(context) {
@@ -118,7 +146,23 @@ function activate(context) {
     graphicsButton.command = 'whizlang.toggleGraphicsFont';
     graphicsButton.text = '$(symbol-color) WL Grid';
     graphicsButton.tooltip = 'Toggle square character spacing for WhizLang graphics';
-    context.subscriptions.push(graphicsButton);
+    const drawButton = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 89);
+    drawButton.command = 'whizlang.drawGraphics';
+    drawButton.text = '$(edit) WL Draw';
+    drawButton.tooltip = 'Draw the graphics declaration at the cursor';
+    context.subscriptions.push(graphicsButton, drawButton);
+
+    function updateDrawButton() {
+        const editor = vscode.window.activeTextEditor;
+        if (editor && editor.document.languageId === 'whizlang') {
+            const offset = editor.document.offsetAt(editor.selection.active);
+            if (graphics(editor.document.getText()).some(item => offset >= item.start && offset < item.end)) {
+                drawButton.show();
+                return;
+            }
+        }
+        drawButton.hide();
+    }
     const graphicsKey = 'whizlang.graphicsFont.previous';
     const graphicsSettings = { fontFamily: "'DejaVu Sans Mono', 'Liberation Mono', monospace", fontSize: 14, lineHeight: 14, letterSpacing: 6, fontLigatures: false };
     async function toggleGraphicsFont() {
@@ -195,6 +239,8 @@ function activate(context) {
 
     const completionProvider = {
         async provideCompletionItems(document, position, token) {
+            const canvas = bitmapCanvas(document, position);
+            if (canvas) return [canvas];
             const data = await requestIndex(document, position, token);
             if (!data || !data.symbols) return [];
             const items = [], seen = new Set();
@@ -246,6 +292,7 @@ function activate(context) {
         for (const visible of vscode.window.visibleTextEditors) decorateGraphics(visible);
         if (editor && editor.document.languageId === 'whizlang') graphicsButton.show();
         else graphicsButton.hide();
+        updateDrawButton();
         if (!editor || editor.document.languageId !== 'whizlang' || editor.document.uri.scheme !== 'file') {
             diagnostics.clear();
             return;
@@ -311,9 +358,12 @@ function activate(context) {
     }
 
     context.subscriptions.push(
-        vscode.languages.registerCompletionItemProvider('whizlang', completionProvider, '['),
+        vscode.languages.registerCompletionItemProvider('whizlang', completionProvider, '[', ','),
         vscode.languages.registerSignatureHelpProvider('whizlang', signatureProvider, '(', ','),
         vscode.window.onDidChangeActiveTextEditor(schedule),
+        vscode.window.onDidChangeTextEditorSelection(event => {
+            if (event.textEditor === vscode.window.activeTextEditor) updateDrawButton();
+        }),
         vscode.workspace.onDidOpenTextDocument(schedule),
         vscode.workspace.onDidCloseTextDocument(schedule),
         vscode.workspace.onDidSaveTextDocument(schedule),

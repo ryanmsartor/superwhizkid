@@ -26,7 +26,9 @@ are assigned to their source files. The compiler currently stops at the first er
 reported when analysis succeeds. This initial check covers parsing, name resolution, and type
 analysis, not code generation, assembly, or linking. Only saved-path files are supported.
 
-Completion includes keywords, types, accessors, visible local names, and imported declarations.
+After entering the dimensions of an empty bitmap, choose **Create bitmap canvas** from completion
+to insert the matching rows of dots. Completion also includes keywords, types, accessors, visible
+local names, and imported declarations.
 Parameter hints show available function overloads and track the current argument. Both use a
 tolerant token index so they can work while a call or declaration is incomplete. The index does
 not perform overload type selection; hints show all matching overloads. Missing or invalid imports
@@ -39,7 +41,8 @@ workspace language settings when editing in a workspace, otherwise user language
 off restores the previous settings unless they have since been changed manually.
 
 To draw a visual tile, sprite, bitmap, or glyph, place the cursor in its declaration and run
-**WhizLang: Draw Graphics**. In the drawing panel, scroll over the grid or use the palette to select
+**WhizLang: Draw Graphics**, or select **WL Draw** in the status bar. The button appears when
+the cursor is inside a complete visual graphics declaration. In the drawing panel, scroll over the grid or use the palette to select
 a value; left-click or drag to draw, and right-click or drag to erase with a dot. Each stroke edits
 the source and can be undone. Glyphs use only 0 and 1. Packed-byte graphics are not supported.
 

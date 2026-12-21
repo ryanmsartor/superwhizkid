@@ -6,18 +6,21 @@ const assert = require('assert');
 const Module = require('module');
 const disposable = () => ({ dispose() {} });
 let text = 'bitmap image = [8, 2,\n  ........\n  ....,...\n]\n';
-let change;
+let change, selectionChange;
+const buttons = [];
 const decorations = new Map();
 const document = { languageId: 'whizlang', uri: { scheme: 'untitled' },
-    getText: () => text, positionAt: offset => offset };
-const editor = { document, setDecorations: (style, ranges) => decorations.set(style, ranges) };
+    getText: () => text, positionAt: offset => offset, offsetAt: position => position };
+const editor = { document, selection: { active: 0 }, setDecorations: (style, ranges) => decorations.set(style, ranges) };
 const vscode = {
     commands: { registerCommand: disposable },
     languages: { createDiagnosticCollection: () => ({ clear() {}, dispose() {} }),
         registerCompletionItemProvider: disposable, registerSignatureHelpProvider: disposable },
     window: { activeTextEditor: editor, visibleTextEditors: [editor],
         createTextEditorDecorationType: style => Object.assign(disposable(), style),
-        createStatusBarItem: () => ({ ...disposable(), show() {}, hide() {} }),
+        createStatusBarItem: () => { const button = { ...disposable(), visible: false,
+            show() { this.visible = true; }, hide() { this.visible = false; } }; buttons.push(button); return button; },
+        onDidChangeTextEditorSelection(handler) { selectionChange = handler; return disposable(); },
         onDidChangeActiveTextEditor: disposable, onDidChangeVisibleTextEditors: disposable },
     workspace: { onDidOpenTextDocument: disposable, onDidCloseTextDocument: disposable,
         onDidSaveTextDocument: disposable, onDidChangeConfiguration: disposable,
@@ -42,8 +45,21 @@ assert.deepStrictEqual(decorations.get(invalid).map(range => text.slice(range.st
 text = 'glyph image = [\n%1010101\n' + '00000000\n'.repeat(7) + ']';
 change({ document });
 assert.strictEqual(decorations.get(invalid).length, 0);
+const draw = buttons.find(button => button.command === 'whizlang.drawGraphics');
+assert(draw && !draw.visible);
+text = 'tile image = [\n' + '........\n'.repeat(8) + ']\nu8 other = 1\n';
+editor.selection.active = text.indexOf('........');
+change({ document });
+assert(draw.visible);
+editor.selection.active = text.indexOf('u8 other');
+selectionChange({ textEditor: editor });
+assert(!draw.visible);
+editor.selection.active = text.indexOf('........');
+selectionChange({ textEditor: editor });
+assert(draw.visible);
 text = 'tile image = [' + Array(16).fill('$55').join(', ') + ']';
 change({ document });
 assert.strictEqual(decorations.get(invalid).length, 0);
+assert(!draw.visible);
 for (const item of context.subscriptions) item.dispose();
 console.log('VS Code invalid graphics decoration checks passed');
