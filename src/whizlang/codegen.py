@@ -692,6 +692,14 @@ class Generator:
 				self.emit(f'\tlda #${(value >> (8 * byte)) & 255:02X}')
 			else:
 				self.emit(f'\tlda ${self.address(node) + byte:04X}')
+		elif kind == 'unary' and node['operator'] == '!':
+			if byte:
+				self.emit('\tlda #$00')
+			else:
+				self.load(node['operand'])
+				zero = self.label('not_zero')
+				done = self.label('not_done')
+				self.emit('\tcmp #$00', f'\tbeq {zero}', '\tlda #$00', f'\tjmp {done}', f'{zero}:', '\tlda #$01', f'{done}:')
 		elif kind == 'unary' and node['operator'] == '@':
 			self.load_address(node['operand'], byte)
 		elif kind == 'unary' and node['operator'] in ('+', '-') and node['operand']['kind'] == 'literal':

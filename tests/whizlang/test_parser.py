@@ -10,6 +10,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ParserTests(unittest.TestCase):
+	def test_missing_endfunc_identifies_function_and_next_declaration(self):
+		with self.assertRaisesRegex(ParseError, "expected endfunc for function 'first' declared at line 1 before the next function at line 4"):
+			parse('func first():\nif true:\nendif\nfunc second():\nendfunc\n')
+		with self.assertRaisesRegex(ParseError, "expected endfunc for function 'first' declared at line 1"):
+			parse('func first():\nreturn\n')
+
 	def test_library(self):
 		program = parse((ROOT / 'src/whizlang/lib/text.wl').read_text())
 		array = next(node for node in program['body'] if node.get('name') == '_glyph_descriptor')

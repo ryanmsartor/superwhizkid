@@ -449,6 +449,9 @@ class TypeChecker:
 				if addressed['kind'] != 'name' and not byte_view and not (addressed['kind'] == 'index' and addressed['base'].get('inferred_type') in ('arr', 'bitmap') and addressed.get('access') not in ('length', 'width', 'height')):
 					self.fail(node, 'address-of requires a named variable, constant, array element, or byte view')
 				result = ('u16', None)
+			elif node['operator'] == '!':
+				if operand[0] not in ('b1', 'b8'): self.fail(node, 'logical not requires a boolean value')
+				result = ('b8', None)
 			elif operand[0] in ('bcd24', 'bcd_literal'):
 				if node['operator'] == '-': self.fail(node, 'bcd24 is unsigned; negative values are invalid')
 				result = operand

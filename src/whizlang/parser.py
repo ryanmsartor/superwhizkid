@@ -39,6 +39,7 @@ class Parser:
 	def __init__(self, source):
 		self.tokens = Lexer(source, raise_errors=True).lex()
 		self.pos = 0
+		self.current_function = None
 
 	@property
 	def token(self):
@@ -130,6 +131,10 @@ class Parser:
 	def statement(self):
 		word = self.token.text.lower()
 		if word in ('f', 'func'):
+			if self.current_function is not None:
+				name, line = self.current_function
+				self.error(f"expected endfunc for function '{name}' declared at line {line} before the next function")
+			start_line = self.token.line
 			self.pos += 1
 			self.newlines()
 			interrupt = None
@@ -158,7 +163,11 @@ class Parser:
 			self.newlines()
 			self.expect(':')
 			self.line_end()
-			body = self.block(('endf', 'endfunc'))
+			self.current_function = (name, start_line)
+			try:
+				body = self.block(('endf', 'endfunc'))
+			finally:
+				self.current_function = None
 			self.pos += 1
 			self.line_end()
 			result = {'kind': 'function', 'name': name, 'return_type': return_type, 'parameters': parameters, 'body': body}
@@ -243,6 +252,9 @@ class Parser:
 		self.newlines()
 		while self.token.text.lower() not in endings:
 			if self.token.kind == TokenType.EOF:
+				if self.current_function is not None and 'endfunc' in endings:
+					name, line = self.current_function
+					self.error(f"expected endfunc for function '{name}' declared at line {line}")
 				self.error('expected ' + ' or '.join(endings))
 			body.append(self.statement())
 		return body
@@ -406,7 +418,7 @@ class Parser:
 			self.newlines()
 		token = self.token
 		grouped = False
-		if token.text in ('-', '+', '@'):
+		if token.text in ('-', '+', '@', '!'):
 			self.pos += 1
 			left = {'kind': 'unary', 'operator': token.text, 'operand': self.expression(6, multiline)}
 		elif token.kind in (TokenType.INTEGER, TokenType.HEX_INTEGER, TokenType.BINARY_INTEGER, TokenType.BCD_INTEGER, TokenType.FIXED_POINT, TokenType.STRING, TokenType.CHARACTER) or token.text.lower() in ('true', 'false'):

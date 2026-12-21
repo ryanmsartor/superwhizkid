@@ -10,6 +10,7 @@ import graphics
 import lcd_control
 import time
 import text
+import random
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Graphics
@@ -25,36 +26,69 @@ const tile blank = [
     ........
 ]
 
-const tile paddle_top = [
+const tile player_paddle_top = [
     ........
-    ...33...
-    ..3223..
-    .322223.
-    .321123.
-    .321123.
-    .321123.
-    .321123.
+    ....33..
+    ...3223.
+    ..322223
+    ..321123
+    ..321123
+    ..321123
+    ..321123
 ]
 
-const tile paddle_middle = [
-    .321123.
-    .321123.
-    .321123.
-    .321123.
-    .321123.
-    .321123.
-    .321123.
-    .321123.
+const tile player_paddle_middle = [
+    ..321123
+    ..321123
+    ..321123
+    ..321123
+    ..321123
+    ..321123
+    ..321123
+    ..321123
 ]
 
-const tile paddle_bottom = [
-    .321123.
-    .321123.
-    .321123.
-    .321123.
-    .322223.
-    ..3223..
-    ...33...
+const tile player_paddle_bottom = [
+    ..321123
+    ..321123
+    ..321123
+    ..321123
+    ..322223
+    ...3223.
+    ....33..
+    ........
+]
+
+const tile opponent_paddle_top = [
+    ........
+    ..33....
+    .3223...
+    322223..
+    321123..
+    321123..
+    321123..
+    321123..
+]
+
+const tile opponent_paddle_middle = [
+    321123..
+    321123..
+    321123..
+    321123..
+    321123..
+    321123..
+    321123..
+    321123..
+]
+
+const tile opponent_paddle_bottom = [
+    321123..
+    321123..
+    321123..
+    321123..
+    322223..
+    .3223...
+    ..33....
     ........
 ]
 
@@ -89,32 +123,37 @@ const arr u8 background_map = [
     22, bs, 32, $FF,   23, bs, 32, $FF,
     24, bs, 32, $FF,
     $FE
-
 ]
-
 
 const u8 SCREEN_WIDTH = 160
 const u8 SCREEN_HEIGHT = 150
 
+const u8 ball_width = 8
+const u8 ball_height = 8
+const u8 paddle_width = 8
+const u8 paddle_height = 24
+
 
 const u8 player_x = 16
 const u8 player_base_speed = 8
-u8 player_y = 16
+u8 player_y = (SCREEN_HEIGHT / 2) - 8
 u8 player_speed = player_base_speed
 bcd24 player_score = 0001FF
 
 
 const u8 opponent_x = SCREEN_WIDTH - 24
 const u8 opponent_base_speed = 8
-u8 opponent_y = 16
+u8 opponent_y = (SCREEN_HEIGHT / 2) - 8
 u8 opponent_speed = opponent_base_speed
 bcd24 opponent_score = 0001FF
 
 
-u8 ball_x = SCREEN_WIDTH / 2
-u8 ball_y = SCREEN_HEIGHT / 2
+const u8 ball_origin_x = SCREEN_WIDTH / 2
+const u8 ball_origin_y = SCREEN_HEIGHT / 2
 const u8 ball_base_speed = 2
 u8 ball_speed = ball_base_speed
+u8 ball_x = ball_origin_x
+u8 ball_y = ball_origin_y
 
 
 f8 flags = [
@@ -123,9 +162,11 @@ f8 flags = [
 
     player_moving_up = 0
     player_moving_down = 0
+    player_has_moved = 0
 
     opponent_moving_up = 0
     opponent_moving_down = 0
+    opponent_has_moved = 0
 ]
 
 
@@ -133,47 +174,65 @@ f8 flags = [
 ; Drawing Functions
 
 func draw_scores():
-    display_score(player_score, 16, $D1)
-    display_score(opponent_score, SCREEN_WIDTH - 32, $D1)
+    display_score(player_score, 8, $D1)
+    display_score(opponent_score, SCREEN_WIDTH - 48, $D1)
 endfunc
+
+;(
+    We use the compositor for the ball to allow smooth
+    movement along the X axis, which otherwise would
+    snap to the nearest 8-pixel boundary.
+
+    However, updating an asset through the compositor
+    can lead to flickering very easily. We don't need
+    smooth snapping for the paddles, so we update them
+    using the draw_tile function instead, which updates
+    much quicker and avoids flickering across frames.
+
+    We draw a blank tile above and below the paddle to 
+    clear any remnants from previous frames, without having
+    to refresh the whole screen - but only if the player
+    has actually moved since the last redraw.
+
+    We draw the ball before the paddles to make sure that
+    its compositor call doesn't replace the paddles with the
+    background when they make contact.
+)
+
+func draw_player():
+    draw_tile(player_paddle_top, player_x, player_y)
+    draw_tile(player_paddle_middle, player_x, player_y + 8)
+    draw_tile(player_paddle_bottom, player_x, player_y + 16)
+
+    if flags[player_has_moved]:
+        draw_tile(blank, player_x, player_y - 16)
+        draw_tile(blank, player_x, player_y - 8)
+        draw_tile(blank, player_x, player_y + 24)
+        draw_tile(blank, player_x, player_y + 32)
+        flags[player_has_moved] = 0
+    fi
+endfunc
+
+func draw_opponent():
+    draw_tile(opponent_paddle_top, opponent_x, opponent_y)
+    draw_tile(opponent_paddle_middle, opponent_x, opponent_y + 8)
+    draw_tile(opponent_paddle_bottom, opponent_x, opponent_y + 16)
+
+    if flags[opponent_has_moved]:
+        draw_tile(blank, opponent_x, opponent_y - 16)
+        draw_tile(blank, opponent_x, opponent_y - 8)
+        draw_tile(blank, opponent_x, opponent_y + 24)
+        draw_tile(blank, opponent_x, opponent_y + 32)
+        flags[opponent_has_moved] = 0
+    fi
+endfunc
+
 
 func draw_paddles_and_ball():
-    move_small_object(0, player_x, player_y)
-    move_small_object(1, player_x, player_y + 8)
-    move_small_object(2, player_x, player_y + 16)
-    move_small_object(3, ball_x, ball_y)
-    move_small_object(4, opponent_x, opponent_y)
-    move_small_object(5, opponent_x, opponent_y + 8)
-    move_small_object(6, opponent_x, opponent_y + 16)
+    move_small_object(0, ball_x, ball_y)
     process_compositor_records()
-endfunc
-
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; Setup
-
-func init():
-
-    enable_fixed_window()
-    fill_fixed_window(1)
-    draw_horizontal_div($DF)
-
-    set_graphics_bank_bases(paddle_top[p0], paddle_top[p1])
-    draw_background_map_from_command_stream(@background_map[0])
-
-    init_small_object(0, paddle_top, player_x, player_y)
-    init_small_object(1, paddle_middle, player_x, player_y + 8)
-    init_small_object(2, paddle_bottom, player_x, player_y + 16)
-    init_small_object(3, ball, ball_x, ball_y)
-    init_small_object(4, paddle_top, opponent_x, opponent_y)
-    init_small_object(5, paddle_middle, opponent_x, opponent_y + 8)
-    init_small_object(6, paddle_bottom, opponent_x, opponent_y + 16)
-
-    for i in 0..6:
-        enable_small_object_bg_composition(i)
-    endfor
-
-    process_compositor_records()
+    draw_player()
+    draw_opponent()
 endfunc
 
 
@@ -183,6 +242,7 @@ endfunc
 func move_player_up():
     if player_y > 12:
         player_y -= player_speed
+        flags[player_has_moved] = 1
     else:
         player_y = 12
     fi
@@ -191,6 +251,7 @@ endfunc
 func move_player_down():
     if player_y < SCREEN_HEIGHT - 20:
         player_y += player_speed
+        flags[player_has_moved] = 1
     else:
         player_y = SCREEN_HEIGHT - 20
     fi
@@ -199,6 +260,7 @@ endfunc
 func move_opponent_up():
     if opponent_y > 12:
         opponent_y -= opponent_speed
+        flags[opponent_has_moved] = 1
     else:
         opponent_y = 12
     fi
@@ -207,6 +269,7 @@ endfunc
 func move_opponent_down():
     if opponent_y < SCREEN_HEIGHT - 20:
         opponent_y += opponent_speed
+        flags[opponent_has_moved] = 1
     else:
         opponent_y = SCREEN_HEIGHT - 20
     fi
@@ -246,20 +309,98 @@ endfunc
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Ball movement and collision
 
+;(
+    Reverse the ball's vertical direction on collision with
+    top or bottom boundaries, which it snaps to never pass.
+
+    If the ball hits the left boundary, the opponent scores
+    and the ball respawns at the origin.
+
+    If the ball hits the right boundary, the player scores
+    and the ball respawns at the origin.
+
+    The ball's speed is adjusted based on the score 
+    difference, increasing if the player is ahead and 
+    decreasing if the opponent is ahead.
+)
+
+func set_ball_speed():
+    if player_score > opponent_score + 20:
+        ball_speed = ball_base_speed + 4
+    elif player_score > opponent_score + 15:
+        ball_speed = ball_base_speed + 3
+    elif player_score > opponent_score + 10:
+        ball_speed = ball_base_speed + 2
+    elif player_score > opponent_score + 5:
+        ball_speed = ball_base_speed + 1
+    elif opponent_score > player_score + 5:
+        ball_speed = ball_base_speed - 1
+    else:
+        ball_speed = ball_base_speed
+    fi
+endfunc
+
+func randomize_ball_direction():
+    seed_pseudorandom_state()
+    t u8 random = get_pseudorandom_byte()
+    if random % 2 == 0:
+        flags[ball_moving_right] = 1
+    else:
+        flags[ball_moving_right] = 0
+    fi
+    if random % 3 == 0:
+        flags[ball_moving_down] = ! flags[ball_moving_down]
+    fi
+endfunc
+
+func respawn_ball():
+    ball_x = ball_origin_x
+    ball_y = ball_origin_y
+    set_ball_speed()
+    randomize_ball_direction()
+endfunc
+
 func handle_collision():
+
+    ; check collision with top and bottom boundaries
     if ball_y <= 16:
+        ball_y = 16
         flags[ball_moving_down] = 1
     fi
     if ball_y >= SCREEN_HEIGHT - 8:
+        ball_y = SCREEN_HEIGHT - 8
         flags[ball_moving_down] = 0
     fi
 
+    ; check collision with paddles
+    if (ball_x <= player_x + paddle_width) && 
+            (ball_x >= player_x) &&
+            (ball_y + ball_height >= player_y) && 
+            (ball_y <= player_y + paddle_height):
+        ball_x = player_x + paddle_width
+        flags[ball_moving_right] = 1
+    fi
+    if (ball_x + ball_width >= opponent_x) && 
+            (ball_x <= opponent_x + paddle_width) && 
+            (ball_y + ball_height >= opponent_y) && 
+            (ball_y <= opponent_y + paddle_height):
+        ball_x = opponent_x - ball_width
+        flags[ball_moving_right] = 0
+    fi
+
+    ; check collision with left and right boundaries
     if ball_x <= 0:
         flags[ball_moving_right] = 1
+        opponent_score += 1
+        respawn_ball()
     fi
     if ball_x >= SCREEN_WIDTH -8:
         flags[ball_moving_right] = 0
+        player_score += 1
+        respawn_ball()
     fi
+
+
 endfunc
 
 
@@ -275,6 +416,30 @@ func move_ball():
     else:
         ball_y -= ball_speed
     fi
+endfunc
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Setup
+
+func init_window_area():
+    enable_fixed_window()
+    fill_fixed_window(1)
+    draw_horizontal_div($DF)
+endfunc
+
+func init_compositor():
+    set_graphics_bank_bases(player_paddle_top[p0], player_paddle_top[p1])
+    draw_background_map_from_command_stream(@background_map[0])
+    init_small_object(0, ball, ball_x, ball_y)
+    enable_small_object_bg_composition(0)
+    process_compositor_records()
+endfunc
+
+func init():
+    init_window_area()
+    init_compositor()
+    draw_paddles_and_ball()
 endfunc
 
 
