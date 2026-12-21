@@ -136,6 +136,13 @@ class AssemblyOptimizerTests(unittest.TestCase):
 			['lda #$80', 'sta $0100', 'lda #$80'],
 		):
 			self.assertEqual(optimize_assembly(candidate, set(range(len(candidate)))), candidate)
+		for load, store in (('ldx #$12', 'stx $20'), ('ldy #$34', 'sty $21')):
+			candidate = [load, store, load, store]
+			self.assertEqual(optimize_assembly(candidate, set(range(len(candidate)))),
+				[load, store, store])
+			wrong_store = 'sty $20' if load.startswith('ldx') else 'stx $21'
+			candidate = [load, wrong_store, load]
+			self.assertEqual(optimize_assembly(candidate, set(range(len(candidate)))), candidate)
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_inline_repeated_load_preserves_store_and_branch_results(self):
@@ -152,10 +159,44 @@ asm(
  lda #$01
  sta $21
  done:
+ ldx #$80
+ stx $22
+ ldx #$80
+ bmi x_negative
+ ldx #$00
+ stx $23
+ jmp x_done
+ x_negative:
+ ldx #$01
+ stx $23
+ x_done:
+ ldy #$80
+ sty $24
+ ldy #$80
+ bmi y_negative
+ ldy #$00
+ sty $25
+ jmp y_done
+ y_negative:
+ ldy #$01
+ sty $25
+ y_done:
  lda $20
  sta $00B
  jsr $F009
  lda $21
+ sta $00B
+ jsr $F009
+ lda $22
+ sta $00B
+ jsr $F009
+ lda $23
+ sta $00B
+ jsr $F009
+ lda $24
+ sta $00B
+ jsr $F009
+ lda $25
  sta $00B
  jsr $F009
 )
@@ -172,12 +213,15 @@ asm(
 			for enabled in (False, True):
 				assembly = generate(tree, optimize_assembly_output=enabled)
 				self.assertEqual(assembly.count('lda #$80'), 1 if enabled else 2)
+				self.assertEqual(assembly.count('ldx #$80'), 1 if enabled else 2)
+				self.assertEqual(assembly.count('ldy #$80'), 1 if enabled else 2)
 				(root / 'program.s').write_text(assembly)
 				subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
 				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
 				result = subprocess.run([str(runner), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
 				outputs.append(result.stdout)
-			self.assertEqual(outputs, ['wait counter=128' + chr(10) + 'wait counter=1' + chr(10)] * 2)
+			expected = ''.join(f'wait counter={value}{chr(10)}' for value in (128, 1, 128, 1, 128, 1))
+			self.assertEqual(outputs, [expected] * 2)
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_repeated_immediate_load_preserves_cpu_state(self):

@@ -172,19 +172,21 @@ def optimize_assembly(lines, opaque=(), protected=()):
 			remove.add(index)
 	if inline_may_observe_stack(lines, opaque):
 		return [line for index, line in enumerate(lines) if index not in remove]
-	# Inline assembly remains opaque except for this local immediate reload:
-	# STA does not change A or flags, and LDA of the same constant repeats them.
+	# Inline assembly remains opaque except for local immediate reloads:
+	# stores do not change their register or flags, so the same immediate load
+	# repeats its register value and N/Z flags.
 	# Keep the scan within one marked block and retain every store.
+	inline_stores = {'lda': 'sta', 'ldx': 'stx', 'ldy': 'sty'}
 	for index in sorted(opaque):
 		if index in remove: continue
 		first = instruction(lines[index])
-		if not first or first[0] != 'lda' or not re.fullmatch(r'#\$[0-9a-f]{1,2}', first[1]): continue
+		if not first or first[0] not in inline_stores or not re.fullmatch(r'#\$[0-9a-f]{1,2}', first[1]): continue
 		cursor = index + 1
 		while cursor in opaque:
 			store_start = cursor
 			while cursor in opaque and cursor not in remove:
 				parsed = instruction(lines[cursor])
-				if not parsed or parsed[0] != 'sta' or not parsed[1]: break
+				if not parsed or parsed[0] != inline_stores[first[0]] or not parsed[1]: break
 				cursor += 1
 			if cursor == store_start or cursor not in opaque or cursor in remove: break
 			if instruction(lines[cursor]) != first: break
