@@ -15,6 +15,7 @@ NEUTRAL = {'sta', 'stx', 'sty', 'pha', 'clc', 'sec', 'cld', 'sed', 'cli', 'sei',
 INLINE_OPS = A_FLAGS | NZ_WRITES | NEUTRAL | CONTROL | {'plp', 'txs'}
 BIOS = {f'${addr:04x}' for addr in range(0xF000, 0xF034, 3)}
 TRANSFER_ROUND_TRIPS = {('tax', 'txa'), ('txa', 'tax'), ('tay', 'tya'), ('tya', 'tay')}
+INLINE_STORES = {'sta', 'stx', 'sty'}
 
 
 def instruction(line):
@@ -176,17 +177,16 @@ def optimize_assembly(lines, opaque=(), protected=()):
 	# stores do not change their register or flags, so the same immediate load
 	# repeats its register value and N/Z flags.
 	# Keep the scan within one marked block and retain every store.
-	inline_stores = {'lda': 'sta', 'ldx': 'stx', 'ldy': 'sty'}
 	for index in sorted(opaque):
 		if index in remove: continue
 		first = instruction(lines[index])
-		if not first or first[0] not in inline_stores or not re.fullmatch(r'#\$[0-9a-f]{1,2}', first[1]): continue
+		if not first or first[0] not in ('lda', 'ldx', 'ldy') or not re.fullmatch(r'#\$[0-9a-f]{1,2}', first[1]): continue
 		cursor = index + 1
 		while cursor in opaque:
 			store_start = cursor
 			while cursor in opaque and cursor not in remove:
 				parsed = instruction(lines[cursor])
-				if not parsed or parsed[0] != inline_stores[first[0]] or not parsed[1]: break
+				if not parsed or parsed[0] not in INLINE_STORES or not parsed[1]: break
 				cursor += 1
 			if cursor == store_start or cursor not in opaque or cursor in remove: break
 			if instruction(lines[cursor]) != first: break

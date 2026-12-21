@@ -54,8 +54,8 @@ The current assembly pass removes adjacent generated `pha`/`pla` pairs when thei
 effects are redundant or overwritten before use in straight-line code. It also removes the second
 instruction of adjacent `tax`/`txa`, `txa`/`tax`, `tay`/`tya`, and `tya`/`tay` pairs, preserving
 register values and N/Z flags. A narrow inline-assembly rule removes a repeated immediate load
-after one or more matching stores in the same block: `LDA`/`STA`, `LDX`/`STX`, or `LDY`/`STY`.
-Stores remain, and each store preserves its register and N/Z flags, so the repeated load has no
+after one or more `STA`, `STX`, or `STY` instructions in the same block. Stores remain, and all
+three store instructions preserve the registers and N/Z flags, so the repeated load has no
 further effect. The scan stops at every other instruction and never crosses a block boundary.
 Labels, branches, calls, unknown instructions, and inline assembly stop the generated-code scans.
 A block that might inspect the stack or cannot be classified safely disables the assembly pass.

@@ -136,12 +136,10 @@ class AssemblyOptimizerTests(unittest.TestCase):
 			['lda #$80', 'sta $0100', 'lda #$80'],
 		):
 			self.assertEqual(optimize_assembly(candidate, set(range(len(candidate)))), candidate)
-		for load, store in (('ldx #$12', 'stx $20'), ('ldy #$34', 'sty $21')):
-			candidate = [load, store, load, store]
-			self.assertEqual(optimize_assembly(candidate, set(range(len(candidate)))),
-				[load, store, store])
-			wrong_store = 'sty $20' if load.startswith('ldx') else 'stx $21'
-			candidate = [load, wrong_store, load]
+		for load, intervening_store in (('lda #$80', 'stx $20'), ('ldx #$12', 'sty $21'), ('ldy #$34', 'sta $22')):
+			candidate = [load, intervening_store, load]
+			self.assertEqual(optimize_assembly(candidate, set(range(len(candidate)))), [load, intervening_store])
+			candidate = [load, 'inx', load]
 			self.assertEqual(optimize_assembly(candidate, set(range(len(candidate)))), candidate)
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
@@ -159,8 +157,9 @@ asm(
  lda #$01
  sta $21
  done:
+ lda #$42
  ldx #$80
- stx $22
+ sta $22
  ldx #$80
  bmi x_negative
  ldx #$00
@@ -170,8 +169,9 @@ asm(
  ldx #$01
  stx $23
  x_done:
+ ldx #$35
  ldy #$80
- sty $24
+ stx $24
  ldy #$80
  bmi y_negative
  ldy #$00
@@ -220,7 +220,7 @@ asm(
 				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
 				result = subprocess.run([str(runner), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
 				outputs.append(result.stdout)
-			expected = ''.join(f'wait counter={value}{chr(10)}' for value in (128, 1, 128, 1, 128, 1))
+			expected = ''.join(f'wait counter={value}{chr(10)}' for value in (128, 1, 66, 1, 53, 1))
 			self.assertEqual(outputs, [expected] * 2)
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
