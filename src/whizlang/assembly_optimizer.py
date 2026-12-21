@@ -147,9 +147,19 @@ def optimize_assembly(lines, opaque=()):
 	stop the local liveness scan. Stack-inspecting inline assembly disables the pass.
 	"""
 	opaque = set(opaque)
-	if inline_may_observe_stack(lines, opaque): return list(lines)
 	remove = set()
 	replacements = {}
+	# A generated jump immediately following another generated jump has no
+	# fallthrough entry. Labels, directives and inline assembly are boundaries.
+	for index in range(1, len(lines)):
+		if index in opaque or index - 1 in opaque: continue
+		first, second = instruction(lines[index - 1]), instruction(lines[index])
+		if (first and second and first[0] == second[0] == 'jmp'
+			and re.fullmatch(r'wl_[a-z0-9_]+', first[1])
+			and re.fullmatch(r'wl_[a-z0-9_]+', second[1])):
+			remove.add(index)
+	if inline_may_observe_stack(lines, opaque):
+		return [line for index, line in enumerate(lines) if index not in remove]
 	# A jump to the immediately following generated label changes no state.
 	for index in range(len(lines) - 1):
 		if index in opaque or index + 1 in opaque: continue

@@ -134,14 +134,14 @@ const u8 paddle_width = 8
 const u8 paddle_height = 24
 
 
-const u8 player_x = 16
+const u8 player_x = 8
 const u8 player_base_speed = 8
 u8 player_y = (SCREEN_HEIGHT / 2) - 8
 u8 player_speed = player_base_speed
 bcd24 player_score = 0001FF
 
 
-const u8 opponent_x = SCREEN_WIDTH - 24
+const u8 opponent_x = SCREEN_WIDTH - 16
 const u8 opponent_base_speed = 8
 u8 opponent_y = (SCREEN_HEIGHT / 2) - 8
 u8 opponent_speed = opponent_base_speed
@@ -399,7 +399,6 @@ func handle_collision():
         player_score += 1
         respawn_ball()
     fi
-
 
 endfunc
 

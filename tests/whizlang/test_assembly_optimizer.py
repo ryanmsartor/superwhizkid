@@ -17,6 +17,16 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class AssemblyOptimizerTests(unittest.TestCase):
+	def test_unreachable_generated_jump(self):
+		lines = ['jmp wl_return_1', 'jmp wl_end_2', 'wl_else_3:', 'rts']
+		self.assertEqual(optimize_assembly(lines), [lines[0], *lines[2:]])
+		self.assertEqual(optimize_assembly(lines, {0}), lines)
+		self.assertEqual(optimize_assembly(lines, {1}), lines)
+		self.assertEqual(optimize_assembly(lines + ['tsx'], {4}), [lines[0], *lines[2:], 'tsx'])
+		for boundary in ('entry:', '.byte $00', 'jmp user_target'):
+			candidate = [lines[0], boundary, lines[1], lines[2], lines[3]]
+			self.assertIn(lines[1], optimize_assembly(candidate))
+
 	def test_jump_to_next_generated_label(self):
 		lines = ['\tjmp wl_done_1', 'wl_done_1:', '\tlda #$01']
 		self.assertEqual(optimize_assembly(lines), lines[1:])
