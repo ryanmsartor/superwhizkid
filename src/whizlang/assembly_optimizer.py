@@ -64,6 +64,13 @@ def inline_may_observe_stack(lines, opaque):
 		address_text, register = match.groups()
 		address = int(address_text[1:], 16) if address_text.startswith('$') else int(address_text, 10)
 		if not 0 <= address <= 0xffff: return True
+		# ca65 selects zero-page indexed addressing for these instruction forms
+		# even when a byte-sized numeric address is written with four digits.
+		# Their effective and dummy reads wrap within zero page.
+		zero_page_x = {'lda', 'sta', 'adc', 'sbc', 'and', 'ora', 'eor', 'cmp', 'asl', 'lsr', 'rol', 'ror', 'inc', 'dec', 'ldy', 'sty'}
+		if address <= 0xff and ((register == 'x' and op in zero_page_x) or
+			(register == 'y' and op in {'ldx', 'stx'})):
+			continue
 		# Check every possible index, including 16-bit wraparound. Checking the
 		# whole base page also covers indexed 6502 dummy reads. For zero-page
 		# addressing, the actual wrapped addresses are a subset of this check.

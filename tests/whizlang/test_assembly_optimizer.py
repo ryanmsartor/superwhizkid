@@ -154,11 +154,11 @@ class AssemblyOptimizerTests(unittest.TestCase):
 
 	def test_indexed_inline_access_stack_analysis(self):
 		prefix = ['lda #$01', 'pha', 'pla', 'sta $04']
-		for operand in ('$0000,x', '$0200,x', '$0300,y', '$03ff,x', '$4000,y', '$ff80,x', '512,x'):
+		for operand in ('$0000,x', '$0001,x', '$0061,x', '$0200,x', '$0300,y', '$03ff,x', '$4000,y', '$ff80,x', '512,x'):
 			with self.subTest(safe=operand):
 				lines = prefix + ['lda ' + operand]
 				self.assertEqual(optimize_assembly(lines, {4}), [prefix[0], prefix[3], lines[4]])
-		for operand in ('$0001,x', '$0100,x', '$01ff,y', '$0401,x', '$04ff,y', '$1cff,x', '256,y', '$10000,x', 'unknown,x', '($10),y'):
+		for operand in ('$0001,y', '$0100,x', '$01ff,y', '$0401,x', '$04ff,y', '$1cff,x', '256,y', '$10000,x', 'unknown,x', '($10),y'):
 			with self.subTest(unsafe=operand):
 				lines = prefix + ['lda ' + operand]
 				self.assertEqual(optimize_assembly(lines, {4}), lines)
