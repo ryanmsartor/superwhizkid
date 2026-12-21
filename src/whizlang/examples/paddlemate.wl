@@ -568,7 +568,7 @@ arr u16 title_music_channel_c = [
     NOTE_F[2], NOTE_E[2], NOTE_E[3], NOTE_G[3],
     NOTE_F[2], NOTE_E[2], NOTE_E[3], NOTE_G[3],
     NOTE_F[3], NOTE_F[3], NOTE_C[3], NOTE_C[3],
-    NOTE_B[2], NOTE_B[2], NOTE_A_SHARP[2], NOTE_A_SHARP[2]
+    NOTE_B[2], NOTE_B[2], NOTE_A_SHARP[2], NOTE_G_SHARP[2]
 ]
 
 func run_title_music():
