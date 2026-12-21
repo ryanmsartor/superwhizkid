@@ -172,6 +172,24 @@ def optimize_assembly(lines, opaque=(), protected=()):
 			remove.add(index)
 	if inline_may_observe_stack(lines, opaque):
 		return [line for index, line in enumerate(lines) if index not in remove]
+	# Inline assembly remains opaque except for this local immediate reload:
+	# STA does not change A or flags, and LDA of the same constant repeats them.
+	# Keep the scan within one marked block and retain every store.
+	for index in sorted(opaque):
+		if index in remove: continue
+		first = instruction(lines[index])
+		if not first or first[0] != 'lda' or not re.fullmatch(r'#\$[0-9a-f]{1,2}', first[1]): continue
+		cursor = index + 1
+		while cursor in opaque:
+			store_start = cursor
+			while cursor in opaque and cursor not in remove:
+				parsed = instruction(lines[cursor])
+				if not parsed or parsed[0] != 'sta' or not parsed[1]: break
+				cursor += 1
+			if cursor == store_start or cursor not in opaque or cursor in remove: break
+			if instruction(lines[cursor]) != first: break
+			remove.add(cursor)
+			cursor += 1
 	# A constant condition with its taken target immediately after the
 	# generated false-path jump can fall through. Preserve CMP's carry and
 	# the N/Z state already established by LDA.

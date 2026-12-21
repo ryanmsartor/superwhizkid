@@ -125,6 +125,60 @@ class AssemblyOptimizerTests(unittest.TestCase):
 			['lda $20', 'sta $21', 'lda $20'], ['lda #$00', 'sta $20', 'lda #$00', 'tsx']):
 			self.assertEqual(optimize_assembly(candidate, {3} if candidate[-1] == 'tsx' else ()), candidate)
 
+	def test_repeated_immediate_load_after_inline_stores(self):
+		inline = ['lda #$80', 'sta $20', 'sta $21', 'lda #$80', 'sta $22', 'lda #$80']
+		opaque = set(range(len(inline)))
+		self.assertEqual(optimize_assembly(inline, opaque), [inline[i] for i in (0, 1, 2, 4)])
+		self.assertEqual(optimize_assembly(inline, {3}), inline)
+		for candidate in (
+			['lda #$80', 'sta $20', 'lda #$01'],
+			['lda #$80', 'sta $20', 'adc #$00', 'lda #$80'],
+			['lda #$80', 'sta $0100', 'lda #$80'],
+		):
+			self.assertEqual(optimize_assembly(candidate, set(range(len(candidate)))), candidate)
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_inline_repeated_load_preserves_store_and_branch_results(self):
+		source = '''
+asm(
+ lda #$80
+ sta $20
+ lda #$80
+ bmi negative
+ lda #$00
+ sta $21
+ jmp done
+ negative:
+ lda #$01
+ sta $21
+ done:
+ lda $20
+ sta $00B
+ jsr $F009
+ lda $21
+ sta $00B
+ jsr $F009
+)
+'''
+		tree, _ = analyze_tree(parse(source))
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			runner = root / 'runner'
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			outputs = []
+			for enabled in (False, True):
+				assembly = generate(tree, optimize_assembly_output=enabled)
+				self.assertEqual(assembly.count('lda #$80'), 1 if enabled else 2)
+				(root / 'program.s').write_text(assembly)
+				subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+				result = subprocess.run([str(runner), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+				outputs.append(result.stdout)
+			self.assertEqual(outputs, ['wait counter=128' + chr(10) + 'wait counter=1' + chr(10)] * 2)
+
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_repeated_immediate_load_preserves_cpu_state(self):
 		lines = ['.setcpu "6502"', '.segment "CODE"']

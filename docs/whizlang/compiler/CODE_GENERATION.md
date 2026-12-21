@@ -53,12 +53,14 @@ when their body is at most three ordinary instructions and contains no branch or
 The current assembly pass removes adjacent generated `pha`/`pla` pairs when their N and Z flag
 effects are redundant or overwritten before use in straight-line code. It also removes the second
 instruction of adjacent `tax`/`txa`, `txa`/`tax`, `tay`/`tya`, and `tya`/`tay` pairs, preserving
-register values and N/Z flags. Labels, branches, calls,
-unknown instructions, and inline assembly stop the forward check. Inline assembly is never
-rewritten; the pass is disabled for the whole program when an inline block could inspect stack
-storage or cannot be classified safely. This pass changes instruction timing and transient stack
-contents, so disable it for code that depends on exact timing or stack contents. It assumes the
-normal WhizLang interrupt convention; it does not analyze external interrupt handlers.
+register values and N/Z flags. A narrow inline-assembly rule removes a repeated `lda #constant`
+after one or more `sta` instructions in the same block. Stores remain, and `sta` leaves A and
+N/Z unchanged, so the repeated load has no further effect. The scan stops at every other
+instruction and never crosses a block boundary. Labels, branches, calls, unknown instructions,
+and inline assembly stop the generated-code scans. A block that might inspect the stack or cannot
+be classified safely disables the assembly pass. These passes change instruction timing, so
+disable them for code that depends on exact timing. They assume the normal WhizLang interrupt
+convention and do not analyze external interrupt handlers.
 
 The optimized generator branches directly from comparisons used as `if` and `while` conditions,
 without first constructing a Boolean through the general expression path. It preserves the
