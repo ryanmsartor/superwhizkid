@@ -32,7 +32,7 @@ class Bcd24Tests(unittest.TestCase):
 		analyze_tree(parse('func bcd24 get():\n return 1\nendfunc\n'))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
-	def test_optimized_bcd_unit_updates_wrap_both_widths(self):
+	def test_optimized_bcd_small_updates_wrap_both_widths(self):
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
 			source = root / 'main.wl'
@@ -48,10 +48,18 @@ bcd24 six_up = 999999
 bcd24 four_up = 9999FF
 bcd24 six_down = 0
 bcd24 four_down = 0000FF
+bcd24 six_ten_up = 123490
+bcd24 four_ten_up = 9990FF
+bcd24 six_ten_down = 120000
+bcd24 four_ten_down = 0010FF
 six_up += 1
 four_up += 1
 six_down -= 1
 four_down -= 1
+six_ten_up += 10
+four_ten_up += 10
+six_ten_down -= 10
+four_ten_down -= 10
 report(six_up[lo])
 report(six_up[mid])
 report(six_up[hi])
@@ -64,6 +72,18 @@ report(six_down[hi])
 report(four_down[lo])
 report(four_down[mid])
 report(four_down[hi])
+report(six_ten_up[lo])
+report(six_ten_up[mid])
+report(six_ten_up[hi])
+report(four_ten_up[lo])
+report(four_ten_up[mid])
+report(four_ten_up[hi])
+report(six_ten_down[lo])
+report(six_ten_down[mid])
+report(six_ten_down[hi])
+report(four_ten_down[lo])
+report(four_ten_down[mid])
+report(four_ten_down[hi])
 ''', encoding='ascii')
 			tree, _ = analyze_tree(parse_file(source))
 			runner = root / 'runner'
@@ -80,7 +100,8 @@ report(four_down[hi])
 				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True)
 				self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
-					[0, 0, 0, 0xFF, 0, 0, 0x99, 0x99, 0x99, 0xFF, 0x99, 0x99])
+					[0, 0, 0, 0xFF, 0, 0, 0x99, 0x99, 0x99, 0xFF, 0x99, 0x99,
+						0, 0x35, 0x12, 0xFF, 0, 0, 0x90, 0x99, 0x11, 0xFF, 0, 0])
 
 	def test_bcd24_comparisons_require_matching_bcd24_operands(self):
 		tree, _ = analyze_tree(parse('''
