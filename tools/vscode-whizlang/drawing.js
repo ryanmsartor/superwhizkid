@@ -128,7 +128,7 @@ button.selected { border-color: var(--vscode-focusBorder); }
 .cell.selected { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
 #tools { display: flex; gap: 6px; margin: 12px 0; }
 .v1 { background: #a8c9a0; color: #172b19; } .v2 { background: #507e59; color: white; } .v3 { background: #1c304b; color: white; }
-</style></head><body><h2 id="title">Drawing</h2><div>Scroll to select a value. Left-drag to draw; right-drag to erase.</div>
+</style></head><body><h2 id="title">Drawing</h2><div>Scroll to select a value. Left-drag to draw; right-drag to erase; Ctrl+drag to select.</div>
 <div id="palette"></div><div id="tools"><button id="pencil">Pencil</button><button id="select">Select</button><button id="copy">Copy</button><button id="paste">Paste</button></div><div id="status" aria-live="polite"></div><div id="grid"></div>
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi(), grid = document.getElementById('grid'), palette = document.getElementById('palette');
@@ -192,6 +192,9 @@ grid.addEventListener('pointerdown', event => {
  if (!data || (event.button !== 0 && event.button !== 2)) return; event.preventDefault();
  const cell = document.elementFromPoint(event.clientX, event.clientY); if (!cell || !cell.classList.contains('cell')) return;
  const row = Number(cell.dataset.row), column = Number(cell.dataset.column);
+ if (event.button === 0 && (event.ctrlKey || event.metaKey || tool === 'select')) {
+  grid.setPointerCapture(event.pointerId); selecting = { row, column }; selectTo(event); return;
+ }
  if (event.button === 0 && tool === 'paste' && pasteRows) {
   const cells = []; pasteRows.forEach((line, y) => [...line].forEach((char, x) => {
    if (row + y >= data.rows.length || column + x >= data.rows[0].length) return;
@@ -201,7 +204,6 @@ grid.addEventListener('pointerdown', event => {
   vscode.postMessage({ type: 'stroke', version: data.version, cells }); setTool('pencil'); return;
  }
  grid.setPointerCapture(event.pointerId);
- if (event.button === 0 && tool === 'select') { selecting = { row, column }; selectTo(event); return; }
  stroke = { value: event.button === 2 ? '.' : String(selected), version: data.version, cells: new Map() }; paint(event);
 });
 grid.addEventListener('pointermove', event => { if (selecting) selectTo(event); else if (stroke) paint(event); });

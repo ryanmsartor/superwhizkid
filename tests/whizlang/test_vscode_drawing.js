@@ -40,22 +40,26 @@ const window = { addEventListener: (type, handler) => { windowListeners[type] = 
 const script = panel.webview.html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
 vm.runInNewContext(script, { document: dom, window, acquireVsCodeApi: () => ({ postMessage: message => webMessages.push(message) }) });
 function message(data) { windowListeners.message({ data }); }
-function point(row, column, type, button = 0) {
+function point(row, column, type, button = 0, ctrlKey = false) {
     hovered = elements.grid.children[row * 8 + column];
-    elements.grid.listeners[type]({ type, button, clientX: 0, clientY: 0, pointerId: 1, preventDefault() {} });
+    elements.grid.listeners[type]({ type, button, ctrlKey, clientX: 0, clientY: 0, pointerId: 1, preventDefault() {} });
 }
 (async () => {
     assert.strictEqual(webMessages.shift().type, 'ready');
     await receive({ type: 'ready' });
     message(hostMessages.pop());
-    elements.select.onclick();
-    point(0, 0, 'pointerdown'); point(1, 1, 'pointermove'); point(1, 1, 'pointerup');
-    elements.copy.onclick();
+    point(0, 0, 'pointerdown', 0, true); point(1, 1, 'pointermove'); point(1, 1, 'pointerup');
+    assert.strictEqual(webMessages.length, 0);
+    let prevented = false;
+    windowListeners.keydown({ key: 'c', ctrlKey: true, preventDefault() { prevented = true; } });
+    assert(prevented);
     const copied = webMessages.pop();
     assert.strictEqual(copied.text, '12\n3.');
     await receive(copied);
     assert.strictEqual(clipboard, '12\n3.');
-    elements.paste.onclick();
+    prevented = false;
+    windowListeners.keydown({ key: 'v', ctrlKey: true, preventDefault() { prevented = true; } });
+    assert(prevented);
     await receive(webMessages.pop());
     message(hostMessages.pop());
     point(7, 7, 'pointerdown');
@@ -66,6 +70,8 @@ function point(row, column, type, button = 0) {
     await receive(clipped);
     assert.strictEqual(writtenEdit.edits.length, 1);
     assert.strictEqual(writtenEdit.edits[0].value, '1');
+    point(3, 3, 'pointerdown'); point(3, 3, 'pointerup');
+    assert.strictEqual(webMessages.pop().type, 'stroke');
     message({ type: 'graphic', name: 'glyph', glyph: true, rows: Array(8).fill('........'), version: 2 });
     message({ type: 'pasteData', text: '2#\n0.' });
     point(0, 0, 'pointerdown');

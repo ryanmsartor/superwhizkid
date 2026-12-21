@@ -49,7 +49,7 @@ To draw a visual tile, sprite, bitmap, or glyph, place the cursor in its declara
 **WhizLang: Draw Graphics**, or select **WL Draw** in the status bar. The button appears when
 the cursor is inside a complete visual graphics declaration. In the drawing panel, scroll over the grid or use the palette to select
 a value; left-click or drag to draw, and right-click or drag to erase with a dot. Each stroke edits
-the source and can be undone. Choose **Select** and drag a rectangle, then use **Copy** or Ctrl+C.
+the source and can be undone. Choose **Select** and drag a rectangle, or Ctrl+drag with the pencil, then use **Copy** or Ctrl+C.
 Choose **Paste** or Ctrl+V and click the destination; pixels beyond the grid edge are clipped.
 The clipboard holds text rows, so selections can be pasted between drawing panels. When pasting
 into a glyph, nonzero pixels become 1; glyph `#` pixels become 3 in other graphics. Glyphs use

@@ -6,6 +6,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 import controller
+import default_font
 import graphics
 import lcd_control
 import time
@@ -196,6 +197,8 @@ f8 flags = [
     opponent_moving_down = 0
     opponent_has_moved = 0
 ]
+
+b8 title_screen_active = true
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -445,6 +448,22 @@ func move_ball():
     fi
 endfunc
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Title Screen
+
+const str copyright = "COPYRIGHT RY 2026"
+
+func show_title_screen():
+    draw_bitmap(TITLE, 40, 40)
+    display_text(copyright, (SCREEN_WIDTH - copyright[len] - 8), SCREEN_HEIGHT - 16)
+
+    read_controller()
+    if is_start_pressed():
+        title_screen_active = 0
+    fi
+    wait_n_irqs(2)
+endfunc
+
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Setup
@@ -464,6 +483,7 @@ func init_compositor():
 endfunc
 
 func init():
+    clear_scrollable_area()
     init_window_area()
     init_compositor()
     draw_paddles_and_ball()
@@ -474,6 +494,10 @@ endfunc
 ; Main Game Loop
 
 func void main():
+
+    while title_screen_active:
+        show_title_screen()
+    endwhile
 
     init()
 
