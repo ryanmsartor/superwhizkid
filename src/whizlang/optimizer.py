@@ -167,4 +167,39 @@ def optimize(tree):
 			result.append(node)
 		return result
 	tree['body'] = prune_block(tree['body'])
+	# Fold only unsigned byte expressions whose intermediate values fit without
+	# wrapping. Leave signed, fixed-point, and overflow cases to code generation.
+	def byte_constant(node, active=frozenset()):
+		if not isinstance(node, dict): return None
+		kind = node.get('kind')
+		if kind == 'literal' and node.get('type') in ('integer', 'hex_integer', 'binary_integer'):
+			value = node.get('value')
+			return value if isinstance(value, int) and 0 <= value <= 255 else None
+		if kind == 'name' and node.get('inferred_type') == 'u8':
+			symbol = node.get('symbol')
+			decl = declarations.get(symbol, {})
+			if symbol in active or not decl.get('constant'): return None
+			return byte_constant(decl.get('value'), active | {symbol})
+		if kind != 'binary' or node.get('inferred_type') != 'u8': return None
+		left, right = byte_constant(node.get('left'), active), byte_constant(node.get('right'), active)
+		if left is None or right is None: return None
+		op = node.get('operator')
+		if op == '+': result = left + right
+		elif op == '-': result = left - right
+		elif op == '*': result = left * right
+		elif op == '/' and right: result = left // right
+		elif op == '%' and right: result = left % right
+		else: return None
+		return result if 0 <= result <= 255 else None
+
+	def fold(value):
+		if isinstance(value, list): return [fold(item) for item in value]
+		if not isinstance(value, dict): return value
+		if value.get('kind') == 'binary':
+			result = byte_constant(value)
+			if result is not None:
+				return {'kind': 'literal', 'type': 'integer', 'value': result,
+					'inferred_type': 'u8', 'location': value.get('location', {})}
+		return {key: fold(child) for key, child in value.items()}
+	tree = fold(tree)
 	return tree

@@ -20,6 +20,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class OptimizerTests(unittest.TestCase):
+	def test_fold_unsigned_byte_constants_without_wrapping(self):
+		from src.whizlang.optimizer import optimize
+		source = ('const u8 height = 150\nu8 y = (height / 2) - 8\n'
+			'u8 wraps = height + 150\nasm(\n lda y\n lda wraps\n)\n')
+		optimized = optimize(self.analyzed(source))
+		values = {node['name']: node['value'] for node in optimized['body'] if node.get('kind') == 'declaration'}
+		self.assertEqual((values['y']['kind'], values['y']['value']), ('literal', 67))
+		self.assertEqual(values['wraps']['kind'], 'binary')
+
 	def analyzed(self, source):
 		return analyze_tree(parse(source))[0]
 
