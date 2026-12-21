@@ -954,7 +954,7 @@ class Generator:
 			f'\tlda #${int(not is_and):02X}', done + ':')
 
 	def condition_branch(self, value, true_label, false_label):
-		# Branch from a named bitfield directly, without first materializing the
+		# Branch from a bitfield directly, without first materializing the
 		# bit and then comparing it. Preserve the condition's A and C/N/Z state.
 		bit, invert = value, False
 		if value.get('kind') == 'binary' and value.get('operator') in ('==', '!=', '<>'):
@@ -962,11 +962,20 @@ class Generator:
 			if right.get('kind') == 'literal' and right.get('value') in (0, 1):
 				bit = left
 				invert = (right['value'] == 0) == (value['operator'] == '==')
+		base = bit.get('base', {})
+		indexed = base.get('kind') == 'index' and base.get('base', {}).get('inferred_type') == 'arr'
+		named = base.get('kind') == 'name' and not self.symbols[base['symbol']].get('constant')
 		if (self.optimize_assembly_output and bit.get('kind') == 'index'
-			and bit.get('inferred_type') == 'b1' and bit['base'].get('kind') == 'name'
-			and not self.symbols[bit['base']['symbol']].get('constant')):
+			and bit.get('inferred_type') == 'b1' and (named or indexed)):
+			if indexed:
+				self.index_pointer(base)
+				self.save_index_pointer()
 			self.bit_mask(bit)
-			self.emit(f'\tand ${self.bit_address(bit):04X}')
+			if indexed:
+				self.emit('\ttax')
+				self.restore_index_pointer()
+				self.emit('\ttxa', '\tldy #$00')
+			self.emit(f'\tand (${self.scratch:02X}),y' if indexed else f'\tand ${self.bit_address(bit):04X}')
 			zero = self.label('bit_branch_zero')
 			self.emit(f'\tbeq {zero}', f'\tlda #${int(not invert):02X}', '\tsec',
 				f'\tjmp {false_label if invert else true_label}', zero + ':',

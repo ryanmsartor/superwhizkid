@@ -28,6 +28,13 @@ class CodegenTests(unittest.TestCase):
 			config = root / 'link.cfg'
 			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
 			for source, expected in [
+				('arr f8 fields = [$01, $80, $00]\nu8 element = 1\nu8 bit = 7\nu8 out = 0\n'
+				 'if fields[element][bit]:\n out += 1\nendif\n'
+				 'if fields[0][0] == 1:\n out += 2\nendif\n'
+				 'if fields[2][3] == 0:\n out += 4\nendif\n'
+				 'if fields[element][bit] != 1:\n out += 8\nendif\n'
+				 'bit = 8\nif fields[element][bit]:\n out += 16\nendif\n'
+				 'asm(\n lda out\n sta $00B\n jsr $F009\n)', 'wait counter=7\n'),
 				('f8 flags = [first=1 second=0]\nu8 out = 0\n'
 				 'if flags[first]:\n out += 1\nendif\n'
 				 'if flags[second] == 0:\n out += 2\nendif\n'
