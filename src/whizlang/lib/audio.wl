@@ -338,3 +338,32 @@ endfunc
 func void set_envelope_shape(f8 env_shape):
     current_envelope = env_shape
 endfunc
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Complex sound playback
+
+func play_complex_sound(f8 mixer_state, 
+                        f8 env_shape,
+                        u16 env_ramp_ms,
+                        u16 period_a,
+                        u16 period_b,
+                        u16 period_c,
+                        u8  period_noise
+                        ):
+    mixer = mixer_state
+    _configure_mixer()
+
+    set_channel_a_env_mode()
+    set_channel_b_env_mode()
+    set_channel_c_env_mode()
+
+    set_channel_a_pitch(period_a)
+    set_channel_b_pitch(period_b)
+    set_channel_c_pitch(period_c)
+    set_noise_period(period_noise)
+
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
+endfunc

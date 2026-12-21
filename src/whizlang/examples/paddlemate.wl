@@ -5,13 +5,14 @@
 ;;                     PaddleMate                        ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+import audio
 import controller
 import default_font
 import graphics
 import lcd_control
-import time
-import text
 import random
+import text
+import time
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Graphics
@@ -269,6 +270,36 @@ endfunc
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; In-game audio
+
+func play_audio_left_collision():
+    play_complex_sound(
+        %00111110,
+        ENV_FALL_LO,
+        250,
+        NOTE_E[3], 0, 0, 0
+    )
+endfunc
+
+func play_audio_right_collision():
+    play_complex_sound(
+        %00111101,
+        ENV_FALL_LO,
+        250,
+        0, NOTE_C[3], 0, 0
+    )
+endfunc
+
+func play_audio_wall_collision():
+    play_complex_sound(
+        %00011011,
+        ENV_FALL_LO,
+        250,
+        0, 0, NOTE_G[2], 4
+    )
+endfunc
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Player and opponent movement
 
 func move_player_up():
@@ -431,10 +462,12 @@ func handle_collision():
     if ball_y <= 16:
         ball_y = 16
         flags[ball_moving_down] = 1
+        play_audio_wall_collision()
     fi
     if ball_y >= SCREEN_HEIGHT - 8:
         ball_y = SCREEN_HEIGHT - 8
         flags[ball_moving_down] = 0
+        play_audio_wall_collision()
     fi
 
     ; Ignore the paddles' blank end rows and the ball's rounded edges.
@@ -453,6 +486,7 @@ func handle_collision():
                 ball_speed_x = get_ball_speed() * 2
                 ball_speed_y = get_ball_speed()
             fi
+            play_audio_left_collision()
         fi
     fi
 
@@ -470,6 +504,7 @@ func handle_collision():
                 ball_speed_x = get_ball_speed() * 2
                 ball_speed_y = get_ball_speed()
             fi
+            play_audio_right_collision()
         fi
     fi
 
@@ -492,7 +527,11 @@ func move_ball():
     if flags[ball_moving_right]:
         ball_x += ball_speed_x
     else:
-        ball_x -= ball_speed_x
+        if ball_x <= ball_speed_x:
+            ball_x = 0
+        else:
+            ball_x -= ball_speed_x
+        fi
     fi
 
     if flags[ball_moving_down]:
@@ -501,6 +540,7 @@ func move_ball():
         ball_y -= ball_speed_y
     fi
 endfunc
+
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Title Screen
