@@ -147,13 +147,14 @@ def inline_single_call_functions(lines, opaque, candidates):
 	return lines, {i for i, marked in enumerate(marks) if marked}
 
 
-def optimize_assembly(lines, opaque=()):
+def optimize_assembly(lines, opaque=(), protected=()):
 	"""Simplify generated register transfers, stack staging and immediate words.
 
 	Inline assembly is opaque; labels, calls, branches, directives and unknown instructions
 	stop the local liveness scan. Stack-inspecting inline assembly disables the pass.
 	"""
 	opaque = set(opaque)
+	protected = set(protected)
 	remove = set()
 	replacements = {}
 	# A generated jump immediately following another generated jump has no
@@ -171,6 +172,14 @@ def optimize_assembly(lines, opaque=()):
 			remove.add(index)
 	if inline_may_observe_stack(lines, opaque):
 		return [line for index, line in enumerate(lines) if index not in remove]
+	# Compiler workspace is preserved across interrupts. A store and immediate
+	# reload there are redundant when the preceding instruction set N/Z from A.
+	for index in range(1, len(lines) - 1):
+		if any(i in opaque or i in remove for i in (index - 1, index, index + 1)): continue
+		previous, store, load = (instruction(lines[i]) for i in (index - 1, index, index + 1))
+		if not previous or previous[0] not in A_FLAGS or not store or store[0] != 'sta' or not load or load[0] != 'lda': continue
+		if store[1] != load[1] or not re.fullmatch(r'\$[0-9a-f]+', store[1]): continue
+		if int(store[1][1:], 16) in protected: remove.add(index + 1)
 	# A jump to the immediately following generated label changes no state.
 	for index in range(len(lines) - 1):
 		if index in opaque or index + 1 in opaque: continue

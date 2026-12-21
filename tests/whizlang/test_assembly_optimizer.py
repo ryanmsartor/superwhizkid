@@ -17,6 +17,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class AssemblyOptimizerTests(unittest.TestCase):
+	def test_protected_scratch_store_reload(self):
+		lines = ['lda #$80', 'sta $00b5', 'lda $00b5', 'bmi wl_target']
+		self.assertEqual(optimize_assembly(lines, protected={0xb5}), [lines[0], lines[1], lines[3]])
+		self.assertEqual(optimize_assembly(lines), lines)
+		self.assertEqual(optimize_assembly(lines, {1}, {0xb5}), lines)
+		self.assertEqual(optimize_assembly(['adc $20', *lines[1:]], protected={0xb5}), ['adc $20', *lines[1:]])
+
 	def test_compare_zero_cannot_branch_on_carry_clear(self):
 		lines = ['cmp #$00', 'bcc wl_false_1', 'beq wl_true_2']
 		self.assertEqual(optimize_assembly(lines), [lines[0], lines[2]])

@@ -2714,7 +2714,9 @@ class Generator:
 			candidates = [(f"wl_fn_{f['symbol']}", self.lines[ranges[f['symbol']][1] - 2][:-1])
 				for f in functions if not f.get('interrupt')]
 			lines, opaque = inline_single_call_functions(self.lines, self.opaque_lines, candidates)
-			lines = optimize_assembly(lines, opaque)
+			protected = {address for entry in self.allocator.entries if entry['category'] == 'internal'
+				for address in range(entry['address'], entry['address'] + entry['size'])}
+			lines = optimize_assembly(lines, opaque, protected)
 		else: lines = self.lines
 		return '\n'.join(lines) + '\n'
 
