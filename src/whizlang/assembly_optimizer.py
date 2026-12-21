@@ -154,6 +154,10 @@ def optimize_assembly(lines, opaque=()):
 	for index in range(1, len(lines)):
 		if index in opaque or index - 1 in opaque: continue
 		first, second = instruction(lines[index - 1]), instruction(lines[index])
+		# CMP #0 always sets carry, regardless of A or decimal mode.
+		if (first == ('cmp', '#$00') and second and second[0] == 'bcc'
+			and re.fullmatch(r'wl_[a-z0-9_]+', second[1])):
+			remove.add(index)
 		if (first and second and first[0] == second[0] == 'jmp'
 			and re.fullmatch(r'wl_[a-z0-9_]+', first[1])
 			and re.fullmatch(r'wl_[a-z0-9_]+', second[1])):

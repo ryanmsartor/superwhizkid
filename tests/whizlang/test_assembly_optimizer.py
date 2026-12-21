@@ -17,6 +17,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class AssemblyOptimizerTests(unittest.TestCase):
+	def test_compare_zero_cannot_branch_on_carry_clear(self):
+		lines = ['cmp #$00', 'bcc wl_false_1', 'beq wl_true_2']
+		self.assertEqual(optimize_assembly(lines), [lines[0], lines[2]])
+		self.assertEqual(optimize_assembly(lines, {0}), lines)
+		self.assertEqual(optimize_assembly(lines, {1}), lines)
+		self.assertEqual(optimize_assembly(['cmp #$01', *lines[1:]]), ['cmp #$01', *lines[1:]])
+		self.assertEqual(optimize_assembly(['cmp #$00', 'bcc external']), ['cmp #$00', 'bcc external'])
+
 	def test_unreachable_generated_jump(self):
 		lines = ['jmp wl_return_1', 'jmp wl_end_2', 'wl_else_3:', 'rts']
 		self.assertEqual(optimize_assembly(lines), [lines[0], *lines[2:]])
