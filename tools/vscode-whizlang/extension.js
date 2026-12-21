@@ -6,6 +6,7 @@ const vscode = require('vscode');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { registerDrawing } = require('./drawing');
 
 // Track nesting and quoted/comment text while the user is partway through a call.
 function callContext(text) {
@@ -37,6 +38,7 @@ function callContext(text) {
 }
 
 function activate(context) {
+    registerDrawing(context);
     const diagnostics = vscode.languages.createDiagnosticCollection('whizlang');
     context.subscriptions.push(diagnostics);
     const pixelStyles = [
@@ -45,7 +47,8 @@ function activate(context) {
         { backgroundColor: '#507e59', color: '#ffffff' },
         { backgroundColor: '#1c304b', color: '#ffffff' }
     ].map(style => style && vscode.window.createTextEditorDecorationType(style));
-    context.subscriptions.push(...pixelStyles.filter(Boolean));
+    const invalidPixelStyle = vscode.window.createTextEditorDecorationType({ color: '#ff3030', fontWeight: 'bold' });
+    context.subscriptions.push(...pixelStyles.filter(Boolean), invalidPixelStyle);
 
     function decorateGraphics(editor) {
         if (!editor || editor.document.languageId !== 'whizlang') return;
@@ -54,6 +57,7 @@ function activate(context) {
         const masked = text.replace(/;\([\s\S]*?\)|;[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,
             match => match.replace(/[^\n]/g, ' '));
         const ranges = pixelStyles.map(() => []);
+        const invalidRanges = [];
         const declaration = /\b(glyph|g64|tile|t128|sprite|bitmap|bmp)\s+[a-z_][a-z_0-9]*(?:\s*@\s*[^=\n]+)?\s*=\s*\[/gi;
         let match;
         while ((match = declaration.exec(masked))) {
@@ -70,6 +74,33 @@ function activate(context) {
             const rows = /(?<![\w.$%#])[.0123#]{8,}(?![\w.#])/g;
             let row;
             const glyph = /^(glyph|g64)$/i.test(match[1]);
+            const bitmap = /^(bitmap|bmp)$/i.test(match[1]);
+            const dimensions = bitmap && /^\s*(\d+)\s*,?\s+(\d+)\s*,?/.exec(content);
+            const width = bitmap ? dimensions && Number(dimensions[1]) : /^sprite$/i.test(match[1]) ? 16 : 8;
+            const height = bitmap ? dimensions && Number(dimensions[2]) : /^sprite$/i.test(match[1]) ? 16 : 8;
+            const prefix = dimensions ? dimensions[0].length : 0;
+            const allowed = glyph ? /^[01.#]+$/ : /^[0123.]+$/;
+            const candidates = [];
+            for (const line of content.slice(prefix).matchAll(/[^\r\n]+/g)) {
+                const trimmed = line[0].trim();
+                const value = trimmed.length === width + 1 && trimmed.endsWith(',') ? trimmed.slice(0, -1) : trimmed;
+                if (value.length >= width - 1 && value.length <= width + 1 && !/\s/.test(value))
+                    candidates.push({ value, offset: start + prefix + line.index + line[0].indexOf(trimmed) });
+            }
+            const valid = candidates.filter(candidate => candidate.value.length === width && allowed.test(candidate.value)).length;
+            const packedGlyph = glyph && candidates.length === 8 && candidates.every(candidate => {
+                const value = candidate.value;
+                return (/^\d+$/.test(value) && Number(value) <= 255) ||
+                    (/^%[01]+$/.test(value) && parseInt(value.slice(1), 2) <= 255) ||
+                    (/^\$[0-9a-f]+$/i.test(value) && parseInt(value.slice(1), 16) <= 255);
+            });
+            if (width >= 8 && width <= 248 && width % 8 === 0 && height >= 1 && height <= 255 &&
+                candidates.length === height && !packedGlyph && (valid || (height === 1 && [...candidates[0].value].filter(char => allowed.test(char)).length >= width - 1))) {
+                for (const candidate of candidates) for (let i = 0; i < candidate.value.length; i++) {
+                    if (!allowed.test(candidate.value[i])) invalidRanges.push(new vscode.Range(
+                        editor.document.positionAt(candidate.offset + i), editor.document.positionAt(candidate.offset + i + 1)));
+                }
+            }
             while ((row = rows.exec(content))) {
                 for (let i = 0; i < row[0].length; i++) {
                     const char = row[0][i];
@@ -81,6 +112,7 @@ function activate(context) {
             declaration.lastIndex = end;
         }
         pixelStyles.forEach((style, i) => { if (style) editor.setDecorations(style, ranges[i]); });
+        editor.setDecorations(invalidPixelStyle, invalidRanges);
     }
     const graphicsButton = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
     graphicsButton.command = 'whizlang.toggleGraphicsFont';

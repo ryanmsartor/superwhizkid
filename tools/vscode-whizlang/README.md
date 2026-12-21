@@ -4,7 +4,8 @@ This local extension highlights WhizLang source and common 6502 instructions in 
 It also reports compiler errors and warnings, suggests language and project symbols, and shows
 function parameter hints.
 Visual rows in tile, sprite, bitmap and glyph definitions are shaded by pixel value. Packed-byte
-representations retain ordinary numeric highlighting.
+representations retain ordinary numeric highlighting. Recognizable visual rows with an invalid pixel
+are marked in bright red; compiler diagnostics report its row, column, and source location.
 From the repository root, run `python3 tools/install-whizlang-vscode.py` to install or refresh the
 extension with its matching compiler, then run **Developer: Reload Window** in VS Code. A release
 bundle provides the same installer as `install-vscode.py` at its root. Pass `--extensions-dir PATH`
@@ -36,6 +37,11 @@ Palette, to toggle a roughly square character grid for WhizLang files. It uses D
 Liberation Mono if installed and adjusts font size, line height and letter spacing. The toggle uses
 workspace language settings when editing in a workspace, otherwise user language settings; toggling
 off restores the previous settings unless they have since been changed manually.
+
+To draw a visual tile, sprite, bitmap, or glyph, place the cursor in its declaration and run
+**WhizLang: Draw Graphics**. In the drawing panel, scroll over the grid or use the palette to select
+a value; left-click or drag to draw, and right-click or drag to erase with a dot. Each stroke edits
+the source and can be undone. Glyphs use only 0 and 1. Packed-byte graphics are not supported.
 
 Keep the grammar's keywords aligned with `src/whizlang/lexer.py`.
 

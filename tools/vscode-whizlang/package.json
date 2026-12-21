@@ -16,6 +16,10 @@
       {
         "command": "whizlang.toggleGraphicsFont",
         "title": "WhizLang: Toggle Square Graphics Font"
+      },
+      {
+        "command": "whizlang.drawGraphics",
+        "title": "WhizLang: Draw Graphics"
       }
     ],
     "languages": [

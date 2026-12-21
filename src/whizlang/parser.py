@@ -6,6 +6,7 @@
 
 import argparse
 import json
+import re
 from functools import wraps
 from pathlib import Path
 
@@ -37,6 +38,7 @@ def located(method):
 
 class Parser:
 	def __init__(self, source):
+		self.source = source
 		self.tokens = Lexer(source, raise_errors=True).lex()
 		self.pos = 0
 		self.current_function = None
@@ -276,6 +278,49 @@ class Parser:
 			self.newlines()
 		return {'kind': 'list', 'items': items, 'location': {'line': token.line, 'column': token.column}}
 
+	def check_visual_characters(self, width, height, glyph=False):
+		"""Locate invalid pixels in recognizable, one-row-per-line visual data."""
+		start = self.token.offset
+		end = self.pos
+		while self.tokens[end].kind != TokenType.EOF and self.tokens[end].text != ']':
+			end += 1
+		# A glyph can contain eight packed bytes that resemble visual rows.
+		# Preserve that valid interpretation before diagnosing pixel characters.
+		if glyph:
+			items = [token for token in self.tokens[self.pos:end]
+				if token.kind != TokenType.NEWLINE and token.text != ',']
+			if len(items) == 8 and all(token.kind in (TokenType.INTEGER, TokenType.HEX_INTEGER,
+				TokenType.BINARY_INTEGER, TokenType.TILE_ROW, TokenType.GLYPH_ROW) and
+				(isinstance(token.value, int) and 0 <= token.value <= 255 or
+				 token.text.isdigit() and int(token.text) <= 255) for token in items): return
+		end = self.tokens[end].offset
+		text = self.source[start:end]
+		# Blank comments without shifting offsets, including multi-line comments.
+		text = re.sub(r';\([\s\S]*?\)|;[^\r\n]*',
+			lambda match: re.sub(r'[^\r\n]', ' ', match.group()), text)
+		allowed = '01.#' if glyph else '0123.'
+		candidates = []
+		offset = 0
+		for line in text.splitlines(keepends=True):
+			stripped = line.strip()
+			if len(stripped) == width + 1 and stripped.endswith(','): stripped = stripped[:-1]
+			if width - 1 <= len(stripped) <= width + 1 and not any(c.isspace() for c in stripped):
+				leading = len(line) - len(line.lstrip())
+				candidates.append((stripped, start + offset + leading))
+			offset += len(line)
+		# Require a complete set of rows and strong evidence of visual pixels;
+		# packed bytes can otherwise look like an invalid glyph row.
+		if len(candidates) != height: return
+		valid = sum(len(row) == width and all(c in allowed for c in row) for row, _ in candidates)
+		if not valid and not (height == 1 and sum(c in allowed for c in candidates[0][0]) >= width - 1): return
+		for row_number, (row, row_offset) in enumerate(candidates, 1):
+			for column, char in enumerate(row, 1):
+				if char not in allowed:
+					absolute = row_offset + column - 1
+					line = self.source.count('\n', 0, absolute) + 1
+					source_column = absolute - self.source.rfind('\n', 0, absolute)
+					raise ParseError(f'invalid graphics character {char!r} at row {row_number}, column {column} at line {line}, column {source_column}')
+
 	def bitmap_literal(self):
 		self.expect('[')
 		self.newlines()
@@ -291,6 +336,7 @@ class Parser:
 		width, height = dimensions
 		if width < 8 or width > 248 or width % 8 or not 1 <= height <= 255:
 			self.error('bitmap width must be 8–248 and a multiple of 8; height must be 1–255')
+		self.check_visual_characters(width, height)
 		items = []
 		while not self.accept(']'):
 			if self.token.kind == TokenType.EOF: self.error("expected ']'")
@@ -315,6 +361,7 @@ class Parser:
 	def sprite_literal(self):
 		self.expect('[')
 		self.newlines()
+		self.check_visual_characters(16, 16)
 		items = []
 		while not self.accept(']'):
 			if self.token.kind == TokenType.EOF: self.error("expected ']'")
@@ -336,6 +383,7 @@ class Parser:
 	def tile_literal(self):
 		self.expect('[')
 		self.newlines()
+		self.check_visual_characters(8, 8)
 		packed = self.packed_graphic('tile')
 		if packed:
 			values = self.graphic_bytes(16, 'tile')
@@ -358,6 +406,7 @@ class Parser:
 	def glyph_literal(self):
 		self.expect('[')
 		self.newlines()
+		self.check_visual_characters(8, 8, glyph=True)
 		packed = self.packed_graphic('glyph')
 		if packed:
 			values = self.graphic_bytes(8, 'glyph')
