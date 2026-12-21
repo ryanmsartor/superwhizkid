@@ -201,6 +201,23 @@ def optimize_assembly(lines, opaque=(), protected=()):
 		parsed = instruction(lines[index])
 		if parsed and parsed[0] == 'jmp' and re.fullmatch(r'wl_[a-z0-9_]+', parsed[1]) and lines[index + 1].strip().lower() == parsed[1] + ':':
 			remove.add(index)
+	# An immediate load following stores of the same A value repeats its N/Z
+	# flags as well. Keep all stores and stop at opaque or non-store lines.
+	for index in range(len(lines)):
+		if index in opaque or index in remove or index in replacements: continue
+		first = instruction(lines[index])
+		if not first or first[0] != 'lda' or not re.fullmatch(r'#\$[0-9a-f]{1,2}', first[1]): continue
+		cursor = index + 1
+		while cursor < len(lines):
+			store_start = cursor
+			while cursor < len(lines) and cursor not in opaque and cursor not in remove and cursor not in replacements:
+				parsed = instruction(lines[cursor])
+				if not parsed or parsed[0] != 'sta' or not parsed[1]: break
+				cursor += 1
+			if cursor == store_start or cursor >= len(lines) or cursor in opaque or cursor in remove or cursor in replacements: break
+			if instruction(lines[cursor]) != first: break
+			remove.add(cursor)
+			cursor += 1
 	# Stage runs of literal arguments directly, retaining the original reverse
 	# store order and final A/X/N/Z state. All operand evaluations are immediate.
 	def immediate(item):

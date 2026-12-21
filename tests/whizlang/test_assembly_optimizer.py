@@ -17,6 +17,46 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class AssemblyOptimizerTests(unittest.TestCase):
+	def test_repeated_immediate_load_after_stores(self):
+		lines = ['lda #$80', 'sta $20', 'sta $21', 'lda #$80', 'sta $22', 'lda #$80', 'bmi target']
+		self.assertEqual(optimize_assembly(lines), [lines[i] for i in (0, 1, 2, 4, 6)])
+		for boundary in (0, 1, 2, 3):
+			with self.subTest(opaque=boundary):
+				self.assertEqual(optimize_assembly(lines[:4], {boundary}), lines[:4])
+		for middle in ('label:', 'adc #$00', 'lda $20', '.byte $00'):
+			candidate = ['lda #$80', 'sta $20', middle, 'lda #$80']
+			self.assertEqual(optimize_assembly(candidate), candidate)
+		for candidate in (['lda #$00', 'sta $20', 'lda #$01'],
+			['lda $20', 'sta $21', 'lda $20'], ['lda #$00', 'sta $20', 'lda #$00', 'tsx']):
+			self.assertEqual(optimize_assembly(candidate, {3} if candidate[-1] == 'tsx' else ()), candidate)
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_repeated_immediate_load_preserves_cpu_state(self):
+		lines = ['.setcpu "6502"', '.segment "CODE"']
+		for value in (0, 1, 128, 255):
+			lines += ['sec', 'sed', 'ldx #$35', 'ldy #$62', f'lda #${value:02X}',
+				'sta $20', f'lda #${value:02X}', 'sta $21', 'php',
+				'sta $00B', 'jsr $F009', 'txa', 'sta $00B', 'jsr $F009',
+				'tya', 'sta $00B', 'jsr $F009', 'lda $20', 'sta $00B', 'jsr $F009',
+				'lda $21', 'sta $00B', 'jsr $F009', 'pla', 'and #$CB', 'sta $00B', 'jsr $F009', 'cld']
+		lines.append('rts')
+		optimized = optimize_assembly(lines)
+		self.assertEqual(len(lines) - len(optimized), 4)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			outputs = []
+			for assembly in (lines, optimized):
+				(root / 'program.s').write_text('\n'.join(assembly) + '\n')
+				subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+				result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+				outputs.append(result.stdout)
+			self.assertEqual(outputs[0], outputs[1])
+
 	def test_protected_scratch_store_reload(self):
 		lines = ['lda #$80', 'sta $00b5', 'lda $00b5', 'bmi wl_target']
 		self.assertEqual(optimize_assembly(lines, protected={0xb5}), [lines[0], lines[1], lines[3]])

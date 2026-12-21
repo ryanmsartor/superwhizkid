@@ -21,6 +21,8 @@ native  160x150
 
 ## WhizLang ideas to revisit
 
+- Explore an explicit opt-in for optimizing inline assembly. Define which transformations and
+  timing or layout changes the author accepts, while keeping inline assembly opaque by default.
 - Investigate reserving selector `$00` as an all-zero tile in graphics banks. Consider F027's
   default background behavior, F018's transparent selector, and the ROM and RAM cost of reserving
   a slot; VRAM maps would still need initialization.
