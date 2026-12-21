@@ -61,7 +61,7 @@
     },
     {
       "name": "keyword.control.whizlang",
-      "match": "(?i)\\b(?:const|done|elif|else|endf|endfor|endfunc|endif|endwhile|f|for|func|if|import|in|irq|nmi|local|return|scratch|t|temp|while|zeropage|zp|fi)\\b"
+      "match": "(?i)\\b(?:and|not|or|const|done|elif|else|endf|endfor|endfunc|endif|endwhile|f|for|func|if|import|in|irq|nmi|local|return|scratch|t|temp|while|zeropage|zp|fi)\\b"
     },
     {
       "name": "constant.language.boolean.whizlang",

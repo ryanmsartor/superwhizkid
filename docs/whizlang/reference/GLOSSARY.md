@@ -47,6 +47,7 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md).
 | `\n` | Escape sequence | Represents a newline character in a character or string literal. | [Escape Sequences](../WHIZLANG.md#escape-sequences) |
 | `\t` | Escape sequence | Represents a horizontal tab in a character or string literal. | [Escape Sequences](../WHIZLANG.md#escape-sequences) |
 | `_` | Identifier and numeric separator | `_` may begin or occur within an identifier and may separate digits in a numeric literal. | [Underscore use](../WHIZLANG.md#underscore-use) |
+| `and` | Logical operator alias | Alternative for `&&`. | [Conditional Statements](../WHIZLANG.md#conditional-statements) |
 | `arr` | Compound type | Length-prefixed, fixed-storage sequence of elements with the same type. | [Compound Types](../WHIZLANG.md#compound-types), [arr Type](TYPES.md#arr-type) |
 | `array` | Type alias | Alternative for `arr`. | [Compound Types](../WHIZLANG.md#compound-types) |
 | `asm(...)` | Assembly block | Preserves the complete assembly block as one `ASM_BLOCK` lexer token for later compiler/assembler processing. | [Assembly](../WHIZLANG.md#assembly) |
@@ -86,6 +87,8 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md).
 | `local` | Keyword alias | Alternative spelling for `temp`; declares a temporary variable. | [Temporary Variables](../WHIZLANG.md#temporary-variables) |
 | `mid` | Contextual index | Access the middle `u8` byte of a `bcd24`. | [bcd24 byte accessors](../WHIZLANG.md#bcd24-byte-accessors) |
 | `nmi` | Interrupt modifier | Marks the optional link-byte NMI callback function. | [Interrupt handlers](../WHIZLANG.md#interrupt-handlers) |
+| `not` | Logical operator alias | Alternative for `!`. | [Conditional Statements](../WHIZLANG.md#conditional-statements) |
+| `or` | Logical operator alias | Alternative for `\|\|`. | [Conditional Statements](../WHIZLANG.md#conditional-statements) |
 | `p0`, `p1` | Contextual indexes | Access the shared selector graphics bank’s plane-0 or plane-1 base address; `plane_zero` and `plane_one` are aliases. | [Selector graphics bank](TYPES.md#selector-graphics-bank) |
 | `p16` | Primitive type | 8:8-bit fixed-point number. | [Primitive Types](../WHIZLANG.md#primitive-types) |
 | `p8` | Primitive type | Unsigned 4:4-bit fixed-point number. | [Primitive Types](../WHIZLANG.md#primitive-types) |

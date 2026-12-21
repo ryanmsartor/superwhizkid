@@ -508,6 +508,8 @@ Complex conditions can be created using the logical operators `&&` (and), `||` (
 
 Unary `!` inverts a `b8` or `b1` value and returns the same type. Zero becomes `1`, and any nonzero value becomes `0`, so the result is always canonical. Whitespace after `!` is optional; for example, `flags[active] = !flags[active]` flips a bitfield member.
 
+The keywords `and`, `or`, and `not` are aliases for `&&`, `||`, and `!`, respectively. They have the same precedence, types, and short-circuit behavior as their symbolic forms.
+
 EXAMPLE:
 
 ```whizlang

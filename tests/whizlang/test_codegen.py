@@ -28,6 +28,10 @@ class CodegenTests(unittest.TestCase):
 			config = root / 'link.cfg'
 			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
 			for source, expected in [
+				('b8 value = false\nf8 flags = [first=1]\nflags[first] = not flags[first]\n'
+				 'if not value and (flags[first] or true):\n value = true\nendif\n'
+				 'asm(\n lda value\n sta $00B\n jsr $F009\n lda flags\n sta $00B\n jsr $F009\n)',
+				 'wait counter=1\nwait counter=0\n'),
 				('b8 value = false\nf8 flags = [first=1 second=0]\n'
 				 'flags[first] = ! flags[first]\nflags[second] = !flags[second]\n'
 				 'value = !value\nasm(\n lda value\n sta $00B\n jsr $F009\n lda flags\n sta $00B\n jsr $F009\n)',

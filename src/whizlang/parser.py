@@ -418,9 +418,9 @@ class Parser:
 			self.newlines()
 		token = self.token
 		grouped = False
-		if token.text in ('-', '+', '@', '!'):
+		if token.text.lower() in ('-', '+', '@', '!', 'not'):
 			self.pos += 1
-			left = {'kind': 'unary', 'operator': token.text, 'operand': self.expression(6, multiline)}
+			left = {'kind': 'unary', 'operator': '!' if token.text.lower() == 'not' else token.text, 'operand': self.expression(6, multiline)}
 		elif token.kind in (TokenType.INTEGER, TokenType.HEX_INTEGER, TokenType.BINARY_INTEGER, TokenType.BCD_INTEGER, TokenType.FIXED_POINT, TokenType.STRING, TokenType.CHARACTER) or token.text.lower() in ('true', 'false'):
 			self.pos += 1
 			left = {'kind': 'literal', 'type': token.kind.value.lower(), 'value': token.value}
@@ -486,8 +486,8 @@ class Parser:
 						self.expect(',')
 						self.newlines()
 				left = {'kind': 'call', 'callee': left, 'arguments': args, 'location': left.get('location', {'line': token.line, 'column': token.column})}
-			elif self.token.text in PRECEDENCE and PRECEDENCE[self.token.text] >= minimum:
-				op = self.token.text
+			elif {'and': '&&', 'or': '||'}.get(self.token.text.lower(), self.token.text) in PRECEDENCE and PRECEDENCE[{'and': '&&', 'or': '||'}.get(self.token.text.lower(), self.token.text)] >= minimum:
+				op = {'and': '&&', 'or': '||'}.get(self.token.text.lower(), self.token.text)
 				self.pos += 1
 				left = {'kind': 'binary', 'operator': op, 'left': left, 'right': self.expression(PRECEDENCE[op] + 1, multiline)}
 			else:

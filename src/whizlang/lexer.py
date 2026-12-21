@@ -63,6 +63,7 @@ class Token:
 
 
 KEYWORDS = frozenset({
+	"and", "not", "or",
 	"asm",
 	"arr",
 	"array",
