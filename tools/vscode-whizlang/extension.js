@@ -39,6 +39,40 @@ function callContext(text) {
 function activate(context) {
     const diagnostics = vscode.languages.createDiagnosticCollection('whizlang');
     context.subscriptions.push(diagnostics);
+    const graphicsButton = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90);
+    graphicsButton.command = 'whizlang.toggleGraphicsFont';
+    graphicsButton.text = '$(symbol-color) WL Grid';
+    graphicsButton.tooltip = 'Toggle square character spacing for WhizLang graphics';
+    context.subscriptions.push(graphicsButton);
+    const graphicsKey = 'whizlang.graphicsFont.previous';
+    const graphicsSettings = { fontFamily: "'DejaVu Sans Mono', 'Liberation Mono', monospace", fontSize: 14, lineHeight: 14, letterSpacing: 6, fontLigatures: false };
+    async function toggleGraphicsFont() {
+        const editor = vscode.window.activeTextEditor;
+        const scope = { languageId: 'whizlang', uri: editor && editor.document.uri };
+        const config = vscode.workspace.getConfiguration('editor', scope);
+        const workspace = !!(editor && vscode.workspace.getWorkspaceFolder(editor.document.uri));
+        const state = workspace ? context.workspaceState : context.globalState;
+        const target = workspace ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+        const saved = state.get(graphicsKey);
+        if (!saved) {
+            const original = {};
+            for (const key of Object.keys(graphicsSettings)) {
+                const details = config.inspect(key);
+                const value = workspace ? details.workspaceLanguageValue : details.globalLanguageValue;
+                original[key] = value === undefined ? null : value;
+            }
+            await state.update(graphicsKey, original);
+            for (const [key, value] of Object.entries(graphicsSettings)) await config.update(key, value, target, true);
+        } else {
+            for (const [key, value] of Object.entries(saved)) {
+                const details = config.inspect(key);
+                const current = workspace ? details.workspaceLanguageValue : details.globalLanguageValue;
+                if (current === graphicsSettings[key]) await config.update(key, value === null ? undefined : value, target, true);
+            }
+            await state.update(graphicsKey, undefined);
+        }
+    }
+    context.subscriptions.push(vscode.commands.registerCommand('whizlang.toggleGraphicsFont', toggleGraphicsFont));
     let timer;
     let child;
     let generation = 0;
@@ -134,6 +168,8 @@ function activate(context) {
         clearTimeout(timer);
         if (child) { child.kill(); child = undefined; }
         const editor = vscode.window.activeTextEditor;
+        if (editor && editor.document.languageId === 'whizlang') graphicsButton.show();
+        else graphicsButton.hide();
         if (!editor || editor.document.languageId !== 'whizlang' || editor.document.uri.scheme !== 'file') {
             diagnostics.clear();
             return;

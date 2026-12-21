@@ -29,6 +29,12 @@ tolerant token index so they can work while a call or declaration is incomplete.
 not perform overload type selection; hints show all matching overloads. Missing or invalid imports
 can limit suggestions, and diagnostics remain the authority on whether the program compiles.
 
+Use **WL Grid** in the status bar, or **WhizLang: Toggle Square Graphics Font** in the Command
+Palette, to toggle a roughly square character grid for WhizLang files. It uses DejaVu Sans Mono or
+Liberation Mono if installed and adjusts font size, line height and letter spacing. The toggle uses
+workspace language settings when editing in a workspace, otherwise user language settings; toggling
+off restores the previous settings unless they have since been changed manually.
+
 Keep the grammar's keywords aligned with `src/whizlang/lexer.py`.
 
 Copyright (c) 2026 Ry. SPDX-License-Identifier: GPL-2.0-or-later.

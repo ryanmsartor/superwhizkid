@@ -12,6 +12,12 @@
     "Programming Languages"
   ],
   "contributes": {
+    "commands": [
+      {
+        "command": "whizlang.toggleGraphicsFont",
+        "title": "WhizLang: Toggle Square Graphics Font"
+      }
+    ],
     "languages": [
       {
         "id": "whizlang",
