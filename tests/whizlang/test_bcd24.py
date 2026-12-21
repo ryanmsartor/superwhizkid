@@ -31,6 +31,57 @@ class Bcd24Tests(unittest.TestCase):
 		self.assertIn('sta $', assembly)
 		analyze_tree(parse('func bcd24 get():\n return 1\nendfunc\n'))
 
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_optimized_bcd_unit_updates_wrap_both_widths(self):
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			source = root / 'main.wl'
+			source.write_text('''
+func void report(u8 value):
+ asm(
+  lda value
+  sta $00B
+  jsr $F009
+ )
+endfunc
+bcd24 six_up = 999999
+bcd24 four_up = 9999FF
+bcd24 six_down = 0
+bcd24 four_down = 0000FF
+six_up += 1
+four_up += 1
+six_down -= 1
+four_down -= 1
+report(six_up[lo])
+report(six_up[mid])
+report(six_up[hi])
+report(four_up[lo])
+report(four_up[mid])
+report(four_up[hi])
+report(six_down[lo])
+report(six_down[mid])
+report(six_down[hi])
+report(four_down[lo])
+report(four_down[mid])
+report(four_down[hi])
+''', encoding='ascii')
+			tree, _ = analyze_tree(parse_file(source))
+			runner = root / 'runner'
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			config = root / 'link.cfg'
+			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n', encoding='ascii')
+			for optimize in (True, False):
+				assembly, obj, rom = root / 'program.s', root / 'program.o', root / 'program.bin'
+				assembly.write_text(generate(tree, optimize_assembly_output=optimize), encoding='ascii')
+				subprocess.run(['ca65', str(assembly), '-o', str(obj)], check=True)
+				subprocess.run(['ld65', '-C', str(config), str(obj), '-o', str(rom)], check=True)
+				result = subprocess.run([str(runner), str(rom), '0'], capture_output=True, text=True)
+				self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+				self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
+					[0, 0, 0, 0xFF, 0, 0, 0x99, 0x99, 0x99, 0xFF, 0x99, 0x99])
+
 	def test_bcd24_comparisons_require_matching_bcd24_operands(self):
 		tree, _ = analyze_tree(parse('''
 bcd24 a = 1234FF
