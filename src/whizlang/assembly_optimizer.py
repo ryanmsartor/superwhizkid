@@ -172,6 +172,20 @@ def optimize_assembly(lines, opaque=(), protected=()):
 			remove.add(index)
 	if inline_may_observe_stack(lines, opaque):
 		return [line for index, line in enumerate(lines) if index not in remove]
+	# A constant condition with its taken target immediately after the
+	# generated false-path jump can fall through. Preserve CMP's carry and
+	# the N/Z state already established by LDA.
+	for index in range(len(lines) - 4):
+		if any(i in opaque or i in remove or i in replacements for i in range(index, index + 5)): continue
+		load, compare, branch, jump = (instruction(lines[i]) for i in range(index, index + 4))
+		if not load or load[0] != 'lda' or not re.fullmatch(r'#\$[0-9a-f]{1,2}', load[1]): continue
+		if compare != ('cmp', '#$00') or not branch or branch[0] not in ('beq', 'bne'): continue
+		if not re.fullmatch(r'wl_[a-z0-9_]+', branch[1]): continue
+		if not jump or jump[0] != 'jmp' or not re.fullmatch(r'wl_[a-z0-9_]+', jump[1]): continue
+		if lines[index + 4].strip().lower() != branch[1] + ':': continue
+		if bool(int(load[1][2:], 16)) != (branch[0] == 'bne'): continue
+		replacements[index + 1] = ['\tsec']
+		remove.update((index + 2, index + 3))
 	# Compiler workspace is preserved across interrupts. A store and immediate
 	# reload there are redundant when the preceding instruction set N/Z from A.
 	for index in range(1, len(lines) - 1):
