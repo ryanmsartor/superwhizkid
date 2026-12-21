@@ -506,6 +506,8 @@ Comparison expressions may use the following operators:
 
 Complex conditions can be created using the logical operators `&&` (and), `||` (or), and parentheses `()` to group expressions. These operators evaluate left to right and short-circuit: `&&` skips its right operand when the left is zero, and `||` skips its right operand when the left is nonzero. They return `0` or `1`; either byte of a 16-bit operand makes it nonzero.
 
+Unary `!` inverts a `b8` or `b1` value and returns the same type. Zero becomes `1`, and any nonzero value becomes `0`, so the result is always canonical. Whitespace after `!` is optional; for example, `flags[active] = !flags[active]` flips a bitfield member.
+
 EXAMPLE:
 
 ```whizlang

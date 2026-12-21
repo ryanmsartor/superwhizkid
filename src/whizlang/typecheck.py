@@ -223,6 +223,9 @@ class TypeChecker:
 			if kind == 'unary' and node.get('operator') in ('+', '-'):
 				value = integer_constant(node['operand'], active)
 				return None if value is None else -value if node['operator'] == '-' else value
+			if kind == 'unary' and node.get('operator') == '!':
+				value = integer_constant(node['operand'], active)
+				return None if value is None else int(value == 0)
 			if kind == 'binary' and node.get('operator') in ('+', '-', '*', '/', '%'):
 				left, right = integer_constant(node['left'], active), integer_constant(node['right'], active)
 				if left is None or right is None: return None
@@ -451,7 +454,7 @@ class TypeChecker:
 				result = ('u16', None)
 			elif node['operator'] == '!':
 				if operand[0] not in ('b1', 'b8'): self.fail(node, 'logical not requires a boolean value')
-				result = ('b8', None)
+				result = operand
 			elif operand[0] in ('bcd24', 'bcd_literal'):
 				if node['operator'] == '-': self.fail(node, 'bcd24 is unsigned; negative values are invalid')
 				result = operand

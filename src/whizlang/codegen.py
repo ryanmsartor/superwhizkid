@@ -1899,6 +1899,8 @@ class Generator:
 			if kind == 'unary' and value['operator'] in ('+', '-'):
 				result = evaluate(value['operand'])
 				return -result if value['operator'] == '-' else result
+			if kind == 'unary' and value['operator'] == '!':
+				return int(evaluate(value['operand']) == 0)
 			if kind == 'binary' and value['operator'] in ('+', '-', '*', '/', '%'):
 				left, right = evaluate(value['left']), evaluate(value['right'])
 				op = value['operator']

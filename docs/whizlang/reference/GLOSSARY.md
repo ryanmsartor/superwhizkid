@@ -11,6 +11,7 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md).
 | `%` | Arithmetic operator and literal prefix | Computes a remainder, or prefixes a binary literal such as `%00000000`. | [f8 Type](TYPES.md#f8-type) |
 | `%=` | Assignment shortcut operator | Modulo assignment. | [Assignment Shortcut Operators](../WHIZLANG.md#assignment-shortcut-operators) |
 | `&&` | Logical operator | Combines conditions with logical AND. | [Conditional Statements](../WHIZLANG.md#conditional-statements), [if Statement](../WHIZLANG.md#if-statement) |
+| `!` | Logical operator | Inverts a `b1` or `b8` value. | [Conditional Statements](../WHIZLANG.md#conditional-statements) |
 | `'...'` | Character literal syntax | Delimits a character literal, as in `'A'`; `c8` and `str` literals use the F012 selector encoding. | [F012-selector character encoding](../WHIZLANG.md#f012-selector-character-encoding), [Assignment Statements](../WHIZLANG.md#assignment-statements) |
 | `()` | Grouping syntax | Groups subexpressions to control evaluation order. | [Conditional Statements](../WHIZLANG.md#conditional-statements), [if Statement](../WHIZLANG.md#if-statement) |
 | `*` | Arithmetic operator | Multiplies values. | [Arithmetic Operators](../WHIZLANG.md#arithmetic-operators) |

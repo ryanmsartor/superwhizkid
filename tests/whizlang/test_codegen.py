@@ -28,6 +28,16 @@ class CodegenTests(unittest.TestCase):
 			config = root / 'link.cfg'
 			config.write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
 			for source, expected in [
+				('b8 value = false\nf8 flags = [first=1 second=0]\n'
+				 'flags[first] = ! flags[first]\nflags[second] = !flags[second]\n'
+				 'value = !value\nasm(\n lda value\n sta $00B\n jsr $F009\n lda flags\n sta $00B\n jsr $F009\n)',
+				 'wait counter=1\nwait counter=2\n'),
+				('b8 value = false\nasm(\n lda #$80\n sta value\n)\n'
+				 'value = !value\nasm(\n lda value\n sta $00B\n jsr $F009\n)', 'wait counter=0\n'),
+				('const b8 inverted = !false\nasm(\n lda #inverted\n sta $00B\n jsr $F009\n)', 'wait counter=1\n'),
+				('func b8 answer():\n return false\nendfunc\n'
+				 'b8 result = !!answer()\nif !answer():\n result = !result\nendif\n'
+				 'asm(\n lda result\n sta $00B\n jsr $F009\n)', 'wait counter=1\n'),
 				('display_text("Hello", 8, 3)', 'call x=8 y=3 length=5 data=215F6C6C6F\n'),
 				("display_text('A', 16, 7)", 'call x=16 y=7 length=1 data=3A\n'),
 				('display_text("", 0, 0)', ''),
