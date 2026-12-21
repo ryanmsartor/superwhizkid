@@ -622,3 +622,86 @@ func play_complex_sound(f8 mixer_state,
     set_envelope_shape(env_shape)
     trigger_envelope()
 endfunc
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Musical intervals and chords
+
+func u16 get_major_third(u16 period):
+    return (period / 5 ) * 4
+endfunc
+
+func u16 get_minor_third(u16 period):
+    return (period / 4) * 3
+endfunc
+
+func u16 get_perfect_fifth(u16 period):
+    return (period / 4) * 2
+endfunc
+
+
+func play_major_chord(u16 root_note,
+                      f8 env_shape,
+                      u16 env_ramp_ms):
+    mixer = %00111000
+    _configure_mixer()
+
+    set_channel_c_pitch(root_note)
+    set_channel_b_pitch(get_major_third(root_note))
+    set_channel_a_pitch(get_perfect_fifth(root_note))
+
+    set_channel_c_env_mode()
+    set_channel_b_env_mode()
+    set_channel_a_env_mode()
+
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
+endfunc
+
+func play_major_chord(u16 root_note,
+                       u8 volume):
+    mixer = %00111000
+    _configure_mixer()
+
+    set_channel_c_pitch(root_note)
+    set_channel_b_pitch(get_major_third(root_note))
+    set_channel_a_pitch(get_perfect_fifth(root_note))
+
+    set_channel_c_volume(volume)
+    set_channel_b_volume(volume)
+    set_channel_a_volume(volume)
+endfunc
+
+func play_minor_chord(u16 root_note,
+                      f8 env_shape,
+                      u16 env_ramp_ms):
+    mixer = %00111000
+    _configure_mixer()
+
+    set_channel_c_pitch(root_note)
+    set_channel_b_pitch(get_minor_third(root_note))
+    set_channel_a_pitch(get_perfect_fifth(root_note))
+
+    set_channel_c_env_mode()
+    set_channel_b_env_mode()
+    set_channel_a_env_mode()
+
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
+endfunc
+
+func play_minor_chord(u16 root_note,
+                      u8 volume):
+    mixer = %00111000
+    _configure_mixer()
+
+    set_channel_c_pitch(root_note)
+    set_channel_b_pitch(get_minor_third(root_note))
+    set_channel_a_pitch(get_perfect_fifth(root_note))
+
+    set_channel_c_volume(volume)
+    set_channel_b_volume(volume)
+    set_channel_a_volume(volume)
+endfunc

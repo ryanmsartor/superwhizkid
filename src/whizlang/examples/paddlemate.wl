@@ -273,11 +273,11 @@ endfunc
 ; In-game audio
 
 func play_audio_left_collision():
-    play_only_note_left(NOTE_E[3], ENV_FALL_LO, 250)
+    play_only_note_left(NOTE_E[3], ENV_FALL_LO, 300)
 endfunc
 
 func play_audio_right_collision():
-    play_only_note_right(NOTE_C[3], ENV_FALL_LO, 250)
+    play_only_note_right(NOTE_C[3], ENV_FALL_LO, 300)
 endfunc
 
 func play_audio_wall_collision():
@@ -287,6 +287,14 @@ func play_audio_wall_collision():
         250,
         0, 0, NOTE_G[2], 4
     )
+endfunc
+
+func play_audio_player_score():
+    play_major_chord(NOTE_G[3], ENV_FALL_LO, 1200)
+endfunc
+
+func play_audio_opponent_score():
+    play_minor_chord(NOTE_F[3], ENV_FALL_LO, 1200)
 endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -502,11 +510,13 @@ func handle_collision():
     if ball_x <= 0:
         flags[ball_moving_right] = 1
         opponent_score += 1
+        play_audio_opponent_score()
         respawn_ball()
     fi
     if ball_x >= SCREEN_WIDTH -8:
         flags[ball_moving_right] = 0
         player_score += 1
+        play_audio_player_score()
         respawn_ball()
     fi
 
@@ -536,12 +546,56 @@ endfunc
 ; Title Screen
 
 const str copyright = "COPYRIGHT RY 2026"
+u8 title_music_wait = 0
+u8 title_music_counter = 0
+
+arr u16 title_music_channel_a = [
+    NOTE_C[4], NOTE_C[4], NOTE_E[4], NOTE_C[4],
+    NOTE_C[4], NOTE_C[4], NOTE_E[4], NOTE_C[4],
+    NOTE_F[4], NOTE_F[4], NOTE_E[4], NOTE_C[4],
+    NOTE_B[4], NOTE_B[4], NOTE_C[5], NOTE_C[5]
+]
+
+arr u16 title_music_channel_b = [
+    NOTE_G[4], NOTE_G[4], NOTE_B[4], NOTE_E[4],
+    NOTE_G[4], NOTE_G[4], NOTE_B[4], NOTE_E[4],
+    NOTE_A[4], NOTE_A[4], NOTE_G[4], NOTE_G[4],
+    NOTE_F_SHARP[4], NOTE_F_SHARP[4], NOTE_F[4], NOTE_F[4]
+
+]
+
+arr u16 title_music_channel_c = [
+    NOTE_F[2], NOTE_E[2], NOTE_E[3], NOTE_G[3],
+    NOTE_F[2], NOTE_E[2], NOTE_E[3], NOTE_G[3],
+    NOTE_F[3], NOTE_F[3], NOTE_C[3], NOTE_C[3],
+    NOTE_B[2], NOTE_B[2], NOTE_A_SHARP[2], NOTE_A_SHARP[2]
+]
+
+func run_title_music():
+
+    if title_music_wait % 16 == 0:
+        play_note_left(title_music_channel_a[title_music_counter], ENV_FALL_LO, 1300)
+        play_note_right(title_music_channel_b[title_music_counter], ENV_FALL_LO, 1300)
+        play_note_center(title_music_channel_c[title_music_counter], 15)
+        title_music_counter += 1
+    fi
+
+    if title_music_counter >= 16:
+        title_music_counter = 0
+    fi
+
+    title_music_wait += 1
+
+endfunc
+
+
 
 func show_title_screen():
     t u8 blink_counter = 0
     t b8 blink_visible = 1
 
     while title_screen_active:
+        run_title_music()
         draw_bitmap(TITLE, 40, 20)
         display_text(copyright, 8, SCREEN_HEIGHT - 16)
 
