@@ -954,6 +954,24 @@ class Generator:
 			f'\tlda #${int(not is_and):02X}', done + ':')
 
 	def condition_branch(self, value, true_label, false_label):
+		# Branch from a named bitfield directly, without first materializing the
+		# bit and then comparing it. Preserve the condition's A and C/N/Z state.
+		bit, invert = value, False
+		if value.get('kind') == 'binary' and value.get('operator') in ('==', '!=', '<>'):
+			left, right = value['left'], value['right']
+			if right.get('kind') == 'literal' and right.get('value') in (0, 1):
+				bit = left
+				invert = (right['value'] == 0) == (value['operator'] == '==')
+		if (self.optimize_assembly_output and bit.get('kind') == 'index'
+			and bit.get('inferred_type') == 'b1' and bit['base'].get('kind') == 'name'
+			and not self.symbols[bit['base']['symbol']].get('constant')):
+			self.bit_mask(bit)
+			self.emit(f'\tand ${self.bit_address(bit):04X}')
+			zero = self.label('bit_branch_zero')
+			self.emit(f'\tbeq {zero}', f'\tlda #${int(not invert):02X}', '\tsec',
+				f'\tjmp {false_label if invert else true_label}', zero + ':',
+				f'\tlda #${int(invert):02X}', '\tsec', f'\tjmp {true_label if invert else false_label}')
+			return
 		if self.optimize_assembly_output and value.get('kind') == 'binary' and value.get('operator') in ('==', '!=', '<>', '<', '<=', '>', '>='):
 			self.comparison(value, (true_label, false_label))
 		else:
