@@ -273,11 +273,11 @@ endfunc
 ; In-game audio
 
 func play_audio_left_collision():
-    play_note_left(NOTE_E[3], ENV_FALL_LO, 250)
+    play_only_note_left(NOTE_E[3], ENV_FALL_LO, 250)
 endfunc
 
 func play_audio_right_collision():
-    play_note_right(NOTE_C[3], ENV_FALL_LO, 250)
+    play_only_note_right(NOTE_C[3], ENV_FALL_LO, 250)
 endfunc
 
 func play_audio_wall_collision():

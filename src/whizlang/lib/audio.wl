@@ -340,16 +340,16 @@ func void set_envelope_shape(f8 env_shape):
 endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-; Simple sound playback with envelope
+; Exclusive simple sound playback
 
-; The play_* functions play a note with a configured
+; The play_only_* functions play a note with a configured
 ; envelope, overriding any other mixer settings, meaning
 ; they can only be used one at a time. Really intended for
 ; simple sound effects.
 
-func play_note_left(u16 period, 
-                     f8 env_shape, 
-                    u16 env_ramp_ms):
+func play_only_note_left(u16 period, 
+                          f8 env_shape, 
+                         u16 env_ramp_ms):
     mixer = %00111110
     _configure_mixer()
     set_channel_a_pitch(period)
@@ -358,9 +358,18 @@ func play_note_left(u16 period,
     trigger_envelope()
 endfunc
 
-func play_note_right(u16 period, 
-                      f8 env_shape, 
-                      u16 env_ramp_ms):
+func play_only_note_left(u16 period, 
+                          u8 volume):
+    mixer = %00111110
+    _configure_mixer()
+    set_channel_a_pitch(period)
+    set_channel_a_volume(volume)
+endfunc
+
+
+func play_only_note_right(u16 period, 
+                           f8 env_shape, 
+                          u16 env_ramp_ms):
     mixer = %00111101
     _configure_mixer()
     set_channel_a_pitch(period)
@@ -369,9 +378,18 @@ func play_note_right(u16 period,
     trigger_envelope()
 endfunc
 
-func play_note_center(u16 period, 
-                      f8 env_shape, 
-                      u16 env_ramp_ms):
+func play_only_note_right(u16 period, 
+                           u8 volume):
+    mixer = %00111101
+    _configure_mixer()
+    set_channel_a_pitch(period)
+    set_channel_a_volume(volume)
+endfunc
+
+
+func play_only_note_center(u16 period, 
+                            f8 env_shape, 
+                           u16 env_ramp_ms):
     mixer = %00111011
     _configure_mixer()
     set_channel_a_pitch(period)
@@ -380,9 +398,18 @@ func play_note_center(u16 period,
     trigger_envelope()
 endfunc
 
-func play_noise_left(u8 noise_period, 
-                     f8 env_shape, 
-                    u16 env_ramp_ms):
+func play_only_note_center(u16 period, 
+                            u8 volume):
+    mixer = %00111011
+    _configure_mixer()
+    set_channel_a_pitch(period)
+    set_channel_a_volume(volume)
+endfunc
+
+
+func play_only_noise_left(u8 noise_period, 
+                          f8 env_shape, 
+                         u16 env_ramp_ms):
     mixer = %00110111
     _configure_mixer()
     set_noise_period(noise_period)
@@ -391,9 +418,17 @@ func play_noise_left(u8 noise_period,
     trigger_envelope()
 endfunc
 
-func play_noise_right(u8 noise_period, 
-                      f8 env_shape, 
-                      u16 env_ramp_ms):
+func play_only_noise_left(u8 noise_period, 
+                          u8 volume):
+    mixer = %00110111
+    _configure_mixer()
+    set_noise_period(noise_period)
+    set_channel_a_volume(volume)
+endfunc
+
+func play_only_noise_right(u8 noise_period, 
+                           f8 env_shape, 
+                          u16 env_ramp_ms):
     mixer = %00101111
     _configure_mixer()
     set_noise_period(noise_period)
@@ -402,9 +437,17 @@ func play_noise_right(u8 noise_period,
     trigger_envelope()
 endfunc
 
-func play_noise_center(u8 noise_period, 
-                       f8 env_shape, 
-                       u16 env_ramp_ms):
+func play_only_noise_right(u8 noise_period, 
+                           u8 volume):
+    mixer = %00101111
+    _configure_mixer()
+    set_noise_period(noise_period)
+    set_channel_a_volume(volume)
+endfunc
+
+func play_only_noise_center(u8 noise_period, 
+                            f8 env_shape, 
+                           u16 env_ramp_ms):
     mixer = %00011111
     _configure_mixer()
     set_noise_period(noise_period)
@@ -413,56 +456,143 @@ func play_noise_center(u8 noise_period,
     trigger_envelope()
 endfunc
 
+func play_only_noise_center(u8 noise_period, 
+                            u8 volume):
+    mixer = %00011111
+    _configure_mixer()
+    set_noise_period(noise_period)
+    set_channel_a_volume(volume)
+endfunc
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Mixable simple sound playback
+
 ; The following functions start a sustained note or noise,
 ; without turning off any other mixer channels, meaning
 ; they can be layered on top of each other.
 
-func play_sustained_note_left(u16 period, 
-                              u8 volume):
+func play_note_left(u16 period,
+                    f8 env_shape,
+                    u16 env_ramp_ms):
+    mixer[tone_a] = 0
+    _configure_mixer()
+    set_channel_a_pitch(period)
+    set_channel_a_env_mode()
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
+endfunc
+
+func play_note_left(u16 period, 
+                     u8 volume):
     mixer[tone_a] = 0
     _configure_mixer()
     set_channel_a_pitch(period)
     set_channel_a_volume(volume)
 endfunc
 
-func play_sustained_note_right(u16 period, 
-                               u8 volume):
+
+func play_note_right(u16 period,
+                     f8 env_shape,
+                     u16 env_ramp_ms):
     mixer[tone_b] = 0
     _configure_mixer()
-    set_channel_a_pitch(period)
-    set_channel_a_volume(volume)
+    set_channel_b_pitch(period)
+    set_channel_b_env_mode()
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
 endfunc
 
-func play_sustained_note_center(u16 period, 
-                                u8 volume):
+func play_note_right(u16 period, 
+                      u8 volume):
+    mixer[tone_b] = 0
+    _configure_mixer()
+    set_channel_b_pitch(period)
+    set_channel_b_volume(volume)
+endfunc
+
+
+func play_note_center(u16 period,
+                      f8 env_shape,
+                      u16 env_ramp_ms):
     mixer[tone_c] = 0
     _configure_mixer()
-    set_channel_a_pitch(period)
-    set_channel_a_volume(volume)
+    set_channel_c_pitch(period)
+    set_channel_c_env_mode()
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
 endfunc
 
-func play_sustained_noise_left(u8 noise_period, 
-                               u8 volume):
+func play_note_center(u16 period, 
+                       u8 volume):
+    mixer[tone_c] = 0
+    _configure_mixer()
+    set_channel_c_pitch(period)
+    set_channel_c_volume(volume)
+endfunc
+
+func play_noise_left(u8 noise_period,
+                     f8 env_shape,
+                     u16 env_ramp_ms):
+    mixer[noise_a] = 0
+    _configure_mixer()
+    set_noise_period(noise_period)
+    set_channel_a_env_mode()
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
+endfunc
+
+func play_noise_left(u8 noise_period, 
+                     u8 volume):
     mixer[noise_a] = 0
     _configure_mixer()
     set_noise_period(noise_period)
     set_channel_a_volume(volume)
 endfunc
 
-func play_sustained_noise_right(u8 noise_period, 
-                                u8 volume):
+func play_noise_right(u8 noise_period,
+                      f8 env_shape,
+                      u16 env_ramp_ms):
     mixer[noise_b] = 0
     _configure_mixer()
     set_noise_period(noise_period)
-    set_channel_a_volume(volume)
+    set_channel_b_env_mode()
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
 endfunc
 
-func play_sustained_noise_center(u8 noise_period, 
-                                 u8 volume):
+func play_noise_right(u8 noise_period, 
+                      u8 volume):
+    mixer[noise_b] = 0
+    _configure_mixer()
+    set_noise_period(noise_period)
+    set_channel_b_volume(volume)
+endfunc
+
+
+func play_noise_center(u8 noise_period,
+                       f8 env_shape,
+                       u16 env_ramp_ms):
     mixer[noise_c] = 0
     _configure_mixer()
     set_noise_period(noise_period)
-    set_channel_a_volume(volume)
+    set_channel_c_env_mode()
+    set_envelope_ramp_ms(env_ramp_ms)
+    set_envelope_shape(env_shape)
+    trigger_envelope()
+endfunc
+
+func play_noise_center(u8 noise_period, 
+                       u8 volume):
+    mixer[noise_c] = 0
+    _configure_mixer()
+    set_noise_period(noise_period)
+    set_channel_c_volume(volume)
 endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
