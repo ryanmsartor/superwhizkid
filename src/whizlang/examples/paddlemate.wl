@@ -553,7 +553,7 @@ arr u16 title_music_channel_a = [
     NOTE_C[4], NOTE_C[4], NOTE_E[4], NOTE_C[4],
     NOTE_C[4], NOTE_C[4], NOTE_E[4], NOTE_C[4],
     NOTE_F[4], NOTE_F[4], NOTE_E[4], NOTE_C[4],
-    NOTE_B[4], NOTE_B[4], NOTE_C[5], NOTE_C[5]
+    NOTE_B[4], NOTE_D_SHARP[4], NOTE_A_SHARP[5], NOTE_C[5]
 ]
 
 arr u16 title_music_channel_b = [

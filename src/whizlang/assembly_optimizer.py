@@ -171,6 +171,25 @@ def optimize_assembly(lines, opaque=(), protected=()):
 		filtered, filtered_marks = [], []
 		index = 0
 		while index < len(result):
+			if index + 10 < len(result) and not any(marked[index:index + 11]):
+				ops = [instruction(line) for line in result[index:index + 11]]
+				if (ops[0] and ops[0][0] == 'lsr' and ops[1] and ops[1][0] == 'ror'
+					and ops[2] == ops[0] and ops[3] == ops[1]
+					and ops[4] == ('ldx', ops[0][1]) and ops[5] == ('lda', ops[1][1])
+					and ops[6] == ('stx', ops[0][1]) and ops[7] == ('asl', ops[1][1])
+					and ops[8] == ('rol', ops[0][1]) and ops[9] == ('ldx', ops[0][1])
+					and ops[10] == ('lda', ops[1][1])
+					and re.fullmatch(r'\$[0-9a-f]+', ops[0][1])
+					and re.fullmatch(r'\$[0-9a-f]+', ops[1][1])):
+					high = int(ops[0][1][1:], 16)
+					low = int(ops[1][1][1:], 16)
+					if (high in protected and low in protected and high <= 0xff and low <= 0xff):
+						filtered.extend((f'\tlsr {ops[0][1]}', f'\tror {ops[1][1]}',
+							f'\tlda {ops[1][1]}', '\tand #$FE', f'\tsta {ops[1][1]}',
+							'\tclc', f'\tldx {ops[0][1]}', f'\tlda {ops[1][1]}'))
+						filtered_marks.extend((False,) * 8)
+						index += 11
+						continue
 			previous = instruction(result[index])
 			if (index + 1 < len(result) and not marked[index] and not marked[index + 1]
 				and previous and previous[0] in A_FLAGS

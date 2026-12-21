@@ -151,6 +151,18 @@ class AssemblyOptimizerTests(unittest.TestCase):
 		):
 			self.assertEqual(optimize_assembly(candidate), candidate)
 
+	def test_reduce_protected_u16_divide_then_scale_shifts(self):
+		lines = ['lsr $AA', 'ror $A9', 'lsr $AA', 'ror $A9',
+			'ldx $AA', 'lda $A9', 'stx $AA', 'asl $A9', 'rol $AA', 'ldx $AA', 'lda $A9']
+		optimized = optimize_assembly(lines, protected={0xA9, 0xAA})
+		self.assertEqual(optimized, ['\tlsr $aa', '\tror $a9', '\tlda $a9', '\tand #$FE',
+			'\tsta $a9', '\tclc', '\tldx $aa', '\tlda $a9'])
+		self.assertEqual(optimize_assembly(lines), lines)
+		for value in range(0x10000):
+			original = (value >> 2) * 2
+			rewritten = (value >> 1) & 0xfffe
+			self.assertEqual(rewritten, original)
+
 	def test_repeated_immediate_load_after_inline_stores(self):
 		inline = ['lda #$80', 'sta $20', 'sta $21', 'lda #$80', 'sta $22', 'lda #$80']
 		opaque = set(range(len(inline)))
