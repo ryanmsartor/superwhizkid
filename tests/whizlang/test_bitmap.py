@@ -19,6 +19,60 @@ DATA = [16, 3, 0x55, 0x80, 0xff, 0x55, 0, 0, 0x33, 0, 0xff, 0x33, 0x80, 0]
 
 
 class BitmapTests(unittest.TestCase):
+	def test_early_constant_bitmap_headers_require_a_single_safe_call(self):
+		function = ('func u16 plane_size(bitmap image):\n'
+			' t u16 bytes = image[width][u16] / 8\n'
+			' bytes *= image[height][u16]\n return bytes\nendfunc\n')
+		literal = '[16, 3, 0123012301230123 1.......2....... 3333333300000000]'
+		for declaration, calls, extra, expected in (
+			('const bitmap picture = ' + literal, 'u16 value = plane_size(picture)', '', 2),
+			('bitmap picture = ' + literal, 'u16 value = plane_size(picture)', '', 0),
+			('const bitmap picture = ' + literal, 'u16 value = plane_size(picture)\nu16 other = plane_size(picture)', '', 0),
+			('const bitmap picture = ' + literal, 'u16 value = plane_size(picture)', 'func irq tick():\nendfunc\n', 0),
+			('const bitmap picture = ' + literal, 'u16 value = plane_size(picture)', 'asm(\n jsr $6000\n)\n', 0)):
+			with self.subTest(declaration=declaration, calls=calls, extra=extra):
+				source = function + declaration + '\n' + calls + '\n' + extra + 'asm(\n lda value\n)\n'
+				tree, _ = analyze(source)
+				generator = Generator(tree)
+				generator.generate()
+				self.assertEqual(len(generator.early_bitmap_headers), expected)
+				generator = Generator(tree)
+				generator.generate(optimize_assembly_output=False)
+				self.assertEqual(generator.early_bitmap_headers, {})
+		wrapper = (function + 'func u16 forward(bitmap image):\n return plane_size(image)\nendfunc\n'
+			'const bitmap picture = ' + literal + '\nu16 value = forward(picture)\nasm(\n lda value\n)\n')
+		tree, _ = analyze(wrapper)
+		generator = Generator(tree)
+		generator.generate()
+		self.assertEqual(generator.early_bitmap_headers, {})
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_early_constant_bitmap_headers_execute_equivalently(self):
+		source = ('func u16 plane_size(bitmap image):\n'
+			' t u16 bytes = image[width][u16] / 8\n'
+			' bytes *= image[height][u16]\n return bytes\nendfunc\n'
+			'const bitmap picture = [16, 3, 0123012301230123 1.......2....... 3333333300000000]\n'
+			'u16 value = plane_size(picture)\n'
+			'asm(\n lda value\n sta $00B\n jsr $F009\n lda value+1\n sta $00B\n jsr $F009\n)\n')
+		tree, _ = analyze(source)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			outputs = []
+			for enabled in (False, True):
+				generator = Generator(tree)
+				assembly = generator.generate(optimize_assembly_output=enabled)
+				self.assertEqual(len(generator.early_bitmap_headers), 2 if enabled else 0)
+				(root / 'program.s').write_text(assembly)
+				subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+				result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+				outputs.append(result.stdout)
+			self.assertEqual(outputs, ['wait counter=6\nwait counter=0\n'] * 2)
+
 	def test_constant_bitmap_conversions(self):
 		source = ('const bmp picture = [8 1 $55 $AA]\n'
 			'const u16 width_value = picture[width][u16]\n'

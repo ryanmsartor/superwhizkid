@@ -14,7 +14,7 @@ try:
 	from .parser import parse_file
 	from .semantic import SemanticError, canonical
 	from .typecheck import analyze_tree, bcd_literal_bytes
-	from .optimizer import optimize
+	from .optimizer import optimize, unknown_assembly
 	from .assembly_optimizer import inline_single_call_functions, optimize_assembly, INLINE_OPS
 	from .font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
 	from .graphics_bank import GraphicsBank
@@ -25,7 +25,7 @@ except ImportError:
 	from parser import parse_file
 	from semantic import SemanticError, canonical
 	from typecheck import analyze_tree, bcd_literal_bytes
-	from optimizer import optimize
+	from optimizer import optimize, unknown_assembly
 	from assembly_optimizer import inline_single_call_functions, optimize_assembly, INLINE_OPS
 	from font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
 	from graphics_bank import GraphicsBank
@@ -219,6 +219,7 @@ class Generator:
 			self.arithmetic = allocator.place(scratch, 13, 'internal')['address']
 		self.lines = []
 		self.opaque_lines = set()
+		self.early_bitmap_headers = {}
 		self.data = []
 		self.graphics_bank = GraphicsBank()
 		self.graphics_bank_selectors = {}
@@ -756,7 +757,9 @@ class Generator:
 			elif node['base'].get('inferred_type') == 'f8': self.load_bit(node)
 			else:
 				self.index_pointer(node)
-				self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y')
+				known = self.early_bitmap_headers.get(id(node)) if byte == 0 else None
+				self.emit(f'\tldy #${byte:02X}',
+					f'\tlda #${known:02X}' if known is not None else f'\tlda (${self.scratch:02X}),y')
 		elif kind == 'binary':
 			if node.get('inferred_type') == 'bcd24':
 				self.bcd_load_registers(node)
@@ -2675,10 +2678,56 @@ class Generator:
 						if physical in workspace: writes.add(physical)
 		return sorted(writes)
 
+	def infer_early_bitmap_headers(self, functions):
+		"""Find safe header reads in the first two straight-line statements.
+
+		Only a single direct call with a literal constant bitmap is considered.
+		Unknown assembly and custom interrupts make parameter storage observable.
+		"""
+		if any(function.get('interrupt') for function in functions): return {}
+		def walk(value):
+			if isinstance(value, dict):
+				yield value
+				for child in value.values(): yield from walk(child)
+			elif isinstance(value, list):
+				for child in value: yield from walk(child)
+		nodes = list(walk(self.tree))
+		blocks = [node for node in nodes if node.get('kind') == 'asm']
+		if any(unknown_assembly(block['body']) or re.search(r'\bwl_fn_', block['body'], re.I) for block in blocks): return {}
+		calls = [node for node in nodes if node.get('kind') == 'call']
+		callee_nodes = {id(call['callee']) for call in calls}
+		function_symbols = {function['symbol'] for function in functions}
+		exposed = {node.get('symbol') for node in nodes if node.get('kind') == 'name'
+			and node.get('symbol') in function_symbols and id(node) not in callee_nodes}
+		result = {}
+		for function in functions:
+			if function['symbol'] in exposed: continue
+			name = re.compile(r'(?<![\w$])' + re.escape(function['name']) + r'(?!\w)', re.I)
+			if any(name.search(line.split(';', 1)[0]) for block in blocks for line in block['body'].splitlines()): continue
+			sites = [call for call in calls if call['callee'].get('symbol') == function['symbol']]
+			if len(sites) != 1: continue
+			body = function['body']
+			if len(body) < 2 or body[0].get('kind') != 'declaration' or body[1].get('kind') != 'assignment': continue
+			if body[1].get('target', {}).get('kind') != 'name' or body[1]['target'].get('symbol') != body[0].get('symbol'): continue
+			values = (body[0].get('value'), body[1].get('value'))
+			if any(node.get('kind') in ('call', 'asm', 'update') for value in values for node in walk(value)): continue
+			for parameter, argument in zip(function['parameters'], sites[0]['arguments']):
+				if canonical(parameter['type']) != 'bitmap' or argument.get('kind') != 'name': continue
+				decl = self.symbols.get(argument.get('symbol'), {})
+				literal = decl.get('value') or {}
+				if not decl.get('constant') or literal.get('kind') != 'bitmap': continue
+				for value in values:
+					for node in walk(value):
+						if (node.get('kind') == 'index' and node.get('access') in ('width', 'height') and
+							node.get('base', {}).get('kind') == 'name' and node['base'].get('symbol') == parameter['symbol']):
+							result[id(node)] = literal[node['access']]
+		return result
+
 	def generate(self, optimize_assembly_output=True, reserve_full_font_space=False):
 		self.optimize_assembly_output = optimize_assembly_output
 		functions = [n for n in self.tree['body'] if n['kind'] == 'function']
 		self.parameters = [p for f in functions for p in f['parameters']]
+		self.early_bitmap_headers = self.infer_early_bitmap_headers(functions) if optimize_assembly_output else {}
 		self.reserve_dynamic_graphics_arrays()
 		self.emit('; Generated by WhizLang; requires a ca65 CODE segment.', '.setcpu "6502"', '.segment "CODE"', '.export wl_entry', 'wl_entry:', '\tcld')
 		for node in self.tree['body']:
