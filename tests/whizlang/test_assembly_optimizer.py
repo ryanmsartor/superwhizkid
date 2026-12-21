@@ -17,6 +17,49 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class AssemblyOptimizerTests(unittest.TestCase):
+	def test_compare_zero_after_accumulator_flag_update(self):
+		for previous in ('lda #$80', 'and #$7f', 'ora $20', 'eor #$01', 'txa', 'tya', 'pla'):
+			with self.subTest(previous=previous):
+				lines = [previous, 'cmp #$00', 'bne wl_nonzero']
+				self.assertEqual(optimize_assembly(lines), [previous, '\tsec', lines[2]])
+				self.assertEqual(optimize_assembly(lines, {0}), lines)
+				self.assertEqual(optimize_assembly(lines, {1}), lines)
+		for previous in ('adc #$00', 'sbc #$00', 'ldx #$00', 'label:', 'sta $20'):
+			lines = [previous, 'cmp #$00', 'bne wl_nonzero']
+			self.assertEqual(optimize_assembly(lines), lines)
+		lines = ['lda #$01', 'cmp #$01', 'bne wl_nonzero']
+		self.assertEqual(optimize_assembly(lines), lines)
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_compare_zero_replacement_preserves_cpu_state(self):
+		lines = ['.setcpu "6502"', '.segment "CODE"']
+		for value in (0, 1, 127, 128, 255):
+			for carry in (False, True):
+				for decimal in (False, True):
+					for overflow in (False, True):
+						lines += (['lda #$40', 'sta $22', 'bit $22'] if overflow else ['clv'])
+						lines += ['sec' if carry else 'clc', 'sed' if decimal else 'cld',
+							'ldx #$35', 'ldy #$62', f'lda #${value:02X}', 'cmp #$00', 'php',
+							'sta $00B', 'jsr $F009', 'txa', 'sta $00B', 'jsr $F009',
+							'tya', 'sta $00B', 'jsr $F009', 'pla', 'and #$CB', 'sta $00B', 'jsr $F009']
+		lines += ['cld', 'rts']
+		optimized = optimize_assembly(lines)
+		self.assertEqual(sum(line == '\tsec' for line in optimized), 40)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			outputs = []
+			for assembly in (lines, optimized):
+				(root / 'program.s').write_text('\n'.join(assembly) + '\n')
+				subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+				subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+				result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+				outputs.append(result.stdout)
+			self.assertEqual(outputs[0], outputs[1])
+
 	def test_repeated_immediate_load_after_stores(self):
 		lines = ['lda #$80', 'sta $20', 'sta $21', 'lda #$80', 'sta $22', 'lda #$80', 'bmi target']
 		self.assertEqual(optimize_assembly(lines), [lines[i] for i in (0, 1, 2, 4, 6)])

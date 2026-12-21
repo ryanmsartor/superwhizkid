@@ -305,5 +305,13 @@ def optimize_assembly(lines, opaque=(), protected=()):
 					break
 				if op not in NEUTRAL: break
 		if same_flags or dead: remove.update((index, index + 1))
+	# CMP #0 sets carry and copies A's sign/zero state into N/Z. When the
+	# preceding instruction already set N/Z from A, SEC has the same result
+	# without changing A, V, or the other flags, and is one byte shorter.
+	for index in range(1, len(lines)):
+		if any(i in opaque or i in remove or i in replacements for i in (index - 1, index)): continue
+		previous = instruction(lines[index - 1])
+		if previous and previous[0] in A_FLAGS and instruction(lines[index]) == ('cmp', '#$00'):
+			replacements[index] = ['\tsec']
 	return [line for index, original in enumerate(lines) if index not in remove
 		for line in replacements.get(index, [original])]
