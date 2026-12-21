@@ -166,13 +166,14 @@ def optimize_assembly(lines, opaque=(), protected=()):
 			for line in generated:
 				result.append(line)
 				marked.append(index in opaque and line == original)
-		# PLA sets N/Z from A; ORA #0 leaves A and all other flags unchanged.
-		# Apply after other rewrites, which can create this adjacent sequence.
+		# A_FLAG operations already set N/Z from A; ORA #0 leaves A and all
+		# other flags unchanged. Apply after other rewrites that can create it.
 		filtered, filtered_marks = [], []
 		index = 0
 		while index < len(result):
+			previous = instruction(result[index])
 			if (index + 1 < len(result) and not marked[index] and not marked[index + 1]
-				and instruction(result[index]) == ('pla', '')
+				and previous and previous[0] in A_FLAGS
 				and instruction(result[index + 1]) == ('ora', '#$00')):
 				filtered.append(result[index]); filtered_marks.append(False)
 				index += 2

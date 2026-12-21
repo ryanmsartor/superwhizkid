@@ -138,14 +138,16 @@ class AssemblyOptimizerTests(unittest.TestCase):
 		):
 			self.assertEqual(optimize_assembly(candidate), candidate)
 
-	def test_zero_or_after_stack_pull_is_redundant(self):
-		lines = ['pla', 'ora #$00', 'stx $20']
-		self.assertEqual(optimize_assembly(lines), [lines[0], lines[2]])
-		self.assertEqual(optimize_assembly(lines, {1}), lines)
+	def test_zero_or_after_accumulator_flag_operation_is_redundant(self):
+		for operation in ('pla', 'lda #$80', 'and #$FE', 'ora #$01', 'eor #$02', 'txa', 'tya'):
+			lines = [operation, 'ora #$00', 'stx $20']
+			with self.subTest(operation=operation):
+				self.assertEqual(optimize_assembly(lines), [lines[0], lines[2]])
+		self.assertEqual(optimize_assembly(['pla', 'ora #$00', 'tsx'], {2}), ['pla', 'tsx'])
 		for candidate in (
-			['pla', 'ora #$01'],
-			['lda $20', 'ora #$00'],
-			['pla', 'ora #$00,x'],
+			['adc #$01', 'ora #$00'],
+			['jsr helper', 'ora #$00'],
+			['lda #$80', 'ora #$01'],
 		):
 			self.assertEqual(optimize_assembly(candidate), candidate)
 
