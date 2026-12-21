@@ -93,6 +93,9 @@ class CodegenTests(unittest.TestCase):
 					'asm(\n lda flags\n sta $00B\n jsr $F009\n)', 'wait counter=1\n'),
 				('const u8 WAIT_VALUE = 5 + 6\nasm(\n lda #WAIT_VALUE\n sta $00B\n jsr $F009\n)',
 					'wait counter=11\n'),
+				('const arr u16 values = [$1234, $BEEF]\nu16 value = values[1]\n'
+					'asm(\n lda value\n sta $00B\n jsr $F009\n lda value+1\n sta $00B\n jsr $F009\n)',
+					'wait counter=239\nwait counter=190\n'),
 				('u8 remaining = 3\nwhile remaining > 0:\n remaining -= 1\ndone\n'
 					'asm(\n lda remaining\n sta $00B\n jsr $F009\n)', 'wait counter=0\n'),
 			]:
@@ -158,6 +161,13 @@ class CodegenTests(unittest.TestCase):
 			with self.subTest(source=source), self.assertRaisesRegex(SemanticError, message):
 				tree, _ = analyze_tree(parse(source + 'asm(\n lda result\n)\n'))
 				generate(tree)
+
+	def test_constant_array_literal_index_uses_direct_address(self):
+		tree, _ = analyze_tree(parse('const arr u16 values = [$1234, $BEEF]\nu16 result = values[1]\n'
+			'asm(\n lda result\n)\n'))
+		assembly = generate(tree)
+		self.assertIn('#<(wl_constant_1 + 3)', assembly)
+		self.assertNotIn('\tasl a\n', assembly)
 
 	def test_generate_same_tree_twice(self):
 		tree, _ = analyze_tree(parse_file(ROOT / 'src/whizlang/examples/hello.wl'))

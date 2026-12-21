@@ -1243,6 +1243,12 @@ class Generator:
 			if index['kind'] == 'literal' and decl not in self.parameters:
 				count = self.allocator.size(decl) - 2 if kind == 'bitmap' else self.collection_capacity(base)
 				if self.literal(index) >= count: self.fail(node, 'collection index is out of bounds')
+				if kind == 'arr' and decl.get('constant'):
+					offset = 1 + self.literal(index) * SIZES[element]
+					label = self.constant_label(decl, base)
+					self.emit(f'\tlda #<({label} + {offset})', f'\tsta ${self.scratch:02X}',
+						f'\tlda #>({label} + {offset})', f'\tsta ${self.scratch + 1:02X}')
+					return
 			self.load_word(index, 'u16')
 			if SIZES[element] == 3:
 				self.emit(f'\tsta ${self.index_scratch:04X}', f'\tstx ${self.index_scratch + 1:04X}',
