@@ -177,9 +177,24 @@ def optimize_assembly(lines, opaque=(), protected=()):
 	for index in range(1, len(lines) - 1):
 		if any(i in opaque or i in remove for i in (index - 1, index, index + 1)): continue
 		previous, store, load = (instruction(lines[i]) for i in (index - 1, index, index + 1))
-		if not previous or previous[0] not in A_FLAGS or not store or store[0] != 'sta' or not load or load[0] != 'lda': continue
+		if not previous or previous[0] not in A_FLAGS | {'adc', 'sbc'} or not store or store[0] != 'sta' or not load or load[0] != 'lda': continue
 		if store[1] != load[1] or not re.fullmatch(r'\$[0-9a-f]+', store[1]): continue
-		if int(store[1][1:], 16) in protected: remove.add(index + 1)
+		if int(store[1][1:], 16) not in protected: continue
+		if previous[0] in ('adc', 'sbc'):
+			# Decimal-mode arithmetic may leave N/Z different from the result.
+			# Only remove the reload if another instruction overwrites them first.
+			for later in range(index + 2, len(lines)):
+				if later in opaque or later in remove: break
+				parsed = instruction(lines[later])
+				if parsed is None: break
+				op = parsed[0]
+				if op in NZ_READS or op in CONTROL: break
+				if op in NZ_WRITES:
+					remove.add(index + 1)
+					break
+				if op not in NEUTRAL: break
+		else:
+			remove.add(index + 1)
 	# A jump to the immediately following generated label changes no state.
 	for index in range(len(lines) - 1):
 		if index in opaque or index + 1 in opaque: continue

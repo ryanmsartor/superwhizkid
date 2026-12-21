@@ -23,6 +23,10 @@ class AssemblyOptimizerTests(unittest.TestCase):
 		self.assertEqual(optimize_assembly(lines), lines)
 		self.assertEqual(optimize_assembly(lines, {1}, {0xb5}), lines)
 		self.assertEqual(optimize_assembly(['adc $20', *lines[1:]], protected={0xb5}), ['adc $20', *lines[1:]])
+		for op in ('adc', 'sbc'):
+			candidate = [op + ' $20', 'sta $b5', 'lda $b5', 'pha', 'cmp #$01', 'beq target']
+			self.assertEqual(optimize_assembly(candidate, protected={0xb5}), [candidate[0], candidate[1], *candidate[3:]])
+			self.assertEqual(optimize_assembly(candidate, {4}, {0xb5}), candidate)
 
 	def test_compare_zero_cannot_branch_on_carry_clear(self):
 		lines = ['cmp #$00', 'bcc wl_false_1', 'beq wl_true_2']
