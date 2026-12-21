@@ -325,17 +325,21 @@ class Parser:
 		self.expect('[')
 		self.newlines()
 		dimensions = []
+		dimension_tokens = []
 		for _ in range(2):
 			token = self.token
 			if token.kind not in (TokenType.INTEGER, TokenType.HEX_INTEGER, TokenType.BINARY_INTEGER) or not isinstance(token.value, int):
 				self.error('bitmap dimensions must be integer literals')
 			dimensions.append(token.value)
+			dimension_tokens.append(token)
 			self.pos += 1
 			self.accept(',')
 			self.newlines()
 		width, height = dimensions
 		if width < 8 or width > 248 or width % 8 or not 1 <= height <= 255:
-			self.error('bitmap width must be 8–248 and a multiple of 8; height must be 1–255')
+			token = dimension_tokens[0 if width < 8 or width > 248 or width % 8 else 1]
+			raise ParseError('bitmap width must be 8–248 and a multiple of 8; height must be 1–255'
+				f' at line {token.line}, column {token.column} (found {token.text!r})')
 		self.check_visual_characters(width, height)
 		items = []
 		while not self.accept(']'):

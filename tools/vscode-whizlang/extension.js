@@ -66,7 +66,7 @@ function bitmapCanvas(document, position) {
 }
 
 // Resize only recognizable visual rows; retain their existing separators.
-function bitmapResize(document, position) {
+function bitmapResize(document, position, insideGraphic = false, alternative = null) {
     const text = document.getText(), offset = document.offsetAt(position);
     const masked = text.replace(/;\([\s\S]*?\)|;[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,
         match => match.replace(/[^\n]/g, ' '));
@@ -74,19 +74,25 @@ function bitmapResize(document, position) {
     let match;
     while ((match = header.exec(masked))) {
         const dimensionStart = match.index + match[0].indexOf('[') + 1;
-        if (offset < dimensionStart || (offset > header.lastIndex && !/^\s*$/.test(text.slice(header.lastIndex, offset))) ||
-            text.slice(match.index, header.lastIndex) !== match[0]) continue;
-        const width = Number(match[1]), height = Number(match[2]);
-        if (width < 8 || width > 248 || width % 8 || height < 1 || height > 255) return null;
+        if (text.slice(match.index, header.lastIndex) !== match[0]) continue;
+        if (!insideGraphic && (offset < dimensionStart ||
+            (offset > header.lastIndex && !/^\s*$/.test(text.slice(header.lastIndex, offset))))) continue;
+        if (insideGraphic && offset < match.index) continue;
+        const declaredWidth = Number(match[1]), height = Number(match[2]);
+        if (alternative && declaredWidth >= 8 && declaredWidth <= 248 && declaredWidth % 8 === 0) return null;
+        const width = alternative === 'lower' ? Math.min(248, Math.floor(declaredWidth / 8) * 8) :
+            alternative === 'upper' ? Math.max(8, Math.ceil(declaredWidth / 8) * 8) : declaredWidth;
         const end = masked.indexOf(']', header.lastIndex);
         if (end < 0) return null;
+        if (insideGraphic && offset > end + 1) continue;
+        if (width < 8 || width > 248 || width % 8 || height < 1 || height > 255) return null;
         const body = text.slice(header.lastIndex, end);
         if (body !== masked.slice(header.lastIndex, end) || /[^.0123,\s]/.test(body)) return null;
         const rows = [...body.matchAll(/[.0123]+/g)];
         if (!rows.length || rows.some(row => row[0].length !== rows[0][0].length) ||
             rows[0][0].length < 8 || rows[0][0].length > 248 || rows[0][0].length % 8) return null;
         const oldWidth = rows[0][0].length, oldHeight = rows.length;
-        if (oldWidth === width && oldHeight === height) return null;
+        if (oldWidth === width && oldHeight === height && width === declaredWidth) return null;
         const removed = rows.reduce((count, row, index) => count +
             [...(index >= height ? row[0] : row[0].slice(width))].filter(pixel => pixel !== '.' && pixel !== '0').length, 0);
         const separator = rows.length > 1 ? body.slice(rows[0].index + oldWidth, rows[1].index) : (() => {
@@ -106,13 +112,20 @@ function bitmapResize(document, position) {
         }
         const first = header.lastIndex + rows[0].index;
         const last = header.lastIndex + rows[oldHeight - 1].index + oldWidth;
-        if (offset >= first) return null;
-        const label = `Resize bitmap canvas to ${width} × ${height}` + (removed ? ` (removes ${removed} drawn pixel${removed === 1 ? '' : 's'})` : '');
+        if (!insideGraphic && offset >= first) return null;
+        const label = `Resize bitmap canvas to ${width} × ${height}` +
+            (width !== declaredWidth ? ` (change width from ${declaredWidth})` : '') + (removed ? ` (removes ${removed} drawn pixel${removed === 1 ? '' : 's'})` : '');
         const item = new vscode.CompletionItem(label, vscode.CompletionItemKind.Snippet);
         item.detail = removed ? 'Crops drawn pixels outside the new dimensions' : 'Keep existing pixels and fill new space with dots';
         item.insertText = '';
         item.range = new vscode.Range(position, position);
         item.additionalTextEdits = [vscode.TextEdit.replace(new vscode.Range(document.positionAt(first), document.positionAt(last)), replacement)];
+        if (width !== declaredWidth) {
+            const widthMatch = /\[\s*(\d+)/.exec(match[0]);
+            const widthEnd = match.index + widthMatch.index + widthMatch[0].length;
+            item.additionalTextEdits.push(vscode.TextEdit.replace(
+                new vscode.Range(document.positionAt(widthEnd - match[1].length), document.positionAt(widthEnd)), String(width)));
+        }
         item.sortText = '0000';
         return item;
     }
@@ -320,6 +333,20 @@ function activate(context) {
         }
     };
 
+    const bitmapActions = {
+        provideCodeActions(document, range) {
+            const resize = bitmapResize(document, range.start, true);
+            const choices = resize ? [resize] : ['lower', 'upper'].map(choice => bitmapResize(document, range.start, true, choice)).filter(Boolean);
+            choices.sort((a, b) => Number(a.label.includes(' (removes ')) - Number(b.label.includes(' (removes ')));
+            return choices.map(choice => {
+                const action = new vscode.CodeAction(choice.label, vscode.CodeActionKind.QuickFix);
+                action.edit = new vscode.WorkspaceEdit();
+                action.edit.set(document.uri, choice.additionalTextEdits);
+                return action;
+            });
+        }
+    };
+
     const signatureProvider = {
         async provideSignatureHelp(document, position, token) {
             const contextAtCursor = callContext(document.getText().slice(0, document.offsetAt(position)));
@@ -416,6 +443,7 @@ function activate(context) {
 
     context.subscriptions.push(
         vscode.languages.registerCompletionItemProvider('whizlang', completionProvider, '[', ',', ...'0123456789'),
+        vscode.languages.registerCodeActionsProvider('whizlang', bitmapActions, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
         vscode.languages.registerSignatureHelpProvider('whizlang', signatureProvider, '(', ','),
         vscode.window.onDidChangeActiveTextEditor(schedule),
         vscode.window.onDidChangeTextEditorSelection(event => {

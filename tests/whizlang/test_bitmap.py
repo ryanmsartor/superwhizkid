@@ -65,6 +65,13 @@ class BitmapTests(unittest.TestCase):
 				tree, _ = analyze(source)
 				generate(tree)
 
+	def test_invalid_dimensions_point_to_dimension_literal(self):
+		for source, location in (('bitmap image = [84, 1, 0, 0]\n', 'line 1, column 17 (found \'84\')'),
+			('bitmap image = [8, 0, 0, 0]\n', 'line 1, column 20 (found \'0\')')):
+			with self.subTest(source=source), self.assertRaises(ParseError) as error:
+				parse(source)
+			self.assertIn(location, str(error.exception))
+
 	def test_parameter_reference_and_address_of_payload(self):
 		source = ('func u16 data_address(bitmap image):\n return @image[0]\nendfunc\n'
 			'const bitmap image = [8 1 01230123]\nu16 address = data_address(image)\n'

@@ -28,8 +28,10 @@ analysis, not code generation, assembly, or linking. Only saved-path files are s
 
 After entering the dimensions of an empty bitmap, choose **Create bitmap canvas** from completion
 to insert the matching rows of dots. When bitmap dimensions change, choose **Resize bitmap canvas**
-to preserve the top-left pixels and fill new space with dots. The suggestion identifies when shrinking
-would remove drawn pixels. Resize completion supports visual rows without comments; packed data is
+or use **Quick Fix** while the cursor is in the bitmap to preserve the top-left pixels and fill new
+space with dots. The suggestion identifies when shrinking
+would remove drawn pixels. For widths that are not multiples of eight, Quick Fix offers nearby valid
+widths and indicates any pixel loss. Resize completion supports visual rows without comments; packed data is
 left alone. Completion also includes keywords, types, accessors, visible
 local names, and imported declarations.
 Parameter hints show available function overloads and track the current argument. Both use a
@@ -47,7 +49,11 @@ To draw a visual tile, sprite, bitmap, or glyph, place the cursor in its declara
 **WhizLang: Draw Graphics**, or select **WL Draw** in the status bar. The button appears when
 the cursor is inside a complete visual graphics declaration. In the drawing panel, scroll over the grid or use the palette to select
 a value; left-click or drag to draw, and right-click or drag to erase with a dot. Each stroke edits
-the source and can be undone. Glyphs use only 0 and 1. Packed-byte graphics are not supported.
+the source and can be undone. Choose **Select** and drag a rectangle, then use **Copy** or Ctrl+C.
+Choose **Paste** or Ctrl+V and click the destination; pixels beyond the grid edge are clipped.
+The clipboard holds text rows, so selections can be pasted between drawing panels. When pasting
+into a glyph, nonzero pixels become 1; glyph `#` pixels become 3 in other graphics. Glyphs use
+only 0 and 1. Packed-byte graphics are not supported.
 
 Keep the grammar's keywords aligned with `src/whizlang/lexer.py`.
 

@@ -14,7 +14,7 @@ fs.writeFileSync(source, 'u8 value = 1\n');
 let text = 'u8 value = missing\n';
 let reported = new Map();
 let onChange;
-let completionProvider, signatureProvider;
+let completionProvider, signatureProvider, codeActionsProvider;
 let workspaceRoot = process.cwd();
 const disposable = () => ({ dispose() {} });
 const document = { languageId: 'whizlang', uri: { scheme: 'file', fsPath: source }, getText: () => text,
@@ -24,6 +24,7 @@ const vscode = {
     StatusBarAlignment: { Right: 1 },
     languages: {
         registerCompletionItemProvider(_language, provider) { completionProvider = provider; return disposable(); },
+        registerCodeActionsProvider(_language, provider) { codeActionsProvider = provider; return disposable(); },
         registerSignatureHelpProvider(_language, provider) { signatureProvider = provider; return disposable(); },
         createDiagnosticCollection: () => ({
         clear() { reported = new Map(); },
@@ -46,6 +47,9 @@ const vscode = {
     Uri: { file: fsPath => ({ fsPath, toString: () => fsPath }) },
     Range: class { constructor(...positions) { this.positions = positions; } },
     TextEdit: { replace: (range, newText) => ({ range, newText }) },
+    CodeActionKind: { QuickFix: 'quickfix' },
+    CodeAction: class { constructor(title, kind) { Object.assign(this, { title, kind }); } },
+    WorkspaceEdit: class { set(uri, edits) { this.uri = uri; this.edits = edits; } },
     Diagnostic: class { constructor(range, message, severity) { Object.assign(this, { range, message, severity }); } },
     DiagnosticSeverity: { Error: 0, Warning: 1 },
     CompletionItem: class { constructor(label, kind) { Object.assign(this, { label, kind }); } },
@@ -109,6 +113,14 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 1000));
         assert(resizeItem && !resizeItem.label.includes('removes'));
         assert(await resize(original, original.indexOf('    1.......'), 16, 3));
         assert.strictEqual(applyResize(original, resizeItem), 'bitmap image = [16, 3,\n    1...............\n    .......2........\n    ................\n]');
+        for (const cursor of [original.indexOf('16'), original.indexOf('1.......'), original.indexOf(']') + 1]) {
+            const actions = codeActionsProvider.provideCodeActions(document, { start: { offset: cursor } });
+            assert.strictEqual(actions.length, 1);
+            assert.strictEqual(actions[0].title, 'Resize bitmap canvas to 16 × 3');
+            assert.deepStrictEqual(actions[0].edit.edits, resizeItem.additionalTextEdits);
+        }
+        text = original + '\nu8 value = 0\n';
+        assert.strictEqual(codeActionsProvider.provideCodeActions(document, { start: { offset: original.length + 2 } }).length, 0);
         original = 'bitmap image = [8, 1,\n    1...............\n    ................\n]';
         resizeItem = await resize(original, original.indexOf('1,') + 1, 8, 1);
         assert(resizeItem && !resizeItem.label.includes('removes'));
@@ -116,6 +128,18 @@ const pause = () => new Promise(resolve => setTimeout(resolve, 1000));
         original = original.replace('1...............', '1..............3');
         resizeItem = await resize(original, original.indexOf('1,') + 1, 8, 1);
         assert(resizeItem.label.includes('removes 1 drawn pixel'));
+        original = 'bitmap image = [84, 1,\n' + '.'.repeat(84) + '1' + '.'.repeat(11) + '\n]';
+        text = original;
+        const alternatives = codeActionsProvider.provideCodeActions(document, { start: { offset: original.indexOf('84') } });
+        assert.strictEqual(alternatives.length, 2);
+        assert.match(alternatives[0].title, /88 × 1.*change width from 84/);
+        assert(!alternatives[0].title.includes('removes'));
+        assert.match(alternatives[1].title, /80 × 1.*removes 1 drawn pixel/);
+        let fixed = original;
+        for (const edit of [...alternatives[0].edit.edits].sort((a, b) => b.range.positions[0].offset - a.range.positions[0].offset)) {
+            fixed = fixed.slice(0, edit.range.positions[0].offset) + edit.newText + fixed.slice(edit.range.positions[1].offset);
+        }
+        assert.strictEqual(fixed, 'bitmap image = [88, 1,\n' + '.'.repeat(84) + '1' + '.'.repeat(3) + '\n]');
         original = 'bitmap image = [16, 2,\n    ........ ; keep this comment\n]';
         assert.strictEqual(await resize(original, original.indexOf('16') + 2, 16, 2), undefined);
         original = 'bitmap image = [16, 2, $55, $AA]';

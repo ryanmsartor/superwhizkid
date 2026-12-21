@@ -15,7 +15,8 @@ const editor = { document, selection: { active: 0 }, setDecorations: (style, ran
 const vscode = {
     commands: { registerCommand: disposable },
     languages: { createDiagnosticCollection: () => ({ clear() {}, dispose() {} }),
-        registerCompletionItemProvider: disposable, registerSignatureHelpProvider: disposable },
+        registerCompletionItemProvider: disposable, registerSignatureHelpProvider: disposable,
+        registerCodeActionsProvider: disposable },
     window: { activeTextEditor: editor, visibleTextEditors: [editor],
         createTextEditorDecorationType: style => Object.assign(disposable(), style),
         createStatusBarItem: () => { const button = { ...disposable(), visible: false,
@@ -25,7 +26,7 @@ const vscode = {
     workspace: { onDidOpenTextDocument: disposable, onDidCloseTextDocument: disposable,
         onDidSaveTextDocument: disposable, onDidChangeConfiguration: disposable,
         onDidChangeTextDocument(handler) { change = handler; return disposable(); } },
-    StatusBarAlignment: { Right: 1 },
+    StatusBarAlignment: { Right: 1 }, CodeActionKind: { QuickFix: 'quickfix' },
     Range: class { constructor(start, end) { this.start = start; this.end = end; } }
 };
 const load = Module._load;
