@@ -12,7 +12,7 @@ from src.whizlang.codegen import Generator
 from src.whizlang.parser import parse
 from src.whizlang.rom_data import constant_array_owners, segment_local_data
 from src.whizlang.rom_inventory import function_spans
-from src.whizlang.rom_layout import banked_linker_assertions, banked_linker_config, plan_banked_sections
+from src.whizlang.rom_layout import BankPlan, Placement, banked_linker_assertions, banked_linker_config, plan_banked_sections
 from src.whizlang.rom_sections import segment_functions
 from src.whizlang.typecheck import analyze_tree
 
@@ -20,6 +20,58 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class RomCallsTests(unittest.TestCase):
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_highest_banks_in_256k_and_512k_cartridges_execute(self):
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'runner.c').write_text('''#include "core/gamate.h"
+#include <stdio.h>
+#include <stdlib.h>
+int main(int argc, char **argv) {
+ FILE *f=fopen(argv[1],"rb"); if (!f) return 2; fseek(f,0,SEEK_END); long size=ftell(f); rewind(f);
+ unsigned char *rom=malloc(size), bios[GAMATE_BIOS_SIZE]={0};
+ if (!rom || fread(rom,1,size,f)!=(size_t)size) return 2; fclose(f);
+ struct Gamate g; gamateInit(&g); if (!gamateLoad(&g,rom,size,bios,sizeof bios)) return 3; free(rom);
+ g.protectionPassed=true; g.cpu.pc=0x602a; g.cpu.s=0xfd;
+ for (int i=0;i<10000 && g.cpu.pc!=0x5fff;i++) gamateCpuStep(&g);
+ int ok=g.cpu.pc==0x5fff && g.ram[0x30]==0x5a && g.ram[0x31]==0x5a && g.bank==0 && g.diagnostics.bankWrites==2;
+ gamateFree(&g); return ok ? 0 : 1;
+}''')
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
+				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),
+				str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			for size, bank in ((0x40000, 15), (0x80000, 31)):
+				with self.subTest(size=size):
+					plan = BankPlan(size, (Placement('TARGET', bank, 0xA000, 5),))
+					(root / 'config').write_text(banked_linker_config(plan))
+					(root / 'checks.s').write_text(banked_linker_assertions(plan))
+					(root / 'program.s').write_text('''.setcpu "6502"
+.segment "HEADER"
+.res $20
+.segment "ENTRY"
+.res 9
+.segment "RUNTIME"
+.byte 0
+.segment "CODE"
+ lda #0
+ sta $40
+ jsr wl_bank_call_s1
+ lda $30
+ sta $31
+ jmp $5fff
+''' + bank_call_stub('wl_fn_s1', bank, 0x40) + '''
+.segment "TARGET"
+wl_fn_s1:
+ lda #$5a
+ sta $30
+ rts
+''')
+					for name in ('program', 'checks'):
+						subprocess.run(['ca65', str(root / (name + '.s')), '-o', str(root / (name + '.o'))], check=True)
+					subprocess.run(['ld65', '-C', str(root / 'config'), str(root / 'program.o'), str(root / 'checks.o'), '-o', str(root / 'cart')], check=True)
+					self.assertEqual((root / 'cart').stat().st_size, size)
+					subprocess.run([str(root / 'runner'), str(root / 'cart')], check=True)
+
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_shared_array_and_two_functions_run_in_same_bank(self):
 		source = ('const arr u8 values = [7, 42]\nfunc u8 first():\n return values[0]\nendfunc\n'
