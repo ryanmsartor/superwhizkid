@@ -16,14 +16,14 @@ try:
 	from .typecheck import analyze_tree
 	from .font import positioned_glyphs
 	from .rom_layout import FLAT_ROM_SIZE
-	from .rom_inventory import function_spans
+	from .rom_inventory import direct_call_graph, function_spans, reachable_functions
 except ImportError:
 	from codegen import generate
 	from parser import parse_file
 	from typecheck import analyze_tree
 	from font import positioned_glyphs
 	from rom_layout import FLAT_ROM_SIZE
-	from rom_inventory import function_spans
+	from rom_inventory import direct_call_graph, function_spans, reachable_functions
 
 RUNTIME = Path(__file__).resolve().parent / 'runtime'
 DEFAULT_FONT = Path(__file__).resolve().parent / 'lib' / 'default_font.wl'
@@ -70,8 +70,13 @@ def build(source, output, optimize_assembly_output=True, reserve_full_font_space
 			subprocess.run(args, check=True)
 			objects.append(object_path)
 		if report_rom_inventory:
+			graph = direct_call_graph(assembly)
+			irq = reachable_functions(graph, 'wl_irq')
+			nmi = reachable_functions(graph, 'wl_nmi')
 			for span in function_spans(listing.read_text(encoding='utf-8')):
-				print(f'{span.name}: {span.size} bytes (CODE offset ${span.offset:04X})', file=sys.stderr)
+				paths = ', '.join(kind for kind, reachable in (('IRQ', irq), ('NMI', nmi)) if span.name in reachable)
+				suffix = f' [direct {paths} path]' if paths else ''
+				print(f'{span.name}: {span.size} bytes (CODE offset ${span.offset:04X}){suffix}', file=sys.stderr)
 		image = temp / 'cartridge.bin'
 		subprocess.run(['ld65', '-C', str(RUNTIME / 'cartridge.cfg'),
 			*[str(path) for path in objects], '-o', str(image)], check=True)

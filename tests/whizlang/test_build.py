@@ -62,6 +62,18 @@ class CartridgeImageTests(unittest.TestCase):
 			self.assertEqual(output.read_bytes(), original)
 
 	@unittest.skipUnless(shutil.which('ca65') and shutil.which('ld65'), 'cc65 required')
+	def test_rom_inventory_reports_interrupt_paths(self):
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			source = root / 'interrupts.wl'
+			source.write_text('u8 counter = 0\nfunc void add():\n counter += 1\nendfunc\n'
+				'func irq tick():\n add()\nendfunc\nfunc nmi link():\n add()\nendfunc\n')
+			result = subprocess.run([sys.executable, str(ROOT / 'src/whizlang/build.py'), str(source),
+				'-o', str(root / 'game.bin'), '--rom-inventory', '--no-assembly-optimization'],
+				capture_output=True, text=True, check=True)
+			self.assertRegex(result.stderr, r'wl_fn_s\d+: \d+ bytes \(CODE offset \$[0-9A-F]+\) \[direct IRQ, NMI path\]')
+
+	@unittest.skipUnless(shutil.which('ca65') and shutil.which('ld65'), 'cc65 required')
 	def test_custom_and_explicit_default_fonts(self):
 		pattern = '[10000000 01000000 00100000 00010000 00001000 00000100 00000010 00000001]'
 		with tempfile.TemporaryDirectory() as directory:

@@ -47,3 +47,40 @@ def function_spans(listing):
 			previous = (name, offset)
 	if previous: raise ValueError('generated IRQ wrapper missing from listing')
 	return ()
+
+
+def direct_call_graph(assembly):
+	"""Collect direct symbolic transfers to generated functions.
+
+	Computed addresses, numeric transfers and references to internal labels are
+	not resolved, so this graph alone cannot establish that a path is safe.
+	"""
+	owner = None
+	graph = {}
+	owners = re.compile(r'^(wl_entry|wl_irq|wl_nmi|wl_fn_s\d+):$', re.I)
+	transfer = re.compile(r'^(?:jsr|jmp|bcc|bcs|beq|bne|bmi|bpl|bvc|bvs)\s+(wl_fn_s\d+)$', re.I)
+	for line in assembly.splitlines():
+		code = line.split(';', 1)[0].strip()
+		label = owners.fullmatch(code)
+		if label:
+			owner = label.group(1).lower()
+			graph.setdefault(owner, set())
+			continue
+		if owner:
+			call = transfer.fullmatch(code)
+			if call: graph[owner].add(call.group(1).lower())
+			# Generated wrappers end at RTS. This also prevents subsequent ROM
+			# data from being attributed to the NMI wrapper.
+			if owner in ('wl_irq', 'wl_nmi') and code.lower() == 'rts': owner = None
+	return graph
+
+
+def reachable_functions(graph, root):
+	"""Return functions reachable through the graph's direct transfers."""
+	reachable, pending = set(), list(graph.get(root, ()))
+	while pending:
+		name = pending.pop()
+		if name in reachable: continue
+		reachable.add(name)
+		pending.extend(graph.get(name, ()))
+	return frozenset(reachable)

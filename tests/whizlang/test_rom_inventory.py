@@ -3,10 +3,34 @@
 
 import unittest
 
-from src.whizlang.rom_inventory import FunctionSpan, function_spans
+from src.whizlang.rom_inventory import FunctionSpan, direct_call_graph, function_spans, reachable_functions
 
 
 class RomInventoryTests(unittest.TestCase):
+	def test_interrupt_reachability_through_direct_transfers_and_cycles(self):
+		assembly = '''wl_entry:
+ jsr wl_fn_s1
+wl_fn_s1:
+ jsr wl_fn_s2 ; common helper
+wl_fn_s2:
+ jmp wl_fn_s1
+wl_fn_s3:
+ jsr wl_fn_s2
+wl_irq:
+ jsr wl_fn_s3
+ rts
+wl_nmi:
+ jsr wl_fn_s2
+ rts
+wl_data:
+ .byte $20
+'''
+		graph = direct_call_graph(assembly)
+		self.assertEqual(reachable_functions(graph, 'wl_irq'), {'wl_fn_s1', 'wl_fn_s2', 'wl_fn_s3'})
+		self.assertEqual(reachable_functions(graph, 'wl_nmi'), {'wl_fn_s1', 'wl_fn_s2'})
+		self.assertEqual(reachable_functions(graph, 'missing'), set())
+		self.assertNotIn('wl_fn_s3', graph['wl_nmi'])
+
 	def test_function_offsets_and_irq_boundary(self):
 		listing = '''000000r 1               wl_entry:
 000004r 1               wl_fn_s1:
