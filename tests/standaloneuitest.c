@@ -8,6 +8,7 @@
 #include "terminus-font.h"
 #include "vrammap.h"
 #include "registers.h"
+#include "link-mode.h"
 
 #include "core/gamate.h"
 
@@ -65,6 +66,16 @@ static void testControls(void) {
 	assert(standaloneControlsParseKey("UNBOUND") == SDL_SCANCODE_UNKNOWN);
 	standaloneControlsKeyName(SDL_SCANCODE_UNKNOWN, name, sizeof(name));
 	assert(!strcmp(name, "UNBOUND"));
+
+	struct StandaloneControls playerTwo;
+	standaloneControlsInitPlayerTwo(&playerTwo);
+	assert(standaloneControlsGetKey(&playerTwo, SWK_CONTROL_UP) == SDL_SCANCODE_W);
+	assert(standaloneControlsGetKey(&playerTwo, SWK_CONTROL_A) == SDL_SCANCODE_J);
+	assert(standaloneControlsGetKey(&playerTwo, SWK_CONTROL_START) == SDL_SCANCODE_SPACE);
+	assert(standaloneControlsActionFromPlayerTwoConfigKey("player2_keyboard_select") ==
+		SWK_CONTROL_SELECT);
+	assert(!strcmp(standaloneControlsPlayerTwoConfigKey(SWK_CONTROL_B),
+		"player2_keyboard_b"));
 
 	standaloneControlsOpen(&controls);
 	SDL_Event click = clickEvent(170, 69); /* first row with a short window */
@@ -127,6 +138,30 @@ static void testControls(void) {
 	key = keyEvent(SDL_SCANCODE_ESCAPE);
 	assert(standaloneControlsHandleEvent(&controls, &key, 800, 600) == SWK_CONTROLS_CLOSED);
 	assert(!standaloneControlsIsOpen(&controls));
+}
+
+static void testLinkMode(void) {
+	struct Gamate first, second;
+	struct StandaloneLink link;
+	gamateInit(&first);
+	gamateInit(&second);
+	standaloneLinkInit(&link, &first, &second);
+
+	first.linkBitCallback(first.linkBitContext, true);
+	assert(first.diagnostics.uartReceivedBits == 0);
+	assert(second.diagnostics.uartReceivedBits == 1);
+	assert(second.uartRx == 1);
+	second.linkBitCallback(second.linkBitContext, false);
+	assert(first.diagnostics.uartReceivedBits == 1);
+	assert(first.uartRx == 0);
+
+	for (unsigned i = 0; i < 7; ++i)
+		first.linkBitCallback(first.linkBitContext, false);
+	assert(second.uartRx == 0x80);
+	assert(second.diagnostics.uartReceivedBits == 8);
+	assert(second.nmi);
+	gamateFree(&first);
+	gamateFree(&second);
 }
 
 static int tileX(unsigned tile) {
@@ -402,6 +437,7 @@ static void testDrawing(void) {
 int main(void) {
 	assert(SDL_Init(0) == 0);
 	testControls();
+	testLinkMode();
 	testMenubar();
 	testDrawing();
 	SDL_Quit();

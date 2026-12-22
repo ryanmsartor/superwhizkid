@@ -19,10 +19,22 @@ static const char* const controlConfigKeys[SWK_CONTROL_COUNT] = {
 	"keyboard_a", "keyboard_b", "keyboard_start", "keyboard_select",
 	"keyboard_contrast_up", "keyboard_contrast_down", "keyboard_fast_forward"
 };
+static const char* const playerTwoControlConfigKeys[SWK_CONTROL_COUNT] = {
+	"player2_keyboard_up", "player2_keyboard_down", "player2_keyboard_left",
+	"player2_keyboard_right", "player2_keyboard_a", "player2_keyboard_b",
+	"player2_keyboard_start", "player2_keyboard_select",
+	"player2_keyboard_contrast_up", "player2_keyboard_contrast_down",
+	"player2_keyboard_fast_forward"
+};
 static const SDL_Scancode defaultKeys[SWK_CONTROL_COUNT] = {
 	SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
 	SDL_SCANCODE_X, SDL_SCANCODE_Z, SDL_SCANCODE_RETURN, SDL_SCANCODE_RSHIFT,
 	SDL_SCANCODE_W, SDL_SCANCODE_Q, SDL_SCANCODE_F
+};
+static const SDL_Scancode playerTwoDefaultKeys[SWK_CONTROL_COUNT] = {
+	SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D,
+	SDL_SCANCODE_J, SDL_SCANCODE_K, SDL_SCANCODE_SPACE, SDL_SCANCODE_LSHIFT,
+	SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN
 };
 
 static void setColor(SDL_Renderer* renderer, Uint8 r, Uint8 g, Uint8 b) {
@@ -71,6 +83,12 @@ void standaloneControlsInit(struct StandaloneControls* controls) {
 	controls->captureAction = -1;
 }
 
+void standaloneControlsInitPlayerTwo(struct StandaloneControls* controls) {
+	memset(controls, 0, sizeof(*controls));
+	memcpy(controls->keys, playerTwoDefaultKeys, sizeof(playerTwoDefaultKeys));
+	controls->captureAction = -1;
+}
+
 void standaloneControlsRestoreDefaults(struct StandaloneControls* controls) {
 	memcpy(controls->keys, defaultKeys, sizeof(defaultKeys));
 	controls->scroll = 0;
@@ -114,8 +132,18 @@ int standaloneControlsActionFromConfigKey(const char* key) {
 	return -1;
 }
 
+int standaloneControlsActionFromPlayerTwoConfigKey(const char* key) {
+	for (int action = 0; action < SWK_CONTROL_COUNT; ++action)
+		if (!strcmp(key, playerTwoControlConfigKeys[action])) return action;
+	return -1;
+}
+
 const char* standaloneControlsConfigKey(enum StandaloneControlAction action) {
 	return action >= 0 && action < SWK_CONTROL_COUNT ? controlConfigKeys[action] : "";
+}
+
+const char* standaloneControlsPlayerTwoConfigKey(enum StandaloneControlAction action) {
+	return action >= 0 && action < SWK_CONTROL_COUNT ? playerTwoControlConfigKeys[action] : "";
 }
 
 const char* standaloneControlsName(enum StandaloneControlAction action) {

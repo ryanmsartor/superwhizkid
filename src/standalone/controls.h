@@ -40,6 +40,7 @@ enum StandaloneControlsResult {
 };
 
 void standaloneControlsInit(struct StandaloneControls* controls);
+void standaloneControlsInitPlayerTwo(struct StandaloneControls* controls);
 void standaloneControlsOpen(struct StandaloneControls* controls);
 bool standaloneControlsIsOpen(const struct StandaloneControls* controls);
 SDL_Scancode standaloneControlsGetKey(const struct StandaloneControls* controls,
@@ -50,7 +51,9 @@ void standaloneControlsRestoreDefaults(struct StandaloneControls* controls);
 bool standaloneControlsGetTapLatch(const struct StandaloneControls* controls);
 void standaloneControlsSetTapLatch(struct StandaloneControls* controls, bool enabled);
 int standaloneControlsActionFromConfigKey(const char* key);
+int standaloneControlsActionFromPlayerTwoConfigKey(const char* key);
 const char* standaloneControlsConfigKey(enum StandaloneControlAction action);
+const char* standaloneControlsPlayerTwoConfigKey(enum StandaloneControlAction action);
 const char* standaloneControlsName(enum StandaloneControlAction action);
 void standaloneControlsKeyName(SDL_Scancode key, char* output, size_t capacity);
 SDL_Scancode standaloneControlsParseKey(const char* name);

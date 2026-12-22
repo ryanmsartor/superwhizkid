@@ -129,6 +129,7 @@ if(SUPERWHIZKID_STANDALONE)
 		src/standalone/registers.c
 		src/standalone/controls.c
 		src/standalone/menubar.c
+		src/standalone/link-mode.c
 		"${TERMINUS_BDF_EMBEDDED}")
 	target_include_directories(superwhizkid-standalone PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 	target_compile_definitions(superwhizkid-standalone PRIVATE
@@ -144,6 +145,7 @@ if(SUPERWHIZKID_STANDALONE)
 		src/standalone/memorymap.c
 		src/standalone/vrammap.c
 		src/standalone/registers.c
+		src/standalone/link-mode.c
 		"${TERMINUS_BDF_EMBEDDED}")
 	target_include_directories(gamatesuitest PRIVATE src src/standalone src/shared
 	"${CMAKE_CURRENT_BINARY_DIR}")

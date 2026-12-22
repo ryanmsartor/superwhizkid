@@ -128,7 +128,7 @@ remote peer and requires a frontend implementing libretro's Netpacket interface.
 Build with SDL2 enabled, then launch the frontend:
 
 ```sh
-./build/superwhizkid-standalone [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] [--record-input FILE] [--mem-map [dense]] [--vram-map] [--sys-state] [--lcd-uart-ay]
+./build/superwhizkid-standalone [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] [--record-input FILE] [--linked] [--mem-map [dense]] [--vram-map] [--sys-state] [--lcd-uart-ay]
 ```
 
 All arguments are optional. Relative paths use the current working directory.
@@ -140,6 +140,7 @@ All arguments are optional. Relative paths use the current working directory.
 | `--bios BIOS` | BIOS file; the embedded SWK BIOS is used if omitted or invalid |
 | `--game ROM` | Cartridge to load at startup; without it, the game browser opens |
 | `--record-input FILE` | Record controller input for offline replay; requires `--game` and a new file. See [input recording and replay](docs/INPUT_RECORDING_AND_REPLAY.md) |
+| `--linked` | Run two synchronized Gamates with the same cartridge and BIOS, cable-linked and displayed side by side |
 | `--mem-map [dense]` | Open the CPU memory map at startup; `dense` starts in condensed mode. This overrides saved map settings for this run |
 | `--vram-map` | Open the VRAM map at startup, overriding its saved setting for this run |
 | `--sys-state` | Open the system-state panel at startup, overriding its saved setting for this run |
@@ -149,10 +150,17 @@ By default, configuration files are stored under `$HOME/.superwhizkid/`:
 
 | File | Contents |
 | --- | --- |
-| `superwhizkid.conf` | BIOS selection, last ROM directory, volume, mute state, window scale, keyboard bindings, CPU map visibility/density, VRAM map visibility, system-state panel visibility, and LCD/UART/AY panel visibility |
+| `superwhizkid.conf` | BIOS selection, last ROM directory, volume, mute state, window scale, player 1 and player 2 keyboard bindings, CPU map visibility/density, VRAM map visibility, system-state panel visibility, and LCD/UART/AY panel visibility |
 | `superwhizkid.opt` | Shared `superwhizkid_*` options and custom palette channels |
 
 The directory and files are created when missing. Preference changes are saved automatically.
+
+Linked mode can also be enabled persistently with `superwhizkid_dual_mode = "on"` in
+`superwhizkid.opt`. Player 1 uses the bindings in the Controls menu. Player 2 defaults to W/A/S/D
+for directions, J/K for A/B, Space for Start, and Left Shift for Select; its `player2_keyboard_*`
+bindings can be changed in `superwhizkid.conf`. Audio follows player 1. Linked mode disables
+tap-latch processing so both machines retain the same controller behavior, and it cannot be combined
+with one-machine input recording.
 
 The in-window menus provide game loading and BIOS selection, keyboard controls, video and audio
 settings, window scaling, fullscreen, and a custom palette editor. The game browser loads `.bin`

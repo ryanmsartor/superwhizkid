@@ -12,6 +12,7 @@
 #include "debug-presentation.h"
 #include "input-presentation.h"
 #include "zip-rom.h"
+#include "link-mode.h"
 #include "memorymap.h"
 #include "vrammap.h"
 #include "registers.h"
@@ -33,7 +34,7 @@ extern const uint8_t embeddedSwkBios[GAMATE_BIOS_SIZE];
 struct Config {
 	unsigned palette, contrast, audio, ghosting, flicker, maxFastForwardSpeed;
 	unsigned custom[5][3];
-	bool fullFramebuffer, tapLatch;
+	bool fullFramebuffer, tapLatch, linked;
 };
 
 struct FrontendPreferences {
@@ -43,6 +44,7 @@ struct FrontendPreferences {
 	bool muted, memoryMap, memoryMapCondensed, vramMap, systemState, lcdUartAy;
 	enum StandaloneTerminusFontSize fontSize;
 	struct StandaloneControls controls;
+	struct StandaloneControls playerTwoControls;
 };
 
 enum { BROWSER_REPEAT_DELAY_MS = 400, BROWSER_REPEAT_INTERVAL_MS = 36 };
@@ -97,6 +99,14 @@ static unsigned displayWidth(const struct Config* config) {
 
 static unsigned displayHeight(const struct Config* config) {
 	return config->fullFramebuffer ? SWK_DEBUG_FRAMEBUFFER_HEIGHT : GAMATE_HEIGHT;
+}
+
+static unsigned displayScreenCount(const struct Config* config) {
+	return config->linked ? 2 : 1;
+}
+
+static unsigned combinedDisplayWidth(const struct Config* config) {
+	return displayWidth(config) * displayScreenCount(config);
 }
 
 static int minimumContentWidth(unsigned contentWidth, bool statePanelsEnabled) {
@@ -161,7 +171,7 @@ static int minimumWindowWidth(const struct Config* config,
 	const struct StandaloneMemoryMap* memoryMap, const struct StandaloneVramMap* vramMap,
 	bool systemStateEnabled, bool lcdUartAyEnabled) {
 	int minimumWidth = menubarMinimumWidth();
-	int gameMinimumWidth = minimumContentWidth(displayWidth(config),
+	int gameMinimumWidth = minimumContentWidth(combinedDisplayWidth(config),
 		systemStateEnabled || lcdUartAyEnabled) +
 		memoryMapPanelWidth(memoryMap) +
 		vramMapPanelWidth(vramMap);
@@ -191,13 +201,13 @@ static int windowWidthForMapPanels(int windowWidth, int windowHeight, bool reser
 	if (newPanelWidth > oldPanelWidth) {
 		SDL_Rect game = gameDestinationRect(windowWidth, windowHeight, reserveMenuBar,
 			oldLeftWidth, oldRightWidth, topPanelHeight, bottomPanelHeight,
-			displayWidth(config), displayHeight(config));
+			combinedDisplayWidth(config), displayHeight(config));
 		width = game.w + newPanelWidth;
 	} else {
 		width = windowWidth - oldPanelWidth + newPanelWidth;
 	}
 	int minimumWidth = menubarMinimumWidth();
-	int gameMinimumWidth = minimumContentWidth(displayWidth(config),
+	int gameMinimumWidth = minimumContentWidth(combinedDisplayWidth(config),
 		topPanelHeight || bottomPanelHeight) + newPanelWidth;
 	if (minimumWidth < gameMinimumWidth) minimumWidth = gameMinimumWidth;
 	return width < minimumWidth ? minimumWidth : width;
@@ -388,6 +398,17 @@ static bool createPreferencesFile(const char* path) {
 		"volume = 100\n"
 		"muted = off\n"
 		"window_scale = 4\n"
+		"player2_keyboard_up = W\n"
+		"player2_keyboard_down = S\n"
+		"player2_keyboard_left = A\n"
+		"player2_keyboard_right = D\n"
+		"player2_keyboard_a = J\n"
+		"player2_keyboard_b = K\n"
+		"player2_keyboard_start = Space\n"
+		"player2_keyboard_select = Left Shift\n"
+		"player2_keyboard_contrast_up = UNBOUND\n"
+		"player2_keyboard_contrast_down = UNBOUND\n"
+		"player2_keyboard_fast_forward = UNBOUND\n"
 		"memory_map = off\n"
 		"memory_map_condensed = off\n"
 		"vram_map = off\n"
@@ -492,7 +513,8 @@ static bool loadConfig(const char* path, struct Config* config) {
 			!strcmp(key, "superwhizkid_dual_mode") ||
 			!strcmp(key, "superwhizkid_dual_screen") ||
 			!strcmp(key, "superwhizkid_composite_controls")) {
-			/* Valid libretro options that this standalone frontend does not use yet. */
+			if (!strcmp(key, "superwhizkid_dual_mode"))
+				config->linked = preferenceEnabled(value);
 		} else if (!strncmp(key, "superwhizkid_", 13)) {
 			fprintf(stderr, "Config option %s=%s is not supported by standalone\n", key, value);
 		}
@@ -555,10 +577,16 @@ static bool loadPreferences(const char* path, struct FrontendPreferences* prefer
 			preferences->lcdUartAy = preferenceEnabled(value);
 		} else {
 			int action = standaloneControlsActionFromConfigKey(key);
+			bool playerTwo = false;
+			if (action < 0) {
+				action = standaloneControlsActionFromPlayerTwoConfigKey(key);
+				playerTwo = action >= 0;
+			}
 			if (action >= 0) {
 				SDL_Scancode parsed = standaloneControlsParseKey(value);
 				if (parsed != SDL_SCANCODE_UNKNOWN || !strcmp(value, "UNBOUND"))
-					standaloneControlsSetKey(&preferences->controls, action, parsed);
+					standaloneControlsSetKey(playerTwo ? &preferences->playerTwoControls :
+						&preferences->controls, action, parsed);
 				else
 					fprintf(stderr, "Unknown key '%s' on preference line %u\n", value, number);
 			}
@@ -610,6 +638,14 @@ static bool savePreferences(const char* path, const struct FrontendPreferences* 
 		standaloneControlsKeyName(standaloneControlsGetKey(&preferences->controls, action),
 			keyName, sizeof(keyName));
 		ok = fprintf(file, "%s = %s\n", standaloneControlsConfigKey(action), keyName) >= 0;
+	}
+	for (int action = 0; ok && action < SWK_CONTROL_COUNT; ++action) {
+		char keyName[64];
+		standaloneControlsKeyName(
+			standaloneControlsGetKey(&preferences->playerTwoControls, action),
+			keyName, sizeof(keyName));
+		ok = fprintf(file, "%s = %s\n", standaloneControlsPlayerTwoConfigKey(action),
+			keyName) >= 0;
 	}
 	if (fclose(file)) ok = false;
 	if (ok && rename(temporary, path) == 0) return true;
@@ -682,7 +718,8 @@ static uint8_t* readRomFile(const char* path, size_t* size) {
 	return rom;
 }
 
-static bool setBiosSelection(struct Gamate* gamate, const char* path,
+static bool setBiosSelection(struct Gamate* gamate, struct Gamate* second, bool linked,
+	const char* path,
 	uint8_t** biosFile, const uint8_t** bios, size_t* biosSize) {
 	uint8_t* candidate = NULL;
 	const uint8_t* candidateData = embeddedSwkBios;
@@ -703,6 +740,21 @@ static bool setBiosSelection(struct Gamate* gamate, const char* path,
 		}
 		memcpy(romCopy, gamate->rom, gamate->romSize);
 		bool loaded = gamateLoad(gamate, romCopy, gamate->romSize,
+			candidateData, candidateSize);
+		free(romCopy);
+		if (!loaded) {
+			free(candidate);
+			return false;
+		}
+	}
+	if (linked && second->rom) {
+		uint8_t* romCopy = malloc(second->romSize);
+		if (!romCopy) {
+			free(candidate);
+			return false;
+		}
+		memcpy(romCopy, second->rom, second->romSize);
+		bool loaded = gamateLoad(second, romCopy, second->romSize,
 			candidateData, candidateSize);
 		free(romCopy);
 		if (!loaded) {
@@ -883,6 +935,7 @@ static void browserMoveSelection(struct Browser* browser, int direction) {
 }
 
 static bool activateBrowserSelection(struct Browser* browser, struct Gamate* gamate,
+	struct Gamate* second, bool linked,
 	const uint8_t* bios, size_t biosSize, struct Config* config, uint32_t* crc,
 	uint16_t palette[4]) {
 	char path[PATH_MAX];
@@ -894,6 +947,8 @@ static bool activateBrowserSelection(struct Browser* browser, struct Gamate* gam
 		return false;
 	}
 	bool loaded = gamateLoad(gamate, rom, romSize, bios, biosSize);
+	if (loaded && linked)
+		loaded = gamateLoad(second, rom, romSize, bios, biosSize);
 	if (loaded) {
 		*crc = swkCartridgeCrc32(rom, romSize);
 		buildPalette(config, *crc, palette);
@@ -1026,6 +1081,7 @@ int main(int argc, char** argv) {
 	const char* biosPath = NULL;
 	const char* cartridgePath = NULL;
 	const char* recordInputPath = NULL;
+	bool linkedArg = false;
 	bool hasMemoryMapArg = false, memoryMapDenseArg = false, hasVramMapArg = false;
 	bool hasSystemStateArg = false, hasLcdUartAyArg = false;
 	bool invalidArgs = false;
@@ -1040,6 +1096,8 @@ int main(int argc, char** argv) {
 			cartridgePath = argv[++i];
 		else if (!strcmp(argv[i], "--record-input") && i + 1 < argc && !recordInputPath)
 			recordInputPath = argv[++i];
+		else if (!strcmp(argv[i], "--linked") && !linkedArg)
+			linkedArg = true;
 		else if (!strcmp(argv[i], "--mem-map") && !hasMemoryMapArg) {
 			hasMemoryMapArg = true;
 			if (i + 1 < argc && !strcmp(argv[i + 1], "dense")) {
@@ -1060,7 +1118,8 @@ int main(int argc, char** argv) {
 	if (invalidArgs) {
 		fprintf(stderr,
 			"Usage: %s [--conf FILE] [--opt FILE] [--bios BIOS] [--game CARTRIDGE] "
-			"[--record-input FILE] [--mem-map [dense]] [--vram-map] [--sys-state] [--lcd-uart-ay]\n",
+			"[--record-input FILE] [--linked] [--mem-map [dense]] [--vram-map] "
+			"[--sys-state] [--lcd-uart-ay]\n",
 			argv[0]);
 		return 2;
 	}
@@ -1075,9 +1134,15 @@ int main(int argc, char** argv) {
 		.fontSize = STANDALONE_TERMINUS_FONT_8X16 };
 	snprintf(preferences.biosPath, sizeof(preferences.biosPath), "builtin");
 	standaloneControlsInit(&preferences.controls);
+	standaloneControlsInitPlayerTwo(&preferences.playerTwoControls);
 	bool configOk = createOptionFile(optPath) && loadConfig(optPath, &config) &&
 		createPreferencesFile(confPath) && loadPreferences(confPath, &preferences);
 	if (!configOk) return 1;
+	if (linkedArg) config.linked = true;
+	if (config.linked && recordInputPath) {
+		fprintf(stderr, "--record-input is not supported in linked mode.\n");
+		return 2;
+	}
 	standaloneTerminusFontSetSize(preferences.fontSize);
 	bool systemStateEnabled = hasSystemStateArg ? true : preferences.systemState;
 	bool lcdUartAyEnabled = hasLcdUartAyArg ? true : preferences.lcdUartAy;
@@ -1109,15 +1174,21 @@ int main(int argc, char** argv) {
 		free(biosFile);
 		return 1;
 	}
-	struct Gamate g;
+	struct Gamate g, second;
 	gamateInit(&g);
+	gamateInit(&second);
 	bool loaded = rom && gamateLoad(&g, rom, romSize, bios, biosSize);
+	if (loaded && config.linked) {
+		loaded = gamateLoad(&second, rom, romSize, bios, biosSize);
+		if (!loaded) fprintf(stderr, "Could not load second linked machine.\n");
+	}
 	uint32_t crc = loaded ? swkCartridgeCrc32(rom, romSize) : 0;
 	if (rom && !loaded) {
 		fprintf(stderr, "Could not load cartridge.\n");
 		free(biosFile);
 		free(rom);
 		gamateFree(&g);
+		gamateFree(&second);
 		return 1;
 	}
 	if (recordInputPath && !loaded) {
@@ -1125,10 +1196,13 @@ int main(int argc, char** argv) {
 		free(biosFile);
 		free(rom);
 		gamateFree(&g);
+		gamateFree(&second);
 		return 1;
 	}
 	/* Keep the BIOS for cartridges selected later in the file browser. */
 	free(rom);
+	struct StandaloneLink standaloneLink;
+	if (config.linked) standaloneLinkInit(&standaloneLink, &g, &second);
 	struct StandaloneMemoryMap memoryMap;
 	standaloneMemoryMapInit(&memoryMap);
 	standaloneMemoryMapSetEnabled(&memoryMap,
@@ -1143,9 +1217,10 @@ int main(int argc, char** argv) {
 		fprintf(stderr, "SDL initialization failed: %s\n", SDL_GetError());
 		free(biosFile);
 		gamateFree(&g);
+		gamateFree(&second);
 		return 1;
 	}
-	int initialWidth = (int) displayWidth(&config) * (int) preferences.windowScale +
+	int initialWidth = (int) combinedDisplayWidth(&config) * (int) preferences.windowScale +
 		memoryMapPanelWidth(&memoryMap) + vramMapPanelWidth(&vramMap);
 	int systemPanelHeight = systemStatePanelHeight(systemStateEnabled);
 	int peripheralPanelHeight = lcdUartAyPanelHeight(lcdUartAyEnabled);
@@ -1171,6 +1246,7 @@ int main(int argc, char** argv) {
 		SDL_Quit();
 		free(biosFile);
 		gamateFree(&g);
+		gamateFree(&second);
 		return 1;
 	}
 	int windowWidth, windowHeight;
@@ -1188,8 +1264,10 @@ int main(int argc, char** argv) {
 	if (!audio) fprintf(stderr, "Audio unavailable: %s\n", SDL_GetError());
 	else SDL_PauseAudioDevice(audio, 0);
 	int16_t samples[2048 * 2];
+	int16_t secondSamples[2048 * 2];
 	gamateSetAudio(&g, samples, 2048, 48000);
-	uint16_t pixels[SWK_DEBUG_FRAMEBUFFER_WIDTH * SWK_DEBUG_FRAMEBUFFER_HEIGHT];
+	gamateSetAudio(&second, secondSamples, 2048, 48000);
+	uint16_t pixels[2][SWK_DEBUG_FRAMEBUFFER_WIDTH * SWK_DEBUG_FRAMEBUFFER_HEIGHT];
 	uint16_t palette[4];
 	struct SwkAudioPresentation audioPresentation;
 	swkAudioPresentationInit(&audioPresentation);
@@ -1324,7 +1402,8 @@ int main(int argc, char** argv) {
 									} else browserSetMessage(&browser, "INVALID BIOS FILE");
 								}
 							} else if (event.button.clicks >= 2 && activateBrowserSelection(&browser,
-								&g, bios, biosSize, &config, &crc, palette)) {
+								&g, &second, config.linked, bios, biosSize,
+								&config, &crc, palette)) {
 								swkTapLatchReset(&tapLatchState);
 								loaded = true;
 								browserOpen = false;
@@ -1335,6 +1414,7 @@ int main(int argc, char** argv) {
 								savePreferences(confPath, &preferences);
 								refreshVideoOptions(&config, crc, &lcdPresentation, palette);
 								swkLcdPresentationSnap(&lcdPresentation, 0);
+								swkLcdPresentationSnap(&lcdPresentation, 1);
 								swkAudioPresentationReset(&audioPresentation);
 								if (audio) SDL_ClearQueuedAudio(audio);
 							}
@@ -1388,7 +1468,8 @@ int main(int argc, char** argv) {
 							} else browserSetMessage(&browser, "INVALID BIOS FILE");
 						}
 					} else if (standaloneControlsAcceptKey(&preferences.controls, key) && browser.count) {
-						if (activateBrowserSelection(&browser, &g, bios, biosSize,
+						if (activateBrowserSelection(&browser, &g, &second, config.linked,
+							bios, biosSize,
 							&config, &crc, palette)) {
 							swkTapLatchReset(&tapLatchState);
 							loaded = true;
@@ -1400,6 +1481,7 @@ int main(int argc, char** argv) {
 							savePreferences(confPath, &preferences);
 							refreshVideoOptions(&config, crc, &lcdPresentation, palette);
 							swkLcdPresentationSnap(&lcdPresentation, 0);
+							swkLcdPresentationSnap(&lcdPresentation, 1);
 							swkAudioPresentationReset(&audioPresentation);
 							if (audio) SDL_ClearQueuedAudio(audio);
 						}
@@ -1488,8 +1570,12 @@ int main(int argc, char** argv) {
 					if (audio) SDL_ClearQueuedAudio(audio);
 				} else if (action == MENUBAR_ACTION_RESET) {
 					bool biosApplied = biosSelectionPending && g.rom &&
-						setBiosSelection(&g, preferences.biosPath, &biosFile, &bios, &biosSize);
-					if (!biosApplied) gamateReset(&g);
+						setBiosSelection(&g, &second, config.linked, preferences.biosPath,
+							&biosFile, &bios, &biosSize);
+					if (!biosApplied) {
+						gamateReset(&g);
+						if (config.linked) gamateReset(&second);
+					}
 					if (biosApplied) {
 						biosSelectionPending = false;
 						refreshVideoOptions(&config, crc, &lcdPresentation, palette);
@@ -1497,6 +1583,7 @@ int main(int argc, char** argv) {
 					}
 					swkTapLatchReset(&tapLatchState);
 					swkLcdPresentationSnap(&lcdPresentation, 0);
+					swkLcdPresentationSnap(&lcdPresentation, 1);
 					paused = false;
 					if (!biosApplied) swkAudioPresentationReset(&audioPresentation);
 					if (audio) SDL_ClearQueuedAudio(audio);
@@ -1507,7 +1594,7 @@ int main(int argc, char** argv) {
 					if (!fullscreen || setFullscreen(window, &fullscreen, false,
 							&windowedWidth, &windowedHeight)) {
 						resizeWindowForScale(window, fullscreen, (unsigned) scale,
-							displayWidth(&config), displayHeight(&config),
+							combinedDisplayWidth(&config), displayHeight(&config),
 							memoryMapPanelWidth(&memoryMap), vramMapPanelWidth(&vramMap),
 							systemStatePanelHeight(systemStateEnabled),
 							lcdUartAyPanelHeight(lcdUartAyEnabled),
@@ -1562,7 +1649,8 @@ int main(int argc, char** argv) {
 					updateWindowMinimumSize(window, &config, &memoryMap, &vramMap,
 						systemStateEnabled, lcdUartAyEnabled);
 					resizeWindowForScale(window, fullscreen, preferences.windowScale,
-						displayWidth(&config), displayHeight(&config), memoryMapPanelWidth(&memoryMap),
+						combinedDisplayWidth(&config), displayHeight(&config),
+						memoryMapPanelWidth(&memoryMap),
 						vramMapPanelWidth(&vramMap),
 						systemStatePanelHeight(systemStateEnabled),
 						lcdUartAyPanelHeight(lcdUartAyEnabled),
@@ -1740,20 +1828,24 @@ int main(int argc, char** argv) {
 				}
 				if (event.key.keysym.sym == SDLK_F2) {
 					gamateReset(&g);
+					if (config.linked) gamateReset(&second);
 					swkTapLatchReset(&tapLatchState);
 					swkLcdPresentationSnap(&lcdPresentation, 0);
+					swkLcdPresentationSnap(&lcdPresentation, 1);
 					if (menubarIsOpen(&menubar)) pausedBeforeMenu = false;
 					else paused = false;
 					swkAudioPresentationReset(&audioPresentation);
 					if (audio) SDL_ClearQueuedAudio(audio);
 				}
 				if (standaloneControlsKeyMatches(&preferences.controls,
-					SWK_CONTROL_CONTRAST_DOWN, event.key.keysym.scancode) && config.contrast > 1) {
+					SWK_CONTROL_CONTRAST_DOWN, event.key.keysym.scancode) &&
+					!config.linked && config.contrast > 1) {
 					config.contrast--;
 					buildPalette(&config, crc, palette);
 				}
 				if (standaloneControlsKeyMatches(&preferences.controls,
-					SWK_CONTROL_CONTRAST_UP, event.key.keysym.scancode) && config.contrast < 16) {
+					SWK_CONTROL_CONTRAST_UP, event.key.keysym.scancode) &&
+					!config.linked && config.contrast < 16) {
 					config.contrast++;
 					buildPalette(&config, crc, palette);
 				}
@@ -1775,7 +1867,11 @@ int main(int argc, char** argv) {
 		if (!paused) {
 			uint64_t controllerReads = g.diagnostics.controllerReads;
 			g.buttons = standaloneControlsReadGamateButtons(&preferences.controls);
-			if (config.tapLatch) g.buttons = swkTapLatchApply(&tapLatchState, g.buttons);
+			if (config.linked)
+				second.buttons =
+					standaloneControlsReadGamateButtons(&preferences.playerTwoControls);
+			if (config.tapLatch && !config.linked)
+				g.buttons = swkTapLatchApply(&tapLatchState, g.buttons);
 			else swkTapLatchReset(&tapLatchState);
 			if (inputRecording) {
 				bool invalid = !g.rom || g.romSize != recordedRomSize || crc != recordedRomCrc ||
@@ -1801,7 +1897,8 @@ int main(int argc, char** argv) {
 					}
 				}
 			}
-			gamateRunFrame(&g);
+			if (config.linked) standaloneLinkRunFrame(&standaloneLink);
+			else gamateRunFrame(&g);
 			if (g.diagnostics.controllerReads != controllerReads)
 				swkTapLatchReset(&tapLatchState);
 			size_t frames = g.audioCount < g.audioCapacity ? g.audioCount : g.audioCapacity;
@@ -1826,13 +1923,19 @@ int main(int argc, char** argv) {
 				SDL_QueueAudio(audio, samples, (Uint32) (frames * 4));
 		}
 		unsigned contentWidth = displayWidth(&config);
+		unsigned combinedWidth = combinedDisplayWidth(&config);
 		unsigned contentHeight = displayHeight(&config);
-		if (config.fullFramebuffer)
-			swkDebugRenderFullFramebuffer(&g, palette, pixels);
-		else
-			swkLcdPresentationRender(&lcdPresentation, g.frameBuffer, 0, pixels, palette);
+		if (config.fullFramebuffer) {
+			swkDebugRenderFullFramebuffer(&g, palette, pixels[0]);
+			if (config.linked)
+				swkDebugRenderFullFramebuffer(&second, palette, pixels[1]);
+		} else {
+			swkLcdPresentationRender(&lcdPresentation, g.frameBuffer, 0, pixels[0], palette);
+			if (config.linked)
+				swkLcdPresentationRender(&lcdPresentation, second.frameBuffer, 1,
+					pixels[1], palette);
+		}
 		SDL_Rect source = { 0, 0, (int) contentWidth, (int) contentHeight };
-		SDL_UpdateTexture(texture, &source, pixels, (int) contentWidth * sizeof(*pixels));
 		setColor(renderer, 40, 44, 54);
 		SDL_RenderClear(renderer);
 		SDL_GetWindowSize(window, &windowWidth, &windowHeight);
@@ -1853,8 +1956,15 @@ int main(int argc, char** argv) {
 			int bottomPanelHeight = lcdUartAyPanelHeight(lcdUartAyEnabled);
 			SDL_Rect gameRect = gameDestinationRect(windowWidth, windowHeight, !fullscreen,
 				mapWidth, vramWidth, topPanelHeight, bottomPanelHeight,
-				contentWidth, contentHeight);
-			SDL_RenderCopy(renderer, texture, &source, &gameRect);
+				combinedWidth, contentHeight);
+			for (unsigned screen = 0; screen < displayScreenCount(&config); ++screen) {
+				SDL_UpdateTexture(texture, &source, pixels[screen],
+					(int) contentWidth * sizeof(**pixels));
+				SDL_Rect screenRect = { gameRect.x + (int) screen * gameRect.w /
+						(int) displayScreenCount(&config),
+					gameRect.y, gameRect.w / (int) displayScreenCount(&config), gameRect.h };
+				SDL_RenderCopy(renderer, texture, &source, &screenRect);
+			}
 			if (topPanelHeight || bottomPanelHeight) {
 				int panelY = fullscreen ? 0 : MENUBAR_HEIGHT;
 				int centerWidth = windowWidth - mapWidth - vramWidth;
@@ -1926,5 +2036,6 @@ int main(int argc, char** argv) {
 	browserClearEntries(&browser);
 	free(biosFile);
 	gamateFree(&g);
+	gamateFree(&second);
 	return recordingFailed ? 1 : 0;
 }
