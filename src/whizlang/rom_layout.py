@@ -3,6 +3,7 @@
 """Physical layouts for flat and common-mapper Gamate cartridges."""
 
 from dataclasses import dataclass
+import re
 
 BANK_SIZE = 0x4000
 FLAT_ROM_SIZE = 0x8000
@@ -21,6 +22,48 @@ class Placement:
 class BankPlan:
 	rom_size: int
 	placements: tuple[Placement, ...]
+
+
+def banked_linker_config(plan):
+	"""Generate an ld65 layout for a packed bank plan.
+
+	Each movable section uses its placement name as its ca65 segment name.
+	Fixed CODE, runtime, font, header, and entry occupy physical bank zero.
+	The caller must verify the linked segment sizes against the plan.
+	"""
+	if plan.rom_size not in AUTHENTIC_ROM_SIZES[1:]:
+		raise ValueError('unsupported banked cartridge size')
+	banks = [[] for _ in range(plan.rom_size // BANK_SIZE)]
+	names = set()
+	for section in plan.placements:
+		if (not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', section.name)
+			or section.name.upper() in {'HEADER', 'ENTRY', 'FONT', 'RUNTIME', 'CODE'}
+			or section.name in names):
+			raise ValueError('invalid or duplicate linker segment name')
+		if not 1 <= section.bank < len(banks) or not 0 < section.size <= BANK_SIZE:
+			raise ValueError('section is outside selectable banks')
+		names.add(section.name)
+		banks[section.bank].append(section)
+	for bank in banks[1:]:
+		end = 0xA000
+		for section in sorted(bank, key=lambda p: p.address):
+			if section.address != end or section.address + section.size > 0xE000:
+				raise ValueError('bank sections must be contiguous and fit in the window')
+			end += section.size
+	lines = ['MEMORY {',
+		'  HEADER_ROM: start = $6000, size = $0020, file = %O, fill = yes;',
+		'  ENTRY_ROM: start = $6020, size = $0009, file = %O, fill = yes;',
+		'  FIXED_ROM: start = $6029, size = $3FD7, file = %O, fill = yes;']
+	for bank in range(1, len(banks)):
+		lines.append(f'  BANK_{bank}: start = $A000, size = $4000, file = %O, fill = yes;')
+	lines += ['}', 'SEGMENTS {', '  HEADER: load = HEADER_ROM, type = ro;',
+		'  ENTRY: load = ENTRY_ROM, type = ro;', '  FONT: load = FIXED_ROM, type = ro, optional = yes;',
+		'  RUNTIME: load = FIXED_ROM, type = ro;', '  CODE: load = FIXED_ROM, type = ro;']
+	for bank, sections in enumerate(banks[1:], 1):
+		for section in sorted(sections, key=lambda p: p.address):
+			lines.append(f'  {section.name}: load = BANK_{bank}, type = ro, start = ${section.address:04X};')
+	lines.append('}')
+	return '\n'.join(lines) + '\n'
 
 
 def plan_banked_sections(fixed_size, sections):

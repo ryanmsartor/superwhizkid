@@ -2,11 +2,45 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 import unittest
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
 
-from src.whizlang.rom_layout import BANK_SIZE, bank_offset, plan_banked_sections, size_for_banks
+from src.whizlang.rom_layout import (BANK_SIZE, BankPlan, Placement, bank_offset, banked_linker_config,
+	plan_banked_sections, size_for_banks)
 
 
 class RomLayoutTests(unittest.TestCase):
+	def test_banked_linker_rejects_invalid_placements(self):
+		for placement in (Placement('CODE', 1, 0xA000, 1), Placement('bad-name', 1, 0xA000, 1),
+				Placement('DATA', 0, 0xA000, 1), Placement('DATA', 1, 0xA001, 1),
+				Placement('DATA', 1, 0xA000, BANK_SIZE + 1)):
+			with self.subTest(placement=placement), self.assertRaises(ValueError):
+				banked_linker_config(BankPlan(0x10000, (placement,)))
+
+	@unittest.skipUnless(shutil.which('ca65') and shutil.which('ld65'), 'cc65 required')
+	def test_banked_linker_emits_physical_banks(self):
+		sections = [('PAYLOAD_A', 0x3000), ('PAYLOAD_B', 0x2000), ('PAYLOAD_C', 0x1000)]
+		plan = plan_banked_sections(0x100, sections)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'layout.cfg').write_text(banked_linker_config(plan))
+			(root / 'program.s').write_text('.segment "HEADER"\n.byte $42\n.segment "ENTRY"\n.byte $43\n'
+				'.segment "RUNTIME"\n.byte $44\n.segment "CODE"\n.byte $45\n' +
+				''.join(f'.segment "{name}"\n.res ${size:04X}, ${index + 1:02X}\n'
+					for index, (name, size) in enumerate(sections)))
+			subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+			subprocess.run(['ld65', '-C', str(root / 'layout.cfg'), str(root / 'program.o'), '-o', str(root / 'image')], check=True)
+			image = (root / 'image').read_bytes()
+			self.assertEqual(len(image), 0x10000)
+			self.assertEqual(image[0], 0x42)
+			self.assertEqual(image[0x20], 0x43)
+			for placement in plan.placements:
+				value = next(i + 1 for i, item in enumerate(sections) if item[0] == placement.name)
+				offset = bank_offset(placement.bank, placement.address, len(image))
+				self.assertEqual(image[offset:offset + placement.size], bytes([value]) * placement.size)
+
 	def test_search_finds_smaller_cartridge_than_first_fit(self):
 		sections = [(str(i), size * 1600) for i, size in enumerate((2, 2, 2, 3, 5, 6, 9))]
 		plan = plan_banked_sections(BANK_SIZE, sections)
