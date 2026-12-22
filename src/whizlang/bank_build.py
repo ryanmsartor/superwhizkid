@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Ry
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Conservative automatic banked build for generated code without inline assembly."""
+"""Conservative automatic banked build for proven movable code and data."""
 
 from pathlib import Path
 import re
@@ -182,10 +182,11 @@ def _prune_unreachable_functions(generator, reachable):
 
 
 def build_banked(tree, directory, cartridge_object, optimize_assembly_output, reserve_full_font_space):
-	"""Build a banked image when fixed code fits after moving whole functions.
+	"""Build a banked image after moving eligible functions and scalar arrays.
 
 	Only inline assembly with known, non-banked memory effects is accepted.
-	Interrupt-reachable functions and all generated data remain in fixed ROM.
+	Interrupt-reachable functions and data without complete movement proofs
+	remain in fixed ROM.
 	"""
 	root = Path(directory)
 	generator = Generator(tree)
