@@ -289,3 +289,72 @@ def fixed_graphic_f015_blocks(generator):
 			return plane(args[first], extent, symbol) and plane(args[second], extent, symbol)
 		if all(safe_call(call) for call in calls[symbol]): approved.add(id(block))
 	return frozenset(approved)
+
+
+def fixed_row_stream_f01b_blocks(generator):
+	"""Prove F01B wrappers reading terminated fixed constant byte arrays."""
+	functions = {node['symbol']: node for node in generator.tree['body'] if node.get('kind') == 'function'}
+	reachable = reachable_source_functions(generator)
+	calls = {}
+	def collect(node, owner=None):
+		if isinstance(node, dict):
+			if node.get('kind') == 'function': owner = node.get('symbol')
+			if node.get('kind') == 'call':
+				symbol = node.get('callee', {}).get('symbol')
+				if symbol in functions and (owner is None or owner in reachable): calls.setdefault(symbol, []).append(node)
+			for key, value in node.items():
+				if key != 'bindings': collect(value, owner)
+		elif isinstance(node, list):
+			for value in node: collect(value, owner)
+	collect(generator.tree)
+	def terminated(data):
+		position = 0
+		while position < len(data):
+			row = data[position]
+			position += 1
+			if row == 0xfe: return True
+			while position < len(data):
+				value = data[position]
+				position += 1
+				if value == 0xff: break
+				if position >= len(data): return False
+				position += 1
+		return False
+	approved = set()
+	for symbol, function in functions.items():
+		body = function.get('body', ())
+		if len(body) != 1 or body[0].get('kind') != 'asm' or not calls.get(symbol): continue
+		block = body[0]
+		lines = [line.split(';', 1)[0].strip().lower() for line in block['body'].splitlines()]
+		lines = [line for line in lines if line]
+		if lines[:3] in (['lda $015', 'and #%10111111', 'sta $015'], ['lda $015', 'and #$bf', 'sta $015']):
+			lines = lines[3:]
+		if len(lines) != 5 or lines[-1] != 'jsr $f01b': continue
+		low = re.fullmatch(r'lda\s+([a-z_][a-z_0-9]*)\s*\[\s*lo\s*\]', lines[0])
+		high = re.fullmatch(r'lda\s+([a-z_][a-z_0-9]*)\s*\[\s*hi\s*\]', lines[2])
+		if not low or not high or low.group(1) != high.group(1): continue
+		if not re.fullmatch(r'sta\s+\$0+', lines[1]) or not re.fullmatch(r'sta\s+\$0*1', lines[3]): continue
+		bindings = {name.lower(): value for name, value in block.get('bindings', {}).items()}
+		pointer_symbol = bindings.get(low.group(1))
+		indexes = [i for i, parameter in enumerate(function.get('parameters', ()))
+			if parameter.get('symbol') == pointer_symbol and _type(parameter) == 'u16']
+		if len(indexes) != 1: continue
+		index = indexes[0]
+		def safe_call(call):
+			args = call.get('arguments', ())
+			if index >= len(args): return False
+			arg = args[index]
+			if arg.get('kind') != 'unary' or arg.get('operator') != '@': return False
+			element = arg.get('operand', {})
+			if element.get('kind') != 'index' or element.get('access') is not None: return False
+			base, offset = element.get('base', {}), element.get('index', {})
+			if base.get('kind') != 'name' or offset.get('kind') != 'literal': return False
+			decl = generator.symbols.get(base.get('symbol'), {})
+			if not decl.get('constant') or _type(decl) != 'arr' or _type(decl, 'element_type') != 'u8': return False
+			start = offset.get('value')
+			if not isinstance(start, int) or isinstance(start, bool) or start < 0: return False
+			try: data = generator.constant_collection_bytes(decl, decl)
+			except ValueError: return False
+			return start < data[0] and terminated(data[1 + start:])
+		if all(safe_call(call) for call in calls[symbol]): approved.add(id(block))
+	return frozenset(approved)

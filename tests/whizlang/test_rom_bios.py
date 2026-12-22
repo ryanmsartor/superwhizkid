@@ -6,11 +6,23 @@ import unittest
 from src.whizlang.codegen import Generator
 from src.whizlang.bank_build import _first_unsafe_asm, _prune_unreachable_functions, _unsafe_asm
 from src.whizlang.parser import parse
-from src.whizlang.rom_bios import fixed_graphic_f015_blocks, fixed_string_f012_blocks, reachable_source_functions
+from src.whizlang.rom_bios import (fixed_graphic_f015_blocks, fixed_row_stream_f01b_blocks,
+	fixed_string_f012_blocks, reachable_source_functions)
 from src.whizlang.typecheck import analyze_tree
 
 
 class RomBiosTests(unittest.TestCase):
+	def test_constant_row_stream_requires_in_bounds_terminator(self):
+		wrapper = ('func void draw(u16 pointer):\n asm(\n lda $015\n and #%10111111\n sta $015\n'
+			' lda pointer[lo]\n sta $000\n lda pointer[hi]\n sta $001\n jsr $F01B\n )\nendfunc\n')
+		def proof(values, tail='draw(@stream[0])\n'):
+			tree, _ = analyze_tree(parse('const arr u8 stream = [' + values + ']\n' + wrapper + tail))
+			return fixed_row_stream_f01b_blocks(Generator(tree))
+		self.assertEqual(len(proof('0, 5, 1, $FF, $FE')), 1)
+		self.assertEqual(len(proof('$FE')), 1)
+		self.assertFalse(proof('0, 5, 1, $FF'))
+		self.assertFalse(proof('0, 5'))
+		self.assertFalse(proof('0, 5, 1, $FF, $FE', 'draw(@stream[0])\ndraw($A000)\n'))
 	def test_unreachable_calls_do_not_invalidate_bios_proof(self):
 		wrapper = ('func void show(u16 ptr):\n asm(\n lda ptr[lo]\n sta $000\n'
 			' lda ptr[hi]\n sta $001\n jsr $F012\n )\nendfunc\n')
