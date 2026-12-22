@@ -169,6 +169,13 @@ class CodegenTests(unittest.TestCase):
 		self.assertIn('#<(wl_constant_1 + 3)', assembly)
 		self.assertNotIn('\tasl a\n', assembly)
 
+	def test_u8_index_into_word_array_builds_pointer_without_word_scratch(self):
+		tree, _ = analyze_tree(parse('arr u16 values = [1000, 2000]\nu8 idx = 1\nu16 result = values[idx]\n'
+			'asm(\n lda result\n)\n'))
+		assembly = generate(tree)
+		self.assertIn('\tasl a\n\ttay\n\tlda #$00\n\trol a\n\ttax\n\ttya\n\tclc\n\tadc #$', assembly)
+		self.assertNotIn('\tldx #$00\n\tasl a\n\ttay\n\ttxa\n\trol a', assembly)
+
 	def test_generate_same_tree_twice(self):
 		tree, _ = analyze_tree(parse_file(ROOT / 'src/whizlang/examples/hello.wl'))
 		self.assertEqual(generate(tree), generate(tree))

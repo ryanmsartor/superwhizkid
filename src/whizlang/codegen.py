@@ -1249,6 +1249,20 @@ class Generator:
 					self.emit(f'\tlda #<({label} + {offset})', f'\tsta ${self.scratch:02X}',
 						f'\tlda #>({label} + {offset})', f'\tsta ${self.scratch + 1:02X}')
 					return
+			if (kind == 'arr' and SIZES[element] == 2 and index.get('inferred_type') == 'u8'
+				and decl not in self.parameters):
+				if decl.get('constant'):
+					label = self.constant_label(decl, base)
+					low_address, high_address = f'<({label} + 1)', f'>({label} + 1)'
+				else:
+					base_address = self.address(base) + 1
+					low_address = f'${base_address & 255:02X}'
+					high_address = f'${base_address >> 8:02X}'
+				self.load(index)
+				self.emit('\tasl a', '\ttay', '\tlda #$00', '\trol a', '\ttax', '\ttya',
+					'\tclc', f'\tadc #{low_address}', f'\tsta ${self.scratch:02X}', '\ttxa',
+					f'\tadc #{high_address}', f'\tsta ${self.scratch + 1:02X}')
+				return
 			self.load_word(index, 'u16')
 			if SIZES[element] == 3:
 				self.emit(f'\tsta ${self.index_scratch:04X}', f'\tstx ${self.index_scratch + 1:04X}',
