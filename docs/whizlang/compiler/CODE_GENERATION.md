@@ -17,6 +17,11 @@ assembly. Pass `--no-assembly-optimization` to build without this pass:
 python3 src/whizlang/build.py src/whizlang/examples/hello.wl -o hello.bin --no-assembly-optimization
 ```
 
+For ROM placement analysis, `--rom-inventory` reports the byte size and CODE-relative offset
+of each generated function remaining after optimization. Inlined functions are included in their
+callers. The report measures spans from the assembler listing; it does not establish that a
+function can safely move between banks. Builds still produce flat 32 KiB cartridges.
+
 The runtime supplies the header and entry
 stubs, initializes `$0015` and scroll, clears both VRAM planes with `$F00C`, calls `wl_entry`, and
 then idles. Generated IRQ and NMI callbacks dispatch to declared handlers, or return immediately when absent. Unless the source
