@@ -68,6 +68,17 @@ class CompoundArithmeticTests(unittest.TestCase):
 		self.assertIn('wl_compare_false_', assembly)
 		self.assertNotIn('\tlda #$01\n\tsec\n\tjmp wl_if_body_', assembly)
 
+	def test_word_and_bcd_named_loads_are_direct(self):
+		tree, _ = analyze_tree(parse(
+			'u16 word_value = $1234\nbcd24 number = 123\n'
+			'func u16 return_word():\n return word_value\nendfunc\n'
+			'func bcd24 return_bcd():\n return number\nendfunc\n'
+			'u16 copied = return_word()\nbcd24 copied_bcd = return_bcd()\n'
+			'asm(\n lda copied\n lda copied_bcd\n)\n'))
+		assembly = generate(tree, optimize_assembly_output=False)
+		self.assertIn('\tlda $0002\n\tldx $0003', assembly)
+		self.assertIn('\tlda $0004\n\tldx $0005\n\tldy $0006', assembly)
+
 	def test_bitwise_expressions_and_compound_assignments(self):
 		source = '''u8 and_byte = $F3 & $AA
 u8 or_byte = $0F | $A0

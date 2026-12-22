@@ -1632,6 +1632,13 @@ class Generator:
 			data = self.bcd_bytes(value)
 			self.emit(f'\tlda #${data[0]:02X}', f'\tldx #${data[1]:02X}', f'\tldy #${data[2]:02X}')
 			return
+		if value.get('kind') == 'name':
+			decl = self.symbols[value['symbol']]
+			if not decl.get('constant') and canonical(decl['type']) == 'bcd24':
+				address = self.address(value)
+				self.emit(f'\tlda ${address:04X}', f'\tldx ${address + 1:04X}',
+					f'\tldy ${address + 2:04X}')
+				return
 		self.load(value, 0)
 		self.emit('\tpha')
 		self.load(value, 1)
@@ -2264,6 +2271,12 @@ class Generator:
 				label = 'wl_graphics_plane_' + ('0' if value['access'] == 'plane_zero' else '1')
 				self.emit(f'\tlda #<{label}', f'\tldx #>{label}')
 			return
+		if value['kind'] == 'name':
+			decl = self.symbols[value['symbol']]
+			if not decl.get('constant') and type_name in ('u16', 's16', 'p16'):
+				address = self.address(value)
+				self.emit(f'\tlda ${address:04X}', f'\tldx ${address + 1:04X}')
+				return
 		if value['kind'] == 'index' and type_name in ('u16', 's16', 'p16'):
 			self.index_pointer(value)
 			self.emit('\tldy #$00', f'\tlda (${self.scratch:02X}),y', '\tpha',
