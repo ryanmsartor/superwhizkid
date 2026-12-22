@@ -165,6 +165,21 @@ int main(int argc, char **argv) {
 			self.assertIn('pre-banking assembly; bank placements follow', report.getvalue())
 			self.assertRegex(report.getvalue(), r'wl_fn_s\d+: bank \d+, \$[A-F0-9]{4}, \d+ bytes')
 
+	@unittest.skipUnless(shutil.which('ca65') and shutil.which('ld65'), 'cc65 required')
+	def test_unsupported_banked_assembly_preserves_previous_output(self):
+		names = ('alpha', 'bravo', 'charlie', 'delta')
+		source = 'u16 counter = 0\n'
+		for name in names: source += f'func void {name}():\n' + ' counter += 2\n' * 220 + 'endfunc\n'
+		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n lda $A000\n)\n'
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			program, output = root / 'program.wl', root / 'program.gam'
+			program.write_text(source)
+			output.write_bytes(b'previous build')
+			with self.assertRaisesRegex(ValueError, r'inline assembly at .*:\d+:1'):
+				build(program, output, optimize_assembly_output=False)
+			self.assertEqual(output.read_bytes(), b'previous build')
+
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_automatic_banking_groups_shared_constant_array(self):
 		from src.whizlang.codegen import Generator
