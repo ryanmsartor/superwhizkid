@@ -25,8 +25,13 @@ numeric transfers are not resolved, so an unmarked function can still be reachab
 The report also lists named generated ROM data references and unresolved control transfers by code
 region. This is lexical analysis: numeric addresses, aliases, runtime pointers, and inline assembly
 can hide dependencies, and external BIOS calls appear as unresolved transfers. The report measures
-spans from the assembler listing; it does not establish that a function can safely move between banks. Builds
-still produce flat 32 KiB cartridges.
+spans from the assembler listing; it does not establish that a function can safely move between banks.
+
+When a flat cartridge overflows, the builder can move whole generated functions into selectable
+ROM banks and route calls through fixed-bank stubs. This initial path keeps interrupt-reachable
+functions and data in the fixed bank, and rejects programs containing inline assembly. It cannot
+yet place all programs or guarantee the smallest possible banked image; unsupported programs
+produce a build error. Builds that fit in 32 KiB retain the flat layout.
 
 The runtime supplies the header and entry
 stubs, initializes `$0015` and scroll, clears both VRAM planes with `$F00C`, calls `wl_entry`, and

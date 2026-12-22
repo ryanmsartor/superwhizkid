@@ -17,6 +17,63 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CartridgeImageTests(unittest.TestCase):
+	def test_automatic_banking_rejects_inline_assembly(self):
+		from src.whizlang.bank_build import build_banked
+		from src.whizlang.parser import parse
+		from src.whizlang.typecheck import analyze_tree
+		tree, _ = analyze_tree(parse('asm(\n nop\n)\n'))
+		with tempfile.TemporaryDirectory() as directory:
+			with self.assertRaisesRegex(ValueError, 'inline assembly'):
+				build_banked(tree, directory, Path(directory) / 'unused.o', True, False)
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_large_program_automatically_builds_and_runs_banked(self):
+		from src.whizlang.codegen import Generator
+		from src.whizlang.parser import parse
+		from src.whizlang.typecheck import analyze_tree
+		names = ('alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel')
+		source = 'u16 counter = 0\n'
+		for name in names: source += f'func void {name}():\n' + ' counter += 2\n' * 250 + 'endfunc\n'
+		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\n'
+		tree, _ = analyze_tree(parse(source))
+		generator = Generator(tree)
+		symbol = next(n['symbol'] for n in generator.tree['body'] if n.get('name') == 'counter')
+		address = generator.addresses[symbol]
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'program.wl').write_text(source)
+			build(root / 'program.wl', root / 'program.gam', optimize_assembly_output=False)
+			image = (root / 'program.gam').read_bytes()
+			self.assertEqual(len(image), 0x20000)
+			self.assertEqual(int.from_bytes(image[:2], 'little'), sum(image[0x1000:0x2000]) & 0xffff)
+			(root / 'runner.c').write_text('''#include "core/gamate.h"
+#include <stdio.h>
+int main(int argc, char **argv) {
+ unsigned char rom[131072], bios[GAMATE_BIOS_SIZE]={0}; FILE *f=fopen(argv[1],"rb");
+ if (!f || fread(rom,1,sizeof rom,f)!=sizeof rom) return 2; fclose(f); bios[0x0c]=0x60;
+ struct Gamate g; gamateInit(&g); if (!gamateLoad(&g,rom,sizeof rom,bios,sizeof bios)) return 3;
+ g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd;
+ for (int i=0;i<1000000;i++) { gamateCpuStep(&g);
+  if (g.ram[ADDRESS]==0x40 && g.ram[ADDRESS+1]==0x1f && g.bank==0) { gamateFree(&g); return 0; }
+ } gamateFree(&g); return 1;
+}'''.replace('ADDRESS', str(address)))
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
+				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),
+				str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			subprocess.run([str(root / 'runner'), str(root / 'program.gam')], check=True)
+
+	@unittest.skipUnless(shutil.which('ca65') and shutil.which('ld65'), 'cc65 required')
+	def test_automatic_banking_uses_64k_for_medium_program(self):
+		names = ('alpha', 'bravo', 'charlie', 'delta')
+		source = 'u16 counter = 0\n'
+		for name in names: source += f'func void {name}():\n' + ' counter += 2\n' * 220 + 'endfunc\n'
+		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\n'
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'program.wl').write_text(source)
+			build(root / 'program.wl', root / 'program.gam', optimize_assembly_output=False)
+			self.assertEqual((root / 'program.gam').stat().st_size, 0x10000)
+
 	def test_checksum_and_layout_validation(self):
 		image = bytearray(0x8000)
 		image[2] = 1

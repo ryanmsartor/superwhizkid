@@ -83,9 +83,19 @@ def build(source, output, optimize_assembly_output=True, reserve_full_font_space
 				if refs.unresolved_transfers:
 					print(f'  {name} unresolved transfers: {", ".join(refs.unresolved_transfers)}', file=sys.stderr)
 		image = temp / 'cartridge.bin'
-		subprocess.run(['ld65', '-C', str(RUNTIME / 'cartridge.cfg'),
-			*[str(path) for path in objects], '-o', str(image)], check=True)
-		result = finalize(image.read_bytes())
+		link = subprocess.run(['ld65', '-C', str(RUNTIME / 'cartridge.cfg'),
+			*[str(path) for path in objects], '-o', str(image)], capture_output=True, text=True)
+		if link.returncode:
+			if "overflows memory area 'CONTENT_ROM'" not in link.stderr:
+				raise ValueError(link.stderr.strip())
+			try:
+				from .bank_build import build_banked
+			except ImportError:
+				from bank_build import build_banked
+			result = finalize(build_banked(tree, temp, objects[1], optimize_assembly_output,
+				reserve_full_font_space or implicit_font))
+		else:
+			result = finalize(image.read_bytes())
 	output = Path(output)
 	# Replace only after every compile and validation step succeeds.
 	fd, temp_name = tempfile.mkstemp(prefix='.whizlang-', dir=output.parent)
