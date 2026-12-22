@@ -55,12 +55,9 @@ func glyph shift_glyph_left(glyph myGlyph, u8 shift):
     t glyph shifted = myGlyph
     shift = min(shift, 8)
 
-    while shift > 0:
-        for i in 0..7:
-            shifted[i] = shifted[i] << 1
-        endfor
-        shift -= 1
-    endwhile
+    for i in 0..7:
+        shifted[i] = shifted[i] << shift
+    endfor
 
     return shifted
 endfunc
@@ -69,12 +66,9 @@ func glyph shift_glyph_right(glyph myGlyph, u8 shift):
     t glyph shifted = myGlyph
     shift = min(shift, 8)
 
-    while shift > 0:
-        for i in 0..7:
-            shifted[i] = shifted[i] >> 1
-        endfor
-        shift -= 1
-    endwhile
+    for i in 0..7:
+        shifted[i] = shifted[i] >> shift
+    endfor
 
     return shifted
 endfunc
@@ -83,13 +77,13 @@ func glyph shift_glyph_up(glyph myGlyph, u8 shift):
     t glyph shifted = myGlyph
     shift = min(shift, 8)
 
-    while shift > 0:
-        for i in 0..7:
-            shifted[i] = shifted[i + 1]
-        endfor
-        shifted[7] = 0
-        shift -= 1
-    endwhile
+    for i in 0..7:
+        if i + shift < 8:
+            shifted[i] = shifted[i + shift]
+        else:
+            shifted[i] = 0
+        endif
+    endfor
 
     return shifted
 endfunc
@@ -98,13 +92,13 @@ func glyph shift_glyph_down(glyph myGlyph, u8 shift):
     t glyph shifted = myGlyph
     shift = min(shift, 8)
 
-    while shift > 0:
-        for i in 0..7:
-            shifted[7 - i] = shifted[6 - i]
-        endfor
-        shifted[0] = 0
-        shift -= 1
-    endwhile
+    for i in 0..7:
+        if i < shift:
+            shifted[i] = 0
+        else:
+            shifted[i] = shifted[i - shift]
+        endif
+    endfor
 
     return shifted
 endfunc
