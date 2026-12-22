@@ -48,6 +48,7 @@ Simple `$F012` wrappers can also be used when every caller passes the address of
 constant string; the string remains in fixed ROM. A limited forwarding function can also pass a
 nonempty literal or constant string through a `str` parameter. A simple `$F015` wrapper can use
 fixed tile or sprite planes when the compiler proves both source ranges fit their graphics objects.
+The standard bitmap plane calculation is also supported for constant bitmaps with valid dimensions.
 Other pointer-based BIOS calls remain guarded.
 Oversized functions can be split at points where control-flow analysis proves that branches remain
 within their sections and temporary stack use is balanced. Functions without such points remain fixed.

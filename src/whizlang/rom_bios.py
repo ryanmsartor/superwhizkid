@@ -104,19 +104,23 @@ def fixed_graphic_f015_blocks(generator):
 	"""Prove simple F015 wrappers with bounded tile or sprite plane inputs."""
 	functions = {node['symbol']: node for node in generator.tree['body'] if node.get('kind') == 'function'}
 	calls = {}
+	call_owners = {}
 	decimal_asm = False
-	def collect(node):
+	def collect(node, owner=None):
 		nonlocal decimal_asm
 		if isinstance(node, dict):
+			if node.get('kind') == 'function': owner = node
 			if node.get('kind') == 'asm' and any(re.search(r'\bsed\b', line.split(';', 1)[0], re.I)
 					for line in node['body'].splitlines()): decimal_asm = True
 			if node.get('kind') == 'call':
 				symbol = node.get('callee', {}).get('symbol')
-				if symbol in functions: calls.setdefault(symbol, []).append(node)
+				if symbol in functions:
+					calls.setdefault(symbol, []).append(node)
+					call_owners[id(node)] = owner
 			for key, value in node.items():
-				if key != 'bindings': collect(value)
+				if key != 'bindings': collect(value, owner)
 		elif isinstance(node, list):
-			for value in node: collect(value)
+			for value in node: collect(value, owner)
 	collect(generator.tree)
 	parameter_owner = {parameter['symbol']: function for function in functions.values()
 		for parameter in function.get('parameters', ())}
@@ -154,6 +158,62 @@ def fixed_graphic_f015_blocks(generator):
 		if not isinstance(offset, int) or offset < 0 or value.get('kind') != 'unary' or value.get('operator') != '@': return False
 		size = graphic_size(value.get('operand', {}), wrapper_symbol)
 		return size is not None and offset + extent <= size
+	def bitmap_call(call, indices):
+		"""Recognize a bitmap header/plane calculation over fixed bitmaps."""
+		if decimal_asm: return False
+		owner = call_owners.get(id(call))
+		if owner is None or not calls.get(owner['symbol']): return False
+		body = owner.get('body', ())
+		if len(body) != 3 or body[0].get('kind') != 'declaration' or body[0].get('type', '').lower() != 'u16': return False
+		if body[1].get('kind') != 'assignment' or body[1].get('operator') != '*=': return False
+		if body[1].get('target', {}).get('symbol') != body[0].get('symbol'): return False
+		if body[2].get('kind') != 'expression_statement' or body[2].get('expression') is not call: return False
+		width_index, height_index, first_index, second_index = indices
+		args = call.get('arguments', ())
+		if len(args) <= max(indices): return False
+		width, height = args[width_index], args[height_index]
+		if width.get('kind') != 'index' or width.get('access') != 'width': return False
+		graphic = width.get('base', {})
+		if graphic.get('kind') != 'name': return False
+		graphic_symbol = graphic.get('symbol')
+		def header(value, part):
+			return (value.get('kind') == 'index' and value.get('access') == part
+				and value.get('base', {}).get('kind') == 'name' and value['base'].get('symbol') == graphic_symbol)
+		def converted_header(value, part):
+			return value.get('kind') == 'conversion' and value.get('target_type', '').lower() == 'u16' and header(value.get('value', {}), part)
+		if not header(height, 'height'): return False
+		calculation = body[0].get('value') or {}
+		if (calculation.get('kind') != 'binary' or calculation.get('operator') != '/'
+			or not converted_header(calculation.get('left', {}), 'width')
+			or calculation.get('right', {}).get('kind') != 'literal' or calculation['right'].get('value') != 8
+			or not converted_header(body[1].get('value', {}), 'height')): return False
+		def first_plane(value):
+			left, right = value.get('left', {}), value.get('right', {})
+			return (value.get('kind') == 'binary' and value.get('operator') == '+'
+				and right.get('kind') == 'literal' and right.get('value') == 2
+				and left.get('kind') == 'unary' and left.get('operator') == '@'
+				and left.get('operand', {}).get('kind') == 'name' and left['operand'].get('symbol') == graphic_symbol)
+		second = args[second_index]
+		if (not first_plane(args[first_index]) or second.get('kind') != 'binary' or second.get('operator') != '+'
+			or not first_plane(second.get('left', {})) or second.get('right', {}).get('kind') != 'name'
+			or second['right'].get('symbol') != body[0].get('symbol')): return False
+		parameters = owner.get('parameters', ())
+		indexes = [i for i, parameter in enumerate(parameters) if parameter.get('symbol') == graphic_symbol
+			and parameter.get('type', '').lower() == 'bitmap' and parameter.get('reference')]
+		if len(indexes) != 1: return False
+		index = indexes[0]
+		for caller in calls[owner['symbol']]:
+			arguments = caller.get('arguments', ())
+			if index >= len(arguments) or arguments[index].get('kind') != 'name': return False
+			decl = generator.symbols.get(arguments[index].get('symbol'), {})
+			if not decl.get('constant') or decl.get('type', '').lower() != 'bitmap': return False
+			try:
+				w, h = generator.bitmap_shape(decl)
+				data = generator.graphic_bytes(decl.get('value'), decl, 'bitmap')
+			except ValueError: return False
+			if not isinstance(w, int) or not isinstance(h, int) or not 8 <= w <= 255 or w % 8 or not 1 <= h <= 255: return False
+			if len(data) != 2 + 2 * (w // 8) * h: return False
+		return True
 	approved = set()
 	for symbol, function in functions.items():
 		body = function.get('body', ())
@@ -183,7 +243,7 @@ def fixed_graphic_f015_blocks(generator):
 			args = call.get('arguments', ())
 			if len(args) <= max(indices): return False
 			w, h = args[width], args[height]
-			if w.get('kind') != 'literal' or h.get('kind') != 'literal': return False
+			if w.get('kind') != 'literal' or h.get('kind') != 'literal': return bitmap_call(call, indices)
 			w, h = w.get('value'), h.get('value')
 			if not isinstance(w, int) or not isinstance(h, int) or not 8 <= w <= 255 or not 1 <= h <= 255: return False
 			extent = (w >> 3) * h

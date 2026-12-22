@@ -30,6 +30,27 @@ class RomBiosTests(unittest.TestCase):
 				direct + 'asm(\n sed\n)\n'):
 			with self.subTest(source=source): self.assertFalse(proof(source))
 
+	def test_fixed_bitmap_header_and_plane_calculation(self):
+		bitmap = 'const bitmap picture = [8, 2, 11111111 00000000]\n'
+		wrapper = ('func void copy(u8 xpos, u8 ypos, u8 width, u8 height, u16 first, u16 second):\n asm(\n'
+			' ldx xpos\n ldy ypos\n lda width\n sta $01C\n lda height\n sta $01D\n'
+			' lda first[lo]\n sta $000\n lda first[hi]\n sta $001\n'
+			' lda second[lo]\n sta $002\n lda second[hi]\n sta $003\n jsr $F015\n )\nendfunc\n')
+		forwarder = ('func void draw(bitmap graphic):\n'
+			' temp u16 plane_bytes = graphic[width][u16] / 8\n'
+			' plane_bytes *= graphic[height][u16]\n'
+			' copy(0, 0, graphic[width], graphic[height], @graphic + 2, @graphic + 2 + plane_bytes)\n'
+			'endfunc\ndraw(picture)\n')
+		def proof(source):
+			tree, _ = analyze_tree(parse(source))
+			return fixed_graphic_f015_blocks(Generator(tree))
+		self.assertEqual(len(proof(bitmap + wrapper + forwarder)), 1)
+		for source in (bitmap + wrapper + forwarder.replace('/ 8', '/ 4'),
+				bitmap + wrapper + forwarder.replace('@graphic + 2,', '@graphic + 1,'),
+				bitmap.replace('const bitmap', 'bitmap') + wrapper + forwarder,
+				bitmap + wrapper + forwarder + 'asm(\n sed\n)\n'):
+			with self.subTest(source=source): self.assertFalse(proof(source))
+
 	def proof(self, source):
 		tree, _ = analyze_tree(parse(source))
 		return fixed_string_f012_blocks(Generator(tree))

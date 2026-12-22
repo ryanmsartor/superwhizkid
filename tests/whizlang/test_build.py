@@ -26,17 +26,20 @@ class CartridgeImageTests(unittest.TestCase):
 		from src.whizlang.typecheck import analyze_tree
 		names = ('alpha', 'bravo', 'charlie', 'delta')
 		source = ('const str message = "Hi"\nconst tile image = [\n' + ' 11111111\n' * 8 + ']\n'
+			'const bitmap picture = [8, 2, 11111111 00000000]\n'
 			'u16 counter = 0\nfunc void copy(u8 xpos, u8 ypos, u8 width, u8 height, u16 first, u16 second):\n asm(\n'
 			' ldx xpos\n ldy ypos\n lda width\n sta $01C\n lda height\n sta $01D\n'
 			' lda first[lo]\n sta $000\n lda first[hi]\n sta $001\n'
 			' lda second[lo]\n sta $002\n lda second[hi]\n sta $003\n jsr $F015\n )\nendfunc\n'
 			'func void draw(tile graphic):\n copy(0, 0, 8, 8, @graphic, @graphic + 8)\nendfunc\n'
+			'func void draw_bitmap(bitmap graphic):\n temp u16 plane_bytes = graphic[width][u16] / 8\n'
+			' plane_bytes *= graphic[height][u16]\n copy(0, 0, graphic[width], graphic[height], @graphic + 2, @graphic + 2 + plane_bytes)\nendfunc\n'
 			'func void show(u16 ptr):\n asm(\n'
 			' lda ptr[lo]\n sta $000\n lda ptr[hi]\n sta $001\n ldx #0\n ldy #0\n jsr $F012\n )\nendfunc\n'
 			'func void display(str text):\n u8 length = text[len]\n if length == 0:\n  return\n fi\n show(@text)\nendfunc\n')
 		for name in names:
 			source += f'func void {name}():\n'
-			if name == 'alpha': source += ' display("Hi")\n display(message)\n draw(image)\n'
+			if name == 'alpha': source += ' display("Hi")\n display(message)\n draw(image)\n draw_bitmap(picture)\n'
 			source += ' counter += 2\n' * 220 + 'endfunc\n'
 		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n lda #$A5\n sta $3F0\n)\n'
 		tree, _ = analyze_tree(parse(source))
@@ -59,10 +62,11 @@ int main(int argc, char **argv) {
   if (g.cpu.pc==0xf012) { unsigned ptr=g.ram[0] | (g.ram[1]<<8);
    if (!g.bank || gamatePeek(&g,ptr)!=2 || gamatePeek(&g,ptr+1)!=0x21 || gamatePeek(&g,ptr+2)!=0x69) return 4; calls++; }
   if (g.cpu.pc==0xf015) { unsigned first=g.ram[0] | (g.ram[1]<<8), second=g.ram[2] | (g.ram[3]<<8);
-   if (!g.bank || first<0x6000 || first>=0xa000 || second!=first+8 || g.ram[0x1c]!=8 || g.ram[0x1d]!=8) return 5;
-   for (int j=0;j<8;j++) if (gamatePeek(&g,first+j)!=0xff || gamatePeek(&g,second+j)!=0) return 6; copies++; }
+   unsigned height=g.ram[0x1d];
+   if (!g.bank || first<0x6000 || first>=0xa000 || g.ram[0x1c]!=8 || (height!=8 && height!=2) || second!=first+height) return 5;
+   for (unsigned j=0;j<height;j++) if (gamatePeek(&g,first+j)!=(height==2 && j==1 ? 0 : 0xff) || gamatePeek(&g,second+j)!=0) return 6; copies++; }
   gamateCpuStep(&g);
-  if (g.ram[0x3f0]==0xa5 && g.ram[ADDRESS]==0xc0 && g.ram[ADDRESS+1]==0x0d && g.bank==0 && calls==4 && copies==2) { gamateFree(&g); return 0; }
+  if (g.ram[0x3f0]==0xa5 && g.ram[ADDRESS]==0xc0 && g.ram[ADDRESS+1]==0x0d && g.bank==0 && calls==4 && copies==4) { gamateFree(&g); return 0; }
  } gamateFree(&g); return 1;
 }'''.replace('ADDRESS', str(address)))
 			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
