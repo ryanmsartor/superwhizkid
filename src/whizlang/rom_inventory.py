@@ -50,28 +50,35 @@ def function_spans(listing):
 
 
 def direct_call_graph(assembly):
-	"""Collect direct symbolic transfers to generated functions.
+	"""Collect direct symbolic transfers between generated code regions.
 
-	Computed addresses, numeric transfers and references to internal labels are
-	not resolved, so this graph alone cannot establish that a path is safe.
+	Named internal labels are mapped to their containing region. Computed and
+	numeric transfers are not resolved, so the graph cannot establish safety.
 	"""
 	owner = None
 	graph = {}
+	labels = {}
+	transfers = []
 	owners = re.compile(r'^(wl_entry|wl_irq|wl_nmi|wl_fn_s\d+):$', re.I)
-	transfer = re.compile(r'^(?:jsr|jmp|bcc|bcs|beq|bne|bmi|bpl|bvc|bvs)\s+(wl_fn_s\d+)$', re.I)
+	label_pattern = re.compile(r'^([a-z_][\w.]*)\s*:$', re.I)
+	transfer = re.compile(r'^(?:jsr|jmp|bcc|bcs|beq|bne|bmi|bpl|bvc|bvs)\s+([a-z_][\w.]*)$', re.I)
 	for line in assembly.splitlines():
 		code = line.split(';', 1)[0].strip()
 		label = owners.fullmatch(code)
 		if label:
 			owner = label.group(1).lower()
 			graph.setdefault(owner, set())
-			continue
 		if owner:
+			label = label_pattern.fullmatch(code)
+			if label: labels[label.group(1).lower()] = owner
 			call = transfer.fullmatch(code)
-			if call: graph[owner].add(call.group(1).lower())
+			if call: transfers.append((owner, call.group(1).lower()))
 			# Generated wrappers end at RTS. This also prevents subsequent ROM
 			# data from being attributed to the NMI wrapper.
 			if owner in ('wl_irq', 'wl_nmi') and code.lower() == 'rts': owner = None
+	for source, target in transfers:
+		destination = labels.get(target)
+		if destination and destination != source: graph[source].add(destination)
 	return graph
 
 

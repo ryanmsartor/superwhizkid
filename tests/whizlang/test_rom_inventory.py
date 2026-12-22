@@ -31,6 +31,26 @@ wl_data:
 		self.assertEqual(reachable_functions(graph, 'missing'), set())
 		self.assertNotIn('wl_fn_s3', graph['wl_nmi'])
 
+	def test_transfers_to_internal_labels_resolve_to_owner(self):
+		assembly = '''wl_entry:
+ jsr wl_internal
+wl_fn_s1:
+wl_internal:
+ jsr wl_other
+ rts
+wl_fn_s2:
+wl_other:
+ rts
+wl_irq:
+ jmp wl_internal
+ rts
+wl_nmi:
+ rts
+'''
+		graph = direct_call_graph(assembly)
+		self.assertEqual(reachable_functions(graph, 'wl_irq'), {'wl_fn_s1', 'wl_fn_s2'})
+		self.assertEqual(reachable_functions(graph, 'wl_entry'), {'wl_fn_s1', 'wl_fn_s2'})
+
 	def test_function_offsets_and_irq_boundary(self):
 		listing = '''000000r 1               wl_entry:
 000004r 1               wl_fn_s1:

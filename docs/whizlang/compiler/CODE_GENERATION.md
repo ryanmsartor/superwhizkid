@@ -20,8 +20,9 @@ python3 src/whizlang/build.py src/whizlang/examples/hello.wl -o hello.bin --no-a
 For ROM placement analysis, `--rom-inventory` reports the byte size and CODE-relative offset
 of each generated function remaining after optimization. Inlined functions are included in their
 callers. The report marks functions reachable from IRQ or NMI through direct symbolic transfers.
-Computed addresses, numeric transfers, and transfers to internal labels are not resolved, so an
-unmarked function can still be reachable from an interrupt. The report measures spans from the
+Named internal labels resolve to their containing generated code region. Computed addresses and
+numeric transfers are not resolved, so an unmarked function can still be reachable from an interrupt.
+The report measures spans from the
 assembler listing; it does not establish that a function can safely move between banks. Builds
 still produce flat 32 KiB cartridges.
 
