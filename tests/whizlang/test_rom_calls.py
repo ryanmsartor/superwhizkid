@@ -87,6 +87,10 @@ int main(int argc, char **argv) {
 .segment "CODE"
  lda #0
  sta $0040
+ lda #$40
+ sta $36
+ bit $36
+ sed
  lda #$11
  ldx #$22
  ldy #$33
@@ -117,6 +121,8 @@ wl_fn_s1:
  lda #$44
  ldx #$55
  ldy #$66
+ cld
+ clv
  sec
  rts
 .segment "BANK2"
@@ -146,9 +152,9 @@ int main(int argc, char **argv) {
  }
  if (mode < 0) baseline_steps = steps;
  int ok = g.cpu.pc == 0x5fff && g.ram[0x20] == 0x44 && g.ram[0x21] == 0x55 && g.ram[0x22] == 0x66
-  && (g.ram[0x23] & 1) && g.ram[0x24] == 0 && g.bank == 0
+  && (g.ram[0x23] & 0x49) == 1 && g.ram[0x24] == 0 && g.bank == 0
   && g.ram[0x30] == 0x11 && g.ram[0x31] == 0x22 && g.ram[0x32] == 0x33
-  && (g.ram[0x33] & 1) && g.ram[0x34] == 0x77 && g.ram[0x35] == 1 && g.cpu.s == 0xfd
+  && (g.ram[0x33] & 0x49) == 0x49 && g.ram[0x34] == 0x77 && g.ram[0x35] == 1 && g.cpu.s == 0xfd
   && (mode < 0 || (mode == 0 ? g.diagnostics.irqsTaken == 1 : g.diagnostics.nmisTaken == 1));
  gamateFree(&g); if (!ok) { fprintf(stderr, "mode=%d point=%d steps=%d\\n", mode, point, steps); return 1; }
  } return 0;
