@@ -224,7 +224,9 @@ class CodegenTests(unittest.TestCase):
 		self.assertIn('ora #$02', assembly)
 		irq_source = source + 'func irq observe():\n asm(\n lda flags\n)\nendfunc\n'
 		tree, _ = analyze_tree(parse(irq_source))
-		self.assertIn('wl_bit_init_skip', generate(tree))
+		irq_assembly = generate(tree)
+		self.assertNotIn('wl_bit_init_skip', irq_assembly)
+		self.assertIn('\tlda #$00\n\tsta $0002', irq_assembly)
 
 		conditions = ('u8 left = 4\nu8 right = 3\nf8 flags = [set=0 other=0]\n'
 			'flags[set] = left > right\nasm(\n lda flags\n)\n')
@@ -257,6 +259,11 @@ class CodegenTests(unittest.TestCase):
 		self.assertNotIn('wl_logical_short_', assembly)
 		self.assertNotIn('wl_bit_zero_', assembly)
 		self.assertIn('bne wl_bit_condition_set_', assembly)
+		init = ('u8 left = 4\nu8 right = 3\nf8 flags = [set=left > right other=0]\n'
+			'asm(\n lda flags\n)\n')
+		assembly = generate(analyze_tree(parse(init))[0], optimize_assembly_output=False)
+		self.assertIn('wl_bit_init_set_', assembly)
+		self.assertNotIn('wl_bit_init_skip_', assembly)
 
 	def test_constant_collection_cannot_be_written(self):
 		with self.assertRaisesRegex(SemanticError, 'cannot modify constant'):

@@ -49,28 +49,82 @@ func b8 might_collide(u8 x_one, u8 y_one, u8 x_two, u8 y_two):
 
 endfunc
 
-func glyph get_shifted_glyph(glyph myGlyph, u8 shift_x, u8 shift_y):
 
+
+func glyph shift_glyph_left(glyph myGlyph, u8 shift):
     t glyph shifted = myGlyph
+    shift = min(shift, 8)
 
-    shift_y = min(shift_y, 8)
-    shift_x = min(shift_x, 8)
+    while shift > 0:
+        for i in 0..7:
+            shifted[i] = shifted[i] << 1
+        endfor
+        shift -= 1
+    endwhile
 
-    while shift_y > 0:
+    return shifted
+endfunc
+
+func glyph shift_glyph_right(glyph myGlyph, u8 shift):
+    t glyph shifted = myGlyph
+    shift = min(shift, 8)
+
+    while shift > 0:
+        for i in 0..7:
+            shifted[i] = shifted[i] >> 1
+        endfor
+        shift -= 1
+    endwhile
+
+    return shifted
+endfunc
+
+func glyph shift_glyph_up(glyph myGlyph, u8 shift):
+    t glyph shifted = myGlyph
+    shift = min(shift, 8)
+
+    while shift > 0:
         for i in 0..7:
             shifted[i] = shifted[i + 1]
         endfor
         shifted[7] = 0
-        shift_y -= 1
-    endwhile
-
-    while shift_x > 0:
-        for i in 0..7:
-            shifted[i] = shifted[i] << 1
-        endfor
-        shift_x -= 1
+        shift -= 1
     endwhile
 
     return shifted
+endfunc
 
+func glyph shift_glyph_down(glyph myGlyph, u8 shift):
+    t glyph shifted = myGlyph
+    shift = min(shift, 8)
+
+    while shift > 0:
+        for i in reverse(0..7):
+            shifted[i + 1] = shifted[i]
+        endfor
+        shifted[0] = 0
+        shift -= 1
+    endwhile
+
+    return shifted
+endfunc
+
+
+func glyph get_shifted_glyph(glyph myGlyph, s8 shift_x, s8 shift_y):
+
+    t glyph shifted = myGlyph
+
+    if shift_x > 0:
+        shifted = shift_glyph_right(shifted, shift_x)
+    elif shift_x < 0:
+        shifted = shift_glyph_left(shifted, shift_x[abs])
+    endif
+
+    if shift_y > 0:
+        shifted = shift_glyph_down(shifted, shift_y)
+    elif shift_y < 0:
+        shifted = shift_glyph_up(shifted, shift_y[abs])
+    endif
+
+    return shifted
 endfunc

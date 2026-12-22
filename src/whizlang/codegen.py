@@ -2328,6 +2328,38 @@ class Generator:
 
 	def expression_arithmetic(self, node, type_name):
 		width = 2 if type_name in ('u16', 's16', 'p16') else 1
+		if node['operator'] in ('<<', '>>') and node['right'].get('kind') == 'literal':
+			amount = self.literal(node['right'])
+			if isinstance(amount, int) and 0 <= amount <= 255:
+				if amount >= width * 8:
+					self.emit('\tlda #$00')
+					if width == 2: self.emit('\tldx #$00')
+					return
+				if width == 2:
+					self.load_word(node['left'], type_name)
+					self.emit(f'\tsta ${self.arithmetic:04X}',
+						f'\tstx ${self.arithmetic + 1:04X}')
+				else:
+					self.arithmetic_load(node['left'], 0, type_name)
+					self.emit(f'\tsta ${self.arithmetic:04X}')
+				for _ in range(amount):
+					if node['operator'] == '<<':
+						self.emit(f'\tasl ${self.arithmetic:04X}')
+						if width == 2: self.emit(f'\trol ${self.arithmetic + 1:04X}')
+					else:
+						self.emit(f'\tlsr ${self.arithmetic + width - 1:04X}')
+						if width == 2: self.emit(f'\tror ${self.arithmetic:04X}')
+				self.emit(f'\tlda ${self.arithmetic:04X}')
+				if width == 2: self.emit(f'\tldx ${self.arithmetic + 1:04X}')
+				return
+		if width == 1 and node['operator'] in ('+', '-'):
+			self.arithmetic_load(node['left'], 0, type_name)
+			self.emit('\tpha')
+			self.arithmetic_load(node['right'], 0, type_name)
+			self.emit(f'\tsta ${self.scratch:02X}', '\tpla',
+				'\tclc' if node['operator'] == '+' else '\tsec',
+				f"\t{'adc' if node['operator'] == '+' else 'sbc'} ${self.scratch:02X}")
+			return
 		# A literal on the right has no side effects and need not be staged when
 		# arithmetic_op can use it directly. Evaluate the left exactly once.
 		right = node['right']
@@ -2731,6 +2763,21 @@ class Generator:
 					return
 				self.emit('\tlda #$00', f'\tsta ${self.address(node):04X}')
 				for bit, field in enumerate(value['items']):
+					if field['value'].get('kind') == 'literal':
+						if self.literal(field['value']) != 0:
+							self.emit(f'\tlda ${self.address(node):04X}',
+								f'\tora #${1 << bit:02X}',
+								f'\tsta ${self.address(node):04X}')
+						continue
+					predicate = field['value'].get('inferred_type') in ('b1', 'b8')
+					if predicate:
+						set_bit, next_bit = self.label('bit_init_set'), self.label('bit_init_next')
+						self.condition_branch(field['value'], set_bit, next_bit,
+							preserve_result=False)
+						self.emit(set_bit + ':', f'\tlda ${self.address(node):04X}',
+							f'\tora #${1 << bit:02X}', f'\tsta ${self.address(node):04X}',
+							next_bit + ':')
+						continue
 					skip = self.label('bit_init_skip')
 					self.arithmetic_load(field['value'], 0, 'b1')
 					self.emit('\tcmp #$00', f'\tbeq {skip}', f'\tlda ${self.address(node):04X}',

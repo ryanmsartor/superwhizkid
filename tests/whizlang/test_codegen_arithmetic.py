@@ -68,6 +68,25 @@ class CompoundArithmeticTests(unittest.TestCase):
 		self.assertIn('wl_compare_false_', assembly)
 		self.assertNotIn('\tlda #$01\n\tsec\n\tjmp wl_if_body_', assembly)
 
+	def test_byte_add_subtract_avoids_general_arithmetic_workspace(self):
+		tree, _ = analyze_tree(parse(
+			'u8 left = 10\nu8 right = 3\n'
+			'u8 sum = left + right\nu8 difference = left - right\n'
+			'asm(\n lda sum\n lda difference\n)\n'))
+		assembly = generate(tree, optimize_assembly_output=False)
+		self.assertIn('\tadc $00', assembly)
+		self.assertIn('\tsbc $00', assembly)
+		self.assertNotIn('\tsta $0020', assembly)
+
+	def test_constant_byte_shift_emits_direct_rotates(self):
+		tree, _ = analyze_tree(parse(
+			'u8 value = 3\nu8 left = value << 2\nu8 right = value >> 1\n'
+			'asm(\n lda left\n lda right\n)\n'))
+		assembly = generate(tree, optimize_assembly_output=False)
+		self.assertIn('asl ', assembly)
+		self.assertIn('lsr ', assembly)
+		self.assertNotIn('wl_shift_loop_', assembly)
+
 	def test_word_and_bcd_named_loads_are_direct(self):
 		tree, _ = analyze_tree(parse(
 			'u16 word_value = $1234\nbcd24 number = 123\n'
