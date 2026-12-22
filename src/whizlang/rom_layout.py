@@ -51,8 +51,10 @@ def select_banked_options(fixed_size, options, stub_size):
 	member_ids = {name: i for i, name in enumerate(sorted({name for item in items for name in item.members}))}
 	masks = [sum(1 << member_ids[name] for name in item.members) for item in items]
 	remaining = [0] * (len(items) + 1)
+	min_size = [BANK_SIZE + 1] * (len(items) + 1)
 	for i in range(len(items) - 1, -1, -1):
 		remaining[i] = remaining[i + 1] + items[i].size - items[i].stub_count * stub_size
+		min_size[i] = min(min_size[i + 1], items[i].size)
 	need = max(0, fixed_size - BANK_SIZE)
 	for rom_size in AUTHENTIC_ROM_SIZES[1:]:
 		capacity = rom_size // BANK_SIZE - 1
@@ -69,6 +71,12 @@ def select_banked_options(fixed_size, options, stub_size):
 					cursor[bank] += item.size
 				return BankPlan(rom_size, tuple(placements))
 			if index == len(items) or remaining[index] < deficit: continue
+			free = [BANK_SIZE - occupied for occupied in used]
+			if sum(free) < deficit: continue
+			# Even under ideal packing, each selected section consumes at least
+			# the smallest remaining section size. Savings are sorted descending.
+			slots = sum(space // min_size[index] for space in free)
+			if remaining[index] - remaining[min(len(items), index + slots)] < deficit: continue
 			key = (index, deficit, tuple(sorted(used)), occupied_members)
 			if key in visited: continue
 			visited.add(key)

@@ -12,6 +12,11 @@ from src.whizlang.rom_layout import (BANK_SIZE, BankOption, BankPlan, Placement,
 
 
 class RomLayoutTests(unittest.TestCase):
+	def test_many_large_options_select_512k(self):
+		options = [BankOption(f'F{i}', 13000, 1, frozenset({f'f{i}'})) for i in range(20)]
+		plan = select_banked_options(BANK_SIZE + 19 * 12900, options, 100)
+		self.assertEqual(plan.rom_size, 0x80000)
+		self.assertEqual(len(plan.placements), 19)
 	def test_overlapping_function_and_data_options_are_not_selected_twice(self):
 		options = [BankOption('FIRST', 6000, 1, frozenset({'first'})),
 			BankOption('SECOND', 6000, 1, frozenset({'second'})),
