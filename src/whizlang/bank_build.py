@@ -64,7 +64,6 @@ def _unsafe_asm(node, shadow=None, generator=None):
 				'inx', 'iny', 'dex', 'dey', 'tax', 'tay', 'txa', 'tya'}
 			immediate_ops = {'lda', 'ldx', 'ldy', 'adc', 'sbc', 'and', 'ora', 'eor', 'cmp', 'cpx', 'cpy'}
 			memory_ops = immediate_ops | {'sta', 'stx', 'sty', 'bit', 'inc', 'dec', 'asl', 'lsr', 'rol', 'ror'}
-			writes = {'sta', 'stx', 'sty', 'inc', 'dec', 'asl', 'lsr', 'rol', 'ror'}
 			# These services have measured contracts that do not change mapper
 			# state or consume caller-supplied ROM pointers.
 			safe_bios = {'$f003', '$f006', '$f009', '$f00c', '$f00f', '$f024', '$f02a', '$f02d', '$f030', '$f033'}
@@ -135,7 +134,9 @@ def _unsafe_asm(node, shadow=None, generator=None):
 								if address <= 0xff: targets.add((address + offset) & 0xff)
 							for target in targets:
 								if target < 0x2000 and (0x100 <= (target & 0x3ff) < 0x200 or (target & 0x3ff) == shadow): return True
-								if 0xa000 <= target < 0xe000 or parts[0] in writes and 0x6000 <= target < 0xe000: return True
+								# Even the fixed window contains relocated bytes in a
+								# banked image; an absolute ROM read has no stable target.
+								if 0x6000 <= target < 0xe000: return True
 						if parts[0] in ('lda', 'ldx', 'ldy', 'adc', 'sbc', 'and', 'ora', 'eor'):
 							update(parts[0])
 						continue

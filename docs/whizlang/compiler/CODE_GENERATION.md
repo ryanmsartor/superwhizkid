@@ -37,7 +37,7 @@ alongside its users when they fit in one bank; this includes literal indexes and
 decimal mode is not used. Other data stays fixed. The builder accepts register, literal-immediate, and certain direct
 numeric-memory, scalar-constant, and allocated-variable inline assembly operations, including indexed
 operands whose possible addresses are safe. Straight-line register operations can narrow the index
-range. Stack accesses, banked-window accesses, indirect
+range. Stack accesses, raw cartridge-ROM accesses, indirect
 memory operands, and inline control transfers outside the same assembly block are rejected, except
 calls to `$F003`, `$F006`, `$F009`, `$F00C`, `$F00F`, `$F024`, `$F02A`, `$F02D`, `$F030`, and `$F033`.
 Their measured mapper behavior is recorded in the [BIOS development log](../../bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md).

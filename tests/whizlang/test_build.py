@@ -69,9 +69,9 @@ int main(int argc, char **argv) {
 			with self.subTest(body=body): self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': body}))
 		for body in ('sta $C000', 'lda value', 'lda #<label', 'tsx', 'pha', 'jsr $F012', 'jmp target'):
 			with self.subTest(body=body): self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': body}))
-		for body in ('lda $4000', 'sta $00B', 'lda $6000', 'asl a', 'sta $4000,x', 'loop:\n dex\n bne loop', 'bne :+\n:\n nop', 'jsr $F030', 'jsr $F033'):
+		for body in ('lda $4000', 'sta $00B', 'asl a', 'sta $4000,x', 'loop:\n dex\n bne loop', 'bne :+\n:\n nop', 'jsr $F030', 'jsr $F033'):
 			with self.subTest(body=body): self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': body}, 0x40))
-		for body in ('sta $C000', 'lda $A000', 'sta $0040', 'lda $0440', 'lda $0500', 'lda $9FFF,x', 'lda $FF80,x', 'lda ($20),y', 'jmp outside', 'wl_fn_s99:\n nop'):
+		for body in ('sta $C000', 'lda $6000', 'lda $A000', 'sta $0040', 'lda $0440', 'lda $0500', 'lda $9FFF,x', 'lda $FF80,x', 'lda ($20),y', 'jmp outside', 'wl_fn_s99:\n nop'):
 			with self.subTest(body=body): self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': body}, 0x40))
 		compositor = 'lda $20\nasl\nasl\nasl\ntax\nlda $30\nsta $61,x\nsta $66,x'
 		self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': compositor}, 0x04))
