@@ -78,6 +78,15 @@ class CompoundArithmeticTests(unittest.TestCase):
 		self.assertIn('\tsbc $00', assembly)
 		self.assertNotIn('\tsta $0020', assembly)
 
+		tree, _ = analyze_tree(parse(
+			'u8 index = 3\nu8 next_index = index + 1\n'
+			'u8 previous_index = index - 1\n'
+			'asm(\n lda next_index\n lda previous_index\n)\n'))
+		assembly = generate(tree, optimize_assembly_output=False)
+		self.assertIn('\tadc #$01', assembly)
+		self.assertIn('\tsbc #$01', assembly)
+		self.assertNotIn('\tsta $00\n\tpla\n\tclc\n\tadc $00', assembly)
+
 	def test_constant_byte_shift_emits_direct_rotates(self):
 		tree, _ = analyze_tree(parse(
 			'u8 value = 3\nu8 left = value << 2\nu8 right = value >> 1\n'

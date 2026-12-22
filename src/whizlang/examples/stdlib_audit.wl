@@ -4,6 +4,7 @@
 ; Mostly used to test maximum ROM, RAM, and CPU consumption of the standard library.
 
 import audio
+import collision
 import graphics
 import controller
 import default_font
@@ -14,6 +15,53 @@ import text
 const tile audit_tile = [00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]
 const sprite audit_sprite = [0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000]
 const bitmap audit_bitmap = [8 1 0 0]
+const glyph audit_glyph = [10000000 01000000 00100000 00010000 00001000 00000100 00000010 00000001]
+glyph audit_collision_mask = get_collision_mask(audit_tile)
+b8 audit_might_collide = might_collide(1, 1, 3, 3)
+glyph audit_shift_left = shift_glyph_left(audit_glyph, 1)
+glyph audit_shift_right = shift_glyph_right(audit_glyph, 1)
+glyph audit_shift_up = shift_glyph_up(audit_glyph, 1)
+glyph audit_shift_down = shift_glyph_down(audit_glyph, 1)
+glyph audit_shifted = get_shifted_glyph(audit_glyph, -1, 1)
+s8 audit_abs_byte_input = -1
+s16 audit_abs_word_input = -1
+u8 audit_abs_byte = abs(audit_abs_byte_input)
+u16 audit_abs_word = abs(audit_abs_word_input)
+u8 audit_math_byte_a = 1
+u8 audit_math_byte_b = 2
+u16 audit_math_word_a = 1
+u16 audit_math_word_b = 2
+s8 audit_math_signed_byte_a = -1
+s8 audit_math_signed_byte_b = -2
+s16 audit_math_signed_word_a = -1
+s16 audit_math_signed_word_b = -2
+bcd24 audit_math_bcd_a = 1
+bcd24 audit_math_bcd_b = 2
+u8 audit_min_byte = min(audit_math_byte_a, audit_math_byte_b)
+u8 audit_max_byte = max(audit_math_byte_a, audit_math_byte_b)
+u16 audit_min_word = min(audit_math_word_a, audit_math_word_b)
+u16 audit_max_word = max(audit_math_word_a, audit_math_word_b)
+s8 audit_min_signed_byte = min(audit_math_signed_byte_a, audit_math_signed_byte_b)
+s8 audit_max_signed_byte = max(audit_math_signed_byte_a, audit_math_signed_byte_b)
+s16 audit_min_signed_word = min(audit_math_signed_word_a, audit_math_signed_word_b)
+s16 audit_max_signed_word = max(audit_math_signed_word_a, audit_math_signed_word_b)
+bcd24 audit_min_bcd = min(audit_math_bcd_a, audit_math_bcd_b)
+bcd24 audit_max_bcd = max(audit_math_bcd_a, audit_math_bcd_b)
+u8 audit_clamp_byte_low = 0
+u8 audit_clamp_byte_high = 2
+u16 audit_clamp_word_low = 0
+u16 audit_clamp_word_high = 2
+s8 audit_clamp_signed_byte_low = -2
+s8 audit_clamp_signed_byte_high = 2
+s16 audit_clamp_signed_word_low = -2
+s16 audit_clamp_signed_word_high = 2
+bcd24 audit_clamp_bcd_low = 0
+bcd24 audit_clamp_bcd_high = 2
+u8 audit_clamp_byte = clamp(audit_math_byte_a, audit_clamp_byte_low, audit_clamp_byte_high)
+u16 audit_clamp_word = clamp(audit_math_word_a, audit_clamp_word_low, audit_clamp_word_high)
+s8 audit_clamp_signed_byte = clamp(audit_math_signed_byte_a, audit_clamp_signed_byte_low, audit_clamp_signed_byte_high)
+s16 audit_clamp_signed_word = clamp(audit_math_signed_word_a, audit_clamp_signed_word_low, audit_clamp_signed_word_high)
+bcd24 audit_clamp_bcd = clamp(audit_math_bcd_a, audit_clamp_bcd_low, audit_clamp_bcd_high)
 set_channel_a_pitch(1)
 set_channel_b_pitch(1)
 set_channel_c_pitch(1)

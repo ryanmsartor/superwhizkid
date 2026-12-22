@@ -2328,6 +2328,14 @@ class Generator:
 
 	def expression_arithmetic(self, node, type_name):
 		width = 2 if type_name in ('u16', 's16', 'p16') else 1
+		if width == 1 and type_name in ('u8', 's8', 'c8', 'b8', 'f8') and (
+				node['operator'] in ('+', '-') and node['right'].get('kind') == 'literal' and
+				node['right'].get('type') in ('integer', 'hex_integer', 'binary_integer')):
+			amount = self.literal(node['right'])
+			self.arithmetic_load(node['left'], 0, type_name)
+			self.emit('\tclc' if node['operator'] == '+' else '\tsec',
+				f"\t{'adc' if node['operator'] == '+' else 'sbc'} #${amount & 0xFF:02X}")
+			return
 		if node['operator'] in ('<<', '>>') and node['right'].get('kind') == 'literal':
 			amount = self.literal(node['right'])
 			if isinstance(amount, int) and 0 <= amount <= 255:
