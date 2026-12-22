@@ -813,6 +813,16 @@ static void lcdRefreshRow(struct Gamate* g) {
 	if (g->displayStopped) return;
 	int line = g->lcdRowEvent / 3;
 	int pass = g->lcdRowEvent % 3;
+	size_t pixel = (size_t) line * GAMATE_WIDTH;
+	if (g->displayBlank) {
+		if (pass == 0) {
+			memset(g->lcdAccum + pixel, 0, GAMATE_WIDTH);
+		} else if (pass == 2) {
+			for (int x = 0; x < GAMATE_WIDTH; ++x)
+				g->frameBuffer[pixel + x] = g->lcdAccum[pixel + x];
+		}
+		return;
+	}
 	int sx, sy;
 	displayPosition(g, line, &sx, &sy, NULL);
 	int plane = pass != 0;
@@ -827,8 +837,8 @@ static void lcdRefreshRow(struct Gamate* g) {
 		int sourceColumn = px >> 3;
 		int offset = (((sy & 0xFF) * 0x20) + sourceColumn) << 1 | plane;
 		int bitOffset = px & 7;
-		uint8_t bits = g->displayBlank ? 0 : g->vram[offset];
-		if (!g->displayBlank && bitOffset) {
+		uint8_t bits = g->vram[offset];
+		if (bitOffset) {
 			int nextColumn = (sourceColumn + 1) & 0x1F;
 			int nextOffset = (((sy & 0xFF) * 0x20) + nextColumn) << 1 | plane;
 			bits = (uint8_t) ((bits << bitOffset) |
@@ -851,11 +861,11 @@ static void lcdRefreshRow(struct Gamate* g) {
 		int offset = (((sy & 0xFF) * 0x20) + (px >> 3)) << 1 | plane;
 		int count = 8 - (px & 7);
 		if (count > GAMATE_WIDTH - x) count = GAMATE_WIDTH - x;
-		uint8_t bits = g->displayBlank ? 0 : g->vram[offset];
+		uint8_t bits = g->vram[offset];
 		int shift = 7 - (px & 7);
 		while (count--) {
 #ifdef GAMATE_ACCESS_DIAGNOSTICS
-			if (!g->displayBlank) markVramRead(g, (uint16_t) offset, true);
+			markVramRead(g, (uint16_t) offset, true);
 #endif
 			uint8_t bit = (bits >> shift--) & 1;
 			size_t pixel = (size_t) line * GAMATE_WIDTH + x++;

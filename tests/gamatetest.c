@@ -312,6 +312,7 @@ static void testVideo(void) {
 	g.lcdClock = g.lcdRowEvent = 0;
 	gamateRunClocks(&g, 162);
 	assert(g.diagnostics.vramDisplayReads == 0);
+	assert(g.lcdAccum[0] == 0);
 	g.displayBlank = false;
 	g.lcdClock = g.lcdRowEvent = 0;
 	g.masterClocks = g.frameClocks = g.irqClocks = 0;
@@ -372,6 +373,16 @@ static void testVideo(void) {
 	gamateWrite(&g, 0x5001, 0x80);
 	gamateRunClocks(&g, 324);
 	assert(g.lcdRowEvent == 3 && g.frameBuffer[0] == 1);
+
+	// A blank first pass contributes zero, but later unblanked passes still accumulate.
+	gamateReset(&g);
+	gamateWrite(&g, 0x5003, 0);
+	g.vram[1] = 0x80;
+	gamateWrite(&g, 0x5001, 0x80);
+	gamateRunClocks(&g, 162);
+	gamateWrite(&g, 0x5001, 0x00);
+	gamateRunClocks(&g, 324);
+	assert(g.lcdRowEvent == 3 && g.frameBuffer[0] == 2);
 	gamateFree(&g);
 }
 
