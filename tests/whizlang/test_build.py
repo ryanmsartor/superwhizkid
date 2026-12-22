@@ -81,6 +81,18 @@ int main(int argc, char **argv) {
 			build(root / 'program.wl', root / 'program.gam', optimize_assembly_output=False)
 			self.assertEqual((root / 'program.gam').stat().st_size, 0x10000)
 
+	@unittest.skipUnless(shutil.which('ca65') and shutil.which('ld65'), 'cc65 required')
+	def test_automatic_banking_with_optimization_enabled(self):
+		names = ('alpha', 'bravo', 'charlie', 'delta')
+		source = 'u16 counter = 0\n'
+		for name in names: source += f'func void {name}():\n' + ' counter += 2\n' * 300 + 'endfunc\n'
+		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\n'
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'program.wl').write_text(source)
+			build(root / 'program.wl', root / 'program.gam')
+			self.assertEqual((root / 'program.gam').stat().st_size, 0x10000)
+
 	def test_checksum_and_layout_validation(self):
 		image = bytearray(0x8000)
 		image[2] = 1
