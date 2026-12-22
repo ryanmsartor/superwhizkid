@@ -122,6 +122,31 @@ class CodegenTests(unittest.TestCase):
 				tree, _ = analyze_tree(parse(source + ('asm(\n lda value\n)\n' if 'u8 value =' in source else '')))
 				generate(tree)
 
+	def test_byte_increment_and_decrement_fast_paths(self):
+		cases = (
+			('u8 value = 255\nvalue += 1\n', 'value', 0, 'adc #$01'),
+			('s8 value = -128\nvalue -= 1\n', 'value', 127, 'sbc #$01'),
+			('u8 value = $99\nasm(\n sed\n)\nvalue += 1\n', 'value', 0, 'adc #$01'),
+		)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			runner = root / 'runner'
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(runner)], check=True)
+			(root / 'link.cfg').write_text('MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\nSEGMENTS { CODE: load=ROM, type=ro; }\n')
+			for source, name, expected, fast_operation in cases:
+				for enabled in (False, True):
+					with self.subTest(source=source, optimized=enabled):
+						tree, _ = analyze_tree(parse(source + f'asm(\n lda {name}\n sta $00B\n jsr $F009\n)\n'))
+						assembly = generate(tree, optimize_assembly_output=enabled)
+						self.assertEqual(fast_operation in assembly.lower(), enabled)
+						(root / 'program.s').write_text(assembly)
+						subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+						subprocess.run(['ld65', '-C', str(root / 'link.cfg'), str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+						result = subprocess.run([str(runner), str(root / 'program.bin'), '0'], capture_output=True, text=True, check=True)
+						self.assertEqual(result.stdout, f'wait counter={expected}\n')
+
 	def test_constant_bitfield_fast_paths_and_interrupt_fallback(self):
 		source = ('f8 flags = [first=1 second=0 third=1]\n'
 			'flags[first] = 0\nflags[1] = 1\nasm(\n lda flags\n)\n')

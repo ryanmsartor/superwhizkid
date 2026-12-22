@@ -2202,6 +2202,13 @@ class Generator:
 	def compound(self, node):
 		target, value, op = node['target'], node['value'], node['operator']
 		type_name = target.get('inferred_type')
+		if (self.optimize_assembly_output and target['kind'] == 'name'
+			and type_name in ('u8', 's8') and op in ('+=', '-=')
+			and value.get('kind') == 'literal' and self.literal(value) == 1
+			and not self.symbols[target['symbol']].get('reference')):
+			self.emit('\tclc' if op == '+=' else '\tsec', f'\tlda ${self.address(target):04X}',
+				f"\t{'adc' if op == '+=' else 'sbc'} #$01", f'\tsta ${self.address(target):04X}')
+			return
 		if type_name == 'bcd24':
 			self.bcd_compound(node)
 			return
