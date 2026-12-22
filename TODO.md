@@ -21,6 +21,12 @@ native  160x150
 
 ## WhizLang ideas to revisit
 
+- Automatically produce the smallest supported authentic cartridge ROM size that fits the compiled
+  program. Keep 32 KiB flat cartridges when they fit; for larger programs, place code and data
+  across common-mapper banks without requiring source annotations or manual bank switching.
+  Design bank placement, cross-bank calls and data access, interrupt handling, inline assembly,
+  BIOS interactions, checksums, and overflow diagnostics together. Validate bank transitions and
+  final program behavior across supported sizes; see [mapper detection](docs/MAPPER_DETECTION.md).
 - Explore an explicit opt-in for optimizing inline assembly. Define which transformations and
   timing or layout changes the author accepts, while keeping inline assembly opaque by default.
 - Investigate reserving selector `$00` as an all-zero tile in graphics banks. Consider F027's
