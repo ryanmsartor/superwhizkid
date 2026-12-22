@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from src.whizlang.rom_layout import (BANK_SIZE, BankPlan, Placement, bank_offset, banked_linker_config,
+from src.whizlang.rom_layout import (BANK_SIZE, BankPlan, Placement, bank_offset, banked_linker_assertions, banked_linker_config,
 	plan_banked_sections, size_for_banks)
 
 
@@ -26,12 +26,15 @@ class RomLayoutTests(unittest.TestCase):
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
 			(root / 'layout.cfg').write_text(banked_linker_config(plan))
+			(root / 'checks.s').write_text(banked_linker_assertions(plan))
 			(root / 'program.s').write_text('.segment "HEADER"\n.byte $42\n.segment "ENTRY"\n.byte $43\n'
 				'.segment "RUNTIME"\n.byte $44\n.segment "CODE"\n.byte $45\n' +
 				''.join(f'.segment "{name}"\n.res ${size:04X}, ${index + 1:02X}\n'
 					for index, (name, size) in enumerate(sections)))
 			subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
-			subprocess.run(['ld65', '-C', str(root / 'layout.cfg'), str(root / 'program.o'), '-o', str(root / 'image')], check=True)
+			subprocess.run(['ca65', str(root / 'checks.s'), '-o', str(root / 'checks.o')], check=True)
+			link = ['ld65', '-C', str(root / 'layout.cfg'), str(root / 'program.o'), str(root / 'checks.o'), '-o', str(root / 'image')]
+			subprocess.run(link, check=True)
 			image = (root / 'image').read_bytes()
 			self.assertEqual(len(image), 0x10000)
 			self.assertEqual(image[0], 0x42)
@@ -40,6 +43,11 @@ class RomLayoutTests(unittest.TestCase):
 				value = next(i + 1 for i, item in enumerate(sections) if item[0] == placement.name)
 				offset = bank_offset(placement.bank, placement.address, len(image))
 				self.assertEqual(image[offset:offset + placement.size], bytes([value]) * placement.size)
+			(root / 'program.s').write_text((root / 'program.s').read_text().replace('.res $1000, $03', '.res $0FFF, $03'))
+			subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+			failed = subprocess.run(link, capture_output=True, text=True)
+			self.assertNotEqual(failed.returncode, 0)
+			self.assertIn('banked segment size changed: PAYLOAD_C', failed.stderr)
 
 	def test_search_finds_smaller_cartridge_than_first_fit(self):
 		sections = [(str(i), size * 1600) for i, size in enumerate((2, 2, 2, 3, 5, 6, 9))]

@@ -29,7 +29,7 @@ def banked_linker_config(plan):
 
 	Each movable section uses its placement name as its ca65 segment name.
 	Fixed CODE, runtime, font, header, and entry occupy physical bank zero.
-	The caller must verify the linked segment sizes against the plan.
+	Link the assembly returned by banked_linker_assertions to verify sizes.
 	"""
 	if plan.rom_size not in AUTHENTIC_ROM_SIZES[1:]:
 		raise ValueError('unsupported banked cartridge size')
@@ -61,8 +61,19 @@ def banked_linker_config(plan):
 		'  RUNTIME: load = FIXED_ROM, type = ro;', '  CODE: load = FIXED_ROM, type = ro;']
 	for bank, sections in enumerate(banks[1:], 1):
 		for section in sorted(sections, key=lambda p: p.address):
-			lines.append(f'  {section.name}: load = BANK_{bank}, type = ro, start = ${section.address:04X};')
+			lines.append(f'  {section.name}: load = BANK_{bank}, type = ro, start = ${section.address:04X}, define = yes;')
 	lines.append('}')
+	return '\n'.join(lines) + '\n'
+
+
+def banked_linker_assertions(plan):
+	"""Generate link-time checks that actual segment sizes match the plan."""
+	banked_linker_config(plan)  # Validate names and placement before emitting symbols.
+	lines = ['; Generated banked ROM segment size checks.']
+	for section in plan.placements:
+		symbol = f'__{section.name}_SIZE__'
+		lines.extend((f'.import {symbol}',
+			f'.assert {symbol} = ${section.size:04X}, lderror, "banked segment size changed: {section.name}"'))
 	return '\n'.join(lines) + '\n'
 
 
