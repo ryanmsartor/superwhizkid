@@ -971,10 +971,13 @@ class Generator:
 		# bit and then comparing it. Preserve the condition's A and C/N/Z state.
 		combined = self.same_bitfield_mask(value)
 		if combined is not None:
-			address, mask = combined
-			self.emit(f'\tlda ${address:04X}', f'\tand #${mask:02X}',
-				f'\tcmp #${mask:02X}', f'\tbeq {true_label}',
-				f'\tjmp {false_label}')
+			address, mask, require_all = combined
+			self.emit(f'\tlda ${address:04X}', f'\tand #${mask:02X}')
+			if require_all:
+				self.emit(f'\tcmp #${mask:02X}', f'\tbeq {true_label}',
+					f'\tjmp {false_label}')
+			else:
+				self.emit(f'\tbne {true_label}', f'\tjmp {false_label}')
 			return
 		bit, invert = value, False
 		if value.get('kind') == 'binary' and value.get('operator') in ('==', '!=', '<>'):
@@ -1009,7 +1012,7 @@ class Generator:
 
 	def same_bitfield_mask(self, value):
 		"""Return address and mask for static same-field bitwise boolean operands."""
-		if value.get('kind') != 'binary' or value.get('operator') != '&&':
+		if value.get('kind') != 'binary' or value.get('operator') not in ('&&', '||'):
 			return None
 		operands = (value.get('left', {}), value.get('right', {}))
 		if any(operand.get('kind') != 'index' or
@@ -1032,7 +1035,8 @@ class Generator:
 				bit = self.literal(index)
 			if bit is None or not 0 <= bit < 8: return None
 			bit_numbers.append(bit)
-		return self.address(bases[0]), (1 << bit_numbers[0]) | (1 << bit_numbers[1])
+		return self.address(bases[0]), (1 << bit_numbers[0]) | (
+			1 << bit_numbers[1]), value['operator'] == '&&'
 
 	def bcd_comparison(self, node, branch_targets=None):
 		left, right, op = node['left'], node['right'], node['operator']
@@ -1386,7 +1390,12 @@ class Generator:
 			zero + ':', '\tlda #$00', done + ':')
 
 	def store_bit(self, node, value):
-		addr = self.bit_address(node)
+		base = node['base']
+		indexed = base['kind'] == 'index' and base['base'].get('inferred_type') == 'arr'
+		addr = None if indexed else self.bit_address(node)
+		if indexed:
+			self.index_pointer(base)
+			self.save_index_pointer()
 		index = node['index']
 		bit = self.bits.get(index.get('symbol'))
 		if bit is None and node.get('access') == 'field':
@@ -1399,27 +1408,52 @@ class Generator:
 		if bit is not None and value['kind'] == 'literal':
 			mask = 1 << bit
 			set_bit = self.literal(value) != 0
-			self.emit(f'\tlda ${addr:04X}', f'\t{"ora" if set_bit else "and"} #${mask if set_bit else mask ^ 0xFF:02X}', f'\tsta ${addr:04X}')
+			if indexed:
+				self.restore_index_pointer()
+				self.emit('\tldy #$00')
+				operand = f'(${self.scratch:02X}),y'
+			else:
+				operand = f'${addr:04X}'
+			self.emit(f'\tlda {operand}',
+				f'\t{"ora" if set_bit else "and"} #${mask if set_bit else mask ^ 0xFF:02X}',
+				f'\tsta {operand}')
 			return
-		if bit is not None and value.get('kind') == 'binary':
+		if bit is not None and value.get('inferred_type') in ('b1', 'b8'):
 			mask = 1 << bit
 			set_bit, clear_bit, done = (
 				self.label('bit_condition_set'), self.label('bit_condition_clear'),
 				self.label('bit_condition_done'))
 			self.condition_branch(value, set_bit, clear_bit)
-			self.emit(set_bit + ':', f'\tlda ${addr:04X}', f'\tora #${mask:02X}',
-				f'\tjmp {done}', clear_bit + ':', f'\tlda ${addr:04X}',
-				f'\tand #${mask ^ 0xFF:02X}', done + ':', f'\tsta ${addr:04X}')
+			self.emit(set_bit + ':')
+			if indexed:
+				self.restore_index_pointer()
+				self.emit('\tldy #$00')
+				operand = f'(${self.scratch:02X}),y'
+			else:
+				operand = f'${addr:04X}'
+			self.emit(f'\tlda {operand}', f'\tora #${mask:02X}', f'\tjmp {done}',
+				clear_bit + ':')
+			if indexed:
+				self.restore_index_pointer()
+				self.emit('\tldy #$00')
+			self.emit(f'\tlda {operand}', f'\tand #${mask ^ 0xFF:02X}',
+				done + ':', f'\tsta {operand}')
 			return
 		self.bit_mask(node)
 		self.emit('\tpha')
 		self.arithmetic_load(value, 0, 'b1')
 		self.emit(f'\tsta ${self.index_scratch:04X}', '\tpla', f'\tsta ${self.index_scratch + 1:04X}')
+		if indexed:
+			self.restore_index_pointer()
+			self.emit('\tldy #$00')
+			operand = f'(${self.scratch:02X}),y'
+		else:
+			operand = f'${addr:04X}'
 		clear, done = self.label('bit_clear'), self.label('bit_store_done')
 		self.emit(f'\tlda ${self.index_scratch:04X}', f'\tbeq {clear}',
-			f'\tlda ${self.index_scratch + 1:04X}', f'\tora ${addr:04X}', f'\tjmp {done}',
-			clear + ':', f'\tlda ${self.index_scratch + 1:04X}', '\teor #$FF', f'\tand ${addr:04X}',
-			done + ':', f'\tsta ${addr:04X}')
+			f'\tlda ${self.index_scratch + 1:04X}', f'\tora {operand}', f'\tjmp {done}',
+			clear + ':', f'\tlda ${self.index_scratch + 1:04X}', '\teor #$FF', f'\tand {operand}',
+			done + ':', f'\tsta {operand}')
 
 	def store(self, target):
 		self.emit(f'\tsta ${self.byte_target_address(target):04X}')

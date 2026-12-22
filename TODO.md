@@ -21,6 +21,9 @@ native  160x150
 
 ## WhizLang ideas to revisit
 
+- Explore transparent pooling of eligible standalone `b8` variables into compiler-owned bitfields.
+  Keep byte-backed storage for parameters, returns, arrays, escaped/assembly-visible values, and
+  interrupt-domain boundaries; otherwise reuse direct b1 load/store and combined-mask code generation.
 - Extend automatic ROM banking beyond its conservative MVP: broaden safe inline-assembly and
   pointer-bearing BIOS proofs, increase the set of data eligible for bank-local placement, and
   refine smallest-size selection and overflow diagnostics for those new candidates. See

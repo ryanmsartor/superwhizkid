@@ -40,6 +40,10 @@ class CodegenTests(unittest.TestCase):
 				 'if fields[element][bit] != 1:\n out += 8\nendif\n'
 				 'bit = 8\nif fields[element][bit]:\n out += 16\nendif\n'
 				 'asm(\n lda out\n sta $00B\n jsr $F009\n)', 'wait counter=7\n'),
+				('arr f8 fields = [$01, $80, $00]\nu8 element = 1\nu8 bit = 2\n'
+				 'fields[element][bit] = true\nfields[0][0] = 0\n'
+				 'asm(\n lda fields+2\n sta $00B\n jsr $F009\n'
+				 ' lda fields+1\n sta $00B\n jsr $F009\n)', 'wait counter=132\nwait counter=0\n'),
 				('f8 flags = [first=1 second=0]\nu8 out = 0\n'
 				 'if flags[first]:\n out += 1\nendif\n'
 				 'if flags[second] == 0:\n out += 2\nendif\n'
@@ -235,7 +239,8 @@ class CodegenTests(unittest.TestCase):
 		self.assertIn('and #$FE', assembly)
 
 		combined = ('f8 flags = [left=0 right=0 result=0]\n'
-			'flags[result] = flags[left] && flags[right]\nasm(\n lda flags\n)\n')
+			'flags[result] = flags[left] && flags[right]\n'
+			'flags[result] = flags[left] || flags[right]\nasm(\n lda flags\n)\n')
 		tree, warnings = analyze_tree(parse(combined))
 		assembly = generate(tree, optimize_assembly_output=False)
 		self.assertFalse(warnings)
@@ -243,6 +248,7 @@ class CodegenTests(unittest.TestCase):
 		self.assertIn('cmp #$03', assembly)
 		self.assertNotIn('wl_logical_short_', assembly)
 		self.assertNotIn('wl_bit_zero_', assembly)
+		self.assertIn('bne wl_bit_condition_set_', assembly)
 
 	def test_constant_collection_cannot_be_written(self):
 		with self.assertRaisesRegex(SemanticError, 'cannot modify constant'):
