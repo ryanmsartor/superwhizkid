@@ -46,10 +46,10 @@ class CartridgeImageTests(unittest.TestCase):
 		from src.whizlang.typecheck import analyze_tree
 		names = ('alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel')
 		array = ', '.join(str(value) for value in range(64))
-		source = f'const arr u8 bank_data = [{array}]\nconst u16 MARK = $3F0\nconst u8 MAGIC = $A5\nu16 counter = 0\nu8 ticks = 0\nfunc u8 identity(u8 value):\n return value\nendfunc\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
+		source = f'const arr u8 bank_data = [{array}]\nconst u16 MARK = $3F0\nconst u8 MAGIC = $A5\nu16 counter = 0\nu8 ticks = 0\nu8 selected = 9\nfunc u8 identity(u8 value):\n return value\nendfunc\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
 		for name in names:
 			source += f'func void {name}():\n'
-			if name == 'alpha': source += ' counter += identity(bank_data[9])\n'
+			if name == 'alpha': source += ' counter += identity(bank_data[selected % 64])\n'
 			source += ' counter += 2\n' * 250
 			if name == 'alpha': source += 'asm(\n jsr $F030\n sta $3F2\n)\n'
 			source += 'endfunc\n'
@@ -95,10 +95,10 @@ int main(int argc, char **argv) {
 			subprocess.run([str(root / 'runner'), str(root / 'program.gam')], check=True)
 			# The optimized functions here each exceed a physical bank and must
 			# be split into continuations before they can be placed.
-			split_source = f'const arr u8 bank_data = [{array}]\nconst u16 MARK = $3F0\nconst u8 MAGIC = $A5\nu16 counter = 0\nu8 ticks = 0\nfunc u8 identity(u8 value):\n return value\nendfunc\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
+			split_source = f'const arr u8 bank_data = [{array}]\nconst u16 MARK = $3F0\nconst u8 MAGIC = $A5\nu16 counter = 0\nu8 ticks = 0\nu8 selected = 9\nfunc u8 identity(u8 value):\n return value\nendfunc\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
 			for name in names[:4]:
 				split_source += f'func void {name}():\n'
-				if name == 'alpha': split_source += ' counter += identity(bank_data[9])\n'
+				if name == 'alpha': split_source += ' counter += identity(bank_data[selected % 64])\n'
 				split_source += ' counter += 2\n' * 500
 				if name == 'alpha': split_source += 'asm(\n jsr $F030\n sta $3F2\n)\n'
 				split_source += 'endfunc\n'

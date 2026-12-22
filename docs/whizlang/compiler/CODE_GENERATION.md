@@ -31,8 +31,9 @@ the final bank and CPU address of each moved function.
 
 When a flat cartridge overflows, the builder can move generated functions into selectable ROM banks
 and route calls through fixed-bank stubs. Interrupt-reachable functions stay in the fixed bank. A
-constant scalar array used only through literal indexes in a single eligible function may move
-alongside that function; other data stays fixed. The builder accepts register, literal-immediate, and certain direct
+constant scalar array used only through proven in-range indexes in a single eligible function may move
+alongside that function; this includes literal indexes and certain unsigned modulo expressions when
+decimal mode is not used. Other data stays fixed. The builder accepts register, literal-immediate, and certain direct
 numeric-memory, scalar-constant, and allocated-variable inline assembly operations, including indexed
 operands whose entire possible address range is safe. Stack accesses, banked-window accesses, indirect
 memory operands, and inline control transfers outside the same assembly block are rejected, except

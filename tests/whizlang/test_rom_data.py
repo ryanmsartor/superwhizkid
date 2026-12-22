@@ -47,6 +47,17 @@ class RomDataTests(unittest.TestCase):
 			'u8 result = read_value()\nasm(\n lda result\n)\n')
 		self.assertEqual(len(groups), 1)
 
+	def test_modulo_bounds_dynamic_index_only_with_binary_arithmetic(self):
+		base = ('const arr u8 values = [7, 42, 13, 5]\n'
+			'func u8 read_value(u8 index):\n return values[index % MODULUS]\nendfunc\n'
+			'u8 result = read_value(9)\nasm(\n lda result\n)\n')
+		_, _, bounded = self.analyze(base.replace('MODULUS', '4'))
+		self.assertEqual(len(bounded), 1)
+		_, _, too_large = self.analyze(base.replace('MODULUS', '5'))
+		self.assertFalse(too_large)
+		_, _, decimal = self.analyze(base.replace('MODULUS', '4') + 'asm(\n sed\n)\n')
+		self.assertFalse(decimal)
+
 
 if __name__ == '__main__':
 	unittest.main()

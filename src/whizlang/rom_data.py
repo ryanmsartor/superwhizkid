@@ -13,8 +13,8 @@ except ImportError:
 def local_constant_arrays(generator, assembly, unsplit_functions):
 	"""Map eligible functions to generated constant-array labels and sizes.
 
-	Only constant scalar arrays whose every source use is a literal indexed
-	value are eligible. Addresses, reference arguments, dynamic indexes, and
+	Only constant scalar arrays whose every source use has a proven in-range
+	index are eligible. Addresses, reference arguments, unbounded indexes, and
 	multiple emitted code owners are excluded.
 	"""
 	scalar = {'u8', 's8', 'c8', 'b8', 'f8', 'p8', 'u16', 's16', 'p16'}
@@ -22,6 +22,17 @@ def local_constant_arrays(generator, assembly, unsplit_functions):
 		if (decl := generator.symbols.get(symbol, {})).get('constant') and decl.get('type', '').lower() == 'arr'
 		and (decl.get('element_type') or '').lower() in scalar}
 	invalid = set()
+	decimal_assembly = any(re.search(r'\bsed\b', line.split(';', 1)[0], re.I) for line in assembly.splitlines())
+	def in_range(symbol, value):
+		if value.get('kind') == 'literal': return True  # Type checking already rejects out-of-range literals.
+		if decimal_assembly or value.get('kind') != 'binary' or value.get('operator') != '%': return False
+		right = value.get('right', {})
+		if (value.get('inferred_type') != 'u8' or value.get('left', {}).get('inferred_type') != 'u8'
+			or right.get('kind') != 'literal' or right.get('type') not in ('integer', 'hex_integer', 'binary_integer')): return False
+		divisor = right.get('value')
+		if not isinstance(divisor, int) or divisor < 1: return False
+		decl = generator.symbols[symbol]
+		return divisor <= generator.constant_collection_bytes(decl, decl)[0]
 	def safe_call_argument(call, index):
 		function = generator.symbols.get(call.get('callee', {}).get('symbol'), {})
 		arguments = call.get('arguments', ())
@@ -34,7 +45,7 @@ def local_constant_arrays(generator, assembly, unsplit_functions):
 		if isinstance(node, dict):
 			if node.get('kind') == 'name' and node.get('symbol') in eligible:
 				index = parent if isinstance(parent, dict) and parent.get('kind') == 'index' and parent.get('base') is node else None
-				if (index is None or index.get('access') is not None or index.get('index', {}).get('kind') != 'literal'
+				if (index is None or index.get('access') is not None or not in_range(node['symbol'], index.get('index', {}))
 					or any(a.get('kind') == 'call' and not safe_call_argument(a, index)
 						or a.get('kind') == 'unary' and a.get('operator') == '@' for a in ancestors)):
 					invalid.add(node['symbol'])
