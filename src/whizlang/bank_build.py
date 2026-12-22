@@ -30,6 +30,15 @@ def _unsafe_asm(node, shadow=None, generator=None):
 			immediate_ops = {'lda', 'ldx', 'ldy', 'adc', 'sbc', 'and', 'ora', 'eor', 'cmp', 'cpx', 'cpy'}
 			memory_ops = immediate_ops | {'sta', 'stx', 'sty', 'bit', 'inc', 'dec', 'asl', 'lsr', 'rol', 'ror'}
 			writes = {'sta', 'stx', 'sty', 'inc', 'dec', 'asl', 'lsr', 'rol', 'ror'}
+			bindings = {k.lower(): v for k, v in node.get('bindings', {}).items()}
+			def constant(operand):
+				if generator is None: return None
+				symbol = bindings.get(operand)
+				decl = generator.symbols.get(symbol, {})
+				if not decl.get('constant'): return None
+				try: value = generator.assembly_constant(decl, node)
+				except ValueError: return None
+				return int(value[1:], 16) if re.fullmatch(r'\$[0-9a-f]+', value, re.I) else None
 			for line in node['body'].splitlines():
 				code = line.split(';', 1)[0].strip().lower()
 				if not code: continue
@@ -37,16 +46,19 @@ def _unsafe_asm(node, shadow=None, generator=None):
 				if len(parts) == 1 and parts[0] in register_ops: continue
 				if (len(parts) == 2 and parts[0] in immediate_ops and
 					re.fullmatch(r'#(?:\$[0-9a-f]+|%[01]+|[0-9]+)', parts[1])): continue
+				if len(parts) == 2 and parts[0] in immediate_ops and parts[1].startswith('#') and constant(parts[1][1:]) is not None: continue
 				if len(parts) == 2 and parts[0] in ('asl', 'lsr', 'rol', 'ror') and parts[1] == 'a': continue
 				if len(parts) == 2 and parts[0] in memory_ops and shadow is not None:
 					operand = parts[1]
 					address = None
 					if re.fullmatch(r'\$[0-9a-f]+|%[01]+|[0-9]+', operand):
 						address = int(operand[1:], 16 if operand[0] == '$' else 2) if operand[0] in '$%' else int(operand)
+					elif constant(operand) is not None:
+						address = constant(operand)
 					elif generator is not None:
 						match = re.fullmatch(r'([a-z_][a-z_0-9]*)(?:\s*\[\s*(lo|mid|hi)\s*\])?', operand)
 						if match:
-							symbol = {k.lower(): v for k, v in node.get('bindings', {}).items()}.get(match.group(1))
+							symbol = bindings.get(match.group(1))
 							decl = generator.symbols.get(symbol, {})
 							if decl.get('kind') == 'declaration' and not decl.get('constant') and symbol in generator.addresses:
 								part = match.group(2)

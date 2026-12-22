@@ -43,9 +43,9 @@ class CartridgeImageTests(unittest.TestCase):
 		from src.whizlang.parser import parse
 		from src.whizlang.typecheck import analyze_tree
 		names = ('alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel')
-		source = 'u16 counter = 0\nu8 ticks = 0\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
+		source = 'const u16 MARK = $3F0\nconst u8 MAGIC = $A5\nu16 counter = 0\nu8 ticks = 0\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
 		for name in names: source += f'func void {name}():\n' + ' counter += 2\n' * 250 + 'endfunc\n'
-		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n lda counter[lo]\n sta $3F1\n lda #$A5\n sta $3F0\n)\n'
+		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n lda counter[lo]\n sta $3F1\n lda #MAGIC\n sta MARK\n)\n'
 		tree, _ = analyze_tree(parse(source))
 		generator = Generator(tree)
 		symbol = next(n['symbol'] for n in generator.tree['body'] if n.get('name') == 'counter')
