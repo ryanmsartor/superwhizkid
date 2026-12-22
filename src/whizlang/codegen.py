@@ -709,6 +709,9 @@ class Generator:
 			if byte == 1: self.emit('\ttxa')
 			elif byte == 2: self.emit('\ttya')
 		elif kind == 'index':
+			if node.get('access') == 'abs':
+				self.load_abs(node, byte)
+				return
 			if node.get('access') in ('selector', 'plane_zero', 'plane_one'):
 				param_slot = self.bank_parameter_slots.get(node['base'].get('symbol'))
 				if param_slot is not None:
@@ -1257,6 +1260,24 @@ class Generator:
 		if node['access'] == 'lo': return 0
 		if node['access'] == 'mid': return 1
 		return 2 if node['base'].get('inferred_type') == 'bcd24' else 1
+
+	def load_abs(self, node, byte=0):
+		base = node['base']
+		type_name = base.get('inferred_type')
+		if type_name == 's8':
+			self.load(base)
+			done = self.label('abs_done')
+			self.emit(f'\tbpl {done}', '\teor #$FF', '\tclc', '\tadc #$01', done + ':')
+			if byte: self.emit('\tlda #$00')
+			return
+		if type_name != 's16':
+			self.fail(node, 'abs requires an s8 or s16 value')
+		self.load_word(base, 's16')
+		positive, done = self.label('abs_positive'), self.label('abs_done')
+		self.emit('\tpha', '\ttxa', f'\tbpl {positive}', '\tpla', '\teor #$FF',
+			'\tclc', '\tadc #$01', '\tpha', '\ttxa', '\teor #$FF', '\tadc #$00',
+			'\ttax', '\tpla', f'\tjmp {done}', positive + ':', '\tpla', done + ':')
+		if byte: self.emit('\ttxa')
 
 	def index_pointer(self, node, writing=False):
 		"""Evaluate a collection index once and put its effective address in scratch."""
@@ -2018,6 +2039,13 @@ class Generator:
 					if not source.get('constant'): self.fail(node, 'constant expression requires constant values')
 					return self.bcd_bytes(source['value'])[self.byte_offset(value)]
 				return (evaluate(base) >> (8 * self.byte_offset(value))) & 0xFF
+			if kind == 'index' and value.get('access') == 'abs':
+				number = evaluate(value['base'])
+				type_name = value['base'].get('inferred_type')
+				bits = 8 if type_name == 's8' else 16
+				raw = number & ((1 << bits) - 1)
+				signed = raw - (1 << bits) if raw & (1 << (bits - 1)) else raw
+				return -signed if signed < 0 else signed
 			if kind == 'index' and value['base'].get('inferred_type') == 'bitmap' and value['base']['kind'] == 'name':
 				bitmap = self.symbols[value['base']['symbol']]
 				if not bitmap.get('constant'): self.fail(node, 'constant expression requires a constant bitmap')
@@ -2199,6 +2227,9 @@ class Generator:
 	def load_word(self, value, target_type):
 		"""Evaluate a word once, returning its low byte in A and high byte in X."""
 		type_name = value.get('inferred_type')
+		if value['kind'] == 'index' and value.get('access') == 'abs':
+			self.load_abs(value, 0)
+			return
 		if value['kind'] == 'conversion':
 			self.convert_value(value)
 			if type_name not in ('u16', 's16', 'p16'): self.emit('\tldx #$00')

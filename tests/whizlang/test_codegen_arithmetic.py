@@ -17,6 +17,46 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 class CompoundArithmeticTests(unittest.TestCase):
+	def test_signed_abs_accessor(self):
+		tree, _ = analyze_tree(parse(
+			'const s8 negative_byte = -128\n'
+			'const s16 negative_word = -32768\n'
+			'const u8 byte_magnitude = negative_byte[abs]\n'
+			'const u16 word_magnitude = negative_word[abs]\n'
+			's8 byte_value = -37\ns16 word_value = -12345\n'
+			'u8 byte_result = byte_value[abs]\n'
+			'u16 word_result = word_value[abs]\n'
+			'asm(\n lda byte_result\n sta $00B\n jsr $F009\n'
+			' lda word_result\n sta $00B\n jsr $F009\n'
+			' lda word_result+1\n sta $00B\n jsr $F009\n'
+			' lda #byte_magnitude\n sta $00B\n jsr $F009\n'
+			' lda #word_magnitude[lo]\n sta $00B\n jsr $F009\n'
+			' lda #word_magnitude[hi]\n sta $00B\n jsr $F009\n)\n'))
+		self.assertEqual(tree['body'][2]['value']['inferred_type'], 'u8')
+		self.assertEqual(tree['body'][3]['value']['inferred_type'], 'u16')
+		assembly = generate(tree)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'),
+				'-lm', '-o', str(root / 'runner')], check=True)
+			(root / 'link.cfg').write_text(
+				'MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\n'
+				'SEGMENTS { CODE: load=ROM, type=ro; }\n')
+			(root / 'program.s').write_text(assembly)
+			subprocess.run(['ca65', str(root / 'program.s'), '-o', str(root / 'program.o')], check=True)
+			subprocess.run(['ld65', '-C', str(root / 'link.cfg'),
+				str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+			result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'],
+				capture_output=True, text=True, check=True)
+		self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
+			[37, 12345 & 255, 12345 >> 8, 128, 0, 128])
+		for source in ('u8 value = 1\nu8 magnitude = value[abs]\n',
+			's8 value = -1\nvalue[abs] = 2\n'):
+			with self.subTest(source=source), self.assertRaises(SemanticError):
+				analyze_tree(parse(source))
+
 	def test_bitwise_expressions_and_compound_assignments(self):
 		source = '''u8 and_byte = $F3 & $AA
 u8 or_byte = $0F | $A0

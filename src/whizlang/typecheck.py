@@ -428,6 +428,9 @@ class TypeChecker:
 				if base[0] != 'bcd24' and (base[0] not in ('u16', 's16', 'p16') or node['access'] == 'mid'):
 					self.fail(node, 'lo and hi require a 16-bit value or bcd24; mid requires bcd24')
 				result = ('u8', None)
+			elif node.get('access') == 'abs':
+				if base[0] not in ('s8', 's16'): self.fail(node, 'abs requires an s8 or s16 value')
+				result = ('u8' if base[0] == 's8' else 'u16', None)
 			elif node.get('access') == 'length':
 				if base[0] not in ('str', 'arr'): self.fail(node, 'len requires a string or array')
 				result = ('u8', None)
@@ -578,7 +581,7 @@ class TypeChecker:
 				if function_type != 'void' and not self.block_terminates(node['body']):
 					self.fail(node, f"function '{node['name']}' can reach its end without returning a value")
 			elif kind in ('assignment', 'update'):
-				if node['target'].get('access') in ('width', 'height', 'selector', 'plane_zero', 'plane_one'): self.fail(node['target'], 'this accessor cannot be assigned')
+				if node['target'].get('access') in ('width', 'height', 'selector', 'plane_zero', 'plane_one', 'abs'): self.fail(node['target'], 'this accessor cannot be assigned')
 				target = self.expr(node['target'])
 				if node['target'].get('access') == 'length':
 					name = 'array' if node['target']['base'].get('inferred_type') == 'arr' else 'string'

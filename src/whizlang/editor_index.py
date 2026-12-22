@@ -12,7 +12,7 @@ except ImportError:
 	from parser import TYPES, MODIFIERS
 
 
-ACCESSORS = ('len', 'lo', 'mid', 'hi', 'sel', 'selector', 'p0', 'p1',
+ACCESSORS = ('len', 'lo', 'mid', 'hi', 'abs', 'sel', 'selector', 'p0', 'p1',
 	'plane_zero', 'plane_one', 'width', 'height')
 
 

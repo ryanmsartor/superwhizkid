@@ -398,6 +398,15 @@ conversion rules. Signed and unsigned integer comparisons compare their numeric 
 required zero-extension of the narrower operand; signed/fixed-point mixed comparisons are not yet
 implemented.
 
+Signed 8-bit and 16-bit values support the `[abs]` accessor. It returns the unsigned magnitude
+without a library call: `s8_value[abs]` has type `u8`, and `s16_value[abs]` has type `u16`.
+The accessor handles the minimum signed values (`-128` and `-32768`) without overflow.
+
+```whizlang
+s8 delta = -37
+u8 distance = delta[abs]
+```
+
 ## Bitwise Operators
 
 Integer values support bitwise AND (`&`), OR (`|`), logical left shift (`<<`), and logical right

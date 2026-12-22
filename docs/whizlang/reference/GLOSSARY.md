@@ -6,6 +6,7 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md).
 | Keyword or operator | Category | Meaning | `WHIZLANG.md` sections |
 |---------------------|----------|---------|------------------------|
 | `!=` | Comparison operator | Tests whether two values are not equal. | [if Statement](../WHIZLANG.md#if-statement) |
+| `[abs]` | Contextual accessor | Returns the unsigned magnitude of an `s8` or `s16` value. | [Arithmetic Operators](../WHIZLANG.md#arithmetic-operators) |
 | `"..."` | String literal syntax | Delimits a length-prefixed string literal, as in `"Hello"`. | [str Type](TYPES.md#str-type) |
 | `$` | Numeric prefix | Starts a hexadecimal literal, as in `$FF0A`. | [Character and Number Encodings](../WHIZLANG.md#character-and-number-encodings) |
 | `%` | Arithmetic operator and literal prefix | Computes a remainder, or prefixes a binary literal such as `%00000000`. | [f8 Type](TYPES.md#f8-type) |

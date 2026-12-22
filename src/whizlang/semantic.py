@@ -92,6 +92,9 @@ class Resolver:
 		if kind == 'index':
 			base = self.expression(node['base'], scopes)
 			index = node['index']
+			if base and canonical(base['type']) in ('s8', 's16') and index['kind'] == 'name' and index['name'].lower() == 'abs':
+				node['access'] = 'abs'
+				return {'type': 'u8' if canonical(base['type']) == 's8' else 'u16'}
 			if base and canonical(base['type']) in ('tile', 'sprite') and index['kind'] == 'name' and index['name'].lower() in ('selector', 'sel', 'plane_zero', 'plane_one', 'p0', 'p1'):
 				name = index['name'].lower()
 				node['access'] = {'p0': 'plane_zero', 'p1': 'plane_one', 'sel': 'selector'}.get(name, name)
