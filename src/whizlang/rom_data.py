@@ -1,0 +1,82 @@
+# Copyright (c) 2026 Ry
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Identify and place a conservative class of bank-local constant data."""
+
+import re
+
+try:
+	from .rom_inventory import region_references
+except ImportError:
+	from rom_inventory import region_references
+
+
+def local_constant_arrays(generator, assembly, unsplit_functions):
+	"""Map eligible functions to generated constant-array labels and sizes.
+
+	Only constant scalar arrays whose every source use is a literal indexed
+	value are eligible. Addresses, call arguments, dynamic indexes, and multiple
+	emitted code owners are excluded.
+	"""
+	scalar = {'u8', 's8', 'c8', 'b8', 'f8', 'p8', 'u16', 's16', 'p16'}
+	eligible = {symbol: label for symbol, label in generator.constant_labels.items()
+		if (decl := generator.symbols.get(symbol, {})).get('constant') and decl.get('type', '').lower() == 'arr'
+		and (decl.get('element_type') or '').lower() in scalar}
+	invalid = set()
+	def visit(node, parent=None, ancestors=()):
+		if isinstance(node, dict):
+			if node.get('kind') == 'name' and node.get('symbol') in eligible:
+				index = parent if isinstance(parent, dict) and parent.get('kind') == 'index' and parent.get('base') is node else None
+				if (index is None or index.get('access') is not None or index.get('index', {}).get('kind') != 'literal'
+					or any(a.get('kind') == 'call' or a.get('kind') == 'unary' and a.get('operator') == '@' for a in ancestors)):
+					invalid.add(node['symbol'])
+			for key, value in node.items():
+				if key != 'bindings': visit(value, node, ancestors + (node,))
+		elif isinstance(node, list):
+			for value in node: visit(value, parent, ancestors)
+	visit(generator.tree)
+	refs = region_references(assembly)
+	owners = {}
+	for owner, references in refs.items():
+		for label in references.data: owners.setdefault(label, set()).add(owner)
+	lines = assembly.splitlines()
+	sizes = {}
+	for i, line in enumerate(lines):
+		match = re.fullmatch(r'(wl_constant_\d+):', line.strip(), re.I)
+		if not match: continue
+		label = match.group(1).lower()
+		size = 0
+		for following in lines[i + 1:]:
+			code = following.split(';', 1)[0].strip()
+			if not code: continue
+			byte = re.fullmatch(r'\.byte\s+(\$[0-9a-fA-F]{2}(?:\s*,\s*\$[0-9a-fA-F]{2})*)', code, re.I)
+			if not byte: break
+			size += len(byte.group(1).split(','))
+		if size: sizes[label] = size
+	result = {}
+	for symbol, label in eligible.items():
+		label = label.lower()
+		uses = owners.get(label, set())
+		if symbol not in invalid and len(uses) == 1 and (owner := next(iter(uses))) in unsplit_functions and label in sizes:
+			result.setdefault(owner, []).append((label, sizes[label]))
+	return {name: tuple(sorted(items)) for name, items in result.items()}
+
+
+def segment_local_data(assembly, data_by_function):
+	"""Append selected constant arrays to their owning function segments."""
+	lookup = {label: function for function, items in data_by_function.items() for label, _ in items}
+	seen = set()
+	lines = assembly.splitlines()
+	result = []
+	i = 0
+	while i < len(lines):
+		label = lines[i].strip().lower().removesuffix(':')
+		if label not in lookup or lines[i].strip()[-1:] != ':':
+			result.append(lines[i]); i += 1; continue
+		result.extend((f'.segment "{lookup[label].upper()}"', lines[i]))
+		seen.add(label)
+		i += 1
+		while i < len(lines) and re.fullmatch(r'\s*\.byte\s+\$[0-9a-fA-F]{2}(?:\s*,\s*\$[0-9a-fA-F]{2})*\s*', lines[i], re.I):
+			result.append(lines[i]); i += 1
+		result.append('.segment "CODE"')
+	if seen != lookup.keys(): raise ValueError('bank-local data label missing from assembly')
+	return '\n'.join(result) + '\n'

@@ -10,6 +10,7 @@ import subprocess
 try:
 	from .codegen import Generator
 	from .rom_calls import bank_call_stub, rewrite_bank_calls
+	from .rom_data import local_constant_arrays, segment_local_data
 	from .rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from .rom_layout import banked_linker_assertions, banked_linker_config, select_banked_functions
 	from .rom_sections import segment_functions, split_straight_functions
@@ -18,6 +19,7 @@ try:
 except ImportError:
 	from codegen import Generator
 	from rom_calls import bank_call_stub, rewrite_bank_calls
+	from rom_data import local_constant_arrays, segment_local_data
 	from rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from rom_layout import banked_linker_assertions, banked_linker_config, select_banked_functions
 	from rom_sections import segment_functions, split_straight_functions
@@ -128,6 +130,7 @@ def build_banked(tree, directory, cartridge_object, optimize_assembly_output, re
 	subprocess.run(['ca65', '-l', str(root / 'bank-source.lst'), str(root / 'bank-source.s'),
 		'-o', str(root / 'bank-source.o')], check=True)
 	spans = function_spans((root / 'bank-source.lst').read_text())
+	unsplit_functions = {span.name for span in spans if span.size <= 0x4000}
 	split = split_straight_functions(assembly, {span.name for span in spans if span.size > 0x4000})
 	if split != assembly:
 		assembly = split
@@ -136,6 +139,7 @@ def build_banked(tree, directory, cartridge_object, optimize_assembly_output, re
 			'-o', str(root / 'bank-source.o')], check=True)
 	graph = direct_call_graph(assembly)
 	fixed = reachable_functions(graph, 'wl_irq') | reachable_functions(graph, 'wl_nmi')
+	local_data = local_constant_arrays(generator, assembly, unsplit_functions - fixed)
 	candidates = []
 	for span in function_spans((root / 'bank-source.lst').read_text()):
 		if span.name in fixed or span.size > 0x4000: continue
@@ -151,9 +155,14 @@ def build_banked(tree, directory, cartridge_object, optimize_assembly_output, re
 	runtime_sizes = _segment_sizes(cartridge_object)
 	fixed_size = sum(program_sizes.get(name, 0) for name in ('CODE', 'FONT')) + sum(
 		runtime_sizes.get(name, 0) for name in ('HEADER', 'ENTRY', 'RUNTIME'))
-	plan = select_banked_functions(fixed_size, [(span.name.upper(), span.size) for span in candidates], stub_size)
+	data_for_candidate = {span.name: local_data.get(span.name, ()) for span in candidates
+		if span.size + sum(size for _, size in local_data.get(span.name, ())) <= 0x4000}
+	plan = select_banked_functions(fixed_size, [(span.name.upper(), span.size + sum(size for _, size in data_for_candidate.get(span.name, ())))
+		for span in candidates], stub_size)
 	banks = {p.name.lower(): p.bank for p in plan.placements}
-	transformed = rewrite_bank_calls(segment_functions(assembly, banks), banks, shadow)
+	transformed = segment_functions(assembly, banks)
+	transformed = segment_local_data(transformed, {name: data_for_candidate[name] for name in banks if data_for_candidate.get(name)})
+	transformed = rewrite_bank_calls(transformed, banks, shadow)
 	peaks = stack_peaks(transformed, bios_call_bytes=0)
 	if peaks.get('wl_entry', 0) > 256:
 		raise ValueError('banked foreground calls exceed the CPU stack capacity')

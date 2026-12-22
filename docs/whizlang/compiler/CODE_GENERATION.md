@@ -29,9 +29,10 @@ spans from the assembler listing; it does not establish that a function can safe
 For banked builds, these offsets describe the initial flat assembly, and a second list reports
 the final bank and CPU address of each moved function.
 
-When a flat cartridge overflows, the builder can move whole generated functions into selectable
-ROM banks and route calls through fixed-bank stubs. This initial path keeps interrupt-reachable
-functions and data in the fixed bank. It accepts register, literal-immediate, and certain direct
+When a flat cartridge overflows, the builder can move generated functions into selectable ROM banks
+and route calls through fixed-bank stubs. Interrupt-reachable functions stay in the fixed bank. A
+constant scalar array used only through literal indexes in a single eligible function may move
+alongside that function; other data stays fixed. The builder accepts register, literal-immediate, and certain direct
 numeric-memory, scalar-constant, and allocated-variable inline assembly operations, including indexed
 operands whose entire possible address range is safe. Stack accesses, banked-window accesses, indirect
 memory operands, and inline control transfers outside the same assembly block are rejected, except
@@ -40,7 +41,7 @@ Their measured mapper behavior is recorded in the [BIOS development log](../../b
 Oversized functions can be split at points where control-flow analysis proves that branches remain
 within their sections and temporary stack use is balanced. Functions without such points remain fixed.
 The placement search selects the smallest supported
-image for the eligible functions and fixed data; a different split or moving data may fit
+image for the eligible function and data groups; a different split or moving other data may fit
 in a smaller image. Unsupported programs produce a build error. Builds that fit in 32 KiB retain
 the flat layout.
 

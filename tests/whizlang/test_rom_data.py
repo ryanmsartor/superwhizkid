@@ -1,0 +1,46 @@
+# Copyright (c) 2026 Ry
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+import unittest
+
+from src.whizlang.codegen import Generator
+from src.whizlang.parser import parse
+from src.whizlang.rom_data import local_constant_arrays, segment_local_data
+from src.whizlang.typecheck import analyze_tree
+
+
+class RomDataTests(unittest.TestCase):
+	def analyze(self, source):
+		tree, _ = analyze_tree(parse(source))
+		generator = Generator(tree)
+		assembly = generator.generate(optimize_assembly_output=False)
+		functions = {'wl_fn_' + node['symbol'] for node in generator.tree['body'] if node['kind'] == 'function'}
+		return generator, assembly, local_constant_arrays(generator, assembly, functions)
+
+	def test_literal_index_array_can_follow_single_owner(self):
+		generator, assembly, groups = self.analyze('const arr u8 values = [7, 42]\n'
+			'func u8 read_value():\n return values[1]\nendfunc\n'
+			'u8 result = read_value()\nasm(\n lda result\n)\n')
+		self.assertEqual(len(groups), 1)
+		owner, items = next(iter(groups.items()))
+		self.assertEqual(items[0][1], 3)
+		result = segment_local_data(assembly, groups)
+		self.assertIn(f'.segment "{owner.upper()}"\n{items[0][0]}:', result)
+
+	def test_dynamic_indexes_addresses_and_multiple_owners_stay_fixed(self):
+		cases = (
+			'func u8 read_value(u8 index):\n return values[index]\nendfunc\nu8 result = read_value(1)\n',
+			'func u16 read_value():\n return @values\nendfunc\nu16 result = read_value()\n',
+			'func u16 read_value():\n return @values[0]\nendfunc\nu16 result = read_value()\n',
+			'func u8 identity(u8 value):\n return value\nendfunc\nfunc u8 read_value():\n return identity(values[0])\nendfunc\nu8 result = read_value()\n',
+			'func u8 first():\n return values[0]\nendfunc\nfunc u8 second():\n return values[1]\nendfunc\n'
+			'u8 result = first() + second()\n',
+		)
+		for code in cases:
+			with self.subTest(code=code):
+				_, _, groups = self.analyze('const arr u8 values = [7, 42]\n' + code + 'asm(\n lda result\n)\n')
+				self.assertFalse(groups)
+
+
+if __name__ == '__main__':
+	unittest.main()
