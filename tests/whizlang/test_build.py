@@ -223,7 +223,7 @@ int main(int argc, char **argv) {
 		from src.whizlang.parser import parse
 		from src.whizlang.rom_inventory import function_spans
 		from src.whizlang.typecheck import analyze_tree
-		names = ('alpha', 'bravo')
+		names = ('alpha', 'bravo', 'charlie', 'delta')
 		source = 'u16 counter = 0\n'
 		for name in names:
 			source += f'func void {name}():\n' + ' if counter < 60000:\n  counter += 2\n fi\n' * 350 + 'endfunc\n'
@@ -240,7 +240,7 @@ int main(int argc, char **argv) {
 			self.assertTrue(any(span.size > 0x4000 for span in function_spans((root / 'original.lst').read_text())))
 			(root / 'program.wl').write_text(source)
 			build(root / 'program.wl', root / 'program.gam')
-			self.assertGreater((root / 'program.gam').stat().st_size, 0x8000)
+			self.assertEqual((root / 'program.gam').stat().st_size, 0x40000)
 			(root / 'runner.c').write_text('''#include "core/gamate.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -250,7 +250,7 @@ int main(int argc, char **argv) {
  bios[0x0c]=0x60; struct Gamate g; gamateInit(&g); if (!gamateLoad(&g,rom,size,bios,sizeof bios)) return 3; free(rom);
  g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd;
  for (int i=0;i<1000000;i++) { gamateCpuStep(&g);
-  if (g.ram[ADDRESS]==0xf0 && g.ram[ADDRESS+1]==0x0a && g.bank==0) { gamateFree(&g); return 0; }
+  if (g.ram[ADDRESS]==0xe0 && g.ram[ADDRESS+1]==0x15 && g.bank==0) { gamateFree(&g); return 0; }
  } gamateFree(&g); return 1;
 }'''.replace('ADDRESS', str(address)))
 			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
