@@ -885,7 +885,8 @@ void gamateRunClocks(struct Gamate* g, unsigned clocks) {
 		g->ay.toneCounter[2] + clocks < g->ayTonePeriod[2] &&
 		g->ay.toneCounter[1] + clocks < g->ayTonePeriod[1] &&
 		g->ay.toneCounter[0] + clocks < g->ayTonePeriod[0] &&
-		g->ay.envelopeCounter + clocks < g->ayEnvelopePeriod && sampleAfter < 4433000 &&
+		g->ay.envelopeCounter + clocks < g->ayEnvelopePeriod &&
+		(!g->audioOut || sampleAfter < 4433000) &&
 		(g->irqClocks >= GAMATE_IRQ_PERIOD ||
 			g->irqClocks + clocks < GAMATE_IRQ_PERIOD) &&
 		(g->frameClocks >= GAMATE_CLOCKS_PER_FRAME ||
@@ -894,7 +895,11 @@ void gamateRunClocks(struct Gamate* g, unsigned clocks) {
 		for (int channel = 0; channel < 3; channel++) g->ay.toneCounter[channel] += clocks;
 		g->ay.noiseCounter += clocks;
 		g->ay.envelopeCounter += clocks;
-		g->samplePhase = sampleAfter;
+		if (g->audioOut) g->samplePhase = sampleAfter;
+		else {
+			g->audioCount += sampleAfter / 4433000;
+			g->samplePhase = sampleAfter % 4433000;
+		}
 		g->irqClocks += clocks;
 		if (!g->displayStopped) g->lcdClock += clocks;
 		g->frameClocks += clocks;
@@ -917,7 +922,7 @@ void gamateRunClocks(struct Gamate* g, unsigned clocks) {
 			step = earlierEvent(step, g->frameClocks, GAMATE_CLOCKS_PER_FRAME);
 		}
 		// Avoid dividing unless the next device interval actually reaches a sample boundary.
-		if (g->sampleRate && (g->samplePhase >= 4433000 ||
+		if (g->audioOut && g->sampleRate && (g->samplePhase >= 4433000 ||
 				g->samplePhase + (uint64_t) step * g->sampleRate >= 4433000)) {
 			uint64_t remaining = g->samplePhase < 4433000 ? 4433000 - g->samplePhase : 0;
 			uint64_t untilSample = remaining ?
@@ -956,8 +961,13 @@ void gamateRunClocks(struct Gamate* g, unsigned clocks) {
 		}
 		g->samplePhase += (uint64_t) step * g->sampleRate;
 		if (g->samplePhase >= 4433000) {
-			g->samplePhase -= 4433000;
-			audioSample(g);
+			if (g->audioOut) {
+				g->samplePhase -= 4433000;
+				audioSample(g);
+			} else {
+				g->audioCount += g->samplePhase / 4433000;
+				g->samplePhase %= 4433000;
+			}
 		}
 		g->irqClocks += step;
 		if (g->irqClocks == GAMATE_IRQ_PERIOD) g->irq = true;

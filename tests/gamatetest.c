@@ -979,19 +979,25 @@ static void configureClockTest(struct Gamate* g, int16_t* audio) {
 }
 
 static void testClockBatching(void) {
-	struct Gamate batch, single;
+	struct Gamate batch, single, silent;
 	gamateInit(&batch);
 	gamateInit(&single);
+	gamateInit(&silent);
 	uint8_t bios[GAMATE_BIOS_SIZE] = { 0 }, rom[0x4000] = { 0 };
 	assert(gamateLoad(&batch, rom, sizeof(rom), bios, sizeof(bios)));
 	assert(gamateLoad(&single, rom, sizeof(rom), bios, sizeof(bios)));
+	assert(gamateLoad(&silent, rom, sizeof(rom), bios, sizeof(bios)));
 	int16_t batchAudio[2000 * 2] = { 0 }, singleAudio[2000 * 2] = { 0 };
 	configureClockTest(&batch, batchAudio);
 	configureClockTest(&single, singleAudio);
+	configureClockTest(&silent, NULL);
 
 	gamateRunClocks(&batch, 100000);
 	for (unsigned clock = 0; clock < 100000; clock++) gamateRunClocks(&single, 1);
+	gamateRunClocks(&silent, 100000);
 	assert(batch.audioCount == single.audioCount && batch.frameDone == single.frameDone);
+	assert(silent.audioCount == batch.audioCount && silent.samplePhase == batch.samplePhase);
+	assert(silent.masterClocks == batch.masterClocks && silent.frameClocks == batch.frameClocks);
 	assert(!memcmp(batchAudio, singleAudio, batch.audioCount * 2 * sizeof(*batchAudio)));
 	assert(!memcmp(&batch.diagnostics, &single.diagnostics, sizeof(batch.diagnostics)));
 	size_t stateSize = gamateStateSize(&batch);
@@ -1005,6 +1011,7 @@ static void testClockBatching(void) {
 	free(singleState);
 	gamateFree(&batch);
 	gamateFree(&single);
+	gamateFree(&silent);
 }
 
 static void testSampleEventBatching(void) {

@@ -1264,9 +1264,8 @@ int main(int argc, char** argv) {
 	if (!audio) fprintf(stderr, "Audio unavailable: %s\n", SDL_GetError());
 	else SDL_PauseAudioDevice(audio, 0);
 	int16_t samples[2048 * 2];
-	int16_t secondSamples[2048 * 2];
 	gamateSetAudio(&g, samples, 2048, 48000);
-	gamateSetAudio(&second, secondSamples, 2048, 48000);
+	gamateSetAudio(&second, NULL, 2048, 48000);
 	uint16_t pixels[2][SWK_DEBUG_FRAMEBUFFER_WIDTH * SWK_DEBUG_FRAMEBUFFER_HEIGHT];
 	uint16_t palette[4];
 	struct SwkAudioPresentation audioPresentation;
