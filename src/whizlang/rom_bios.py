@@ -4,6 +4,15 @@
 
 import re
 
+try:
+	from .semantic import canonical
+except ImportError:
+	from semantic import canonical
+
+
+def _type(node, key='type'):
+	return canonical((node.get(key) or '').lower())
+
 
 def reachable_source_functions(generator):
 	"""Overapproximate functions reachable from the entry and interrupt roots."""
@@ -61,7 +70,7 @@ def fixed_string_f012_blocks(generator):
 		if argument.get('kind') != 'name': return False
 		decl = generator.symbols.get(argument.get('symbol'), {})
 		literal = decl.get('value') or {}
-		return (decl.get('constant') and decl.get('type', '').lower() == 'str'
+		return (decl.get('constant') and _type(decl) == 'str'
 			and literal.get('kind') == 'literal' and literal.get('type') == 'string'
 			and 0 < len(literal.get('value', '')) <= 255)
 	def safe_forwarded_string(parameter_symbol, wrapper_symbol):
@@ -69,7 +78,7 @@ def fixed_string_f012_blocks(generator):
 		if not function: return False
 		parameters = function.get('parameters', ())
 		indexes = [i for i, parameter in enumerate(parameters)
-			if parameter.get('symbol') == parameter_symbol and parameter.get('type', '').lower() == 'str']
+			if parameter.get('symbol') == parameter_symbol and _type(parameter) == 'str']
 		if len(indexes) != 1 or not calls.get(function['symbol']): return False
 		valid = True
 		def inspect(node, parent=None, ancestors=()):
@@ -110,7 +119,7 @@ def fixed_string_f012_blocks(generator):
 		pointer_symbol = bindings.get(low.group(1))
 		parameters = function.get('parameters', ())
 		indexes = [i for i, parameter in enumerate(parameters)
-			if parameter.get('symbol') == pointer_symbol and parameter.get('type', '').lower() == 'u16']
+			if parameter.get('symbol') == pointer_symbol and _type(parameter) == 'u16']
 		if len(indexes) != 1: continue
 		index = indexes[0]
 		def safe_argument(call):
@@ -122,7 +131,7 @@ def fixed_string_f012_blocks(generator):
 			if value.get('kind') != 'name': return False
 			decl = generator.symbols.get(value.get('symbol'), {})
 			literal = decl.get('value') or {}
-			return (decl.get('constant') and decl.get('type', '').lower() == 'str'
+			return (decl.get('constant') and _type(decl) == 'str'
 				and literal.get('kind') == 'literal' and literal.get('type') == 'string'
 				and 0 < len(literal.get('value', '')) <= 255) or safe_forwarded_string(value.get('symbol'), symbol)
 		if all(safe_argument(call) for call in calls[symbol]): approved.add(id(block))
@@ -158,7 +167,7 @@ def fixed_graphic_f015_blocks(generator):
 		if value.get('kind') != 'name': return None
 		symbol = value.get('symbol')
 		decl = generator.symbols.get(symbol, {})
-		size = {'tile': 16, 'sprite': 64}.get(decl.get('type', '').lower())
+		size = {'tile': 16, 'sprite': 64}.get(_type(decl))
 		if size is None: return None
 		if not decl.get('reference'):
 			return size if symbol not in parameter_owner else None
@@ -176,7 +185,7 @@ def fixed_graphic_f015_blocks(generator):
 			if index >= len(args) or args[index].get('kind') != 'name': return None
 			argument_symbol = args[index].get('symbol')
 			argument = generator.symbols.get(argument_symbol, {})
-			if argument_symbol in parameter_owner or argument.get('reference') or argument.get('type', '').lower() != decl.get('type', '').lower(): return None
+			if argument_symbol in parameter_owner or argument.get('reference') or _type(argument) != _type(decl): return None
 		return size
 	def plane(value, extent, wrapper_symbol):
 		offset = 0
@@ -194,7 +203,7 @@ def fixed_graphic_f015_blocks(generator):
 		owner = call_owners.get(id(call))
 		if owner is None or not calls.get(owner['symbol']): return False
 		body = owner.get('body', ())
-		if len(body) != 3 or body[0].get('kind') != 'declaration' or body[0].get('type', '').lower() != 'u16': return False
+		if len(body) != 3 or body[0].get('kind') != 'declaration' or _type(body[0]) != 'u16': return False
 		if body[1].get('kind') != 'assignment' or body[1].get('operator') != '*=': return False
 		if body[1].get('target', {}).get('symbol') != body[0].get('symbol'): return False
 		if body[2].get('kind') != 'expression_statement' or body[2].get('expression') is not call: return False
@@ -210,7 +219,7 @@ def fixed_graphic_f015_blocks(generator):
 			return (value.get('kind') == 'index' and value.get('access') == part
 				and value.get('base', {}).get('kind') == 'name' and value['base'].get('symbol') == graphic_symbol)
 		def converted_header(value, part):
-			return value.get('kind') == 'conversion' and value.get('target_type', '').lower() == 'u16' and header(value.get('value', {}), part)
+			return value.get('kind') == 'conversion' and _type(value, 'target_type') == 'u16' and header(value.get('value', {}), part)
 		if not header(height, 'height'): return False
 		calculation = body[0].get('value') or {}
 		if (calculation.get('kind') != 'binary' or calculation.get('operator') != '/'
@@ -229,14 +238,14 @@ def fixed_graphic_f015_blocks(generator):
 			or second['right'].get('symbol') != body[0].get('symbol')): return False
 		parameters = owner.get('parameters', ())
 		indexes = [i for i, parameter in enumerate(parameters) if parameter.get('symbol') == graphic_symbol
-			and parameter.get('type', '').lower() == 'bitmap' and parameter.get('reference')]
+			and _type(parameter) == 'bitmap' and parameter.get('reference')]
 		if len(indexes) != 1: return False
 		index = indexes[0]
 		for caller in calls[owner['symbol']]:
 			arguments = caller.get('arguments', ())
 			if index >= len(arguments) or arguments[index].get('kind') != 'name': return False
 			decl = generator.symbols.get(arguments[index].get('symbol'), {})
-			if not decl.get('constant') or decl.get('type', '').lower() != 'bitmap': return False
+			if not decl.get('constant') or _type(decl) != 'bitmap': return False
 			try:
 				w, h = generator.bitmap_shape(decl)
 				data = generator.graphic_bytes(decl.get('value'), decl, 'bitmap')
@@ -264,7 +273,7 @@ def fixed_graphic_f015_blocks(generator):
 		parameters = function.get('parameters', ())
 		def param_index(name, type_name):
 			found = [i for i, parameter in enumerate(parameters) if parameter.get('symbol') == bindings.get(name)
-				and parameter.get('type', '').lower() == type_name]
+				and _type(parameter) == type_name]
 			return found[0] if len(found) == 1 else None
 		indices = [param_index(matches[i].group(1), kind) for i, kind in ((2, 'u8'), (4, 'u8'), (6, 'u16'), (10, 'u16'))]
 		if any(index is None for index in indices): continue

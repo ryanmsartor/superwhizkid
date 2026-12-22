@@ -58,6 +58,7 @@ class RomBiosTests(unittest.TestCase):
 			tree, _ = analyze_tree(parse(source))
 			return fixed_graphic_f015_blocks(Generator(tree))
 		self.assertEqual(len(proof(bitmap + wrapper + forwarder)), 1)
+		self.assertEqual(len(proof(bitmap.replace('const bitmap', 'const bmp') + wrapper + forwarder)), 1)
 		for source in (bitmap + wrapper + forwarder.replace('/ 8', '/ 4'),
 				bitmap + wrapper + forwarder.replace('@graphic + 2,', '@graphic + 1,'),
 				bitmap.replace('const bitmap', 'bitmap') + wrapper + forwarder,
