@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
 			with self.subTest(body=body): self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': body}))
 		for body in ('sta $C000', 'lda value', 'lda #<label', 'tsx', 'pha', 'jsr $F012', 'jmp target'):
 			with self.subTest(body=body): self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': body}))
-		for body in ('lda $4000', 'sta $00B', 'asl a', 'sta $4000,x', 'loop:\n dex\n bne loop', 'bne :+\n:\n nop', 'jsr $F030', 'jsr $F033'):
+		for body in ('lda $4000', 'sta $00B', 'asl a', 'sta $4000,x', 'loop:\n dex\n bne loop', 'bne :+\n:\n nop', 'jsr $F000', 'jsr $F030', 'jsr $F033'):
 			with self.subTest(body=body): self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': body}, 0x40))
 		for body in ('sta $C000', 'lda $6000', 'lda $A000', 'sta $0040', 'lda $0440', 'lda $0500', 'lda $9FFF,x', 'lda $FF80,x', 'lda ($20),y', 'jmp outside', 'wl_fn_s99:\n nop'):
 			with self.subTest(body=body): self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': body}, 0x40))
@@ -90,7 +90,7 @@ int main(int argc, char **argv) {
 			source += f'func void {name}():\n'
 			if name == 'alpha': source += ' counter += identity(bank_data[selected % 64])\n counter += bank_data[SLOT]\n'
 			source += ' counter += 2\n' * 250
-			if name == 'alpha': source += 'asm(\n jsr $F030\n sta $3F2\n jsr $F033\n sta $3F3\n)\n'
+			if name == 'alpha': source += 'asm(\n jsr $F000\n sta $3F4\n jsr $F030\n sta $3F2\n jsr $F033\n sta $3F3\n)\n'
 			source += 'endfunc\n'
 		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n ldx #2\nloop:\n dex\n bne loop\n lda counter[lo]\n sta $3F1\n lda #MAGIC\n sta MARK\n)\n'
 		tree, _ = analyze_tree(parse(source))
@@ -114,13 +114,14 @@ int main(int argc, char **argv) {
 int main(int argc, char **argv) {
  unsigned char rom[131072], bios[GAMATE_BIOS_SIZE]={0}; FILE *f=fopen(argv[1],"rb");
  if (!f || fread(rom,1,sizeof rom,f)!=sizeof rom) return 2; fclose(f); bios[0x0c]=0x60;
+ bios[0x000]=0xa9; bios[0x001]=0x2a; bios[0x002]=0x60;
  bios[0x030]=0xa9; bios[0x031]=0x3c; bios[0x032]=0x60; bios[0x033]=0xa9; bios[0x034]=0x5a; bios[0x035]=0x60;
  bios[0x110]=0x20; bios[0x111]=0x23; bios[0x112]=0x60; bios[0x113]=0x40; bios[0xffa]=0x10; bios[0xffb]=0xf1;
  struct Gamate g; gamateInit(&g); if (!gamateLoad(&g,rom,sizeof rom,bios,sizeof bios)) return 3;
  g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd;
  int injected=0;
  for (int i=0;i<1000000;i++) { if (!injected && g.bank != 0) { g.nmi=true; injected=1; } gamateCpuStep(&g);
-  if (g.ram[ADDRESS]==0x64 && g.ram[ADDRESS+1]==0x1f && g.bank==0 && g.ram[TICKADDR]==1 && g.ram[0x3f0]==0xa5 && g.ram[0x3f1]==0x64 && g.ram[0x3f2]==0x3c && g.ram[0x3f3]==0x5a) { gamateFree(&g); return 0; }
+  if (g.ram[ADDRESS]==0x64 && g.ram[ADDRESS+1]==0x1f && g.bank==0 && g.ram[TICKADDR]==1 && g.ram[0x3f0]==0xa5 && g.ram[0x3f1]==0x64 && g.ram[0x3f2]==0x3c && g.ram[0x3f3]==0x5a && g.ram[0x3f4]==0x2a) { gamateFree(&g); return 0; }
  } fprintf(stderr,"counter=%02x%02x tick=%u markers=%02x,%02x,%02x bank=%u pc=%04x\\n",
   g.ram[ADDRESS+1],g.ram[ADDRESS],g.ram[TICKADDR],g.ram[0x3f0],g.ram[0x3f1],g.ram[0x3f2],g.bank,g.cpu.pc);
  gamateFree(&g); return 1;
@@ -139,7 +140,7 @@ int main(int argc, char **argv) {
 				split_source += f'func void {name}():\n'
 				if name == 'alpha': split_source += ' counter += identity(bank_data[selected % 64])\n counter += bank_data[SLOT]\n'
 				split_source += ' counter += 2\n' * 500
-				if name == 'alpha': split_source += 'asm(\n jsr $F030\n sta $3F2\n jsr $F033\n sta $3F3\n)\n'
+				if name == 'alpha': split_source += 'asm(\n jsr $F000\n sta $3F4\n jsr $F030\n sta $3F2\n jsr $F033\n sta $3F3\n)\n'
 				split_source += 'endfunc\n'
 			split_source += '\n'.join(f'{name}()\n{name}()' for name in names[:4])
 			split_source += '\nasm(\n ldx #2\nloop:\n dex\n bne loop\n lda counter[lo]\n sta $3F1\n lda #MAGIC\n sta MARK\n)\n'

@@ -66,7 +66,7 @@ def _unsafe_asm(node, shadow=None, generator=None):
 			memory_ops = immediate_ops | {'sta', 'stx', 'sty', 'bit', 'inc', 'dec', 'asl', 'lsr', 'rol', 'ror'}
 			# These services have measured contracts that do not change mapper
 			# state or consume caller-supplied ROM pointers.
-			safe_bios = {'$f003', '$f006', '$f009', '$f00c', '$f00f', '$f024', '$f02a', '$f02d', '$f030', '$f033'}
+			safe_bios = {'$f000', '$f003', '$f006', '$f009', '$f00c', '$f00f', '$f024', '$f02a', '$f02d', '$f030', '$f033'}
 			bindings = {k.lower(): v for k, v in node.get('bindings', {}).items()}
 			def constant(operand):
 				if generator is None: return None

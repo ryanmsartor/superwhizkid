@@ -42,7 +42,7 @@ numeric-memory, scalar-constant, and allocated-variable inline assembly operatio
 operands whose possible addresses are safe. Straight-line register operations can narrow the index
 range. Stack accesses, raw cartridge-ROM accesses, indirect
 memory operands, and inline control transfers outside the same assembly block are rejected, except
-calls to `$F003`, `$F006`, `$F009`, `$F00C`, `$F00F`, `$F024`, `$F02A`, `$F02D`, `$F030`, and `$F033`.
+calls to `$F000`, `$F003`, `$F006`, `$F009`, `$F00C`, `$F00F`, `$F024`, `$F02A`, `$F02D`, `$F030`, and `$F033`.
 Their measured mapper behavior is recorded in the [BIOS development log](../../bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md).
 Oversized functions can be split at points where control-flow analysis proves that branches remain
 within their sections and temporary stack use is balanced. Functions without such points remain fixed.
