@@ -2267,6 +2267,14 @@ class Generator:
 					if factor != 0: self.emit(f'\tlda ${a + i:04X}')
 					self.emit(f'\tsta ${address + i:04X}')
 				return
+		if (self.optimize_assembly_output
+			and type_name in ('u8', 's8', 'p8', 'c8', 'b8', 'f8', 'u16', 's16', 'p16')
+			and op in ('+=', '-=')):
+			self.emit('\tclc' if op == '+=' else '\tsec')
+			for i in range(width):
+				self.emit(f'\tlda ${a + i:04X}', f"\t{'adc' if op == '+=' else 'sbc'} ${b + i:04X}",
+					f'\tsta ${address + i:04X}')
+			return
 		if type_name not in ('p8', 'p16') and op in ('*=', '/=', '%='):
 			right = node.get('right') if node.get('kind') == 'binary' else node.get('value')
 			left = node.get('left') if node.get('kind') == 'binary' else None
