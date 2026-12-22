@@ -82,6 +82,15 @@ class RomDataTests(unittest.TestCase):
 		_, _, decimal = self.analyze(base.replace('MODULUS', '4') + 'asm(\n sed\n)\n')
 		self.assertFalse(decimal)
 
+	def test_named_constant_index_requires_binary_arithmetic(self):
+		base = ('const arr u8 values = [7, 42, 13, 5]\nconst u8 SLOT = 2\n'
+			'func u8 read_value():\n return values[SLOT]\nendfunc\n'
+			'u8 result = read_value()\nasm(\n lda result\n)\n')
+		_, _, bounded = self.analyze(base)
+		self.assertEqual(len(bounded), 1)
+		_, _, decimal = self.analyze(base + 'asm(\n sed\n)\n')
+		self.assertFalse(decimal)
+
 
 if __name__ == '__main__':
 	unittest.main()

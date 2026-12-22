@@ -85,10 +85,10 @@ int main(int argc, char **argv) {
 		from src.whizlang.typecheck import analyze_tree
 		names = ('alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel')
 		array = ', '.join(str(value) for value in range(64))
-		source = f'const arr u8 bank_data = [{array}]\nconst u16 MARK = $3F0\nconst u8 MAGIC = $A5\nu16 counter = 0\nu8 ticks = 0\nu8 selected = 9\nfunc u8 identity(u8 value):\n return value\nendfunc\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
+		source = f'const arr u8 bank_data = [{array}]\nconst u8 SLOT = 9\nconst u16 MARK = $3F0\nconst u8 MAGIC = $A5\nu16 counter = 0\nu8 ticks = 0\nu8 selected = 9\nfunc u8 identity(u8 value):\n return value\nendfunc\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
 		for name in names:
 			source += f'func void {name}():\n'
-			if name == 'alpha': source += ' counter += identity(bank_data[selected % 64])\n'
+			if name == 'alpha': source += ' counter += identity(bank_data[selected % 64])\n counter += bank_data[SLOT]\n'
 			source += ' counter += 2\n' * 250
 			if name == 'alpha': source += 'asm(\n jsr $F030\n sta $3F2\n jsr $F033\n sta $3F3\n)\n'
 			source += 'endfunc\n'
@@ -120,7 +120,7 @@ int main(int argc, char **argv) {
  g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd;
  int injected=0;
  for (int i=0;i<1000000;i++) { if (!injected && g.bank != 0) { g.nmi=true; injected=1; } gamateCpuStep(&g);
-  if (g.ram[ADDRESS]==0x52 && g.ram[ADDRESS+1]==0x1f && g.bank==0 && g.ram[TICKADDR]==1 && g.ram[0x3f0]==0xa5 && g.ram[0x3f1]==0x52 && g.ram[0x3f2]==0x3c && g.ram[0x3f3]==0x5a) { gamateFree(&g); return 0; }
+  if (g.ram[ADDRESS]==0x64 && g.ram[ADDRESS+1]==0x1f && g.bank==0 && g.ram[TICKADDR]==1 && g.ram[0x3f0]==0xa5 && g.ram[0x3f1]==0x64 && g.ram[0x3f2]==0x3c && g.ram[0x3f3]==0x5a) { gamateFree(&g); return 0; }
  } fprintf(stderr,"counter=%02x%02x tick=%u markers=%02x,%02x,%02x bank=%u pc=%04x\\n",
   g.ram[ADDRESS+1],g.ram[ADDRESS],g.ram[TICKADDR],g.ram[0x3f0],g.ram[0x3f1],g.ram[0x3f2],g.bank,g.cpu.pc);
  gamateFree(&g); return 1;
@@ -134,10 +134,10 @@ int main(int argc, char **argv) {
 			subprocess.run([str(root / 'runner'), str(root / 'program.gam')], check=True)
 			# The optimized functions here each exceed a physical bank and must
 			# be split into continuations before they can be placed.
-			split_source = f'const arr u8 bank_data = [{array}]\nconst u16 MARK = $3F0\nconst u8 MAGIC = $A5\nu16 counter = 0\nu8 ticks = 0\nu8 selected = 9\nfunc u8 identity(u8 value):\n return value\nendfunc\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
+			split_source = f'const arr u8 bank_data = [{array}]\nconst u8 SLOT = 9\nconst u16 MARK = $3F0\nconst u8 MAGIC = $A5\nu16 counter = 0\nu8 ticks = 0\nu8 selected = 9\nfunc u8 identity(u8 value):\n return value\nendfunc\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
 			for name in names[:4]:
 				split_source += f'func void {name}():\n'
-				if name == 'alpha': split_source += ' counter += identity(bank_data[selected % 64])\n'
+				if name == 'alpha': split_source += ' counter += identity(bank_data[selected % 64])\n counter += bank_data[SLOT]\n'
 				split_source += ' counter += 2\n' * 500
 				if name == 'alpha': split_source += 'asm(\n jsr $F030\n sta $3F2\n jsr $F033\n sta $3F3\n)\n'
 				split_source += 'endfunc\n'

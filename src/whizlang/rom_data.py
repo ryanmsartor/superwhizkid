@@ -25,6 +25,13 @@ def constant_array_owners(generator, assembly, unsplit_functions):
 	decimal_assembly = any(re.search(r'\bsed\b', line.split(';', 1)[0], re.I) for line in assembly.splitlines())
 	def in_range(symbol, value):
 		if value.get('kind') == 'literal': return True  # Type checking already rejects out-of-range literals.
+		if not decimal_assembly and value.get('kind') == 'name':
+			index_decl = generator.symbols.get(value.get('symbol'), {})
+			if index_decl.get('constant') and index_decl.get('type', '').lower() in ('u8', 'u16'):
+				try: index = generator.scalar_constant(index_decl, value)
+				except ValueError: return False
+				decl = generator.symbols[symbol]
+				return 0 <= index < generator.constant_collection_bytes(decl, decl)[0]
 		if decimal_assembly or value.get('kind') != 'binary' or value.get('operator') != '%': return False
 		right = value.get('right', {})
 		if (value.get('inferred_type') != 'u8' or value.get('left', {}).get('inferred_type') != 'u8'
