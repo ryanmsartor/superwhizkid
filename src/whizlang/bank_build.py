@@ -21,13 +21,15 @@ except ImportError:
 	from rom_sections import segment_functions
 
 
-def _unsafe_asm(node):
-	"""Allow only register and literal immediate assembly with no stack access."""
+def _unsafe_asm(node, shadow=None):
+	"""Allow assembly whose direct memory accesses cannot affect bank state."""
 	if isinstance(node, dict):
 		if node.get('kind') == 'asm':
 			register_ops = {'nop', 'clc', 'sec', 'cld', 'sed', 'clv', 'cli', 'sei',
 				'inx', 'iny', 'dex', 'dey', 'tax', 'tay', 'txa', 'tya'}
 			immediate_ops = {'lda', 'ldx', 'ldy', 'adc', 'sbc', 'and', 'ora', 'eor', 'cmp', 'cpx', 'cpy'}
+			memory_ops = immediate_ops | {'sta', 'stx', 'sty', 'bit', 'inc', 'dec', 'asl', 'lsr', 'rol', 'ror'}
+			writes = {'sta', 'stx', 'sty', 'inc', 'dec', 'asl', 'lsr', 'rol', 'ror'}
 			for line in node['body'].splitlines():
 				code = line.split(';', 1)[0].strip().lower()
 				if not code: continue
@@ -35,10 +37,19 @@ def _unsafe_asm(node):
 				if len(parts) == 1 and parts[0] in register_ops: continue
 				if (len(parts) == 2 and parts[0] in immediate_ops and
 					re.fullmatch(r'#(?:\$[0-9a-f]+|%[01]+|[0-9]+)', parts[1])): continue
+				if len(parts) == 2 and parts[0] in ('asl', 'lsr', 'rol', 'ror') and parts[1] == 'a': continue
+				if len(parts) == 2 and parts[0] in memory_ops and shadow is not None:
+					operand = parts[1]
+					if re.fullmatch(r'\$[0-9a-f]+|%[01]+|[0-9]+', operand):
+						address = int(operand[1:], 16 if operand[0] == '$' else 2) if operand[0] in '$%' else int(operand)
+						if not 0 <= address <= 0xffff: return True
+						if address < 0x2000 and (0x100 <= (address & 0x3ff) < 0x200 or (address & 0x3ff) == shadow): return True
+						if 0xa000 <= address < 0xe000 or parts[0] in writes and 0x6000 <= address < 0xe000: return True
+						continue
 				return True
 			return False
-		return any(_unsafe_asm(value) for value in node.values())
-	if isinstance(node, list): return any(_unsafe_asm(value) for value in node)
+		return any(_unsafe_asm(value, shadow) for value in node.values())
+	if isinstance(node, list): return any(_unsafe_asm(value, shadow) for value in node)
 	return False
 
 
@@ -52,16 +63,16 @@ def _segment_sizes(path):
 def build_banked(tree, directory, cartridge_object, optimize_assembly_output, reserve_full_font_space):
 	"""Build a banked image when fixed code fits after moving whole functions.
 
-	Only register and literal-immediate inline assembly is currently accepted.
+	Only inline assembly with known, non-banked memory effects is accepted.
 	Interrupt-reachable functions and all generated data remain in fixed ROM.
 	"""
 	root = Path(directory)
 	generator = Generator(tree)
-	if _unsafe_asm(generator.tree):
-		raise ValueError('automatic banked builds do not yet support this inline assembly')
 	entry = {'name': 'ROM bank shadow', 'symbol': 'rom_bank_shadow', 'modifiers': [],
 		'location': {'line': 1, 'column': 1}}
 	shadow = generator.allocator.place(entry, 1, 'internal')['address']
+	if _unsafe_asm(generator.tree, shadow):
+		raise ValueError('automatic banked builds do not yet support this inline assembly')
 	assembly = generator.generate(optimize_assembly_output=optimize_assembly_output,
 		reserve_full_font_space=reserve_full_font_space)
 	marker = 'wl_entry:\n\tcld\n'

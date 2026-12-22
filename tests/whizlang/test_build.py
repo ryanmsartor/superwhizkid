@@ -32,6 +32,10 @@ class CartridgeImageTests(unittest.TestCase):
 			with self.subTest(body=body): self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': body}))
 		for body in ('sta $C000', 'lda value', 'lda #<label', 'tsx', 'pha', 'jsr $F012', 'jmp target'):
 			with self.subTest(body=body): self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': body}))
+		for body in ('lda $4000', 'sta $00B', 'lda $6000', 'asl a'):
+			with self.subTest(body=body): self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': body}, 0x40))
+		for body in ('sta $C000', 'lda $A000', 'sta $0040', 'lda $0440', 'lda $0500', 'sta $4000,x', 'lda ($20),y'):
+			with self.subTest(body=body): self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': body}, 0x40))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_large_program_automatically_builds_and_runs_banked(self):
@@ -41,7 +45,7 @@ class CartridgeImageTests(unittest.TestCase):
 		names = ('alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel')
 		source = 'u16 counter = 0\nu8 ticks = 0\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
 		for name in names: source += f'func void {name}():\n' + ' counter += 2\n' * 250 + 'endfunc\n'
-		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n nop\n)\n'
+		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n lda #$A5\n sta $3F0\n)\n'
 		tree, _ = analyze_tree(parse(source))
 		generator = Generator(tree)
 		symbol = next(n['symbol'] for n in generator.tree['body'] if n.get('name') == 'counter')
@@ -65,7 +69,7 @@ int main(int argc, char **argv) {
  g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd;
  int injected=0;
  for (int i=0;i<1000000;i++) { if (!injected && g.bank != 0) { g.nmi=true; injected=1; } gamateCpuStep(&g);
-  if (g.ram[ADDRESS]==0x40 && g.ram[ADDRESS+1]==0x1f && g.bank==0 && g.ram[TICKADDR]==1) { gamateFree(&g); return 0; }
+  if (g.ram[ADDRESS]==0x40 && g.ram[ADDRESS+1]==0x1f && g.bank==0 && g.ram[TICKADDR]==1 && g.ram[0x3f0]==0xa5) { gamateFree(&g); return 0; }
  } gamateFree(&g); return 1;
 }'''.replace('ADDRESS', str(address)).replace('TICKADDR', str(tick_address)))
 			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
