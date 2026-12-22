@@ -996,14 +996,24 @@ static unsigned earlierEvent(unsigned current, uint32_t counter, uint32_t period
 }
 
 static void gamateRunSilentClocks(struct Gamate* g, unsigned clocks) {
+	uint64_t sampleAfter = g->samplePhase + (uint64_t) clocks * g->sampleRate;
 	if ((g->displayStopped || g->lcdClock >= 162 || g->lcdClock + clocks < 162) &&
+		g->ay.noiseCounter + clocks < g->ayNoisePeriod &&
+		g->ay.toneCounter[2] + clocks < g->ayTonePeriod[2] &&
+		g->ay.toneCounter[1] + clocks < g->ayTonePeriod[1] &&
+		g->ay.toneCounter[0] + clocks < g->ayTonePeriod[0] &&
+		g->ay.envelopeCounter + clocks < g->ayEnvelopePeriod &&
+		sampleAfter < 4433000 &&
 		(g->irqClocks >= GAMATE_IRQ_PERIOD ||
 			g->irqClocks + clocks < GAMATE_IRQ_PERIOD) &&
 		(g->frameClocks >= GAMATE_CLOCKS_PER_FRAME ||
 			g->frameClocks + clocks < GAMATE_CLOCKS_PER_FRAME)) {
 		g->masterClocks += clocks;
-		advanceSilentAy(g, clocks);
-		advanceSilentAudio(g, clocks);
+		for (int channel = 0; channel < 3; channel++)
+			g->ay.toneCounter[channel] += clocks;
+		g->ay.noiseCounter += clocks;
+		g->ay.envelopeCounter += clocks;
+		g->samplePhase = sampleAfter;
 		g->irqClocks += clocks;
 		if (!g->displayStopped) g->lcdClock += clocks;
 		g->frameClocks += clocks;
