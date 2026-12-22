@@ -38,6 +38,10 @@ class CartridgeImageTests(unittest.TestCase):
 			with self.subTest(body=body): self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': body}, 0x40))
 		for body in ('sta $C000', 'lda $A000', 'sta $0040', 'lda $0440', 'lda $0500', 'lda $9FFF,x', 'lda $FF80,x', 'lda ($20),y', 'jmp outside', 'wl_fn_s99:\n nop'):
 			with self.subTest(body=body): self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': body}, 0x40))
+		compositor = 'lda $20\nasl\nasl\nasl\ntax\nlda $30\nsta $61,x\nsta $66,x'
+		self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': compositor}, 0x04))
+		self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': compositor}, 0x61))
+		self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': compositor + '\n bne :+\n :\n'}, 0x04))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_large_program_automatically_builds_and_runs_banked(self):

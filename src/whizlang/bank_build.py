@@ -32,6 +32,34 @@ def _unsafe_asm(node, shadow=None, generator=None):
 	if isinstance(node, dict):
 		if node.get('kind') == 'asm':
 			if unknown_assembly(node['body']): return True
+			all_values = frozenset(range(256))
+			registers = {'a': all_values, 'x': all_values, 'y': all_values}
+			# Branches can enter the middle of a block, so only track register
+			# values for straight-line assembly.
+			track = not any(re.search(r'\b(?:jmp|bcc|bcs|beq|bne|bmi|bpl|bvc|bvs)\b',
+				line.split(';', 1)[0], re.I) for line in node['body'].splitlines())
+			def update(op, immediate=None):
+				if not track: return
+				if op in ('lda', 'ldx', 'ldy'):
+					registers[op[-1]] = frozenset((immediate & 255,)) if immediate is not None else all_values
+				elif op in ('tax', 'tay', 'txa', 'tya'):
+					registers[op[-1]] = registers[op[1]]
+				elif op in ('inx', 'iny', 'dex', 'dey'):
+					reg = op[-1]
+					registers[reg] = frozenset((v + (1 if op[0] == 'i' else -1)) & 255 for v in registers[reg])
+				elif op in ('asl', 'lsr', 'rol', 'ror'):
+					values = registers['a']
+					if op == 'asl': registers['a'] = frozenset((v << 1) & 255 for v in values)
+					elif op == 'lsr': registers['a'] = frozenset(v >> 1 for v in values)
+					elif op == 'rol': registers['a'] = frozenset(((v << 1) | c) & 255 for v in values for c in (0, 1))
+					else: registers['a'] = frozenset((v >> 1) | (c << 7) for v in values for c in (0, 1))
+				elif op in ('and', 'ora', 'eor'):
+					if immediate is None: registers['a'] = all_values
+					elif op == 'and': registers['a'] = frozenset(v & immediate for v in registers['a'])
+					elif op == 'ora': registers['a'] = frozenset((v | immediate) & 255 for v in registers['a'])
+					else: registers['a'] = frozenset((v ^ immediate) & 255 for v in registers['a'])
+				elif op in ('adc', 'sbc'): registers['a'] = all_values
+				elif op == 'jsr': registers.update(a=all_values, x=all_values, y=all_values)
 			register_ops = {'nop', 'clc', 'sec', 'cld', 'sed', 'clv', 'cli', 'sei',
 				'inx', 'iny', 'dex', 'dey', 'tax', 'tay', 'txa', 'tya'}
 			immediate_ops = {'lda', 'ldx', 'ldy', 'adc', 'sbc', 'and', 'ora', 'eor', 'cmp', 'cpx', 'cpy'}
@@ -58,12 +86,21 @@ def _unsafe_asm(node, shadow=None, generator=None):
 				if not code: continue
 				parts = code.split(None, 1)
 				if parts[0] in {'jmp', 'bcc', 'bcs', 'beq', 'bne', 'bmi', 'bpl', 'bvc', 'bvs'}: continue
-				if len(parts) == 2 and parts[0] == 'jsr' and parts[1] in safe_bios: continue
-				if len(parts) == 1 and parts[0] in register_ops: continue
+				if len(parts) == 2 and parts[0] == 'jsr' and parts[1] in safe_bios:
+					update('jsr'); continue
+				if len(parts) == 1 and parts[0] in register_ops:
+					update(parts[0]); continue
+				if len(parts) == 1 and parts[0] in ('asl', 'lsr', 'rol', 'ror'):
+					update(parts[0]); continue
 				if (len(parts) == 2 and parts[0] in immediate_ops and
-					re.fullmatch(r'#(?:\$[0-9a-f]+|%[01]+|[0-9]+)', parts[1])): continue
-				if len(parts) == 2 and parts[0] in immediate_ops and parts[1].startswith('#') and constant(parts[1][1:]) is not None: continue
-				if len(parts) == 2 and parts[0] in ('asl', 'lsr', 'rol', 'ror') and parts[1] == 'a': continue
+					re.fullmatch(r'#(?:\$[0-9a-f]+|%[01]+|[0-9]+)', parts[1])):
+					value = parts[1][1:]
+					value = int(value[1:], 16 if value[0] == '$' else 2) if value[0] in '$%' else int(value)
+					update(parts[0], value); continue
+				if len(parts) == 2 and parts[0] in immediate_ops and parts[1].startswith('#') and constant(parts[1][1:]) is not None:
+					update(parts[0], constant(parts[1][1:])); continue
+				if len(parts) == 2 and parts[0] in ('asl', 'lsr', 'rol', 'ror') and parts[1] == 'a':
+					update(parts[0]); continue
 				if len(parts) == 2 and parts[0] in memory_ops and shadow is not None:
 					operand = parts[1]
 					indexed = re.fullmatch(r'(.+?)\s*,\s*([xy])', operand)
@@ -84,15 +121,23 @@ def _unsafe_asm(node, shadow=None, generator=None):
 								address = generator.addresses[symbol] + offset
 					if address is not None:
 						if not 0 <= address <= 0xffff: return True
-						for offset in range(256 if indexed else 1):
+						offsets = registers[indexed.group(2)] if indexed and track else range(256) if indexed else (0,)
+						zero_page_x = {'lda', 'sta', 'adc', 'sbc', 'and', 'ora', 'eor', 'cmp', 'asl', 'lsr', 'rol', 'ror', 'inc', 'dec', 'ldy', 'sty'}
+						zero_page = bool(indexed and address <= 0xff and
+							(indexed.group(2) == 'x' and parts[0] in zero_page_x or indexed.group(2) == 'y' and parts[0] in {'ldx', 'stx'}))
+						for offset in offsets:
 							targets = {(address + offset) & 0xffff}
-							if indexed:
+							if zero_page:
+								targets = {address, (address + offset) & 0xff}
+							elif indexed:
 								# NMOS indexed operations can also read the uncorrected page.
 								targets.add((address & 0xff00) | ((address + offset) & 0xff))
 								if address <= 0xff: targets.add((address + offset) & 0xff)
 							for target in targets:
 								if target < 0x2000 and (0x100 <= (target & 0x3ff) < 0x200 or (target & 0x3ff) == shadow): return True
 								if 0xa000 <= target < 0xe000 or parts[0] in writes and 0x6000 <= target < 0xe000: return True
+						if parts[0] in ('lda', 'ldx', 'ldy', 'adc', 'sbc', 'and', 'ora', 'eor'):
+							update(parts[0])
 						continue
 				return True
 			return False
