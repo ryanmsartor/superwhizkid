@@ -153,6 +153,20 @@ def _segment_sizes(path):
 		r'Name:\s+"([^"]+)"\s+Flags:[^\n]*\n\s+Size:\s+(\d+)', dump)}
 
 
+def _first_unsafe_asm(node, shadow, generator):
+	if isinstance(node, dict):
+		if node.get('kind') == 'asm':
+			return node if _unsafe_asm(node, shadow, generator) else None
+		for value in node.values():
+			found = _first_unsafe_asm(value, shadow, generator)
+			if found is not None: return found
+	elif isinstance(node, list):
+		for value in node:
+			found = _first_unsafe_asm(value, shadow, generator)
+			if found is not None: return found
+	return None
+
+
 def build_banked(tree, directory, cartridge_object, optimize_assembly_output, reserve_full_font_space):
 	"""Build a banked image when fixed code fits after moving whole functions.
 
@@ -164,8 +178,13 @@ def build_banked(tree, directory, cartridge_object, optimize_assembly_output, re
 	entry = {'name': 'ROM bank shadow', 'symbol': 'rom_bank_shadow', 'modifiers': [],
 		'location': {'line': 1, 'column': 1}}
 	shadow = generator.allocator.place(entry, 1, 'internal')['address']
-	if _unsafe_asm(generator.tree, shadow, generator):
-		raise ValueError('automatic banked builds do not yet support this inline assembly')
+	unsafe = _first_unsafe_asm(generator.tree, shadow, generator)
+	if unsafe is not None:
+		location = unsafe.get('location', {})
+		source = location.get('source')
+		prefix = f'{source}:' if source else ''
+		raise ValueError(f'automatic banked builds do not yet support this inline assembly at '
+			f'{prefix}{location.get("line", "?")}:{location.get("column", "?")}')
 	assembly = generator.generate(optimize_assembly_output=optimize_assembly_output,
 		reserve_full_font_space=reserve_full_font_space)
 	marker = 'wl_entry:\n\tcld\n'

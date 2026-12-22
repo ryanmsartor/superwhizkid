@@ -25,7 +25,7 @@ class CartridgeImageTests(unittest.TestCase):
 		from src.whizlang.typecheck import analyze_tree
 		tree, _ = analyze_tree(parse('asm(\n sta $C000\n)\n'))
 		with tempfile.TemporaryDirectory() as directory:
-			with self.assertRaisesRegex(ValueError, 'inline assembly'):
+			with self.assertRaisesRegex(ValueError, r'inline assembly at 1:1'):
 				build_banked(tree, directory, Path(directory) / 'unused.o', True, False)
 
 	def test_banked_inline_assembly_classifier(self):
