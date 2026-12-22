@@ -360,7 +360,7 @@ class TypeChecker:
 			self.fail(node, f"cannot use {actual[0]} as {expected[0]}")
 
 	def require_reference(self, param, arg):
-		if arg['kind'] not in ('name', 'call') and not (arg['kind'] == 'index' and arg['base'].get('inferred_type') == 'arr'):
+		if arg['kind'] not in ('name', 'call') and not arg.get('typed_graphic_literal') and not (arg['kind'] == 'index' and arg['base'].get('inferred_type') == 'arr'):
 			self.fail(arg, 'reference argument must be a named value, array element, or graphic return value')
 
 	def expr(self, node):
@@ -378,6 +378,48 @@ class TypeChecker:
 			source_type = self.expr(value)
 			source = source_type[0]
 			target = canonical(node['target_type'])
+			literal_value = value
+			literal_kind = literal_value.get('kind')
+			if literal_kind == 'unary' and literal_kind in ('unary',) and literal_value.get('operator') in ('+', '-'):
+				literal_value = literal_value['operand']
+			is_plain_literal = literal_value.get('kind') == 'literal'
+			literal_number = literal_value.get('value') if is_plain_literal else None
+			if target in ('glyph', 'tile', 'sprite'):
+				if not is_plain_literal or literal_number != 0:
+					self.fail(node, f'{target} typed literal must be 0')
+				node['typed_graphic_literal'] = True
+				node['inferred_type'] = target
+				return (target, None)
+			is_fixed_literal = is_plain_literal and literal_value.get('type') == 'fixed_point'
+			if is_plain_literal and target in NUMERIC | {'bcd24'}:
+				if literal_value.get('type') == 'character':
+					if target != 'c8' or literal_number not in ENCODING:
+						self.fail(node, f'literal is invalid for {target}')
+					node['typed_scalar_literal'] = True
+					node['inferred_type'] = target
+					return (target, None)
+				if target == 'bcd24':
+					if not isinstance(literal_number, int) or not 0 <= literal_number <= 999999:
+						self.fail(node, 'bcd24 literal is out of range')
+				elif is_fixed_literal:
+					try:
+						number = Decimal(str(literal_number))
+					except InvalidOperation:
+						self.fail(node, f'literal is out of range for {target}')
+					if target not in ('p8', 'p16') or target not in FIXED_RANGES or not (
+							FIXED_RANGES[target][0] <= number <= FIXED_RANGES[target][1]):
+						self.fail(node, f'literal is out of range for {target}')
+				else:
+					number = literal_number
+					if value.get('kind') == 'unary' and isinstance(number, int):
+						number = -number if value.get('operator') == '-' else number
+					ranges = FIXED_RANGES if target in ('p8', 'p16') else RANGES
+					if target not in ranges or not isinstance(number, (int, Decimal)) or not (
+							Decimal(str(ranges[target][0])) <= Decimal(str(number)) <= Decimal(str(ranges[target][1]))):
+						self.fail(node, f'literal is out of range for {target}')
+				node['typed_scalar_literal'] = True
+				node['inferred_type'] = target
+				return (target, None)
 			if source in ('arr', 'str') or target in ('arr', 'str'):
 				element = canonical(node['target_element_type']) if target == 'arr' else source_type[1]
 				if not ((source == 'str' and target == 'arr') or (source == 'arr' and target == 'str')) or element not in ('u8', 's8', 'p8', 'c8', 'b8', 'f8'):
@@ -471,6 +513,26 @@ class TypeChecker:
 		elif kind == 'binary':
 			left = self.expr(node['left'])
 			right = self.expr(node['right'])
+			graphics = {'glyph', 'tile', 'sprite'}
+			graphic_side = node['left'] if left[0] in graphics else node['right'] if right[0] in graphics else None
+			non_graphic = right if graphic_side is node['left'] else left if graphic_side is not None else None
+			if graphic_side is not None:
+				graphic_zero = graphic_side
+				other_node = node['right'] if graphic_side is node['left'] else node['left']
+				zero = (non_graphic[0] == 'integer' and
+					(node['right'] if graphic_side is node['left'] else node['left']).get('kind') == 'literal' and
+					(node['right'] if graphic_side is node['left'] else node['left']).get('value') == 0)
+				if non_graphic[0] in graphics:
+					zero = bool(other_node.get('typed_graphic_literal') or graphic_side.get('typed_graphic_literal'))
+					zero = zero and left[0] == right[0]
+					graphic_zero = other_node if graphic_side.get('typed_graphic_literal') else graphic_side
+				if node['operator'] not in ('==', '!=', '<>') or not zero:
+					self.fail(node, 'graphics values can only be compared with zero for emptiness')
+				node['graphic_zero_compare'] = True
+				node['graphic_zero_on_left'] = graphic_zero is node['left']
+				result = ('b8', None)
+				node['inferred_type'] = result[0]
+				return result
 			if left[0] in ('bcd24', 'bcd_literal') or right[0] in ('bcd24', 'bcd_literal'):
 				if node['operator'] in ('==', '!=', '<>', '<', '>', '<=', '>='):
 					valid = True

@@ -407,6 +407,29 @@ s8 delta = -37
 u8 distance = delta[abs]
 ```
 
+Literal values may be assigned an exact scalar type with postfix brackets:
+
+```whizlang
+u16 count = 25[u16]
+s8 delta = -25[s8]
+p8 ratio = 1.5[p8]
+bcd24 score = 123456[bcd24]
+```
+
+Typed literals must fit their target type. They retain the exact type during overload resolution,
+so `25[u8]` and `25[u16]` select different overloads. Untyped literals continue using the existing
+inference rules.
+
+The graphic forms `0[glyph]`, `0[tile]`, and `0[sprite]` construct an all-zero value. They can be
+used for initialization or as function arguments. Comparisons with zero test whether every stored
+graphic byte is zero:
+
+```whizlang
+glyph blank = 0[glyph]
+if blank == 0: ; true
+endif
+```
+
 ## Bitwise Operators
 
 Integer values support bitwise AND (`&`), OR (`|`), logical left shift (`<<`), and logical right

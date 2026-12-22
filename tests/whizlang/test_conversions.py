@@ -398,6 +398,8 @@ class ConversionSyntaxTests(unittest.TestCase):
 			'arr u16 values = [42]\nu8 outputvalue = values[0][u8]\n',
 			'str text = "A"\nu8 outputvalue = text[0][u8]\n',
 			'f8 flags = [ready=1]\nu8 outputvalue = flags[ready][u8]\n',
+			'u8 outputvalue = 1[u8]\n',
+			'u16 outputvalue = 25[u16]\n',
 		]
 		for source in valid:
 			with self.subTest(source=source): analyze(source)
@@ -405,7 +407,6 @@ class ConversionSyntaxTests(unittest.TestCase):
 			"c8 value = 'A'\nu16 outputvalue = value[u16]\n",
 			'u16 value = 1\nf8 outputvalue = value[f8]\n',
 			'u8 value = 1\nvalue[u16] = 2\n',
-			'u8 outputvalue = 1[u8]\n',
 			'u8 value = 1\nu8 outputvalue = (value)[u8]\n',
 			'func u8 getvalue():\n return 1\nendfunc\nu16 outputvalue = getvalue()[u16]\n',
 		]

@@ -219,6 +219,7 @@ class Generator:
 		self.opaque_lines = set()
 		self.early_bitmap_headers = {}
 		self.data = []
+		self.typed_graphic_labels = {}
 		self.graphics_bank = GraphicsBank()
 		self.graphics_bank_selectors = {}
 		self.writable_bank_symbol = writable_image
@@ -290,6 +291,8 @@ class Generator:
 	def graphic_bytes(self, value, node, type_name, active=None):
 		"""Encode glyph rows or tile rows in their planar storage order."""
 		if value is None: self.fail(node, f'{type_name} requires an initializer')
+		if value.get('typed_graphic_literal'):
+			return [0] * SIZES[type_name]
 		if value['kind'] == 'name':
 			decl = self.symbols[value['symbol']]
 			if not decl.get('constant') or canonical(decl['type']) != type_name:
@@ -630,6 +633,15 @@ class Generator:
 			if not decl.get('constant'): self.fail(node, 'constant collection requires a constant initializer')
 
 	def load_address(self, node, byte):
+		if node.get('typed_graphic_literal'):
+			label = self.typed_graphic_labels.get(node['inferred_type'])
+			if label is None:
+				label = self.label('zero_' + node['inferred_type'])
+				self.typed_graphic_labels[node['inferred_type']] = label
+				self.data.append(label + ':')
+				self.data.append('\t.byte ' + ', '.join('$00' for _ in range(SIZES[node['inferred_type']])))
+			self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
+			return
 		if node['kind'] == 'literal' and node['type'] == 'string':
 			label = self.string_labels.get(id(node))
 			if not label:
@@ -701,6 +713,10 @@ class Generator:
 				self.emit('\tcmp #$00', f'\tbeq {zero}', '\tlda #$00', f'\tjmp {done}', f'{zero}:', '\tlda #$01', f'{done}:')
 		elif kind == 'unary' and node['operator'] == '@':
 			self.load_address(node['operand'], byte)
+		elif kind == 'unary' and node['operator'] == '-':
+			self.load(node['operand'], byte)
+			if byte == 0:
+				self.emit('\teor #$FF', '\tclc', '\tadc #$01')
 		elif kind == 'unary' and node['operator'] in ('+', '-') and node['operand']['kind'] == 'literal':
 			value = self.literal(node['operand']) * (-1 if node['operator'] == '-' else 1)
 			self.emit(f'\tlda #${(value >> (8 * byte)) & 255:02X}')
@@ -788,6 +804,12 @@ class Generator:
 		"""Convert one already type-checked scalar, returning low in A, high in X."""
 		value = node['value']
 		source, target = value['inferred_type'], canonical(node['target_type'])
+		if node.get('typed_scalar_literal'):
+			raw = self.typed_scalar_literal_number(node)
+			data = self.typed_scalar_literal_bytes(raw, target)
+			self.emit(f'\tlda #${data[0]:02X}', f'\tldx #${data[1] if len(data) > 1 else 0:02X}')
+			if target == 'bcd24': self.emit(f'\tldy #${data[2]:02X}')
+			return
 		if node.get('bcd_constant_conversion'):
 			result = self.bcd_constant_conversion(node)
 			self.emit(f'\tlda #${result & 0xff:02X}', f'\tldx #${(result >> 8) & 0xff:02X}')
@@ -1070,7 +1092,58 @@ class Generator:
 			for label, truth in truths.items(): self.emit(label + ':', f'\tlda #${int(truth):02X}', f'\tjmp {finish}')
 			self.emit(finish + ':')
 
+	def graphic_zero_branch(self, graphic, true_when_empty, branch_targets):
+		if graphic.get('typed_graphic_literal'):
+			if branch_targets:
+				target = branch_targets[0] if true_when_empty else branch_targets[1]
+				self.emit(f'\tjmp {target}')
+			else:
+				self.emit(f'\tlda #${int(true_when_empty):02X}')
+			return
+		self.load_address_word(graphic)
+		self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
+		size = SIZES[graphic['inferred_type']]
+		empty, nonempty = self.label('graphic_empty'), self.label('graphic_nonempty')
+		self.emit('\tldy #$00', empty + ':', f'\tlda (${self.scratch:02X}),y',
+			f'\tbne {nonempty}', '\tiny', f'\tcpy #${size:02X}', f'\tbne {empty}')
+		if branch_targets:
+			self.emit(f'\tjmp {branch_targets[0] if true_when_empty else branch_targets[1]}',
+				nonempty + ':',
+				f'\tjmp {branch_targets[1] if true_when_empty else branch_targets[0]}')
+		else:
+			done = self.label('graphic_empty_done')
+			self.emit(f'\tlda #${int(true_when_empty):02X}', f'\tjmp {done}',
+				nonempty + ':', f'\tlda #${int(not true_when_empty):02X}', done + ':')
+
+	def typed_scalar_literal_number(self, node):
+		value = node.get('value', {})
+		sign = 1
+		if value.get('kind') == 'unary':
+			sign = -1 if value.get('operator') == '-' else 1
+			value = value['operand']
+		number = value.get('value')
+		if value.get('type') == 'character': return self.char(number, node)
+		if value.get('type') == 'fixed_point':
+			try: return sign * Decimal(str(number))
+			except InvalidOperation: self.fail(node, 'typed literal requires a literal value')
+		if not isinstance(number, int): self.fail(node, 'typed literal requires a literal value')
+		return sign * number
+
+	def typed_scalar_literal_bytes(self, number, target):
+		if target in ('b1', 'b8'): return [int(number != 0)]
+		if target == 'bcd24': return self.bcd_encode(int(number), 3)
+		if target in ('p8', 'p16'):
+			number = int((Decimal(str(number)) * (16 if target == 'p8' else 256)).to_integral_value(
+				rounding=ROUND_HALF_UP))
+		bits = 16 if target in ('u16', 's16', 'p16') else 8
+		value = (number & ((1 << bits) - 1))
+		return [(value >> (8 * byte)) & 0xFF for byte in range(bits // 8)]
+
 	def comparison(self, node, branch_targets=None, materialize_branch_result=True):
+		if node.get('graphic_zero_compare'):
+			graphic = node['left'] if node.get('graphic_zero_on_left') else node['right']
+			self.graphic_zero_branch(graphic, node['operator'] == '==', branch_targets)
+			return
 		left, right = node['left'], node['right']
 		if node['operator'] in ('==', '!=', '<>', '<', '>', '<=', '>=') and any(operand.get('inferred_type') in ('bcd24', 'bcd_literal') for operand in (left, right)):
 			return self.bcd_comparison(node, branch_targets)
@@ -2246,6 +2319,11 @@ class Generator:
 	def load_word(self, value, target_type):
 		"""Evaluate a word once, returning its low byte in A and high byte in X."""
 		type_name = value.get('inferred_type')
+		if value['kind'] == 'unary' and value['operator'] == '-':
+			self.load_word(value['operand'], target_type)
+			self.emit('\teor #$FF', '\tclc', '\tadc #$01', '\tpha', '\ttxa',
+				'\teor #$FF', '\tadc #$00', '\ttax', '\tpla')
+			return
 		if value['kind'] == 'index' and value.get('access') == 'abs':
 			self.load_abs(value, 0)
 			return

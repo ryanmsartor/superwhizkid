@@ -17,6 +17,36 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 class CompoundArithmeticTests(unittest.TestCase):
+	def test_typed_scalar_literals_disambiguate_overloads(self):
+		source = (
+			'func u8 choose(u8 value):\n return 1\nendfunc\n'
+			'func u8 choose(u16 value):\n return 2\nendfunc\n'
+			'u8 byte_choice = choose(25[u8])\n'
+			'u8 word_choice = choose(25[u16])\n'
+			's8 negative = -25[s8]\n'
+			's16 negative_word = -1234[s16]\n'
+			'asm(\n lda byte_choice\n lda word_choice\n lda negative\n lda negative_word\n)\n')
+		tree, _ = analyze_tree(parse(source))
+		assembly = generate(tree)
+		character = analyze_tree(parse("c8 letter = 'A'[c8]\n"))[0]
+		generate(character)
+		self.assertIn('lda #$19', assembly)
+		self.assertIn('eor #$FF', assembly)
+		fixed = analyze_tree(parse(
+			'p8 value = 1.5[p8]\np16 wide = 2[p16]\n'
+			'asm(\n lda value\n lda wide\n lda wide+1\n)\n'))[0]
+		generate(fixed)
+		bcd = analyze_tree(parse(
+			'bcd24 value = 123[bcd24]\nasm(\n lda value\n lda value+1\n lda value+2\n)\n'))[0]
+		generate(bcd)
+		for invalid in ('u8 value = 256[u8]\n',
+			's8 value = 128[s8]\n', 's16 value = -32769[s16]\n',
+			'p8 value = 16.0[p8]\n', 'bcd24 value = 1000000[bcd24]\n',
+			'u8 value = 1.5[u8]\n',
+			'u8 value = 1[tile]\n'):
+			with self.subTest(source=invalid), self.assertRaises(SemanticError):
+				analyze_tree(parse(invalid))
+
 	def test_signed_abs_accessor(self):
 		tree, _ = analyze_tree(parse(
 			'const s8 negative_byte = -128\n'

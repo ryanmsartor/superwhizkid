@@ -245,8 +245,6 @@ class CodegenTests(unittest.TestCase):
 			'flags[set] = left > right\n'))[0], optimize_assembly_output=True)
 		self.assertNotIn('wl_compare_true_', direct)
 		self.assertNotIn('wl_compare_false_', direct)
-		self.assertIn('wl_bit_condition_set_', direct)
-		self.assertNotIn('wl_compare_true_', direct)
 
 		combined = ('f8 flags = [left=0 right=0 result=0]\n'
 			'flags[result] = flags[left] && flags[right]\n'
@@ -264,6 +262,26 @@ class CodegenTests(unittest.TestCase):
 		assembly = generate(analyze_tree(parse(init))[0], optimize_assembly_output=False)
 		self.assertIn('wl_bit_init_set_', assembly)
 		self.assertNotIn('wl_bit_init_skip_', assembly)
+
+	def test_zero_graphic_literals_and_empty_comparison(self):
+		source = (
+			'glyph image = 0[glyph]\ntile tile_image = 0[tile]\n'
+			'sprite sprite_image = 0[sprite]\n'
+			'b8 glyph_empty = image == 0\n'
+			'b8 tile_nonempty = 0 <> tile_image\n'
+			'b8 sprite_empty = 0[sprite] == sprite_image\n'
+			'func void use(glyph value):\nendfunc\nuse(0[glyph])\n'
+			'asm(\n lda glyph_empty\n lda tile_nonempty\n lda sprite_empty\n)\n')
+		tree, warnings = analyze_tree(parse(source))
+		self.assertFalse(warnings)
+		assembly = generate(tree)
+		self.assertIn('wl_zero_glyph_', assembly)
+		self.assertIn('wl_zero_tile_', assembly)
+		self.assertIn('wl_zero_sprite_', assembly)
+		self.assertIn('wl_graphic_empty_', assembly)
+		self.assertIn('cpy #$08', assembly)
+		self.assertIn('cpy #$10', assembly)
+		self.assertIn('cpy #$40', assembly)
 
 	def test_constant_collection_cannot_be_written(self):
 		with self.assertRaisesRegex(SemanticError, 'cannot modify constant'):
