@@ -3,10 +3,33 @@
 
 import unittest
 
-from src.whizlang.rom_layout import bank_offset, size_for_banks
+from src.whizlang.rom_layout import BANK_SIZE, bank_offset, plan_banked_sections, size_for_banks
 
 
 class RomLayoutTests(unittest.TestCase):
+	def test_plan_packs_sections_without_overlapping_fixed_bank(self):
+		sections = [('small', 0x1000), ('large', 0x3000), ('other', 0x2800), ('tail', 0x1800)]
+		plan = plan_banked_sections(0x3fff, sections)
+		self.assertEqual(plan.rom_size, 0x10000)
+		self.assertEqual({p.name for p in plan.placements}, {name for name, _ in sections})
+		self.assertEqual(plan, plan_banked_sections(0x3fff, reversed(sections)))
+		for i, p in enumerate(plan.placements):
+			self.assertGreaterEqual(p.bank, 1)
+			self.assertGreaterEqual(p.address, 0xA000)
+			self.assertLessEqual(p.address + p.size, 0xE000)
+			for q in plan.placements[i + 1:]:
+				if p.bank == q.bank:
+					self.assertTrue(p.address + p.size <= q.address or q.address + q.size <= p.address)
+
+	def test_plan_capacity_and_rejections(self):
+		self.assertEqual(plan_banked_sections(BANK_SIZE, [(str(i), BANK_SIZE) for i in range(3)]).rom_size, 0x10000)
+		self.assertEqual(plan_banked_sections(BANK_SIZE, [(str(i), BANK_SIZE) for i in range(4)]).rom_size, 0x20000)
+		for fixed, sections in ((BANK_SIZE + 1, []), (0, [('large', BANK_SIZE + 1)]),
+				(0, [('zero', 0)]), (0, [('x', 1), ('x', 1)]),
+				(0, [(str(i), BANK_SIZE) for i in range(32)])):
+			with self.subTest(fixed=fixed, sections=sections), self.assertRaises(ValueError):
+				plan_banked_sections(fixed, sections)
+
 	def test_smallest_banked_size_at_boundaries(self):
 		for banks, expected in ((1, 0x10000), (4, 0x10000), (5, 0x20000),
 				(8, 0x20000), (9, 0x40000), (16, 0x40000),
