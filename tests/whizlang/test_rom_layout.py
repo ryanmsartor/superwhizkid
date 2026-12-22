@@ -26,6 +26,15 @@ class RomLayoutTests(unittest.TestCase):
 		self.assertEqual([p.name for p in plan.placements], ['GROUP'])
 		with self.assertRaisesRegex(ValueError, 'cannot be placed'):
 			select_banked_options(BANK_SIZE + 15000, options, 100)
+
+	def test_combined_shared_data_option_can_save_a_smaller_image(self):
+		options = [BankOption(name.upper(), 3000, 1, frozenset({name})) for name in ('a', 'b', 'c')]
+		options += [BankOption('AB', 7000, 2, frozenset({'a', 'b', 'one'})),
+			BankOption('BC', 7000, 2, frozenset({'b', 'c', 'two'})),
+			BankOption('ABC', 11000, 3, frozenset({'a', 'b', 'c', 'one', 'two'}))]
+		plan = select_banked_options(BANK_SIZE + 10400, options, 100)
+		self.assertEqual(plan.rom_size, 0x10000)
+		self.assertEqual([p.name for p in plan.placements], ['ABC'])
 	def test_function_selection_considers_fixed_savings_and_bank_packing(self):
 		sections = [(f'F{i}', size * 1600) for i, size in enumerate((2, 2, 2, 3, 5, 6, 9))]
 		fixed_size = BANK_SIZE + sum(size for _, size in sections)

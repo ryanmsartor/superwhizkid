@@ -10,7 +10,7 @@ import subprocess
 try:
 	from .codegen import Generator
 	from .rom_calls import bank_call_stub, rewrite_bank_calls
-	from .rom_data import constant_array_owners, segment_local_data
+	from .rom_data import constant_array_owners, group_constant_arrays, segment_local_data
 	from .rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from .rom_layout import BankOption, banked_linker_assertions, banked_linker_config, select_banked_options
 	from .rom_sections import segment_functions, split_straight_functions
@@ -19,7 +19,7 @@ try:
 except ImportError:
 	from codegen import Generator
 	from rom_calls import bank_call_stub, rewrite_bank_calls
-	from rom_data import constant_array_owners, segment_local_data
+	from rom_data import constant_array_owners, group_constant_arrays, segment_local_data
 	from rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from rom_layout import BankOption, banked_linker_assertions, banked_linker_config, select_banked_options
 	from rom_sections import segment_functions, split_straight_functions
@@ -222,9 +222,7 @@ def build_banked(tree, directory, cartridge_object, optimize_assembly_output, re
 		runtime_sizes.get(name, 0) for name in ('HEADER', 'ENTRY', 'RUNTIME'))
 	by_name = {span.name: span for span in candidates}
 	options = [BankOption(span.name.upper(), span.size, 1, frozenset((span.name,))) for span in candidates]
-	group_data = {}
-	for label, (owners, size) in array_owners.items():
-		if all(owner in by_name for owner in owners): group_data.setdefault(owners, []).append((label, size))
+	group_data = group_constant_arrays(array_owners, set(by_name))
 	option_details = {span.name.upper(): ((span.name,), ()) for span in candidates}
 	for index, (owners, data) in enumerate(sorted(group_data.items())):
 		name = f'WL_GROUP_{index}'

@@ -5,11 +5,19 @@ import unittest
 
 from src.whizlang.codegen import Generator
 from src.whizlang.parser import parse
-from src.whizlang.rom_data import constant_array_owners, local_constant_arrays, segment_local_data
+from src.whizlang.rom_data import constant_array_owners, group_constant_arrays, local_constant_arrays, segment_local_data
 from src.whizlang.typecheck import analyze_tree
 
 
 class RomDataTests(unittest.TestCase):
+	def test_overlapping_array_owners_form_combined_options(self):
+		arrays = {'one': (('a', 'b'), 10), 'two': (('b', 'c'), 20), 'three': (('d',), 30)}
+		groups = group_constant_arrays(arrays, {'a', 'b', 'c', 'd'})
+		self.assertEqual(groups[('a', 'b', 'c')], (('one', 10), ('two', 20)))
+		self.assertEqual(groups[('d',)], (('three', 30),))
+		self.assertNotIn(('a', 'b', 'c', 'd'), groups)
+		self.assertNotIn(('b', 'c'), group_constant_arrays(arrays, {'a', 'b', 'd'}))
+
 	def analyze(self, source):
 		tree, _ = analyze_tree(parse(source))
 		generator = Generator(tree)

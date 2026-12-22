@@ -89,6 +89,24 @@ def local_constant_arrays(generator, assembly, unsplit_functions):
 	return {name: tuple(sorted(items)) for name, items in result.items()}
 
 
+def group_constant_arrays(array_owners, movable_functions):
+	"""Build co-location options for overlapping array owner sets."""
+	arrays = {label: (frozenset(owners), size) for label, (owners, size) in array_owners.items()
+		if owners and set(owners) <= movable_functions}
+	groups = {owners for owners, _ in arrays.values()}
+	pending = list(groups)
+	while pending:
+		current = pending.pop()
+		for other in tuple(groups):
+			if not current & other: continue
+			combined = current | other
+			if combined not in groups:
+				groups.add(combined)
+				pending.append(combined)
+	return {tuple(sorted(owners)): tuple(sorted((label, size) for label, (uses, size) in arrays.items() if uses <= owners))
+		for owners in groups}
+
+
 def segment_local_data(assembly, data_by_function):
 	"""Append selected constant arrays to their owning function segments."""
 	lookup = {label: function for function, items in data_by_function.items() for label, _ in items}
