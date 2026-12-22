@@ -10,7 +10,7 @@ import subprocess
 try:
 	from .codegen import Generator
 	from .rom_calls import bank_call_stub, rewrite_bank_calls
-	from .rom_data import constant_array_owners, group_constant_arrays, segment_local_data
+	from .rom_data import constant_array_owners, fit_constant_arrays, group_constant_arrays, segment_local_data
 	from .rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from .rom_layout import BankOption, banked_linker_assertions, banked_linker_config, select_banked_options
 	from .rom_sections import segment_functions, split_straight_functions
@@ -19,7 +19,7 @@ try:
 except ImportError:
 	from codegen import Generator
 	from rom_calls import bank_call_stub, rewrite_bank_calls
-	from rom_data import constant_array_owners, group_constant_arrays, segment_local_data
+	from rom_data import constant_array_owners, fit_constant_arrays, group_constant_arrays, segment_local_data
 	from rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from rom_layout import BankOption, banked_linker_assertions, banked_linker_config, select_banked_options
 	from rom_sections import segment_functions, split_straight_functions
@@ -225,9 +225,14 @@ def build_banked(tree, directory, cartridge_object, optimize_assembly_output, re
 	group_data = group_constant_arrays(array_owners, set(by_name))
 	option_details = {span.name.upper(): ((span.name,), ()) for span in candidates}
 	for index, (owners, data) in enumerate(sorted(group_data.items())):
+		code_size = sum(by_name[owner].size for owner in owners)
+		if code_size >= 0x4000: continue
+		if sum(size for _, size in data) > 0x4000 - code_size:
+			data = fit_constant_arrays(data, 0x4000 - code_size)
+		if not data: continue
 		name = f'WL_GROUP_{index}'
 		members = frozenset(owners) | frozenset(label for label, _ in data)
-		size = sum(by_name[owner].size for owner in owners) + sum(size for _, size in data)
+		size = code_size + sum(size for _, size in data)
 		options.append(BankOption(name, size, len(owners), members))
 		option_details[name] = (owners, tuple(sorted(data)))
 	plan = select_banked_options(fixed_size, options, stub_size)

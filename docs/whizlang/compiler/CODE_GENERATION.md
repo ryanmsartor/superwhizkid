@@ -34,7 +34,8 @@ When a flat cartridge overflows, the builder can move generated functions into s
 and route calls through fixed-bank stubs. Interrupt-reachable functions stay in the fixed bank. A
 constant scalar array used only through proven in-range indexes in eligible functions may move
 alongside its users when they fit in one bank; this includes literal indexes and certain unsigned modulo expressions when
-decimal mode is not used. Other data stays fixed. The builder accepts register, literal-immediate, and certain direct
+decimal mode is not used. When all eligible arrays cannot fit with their users, the builder can move
+a largest fitting subset and leave the rest fixed. Other data stays fixed. The builder accepts register, literal-immediate, and certain direct
 numeric-memory, scalar-constant, and allocated-variable inline assembly operations, including indexed
 operands whose possible addresses are safe. Straight-line register operations can narrow the index
 range. Stack accesses, raw cartridge-ROM accesses, indirect

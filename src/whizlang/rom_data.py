@@ -107,6 +107,23 @@ def group_constant_arrays(array_owners, movable_functions):
 		for owners in groups}
 
 
+def fit_constant_arrays(data, capacity):
+	"""Select the greatest total array size that fits beside a code group."""
+	if not isinstance(capacity, int) or isinstance(capacity, bool) or capacity < 0:
+		raise ValueError('invalid constant-array capacity')
+	items = list(data)
+	if len({name for name, _ in items}) != len(items): raise ValueError('duplicate constant-array label')
+	if any(not isinstance(name, str) or not name or not isinstance(size, int) or isinstance(size, bool) or size < 1
+		for name, size in items): raise ValueError('invalid constant-array size')
+	choices = {0: ()}
+	for name, size in sorted(items):
+		for total, selected in tuple(choices.items()):
+			new_total = total + size
+			if new_total <= capacity and new_total not in choices:
+				choices[new_total] = selected + ((name, size),)
+	return choices[max(choices)]
+
+
 def segment_local_data(assembly, data_by_function):
 	"""Append selected constant arrays to their owning function segments."""
 	lookup = {label: function for function, items in data_by_function.items() for label, _ in items}

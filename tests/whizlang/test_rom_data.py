@@ -5,11 +5,16 @@ import unittest
 
 from src.whizlang.codegen import Generator
 from src.whizlang.parser import parse
-from src.whizlang.rom_data import constant_array_owners, group_constant_arrays, local_constant_arrays, segment_local_data
+from src.whizlang.rom_data import constant_array_owners, fit_constant_arrays, group_constant_arrays, local_constant_arrays, segment_local_data
 from src.whizlang.typecheck import analyze_tree
 
 
 class RomDataTests(unittest.TestCase):
+	def test_selects_largest_fitting_array_subset(self):
+		data = (('large', 6), ('first', 4), ('second', 4))
+		self.assertEqual(fit_constant_arrays(data, 8), (('first', 4), ('second', 4)))
+		self.assertEqual(fit_constant_arrays(data, 3), ())
+		with self.assertRaises(ValueError): fit_constant_arrays((('bad', 0),), 8)
 	def test_overlapping_array_owners_form_combined_options(self):
 		arrays = {'one': (('a', 'b'), 10), 'two': (('b', 'c'), 20), 'three': (('d',), 30)}
 		groups = group_constant_arrays(arrays, {'a', 'b', 'c', 'd'})
