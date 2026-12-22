@@ -1152,6 +1152,38 @@ static void testPartiallySilentAudioBatching(void) {
 	gamateFree(&single);
 }
 
+static void testEnvelopeBatchingStates(void) {
+	uint8_t bios[GAMATE_BIOS_SIZE] = { 0 }, rom[0x4000] = { 0 };
+	for (unsigned hold = 0; hold < 2; ++hold) for (unsigned alternate = 0;
+		alternate < 2; ++alternate) for (int step = 0; step <= 15; ++step) {
+		struct Gamate batch, single;
+		gamateInit(&batch);
+		gamateInit(&single);
+		assert(gamateLoad(&batch, rom, sizeof(rom), bios, sizeof(bios)));
+		assert(gamateLoad(&single, rom, sizeof(rom), bios, sizeof(bios)));
+		gamateSetAudio(&batch, NULL, 2000, 48000);
+		gamateSetAudio(&single, NULL, 2000, 48000);
+		for (struct Gamate* g = &batch; ; g = &single) {
+			g->ay.envelopeHold = hold;
+			g->ay.envelopeAlternate = alternate;
+			g->ay.envelopeAttack = 0;
+			g->ay.envelopeStep = (int8_t) step;
+			g->ay.envelopeCounter = g->ayEnvelopePeriod - 1;
+			if (g == &single) break;
+		}
+		gamateRunClocks(&batch, 100000);
+		for (unsigned clock = 0; clock < 100000; ++clock) gamateRunClocks(&single, 1);
+		assert(batch.audioCount == single.audioCount);
+		assert(batch.samplePhase == single.samplePhase);
+		assert(batch.ay.envelopeStep == single.ay.envelopeStep);
+		assert(batch.ay.envelopeCounter == single.ay.envelopeCounter);
+		assert(batch.ay.envelopeAttack == single.ay.envelopeAttack);
+		assert(batch.ay.envelopeHolding == single.ay.envelopeHolding);
+		gamateFree(&batch);
+		gamateFree(&single);
+	}
+}
+
 static void testWatchpoints(void) {
 	struct Gamate g;
 	gamateInit(&g);
@@ -1592,5 +1624,6 @@ int main(void) {
 	testSampleEventBatching();
 	testSilentAudioBatching();
 	testPartiallySilentAudioBatching();
+	testEnvelopeBatchingStates();
 	return 0;
 }

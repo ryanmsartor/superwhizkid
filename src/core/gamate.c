@@ -726,6 +726,8 @@ static void advanceSilentAudio(struct Gamate* g, unsigned clocks) {
 	g->audioCount += (size_t) samples;
 }
 
+static void advanceAyEnvelope(struct Gamate* g, unsigned clocks);
+
 static void advanceSilentAy(struct Gamate* g, unsigned clocks) {
 	for (unsigned channel = 0; channel < 3; ++channel) {
 		uint64_t total = (uint64_t) g->ay.toneCounter[channel] + clocks;
@@ -741,22 +743,7 @@ static void advanceSilentAy(struct Gamate* g, unsigned clocks) {
 		g->ay.noiseLfsr = g->ay.noiseLfsr >> 1 | feedback << 16;
 		g->ay.noiseLevel = g->ay.noiseLfsr & 1;
 	}
-	uint64_t envelopeEvents =
-		((uint64_t) g->ay.envelopeCounter + clocks) / g->ayEnvelopePeriod;
-	g->ay.envelopeCounter =
-		(uint32_t) (((uint64_t) g->ay.envelopeCounter + clocks) % g->ayEnvelopePeriod);
-	while (envelopeEvents--) {
-		if (!g->ay.envelopeHolding && --g->ay.envelopeStep < 0) {
-			if (g->ay.envelopeHold) {
-				if (g->ay.envelopeAlternate) g->ay.envelopeAttack ^= 15;
-				g->ay.envelopeHolding = true;
-				g->ay.envelopeStep = 0;
-			} else {
-				if (g->ay.envelopeAlternate) g->ay.envelopeAttack ^= 15;
-				g->ay.envelopeStep = 15;
-			}
-		}
-	}
+	advanceAyEnvelope(g, clocks);
 }
 
 static uint8_t audibleAyChannels(const struct Gamate* g) {
@@ -788,18 +775,22 @@ static void advanceAyEnvelope(struct Gamate* g, unsigned clocks) {
 		((uint64_t) g->ay.envelopeCounter + clocks) / g->ayEnvelopePeriod;
 	g->ay.envelopeCounter =
 		(uint32_t) (((uint64_t) g->ay.envelopeCounter + clocks) % g->ayEnvelopePeriod);
-	while (events--) {
-		if (!g->ay.envelopeHolding && --g->ay.envelopeStep < 0) {
-			if (g->ay.envelopeHold) {
-				if (g->ay.envelopeAlternate) g->ay.envelopeAttack ^= 15;
-				g->ay.envelopeHolding = true;
-				g->ay.envelopeStep = 0;
-			} else {
-				if (g->ay.envelopeAlternate) g->ay.envelopeAttack ^= 15;
-				g->ay.envelopeStep = 15;
-			}
-		}
+	if (!events || g->ay.envelopeHolding) return;
+	uint64_t eventsToWrap = (uint64_t) g->ay.envelopeStep + 1;
+	if (events < eventsToWrap) {
+		g->ay.envelopeStep -= (int8_t) events;
+		return;
 	}
+	events -= eventsToWrap;
+	if (g->ay.envelopeAlternate) g->ay.envelopeAttack ^= 15;
+	if (g->ay.envelopeHold) {
+		g->ay.envelopeHolding = true;
+		g->ay.envelopeStep = 0;
+		return;
+	}
+	uint64_t cycles = events / 16;
+	if ((cycles & 1) && g->ay.envelopeAlternate) g->ay.envelopeAttack ^= 15;
+	g->ay.envelopeStep = (int8_t) (15 - events % 16);
 }
 
 void gamateSetAudio(struct Gamate* g, int16_t* output, size_t frameCapacity, unsigned sampleRate) {
