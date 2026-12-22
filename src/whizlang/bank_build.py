@@ -4,19 +4,20 @@
 
 from pathlib import Path
 import re
+import shutil
 import subprocess
 
 try:
 	from .codegen import Generator
-	from .rom_calls import rewrite_bank_calls
+	from .rom_calls import bank_call_stub, rewrite_bank_calls
 	from .rom_inventory import direct_call_graph, function_spans, reachable_functions
-	from .rom_layout import banked_linker_assertions, banked_linker_config, plan_banked_sections
+	from .rom_layout import banked_linker_assertions, banked_linker_config, select_banked_functions
 	from .rom_sections import segment_functions
 except ImportError:
 	from codegen import Generator
-	from rom_calls import rewrite_bank_calls
+	from rom_calls import bank_call_stub, rewrite_bank_calls
 	from rom_inventory import direct_call_graph, function_spans, reachable_functions
-	from rom_layout import banked_linker_assertions, banked_linker_config, plan_banked_sections
+	from rom_layout import banked_linker_assertions, banked_linker_config, select_banked_functions
 	from rom_sections import segment_functions
 
 
@@ -39,6 +40,13 @@ def _unsafe_asm(node):
 		return any(_unsafe_asm(value) for value in node.values())
 	if isinstance(node, list): return any(_unsafe_asm(value) for value in node)
 	return False
+
+
+def _segment_sizes(path):
+	if not shutil.which('od65'): raise ValueError('od65 is required for automatic bank placement; install cc65')
+	dump = subprocess.check_output(['od65', '--dump-segments', str(path)], text=True)
+	return {name: int(size) for name, size in re.findall(
+		r'Name:\s+"([^"]+)"\s+Flags:[^\n]*\n\s+Size:\s+(\d+)', dump)}
 
 
 def build_banked(tree, directory, cartridge_object, optimize_assembly_output, reserve_full_font_space):
@@ -64,26 +72,31 @@ def build_banked(tree, directory, cartridge_object, optimize_assembly_output, re
 		'-o', str(root / 'bank-source.o')], check=True)
 	graph = direct_call_graph(assembly)
 	fixed = reachable_functions(graph, 'wl_irq') | reachable_functions(graph, 'wl_nmi')
-	candidates = sorted((span for span in function_spans((root / 'bank-source.lst').read_text())
-		if span.name not in fixed and 128 < span.size <= 0x4000), key=lambda span: (-span.size, span.name))
-	selected = []
-	for candidate in candidates:
-		selected.append(candidate)
-		try:
-			plan = plan_banked_sections(0, [(span.name.upper(), span.size) for span in selected])
-			banks = {p.name.lower(): p.bank for p in plan.placements}
-			transformed = rewrite_bank_calls(segment_functions(assembly, banks), banks, shadow)
-		except ValueError:
-			selected.pop()
-			continue
-		(root / 'bank-program.s').write_text(transformed, encoding='ascii')
-		(root / 'bank-checks.s').write_text(banked_linker_assertions(plan), encoding='ascii')
-		(root / 'bank.cfg').write_text(banked_linker_config(plan), encoding='ascii')
-		for name in ('bank-program', 'bank-checks'):
-			subprocess.run(['ca65', str(root / (name + '.s')), '-o', str(root / (name + '.o'))], check=True)
-		image = root / 'bank.bin'
-		link = subprocess.run(['ld65', '-C', str(root / 'bank.cfg'), str(root / 'bank-program.o'),
-			str(root / 'bank-checks.o'), str(cartridge_object), '-o', str(image)], capture_output=True, text=True)
-		if link.returncode == 0: return image.read_bytes()
-		if 'overflows memory area' not in link.stderr: raise ValueError(link.stderr.strip())
-	raise ValueError('program cannot yet be placed safely into a banked cartridge')
+	candidates = []
+	for span in function_spans((root / 'bank-source.lst').read_text()):
+		if span.name in fixed or span.size > 0x4000: continue
+		try: rewrite_bank_calls(assembly, {span.name: 1}, shadow)
+		except ValueError: continue
+		candidates.append(span)
+	if not candidates: raise ValueError('program has no safely movable ROM functions')
+	stub_source = '.segment "CODE"\n.import ' + candidates[0].name + '\n' + bank_call_stub(candidates[0].name, 1, shadow)
+	(root / 'bank-stub.s').write_text(stub_source, encoding='ascii')
+	subprocess.run(['ca65', str(root / 'bank-stub.s'), '-o', str(root / 'bank-stub.o')], check=True)
+	stub_size = _segment_sizes(root / 'bank-stub.o')['CODE']
+	program_sizes = _segment_sizes(root / 'bank-source.o')
+	runtime_sizes = _segment_sizes(cartridge_object)
+	fixed_size = sum(program_sizes.get(name, 0) for name in ('CODE', 'FONT')) + sum(
+		runtime_sizes.get(name, 0) for name in ('HEADER', 'ENTRY', 'RUNTIME'))
+	plan = select_banked_functions(fixed_size, [(span.name.upper(), span.size) for span in candidates], stub_size)
+	banks = {p.name.lower(): p.bank for p in plan.placements}
+	transformed = rewrite_bank_calls(segment_functions(assembly, banks), banks, shadow)
+	(root / 'bank-program.s').write_text(transformed, encoding='ascii')
+	(root / 'bank-checks.s').write_text(banked_linker_assertions(plan), encoding='ascii')
+	(root / 'bank.cfg').write_text(banked_linker_config(plan), encoding='ascii')
+	for name in ('bank-program', 'bank-checks'):
+		subprocess.run(['ca65', str(root / (name + '.s')), '-o', str(root / (name + '.o'))], check=True)
+	image = root / 'bank.bin'
+	link = subprocess.run(['ld65', '-C', str(root / 'bank.cfg'), str(root / 'bank-program.o'),
+		str(root / 'bank-checks.o'), str(cartridge_object), '-o', str(image)], capture_output=True, text=True)
+	if link.returncode: raise ValueError(link.stderr.strip())
+	return image.read_bytes()

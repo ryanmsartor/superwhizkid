@@ -8,10 +8,23 @@ import tempfile
 from pathlib import Path
 
 from src.whizlang.rom_layout import (BANK_SIZE, BankPlan, Placement, bank_offset, banked_linker_assertions, banked_linker_config,
-	plan_banked_sections, size_for_banks)
+	plan_banked_sections, select_banked_functions, size_for_banks)
 
 
 class RomLayoutTests(unittest.TestCase):
+	def test_function_selection_considers_fixed_savings_and_bank_packing(self):
+		sections = [(f'F{i}', size * 1600) for i, size in enumerate((2, 2, 2, 3, 5, 6, 9))]
+		fixed_size = BANK_SIZE + sum(size for _, size in sections)
+		plan = select_banked_functions(fixed_size, sections, 0)
+		self.assertEqual(plan.rom_size, 0x10000)
+		self.assertEqual(len(plan.placements), len(sections))
+		self.assertEqual(len({p.bank for p in plan.placements}), 3)
+		plan = select_banked_functions(BANK_SIZE + 1000, [('SMALL', 1100), ('BIG', 2000)], 100)
+		self.assertEqual(plan.rom_size, 0x10000)
+		self.assertGreaterEqual(sum(p.size - 100 for p in plan.placements), 1000)
+		with self.assertRaisesRegex(ValueError, 'cannot be placed'):
+			select_banked_functions(BANK_SIZE + 2000, [('SMALL', 1000)], 100)
+
 	def test_banked_linker_rejects_invalid_placements(self):
 		for placement in (Placement('CODE', 1, 0xA000, 1), Placement('bad-name', 1, 0xA000, 1),
 				Placement('DATA', 0, 0xA000, 1), Placement('DATA', 1, 0xA001, 1),
