@@ -222,6 +222,18 @@ class CodegenTests(unittest.TestCase):
 		tree, _ = analyze_tree(parse(irq_source))
 		self.assertIn('wl_bit_init_skip', generate(tree))
 
+		conditions = ('u8 left = 4\nu8 right = 3\nf8 flags = [set=0 other=0]\n'
+			'flags[set] = left > right\nasm(\n lda flags\n)\n')
+		tree, warnings = analyze_tree(parse(conditions))
+		self.assertFalse(any('b8 to b1' in warning or 'b1 to b8' in warning
+			for warning in warnings))
+		assembly = generate(tree, optimize_assembly_output=False)
+		self.assertNotIn('wl_bit_store_', assembly)
+		self.assertIn('wl_bit_condition_set_', assembly)
+		self.assertIn('wl_bit_condition_clear_', assembly)
+		self.assertIn('ora #$01', assembly)
+		self.assertIn('and #$FE', assembly)
+
 	def test_constant_collection_cannot_be_written(self):
 		with self.assertRaisesRegex(SemanticError, 'cannot modify constant'):
 			analyze_tree(parse('const str text = "AB"\ntext[0] = \'C\'\n'))

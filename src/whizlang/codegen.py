@@ -1367,6 +1367,16 @@ class Generator:
 			set_bit = self.literal(value) != 0
 			self.emit(f'\tlda ${addr:04X}', f'\t{"ora" if set_bit else "and"} #${mask if set_bit else mask ^ 0xFF:02X}', f'\tsta ${addr:04X}')
 			return
+		if bit is not None and value.get('kind') == 'binary':
+			mask = 1 << bit
+			set_bit, clear_bit, done = (
+				self.label('bit_condition_set'), self.label('bit_condition_clear'),
+				self.label('bit_condition_done'))
+			self.condition_branch(value, set_bit, clear_bit)
+			self.emit(set_bit + ':', f'\tlda ${addr:04X}', f'\tora #${mask:02X}',
+				f'\tjmp {done}', clear_bit + ':', f'\tlda ${addr:04X}',
+				f'\tand #${mask ^ 0xFF:02X}', done + ':', f'\tsta ${addr:04X}')
+			return
 		self.bit_mask(node)
 		self.emit('\tpha')
 		self.arithmetic_load(value, 0, 'b1')

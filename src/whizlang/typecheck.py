@@ -345,6 +345,7 @@ class TypeChecker:
 			except (KeyError, InvalidOperation):
 				return True
 		if target[0] in NUMERIC and source[0] in NUMERIC:
+			if {target[0], source[0]} <= {'b1', 'b8'}: return True
 			if WIDTH[source[0]] > WIDTH[target[0]]: return False
 			if warn:
 				if WIDTH[source[0]] < WIDTH[target[0]]:
