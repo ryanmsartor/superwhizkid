@@ -1,6 +1,7 @@
 # WhizLang 6502 code generation
 
 For measured `bcd24` arithmetic costs, see [BCD24 arithmetic measurements](BCD24_PERFORMANCE.md).
+For banked cartridge boot coverage, see [banked ROM validation](BANKED_ROM_VALIDATION.md).
 
 Build a 32 KiB cartridge using the static runtime, linker layout, and a WhizLang font library. This requires
 `ca65` and `ld65` from cc65:
@@ -16,6 +17,61 @@ assembly. Pass `--no-assembly-optimization` to build without this pass:
 ```sh
 python3 src/whizlang/build.py src/whizlang/examples/hello.wl -o hello.bin --no-assembly-optimization
 ```
+
+For ROM placement analysis, `--rom-inventory` reports the byte size and CODE-relative offset
+of each generated function remaining after optimization. Inlined functions are included in their
+callers. The report marks functions reachable from IRQ or NMI through direct symbolic transfers.
+Named internal labels resolve to their containing generated code region. Computed addresses and
+numeric transfers are not resolved, so an unmarked function can still be reachable from an interrupt.
+The report also lists named generated ROM data references and unresolved control transfers by code
+region. This is lexical analysis: numeric addresses, aliases, runtime pointers, and inline assembly
+can hide dependencies, and external BIOS calls appear as unresolved transfers. The report measures
+spans from the assembler listing; it does not establish that a function can safely move between banks.
+For banked builds, these offsets describe the initial flat assembly, and a second list reports
+the final bank and CPU address of each moved section. A section can contain multiple functions
+and their shared data.
+
+When a flat cartridge overflows, the builder can move generated functions into selectable ROM banks
+and route calls through fixed-bank stubs. Interrupt-reachable functions stay in the fixed bank. A
+constant scalar array used only through proven in-range indexes in eligible functions may move
+alongside its users when they fit in one bank; this includes literal indexes, named unsigned constants,
+and certain unsigned modulo expressions when
+decimal mode is not used. When all eligible arrays cannot fit with their users, the builder can move
+a largest fitting subset and leave the rest fixed. Other data stays fixed. The builder accepts register, literal-immediate, and certain direct
+numeric-memory, scalar-constant, and allocated-variable inline assembly operations, including indexed
+operands whose possible addresses are safe. Straight-line register operations can narrow the index
+range. Stack accesses, raw cartridge-ROM accesses, indirect
+memory operands, and inline control transfers outside the same assembly block are rejected, except
+calls to `$F000`, `$F003`, `$F006`, `$F009`, `$F00C`, `$F00F`, `$F024`, `$F02A`, `$F02D`, `$F030`, and `$F033`.
+Their measured mapper behavior is recorded in the [BIOS development log](../../bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md).
+Simple `$F012` wrappers can also be used when every caller passes the address of a nonempty
+constant string or the fixed `$0A1` descriptor produced immediately beforehand by a simple
+`$F033` formatter wrapper. A limited forwarding function can also pass a nonempty literal or
+constant string through a `str` parameter. Arbitrary RAM descriptors remain guarded. A simple
+`$F015` wrapper can use fixed tile or sprite planes when the compiler proves both source ranges fit
+their graphics objects.
+The standard bitmap plane calculation is also supported for constant bitmaps with valid dimensions.
+Simple `$F01B` wrappers can read constant byte arrays when every input stream is proven to terminate
+within its array. These streams remain in fixed ROM.
+The compositor is admitted for a narrow fixed-ROM case. `rom_compositor.py` recognizes the standard
+record helpers, requires constant tile or sprite plane bases, proves every enabled object selector,
+and expands large-object selectors. A proved `$F01B` background stream supplies the fixed map
+selectors. The complete selector set must fit both emitted graphics planes, which remain in fixed
+ROM. Mutable or RAM-backed plane bases, runtime-selected object assets, and unclassified compositor
+state writes remain guarded.
+Other pointer-based BIOS calls remain guarded.
+Oversized functions can be split at points where control-flow analysis proves that branches remain
+within their sections and temporary stack use is balanced. Functions without such points remain fixed.
+The placement search selects the smallest supported
+image for the eligible function and data groups; a different split or moving other data may fit
+in a smaller image. Unsupported programs produce a build error. Builds that fit in 32 KiB retain
+the flat layout.
+
+Banked builds reject call paths that exceed the 256-byte CPU stack under a conservative 32-byte
+BIOS-service budget. Validation also includes each callback's generated peak, the CPU interrupt
+frame, the callback return address, and an NMI interrupting an IRQ. This policy rejects overlapping
+BIOS, callback, and nested-interrupt paths before they wrap the hardware stack, but it is not a
+cycle-accurate bound on unrecognized firmware or interrupt re-entry.
 
 The runtime supplies the header and entry
 stubs, initializes `$0015` and scroll, clears both VRAM planes with `$F00C`, calls `wl_entry`, and

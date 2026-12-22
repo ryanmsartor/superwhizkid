@@ -21,6 +21,11 @@ native  160x150
 
 ## WhizLang ideas to revisit
 
+- Extend automatic ROM banking beyond its conservative MVP: broaden safe inline-assembly and
+  pointer-bearing BIOS proofs, increase the set of data eligible for bank-local placement, and
+  refine smallest-size selection and overflow diagnostics for those new candidates. See
+  [code generation](docs/whizlang/compiler/CODE_GENERATION.md) for the supported boundary and
+  [banked ROM validation](docs/whizlang/compiler/BANKED_ROM_VALIDATION.md) for current coverage.
 - Explore an explicit opt-in for optimizing inline assembly. Define which transformations and
   timing or layout changes the author accepts, while keeping inline assembly opaque by default.
 - Investigate reserving selector `$00` as an all-zero tile in graphics banks. Consider F027's
@@ -33,6 +38,7 @@ native  160x150
 - Revisit explicit conversions of literals, function results, and other expressions if useful.
 - Consider supporting whole-collection initialization and assignment from parameters when their
   capacity can be established safely.
-- Explore compile-time stack usage estimates for foreground calls and interrupt handlers, including
-  an NMI interrupting an IRQ.
+- Refine the conservative banked-build stack budget with measured service-specific and BIOS-specific
+  maxima as they become available. The initial compiler estimate already covers foreground calls,
+  handlers, a BIOS budget, and an NMI interrupting an IRQ.
 
