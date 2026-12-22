@@ -11,6 +11,7 @@ try:
 	from .codegen import Generator
 	from .rom_calls import bank_call_stub, rewrite_bank_calls
 	from .rom_bios import fixed_graphic_f015_blocks, fixed_row_stream_f01b_blocks, fixed_string_f012_blocks, reachable_source_functions
+	from .rom_compositor import fixed_compositor_f027_blocks
 	from .rom_data import constant_array_owners, fit_constant_arrays, group_constant_arrays, segment_local_data
 	from .rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from .rom_layout import BankOption, banked_linker_assertions, banked_linker_config, select_banked_options
@@ -21,6 +22,7 @@ except ImportError:
 	from codegen import Generator
 	from rom_calls import bank_call_stub, rewrite_bank_calls
 	from rom_bios import fixed_graphic_f015_blocks, fixed_row_stream_f01b_blocks, fixed_string_f012_blocks, reachable_source_functions
+	from rom_compositor import fixed_compositor_f027_blocks
 	from rom_data import constant_array_owners, fit_constant_arrays, group_constant_arrays, segment_local_data
 	from rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from rom_layout import BankOption, banked_linker_assertions, banked_linker_config, select_banked_options
@@ -88,7 +90,7 @@ def _unsafe_asm(node, shadow=None, generator=None, proven_pointer_blocks=()):
 				parts = code.split(None, 1)
 				if parts[0] in {'jmp', 'bcc', 'bcs', 'beq', 'bne', 'bmi', 'bpl', 'bvc', 'bvs'}: continue
 				if len(parts) == 2 and parts[0] == 'jsr' and (parts[1] in safe_bios or
-					parts[1] in ('$f012', '$f015', '$f01b') and id(node) in proven_pointer_blocks):
+					parts[1] in ('$f012', '$f015', '$f01b', '$f027') and id(node) in proven_pointer_blocks):
 					update('jsr'); continue
 				if len(parts) == 1 and parts[0] in register_ops:
 					update(parts[0]); continue
@@ -191,7 +193,9 @@ def build_banked(tree, directory, cartridge_object, optimize_assembly_output, re
 		'location': {'line': 1, 'column': 1}}
 	shadow = generator.allocator.place(entry, 1, 'internal')['address']
 	reachable = reachable_source_functions(generator)
-	proven = fixed_string_f012_blocks(generator) | fixed_graphic_f015_blocks(generator) | fixed_row_stream_f01b_blocks(generator)
+	row_streams = fixed_row_stream_f01b_blocks(generator)
+	proven = (fixed_string_f012_blocks(generator) | fixed_graphic_f015_blocks(generator) | row_streams
+		| fixed_compositor_f027_blocks(generator, reachable, row_streams))
 	unsafe = _first_unsafe_asm(generator.tree, shadow, generator, proven, reachable)
 	if unsafe is not None:
 		location = unsafe.get('location', {})

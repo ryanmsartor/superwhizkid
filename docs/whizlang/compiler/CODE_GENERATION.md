@@ -51,8 +51,12 @@ fixed tile or sprite planes when the compiler proves both source ranges fit thei
 The standard bitmap plane calculation is also supported for constant bitmaps with valid dimensions.
 Simple `$F01B` wrappers can read constant byte arrays when every input stream is proven to terminate
 within its array. These streams remain in fixed ROM.
-The compositor remains guarded: `rom_compositor.py` checks selector expansion and fixed-ROM plane
-bounds, but the compiler does not yet prove the runtime record and background-map selector values.
+The compositor is admitted for a narrow fixed-ROM case. `rom_compositor.py` recognizes the standard
+record helpers, requires constant tile or sprite plane bases, proves every enabled object selector,
+and expands large-object selectors. A proved `$F01B` background stream supplies the fixed map
+selectors. The complete selector set must fit both emitted graphics planes, which remain in fixed
+ROM. Mutable or RAM-backed plane bases, runtime-selected object assets, and unclassified compositor
+state writes remain guarded.
 Other pointer-based BIOS calls remain guarded.
 Oversized functions can be split at points where control-flow analysis proves that branches remain
 within their sections and temporary stack use is balanced. Functions without such points remain fixed.

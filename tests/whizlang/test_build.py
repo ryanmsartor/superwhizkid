@@ -123,6 +123,64 @@ int main(int argc, char **argv) {
 			with self.assertRaisesRegex(ValueError, r'inline assembly at 1:1'):
 				build_banked(tree, directory, Path(directory) / 'unused.o', True, False)
 
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65')), 'cc65 required')
+	def test_automatic_banking_accepts_proven_compositor_inputs(self):
+		rows = ' '.join(['11111111'] * 8)
+		source = f'''const tile icon = [{rows}]
+const u8 icon_selector = icon[sel]
+const arr u8 background = [0, icon_selector, 32, $FF, $FE]
+func void set_bases(u16 zero, u16 one):
+ asm(
+  lda zero[lo]
+  sta $006
+  lda zero[hi]
+  sta $007
+  lda one[lo]
+  sta $008
+  lda one[hi]
+  sta $009
+ )
+endfunc
+func void stream(u16 pointer):
+ asm(
+  lda pointer[lo]
+  sta $000
+  lda pointer[hi]
+  sta $001
+  jsr $F01B
+ )
+endfunc
+func void init(u8 index, tile image):
+ t u8 selector = image[sel]
+ asm(
+  lda index
+  asl
+  asl
+  asl
+  tax
+  lda selector
+  sta $0063,x
+  lda #$80
+  sta $0068,x
+ )
+endfunc
+func void process():
+ asm(
+  jsr $F027
+ )
+endfunc
+'''
+		names = ('alpha', 'bravo', 'charlie', 'delta')
+		for name in names:
+			source += f'func void {name}():\n asm(\n' + '  nop\n' * 10000 + ' )\nendfunc\n'
+		source += ('set_bases(icon[p0], icon[p1])\nstream(@background[0])\ninit(0, icon)\nprocess()\n'
+			+ '\n'.join(f'{name}()' for name in names) + '\n')
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'program.wl').write_text(source, encoding='ascii')
+			build(root / 'program.wl', root / 'program.gam', optimize_assembly_output=False)
+			self.assertEqual((root / 'program.gam').stat().st_size, 0x10000)
+
 	def test_banked_inline_assembly_classifier(self):
 		from src.whizlang.bank_build import _unsafe_asm
 		for body in ('nop\n lda #$42\n tax\n clc', 'lda #%1010\n adc #12'):
@@ -133,6 +191,9 @@ int main(int argc, char **argv) {
 			with self.subTest(body=body): self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': body}, 0x40))
 		for body in ('sta $C000', 'lda $6000', 'lda $A000', 'sta $0040', 'lda $0440', 'lda $0500', 'lda $9FFF,x', 'lda $FF80,x', 'lda ($20),y', 'jmp outside', 'wl_fn_s99:\n nop'):
 			with self.subTest(body=body): self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': body}, 0x40))
+		self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': 'jsr $F027'}, 0x40))
+		block = {'kind': 'asm', 'body': 'jsr $F027'}
+		self.assertFalse(_unsafe_asm(block, 0x40, proven_pointer_blocks=(id(block),)))
 		compositor = 'lda $20\nasl\nasl\nasl\ntax\nlda $30\nsta $61,x\nsta $66,x'
 		self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': compositor}, 0x04))
 		self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': compositor}, 0x61))
