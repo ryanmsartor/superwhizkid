@@ -45,9 +45,11 @@ memory operands, and inline control transfers outside the same assembly block ar
 calls to `$F000`, `$F003`, `$F006`, `$F009`, `$F00C`, `$F00F`, `$F024`, `$F02A`, `$F02D`, `$F030`, and `$F033`.
 Their measured mapper behavior is recorded in the [BIOS development log](../../bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md).
 Simple `$F012` wrappers can also be used when every caller passes the address of a nonempty
-constant string; the string remains in fixed ROM. A limited forwarding function can also pass a
-nonempty literal or constant string through a `str` parameter. A simple `$F015` wrapper can use
-fixed tile or sprite planes when the compiler proves both source ranges fit their graphics objects.
+constant string or the fixed `$0A1` descriptor produced immediately beforehand by a simple
+`$F033` formatter wrapper. A limited forwarding function can also pass a nonempty literal or
+constant string through a `str` parameter. Arbitrary RAM descriptors remain guarded. A simple
+`$F015` wrapper can use fixed tile or sprite planes when the compiler proves both source ranges fit
+their graphics objects.
 The standard bitmap plane calculation is also supported for constant bitmaps with valid dimensions.
 Simple `$F01B` wrappers can read constant byte arrays when every input stream is proven to terminate
 within its array. These streams remain in fixed ROM.

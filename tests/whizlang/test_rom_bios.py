@@ -130,6 +130,19 @@ class RomBiosTests(unittest.TestCase):
 		mutating = forwarder.replace('show(@text)', 'u8 accumulator = 0\n accumulator = 1\n show(@text)')
 		self.assertFalse(self.proof(wrapper + mutating + 'display("Hi")\n'))
 
+	def test_f033_output_descriptor_is_proven_only_after_formatting(self):
+		draw = ('func void draw(u16 pointer):\n asm(\n lda pointer[lo]\n sta $000\n'
+			' lda pointer[hi]\n sta $001\n ldx #0\n ldy #0\n jsr $F012\n )\nendfunc\n')
+		format_ = ('func void format(bcd24 score):\n asm(\n lda score[hi]\n ldx score[mid]\n'
+			' ldy score[lo]\n jsr $F033\n )\nendfunc\nconst u16 output = $0A1\n')
+		display = ('func void display(bcd24 score):\n format(score)\n draw(output)\nendfunc\n'
+			'bcd24 score = 123456\ndisplay(score)\n')
+		self.assertEqual(len(self.proof(draw + format_ + display)), 1)
+		for source in (draw + format_ + display.replace('format(score)\n draw(output)', 'draw(output)'),
+				draw + format_.replace('$0A1', '$0A2') + display,
+				draw + format_ + display.replace('format(score)\n draw(output)', 'draw(output)\n format(score)')):
+			with self.subTest(source=source): self.assertFalse(self.proof(source))
+
 
 if __name__ == '__main__':
 	unittest.main()

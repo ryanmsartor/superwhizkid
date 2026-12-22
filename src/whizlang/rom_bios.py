@@ -42,26 +42,53 @@ def reachable_source_functions(generator):
 
 
 def fixed_string_f012_blocks(generator):
-	"""Find simple F012 wrappers called only with fixed nonempty strings.
+	"""Find simple F012 wrappers with proven bounded descriptors.
 
 	The wrapper must contain exactly one assembly block, initialize the F012
 	pointer directly from one u16 parameter, and perform no other stores or
-	calls in the block. All WhizLang callers must pass a constant string address.
+	calls in the block. Callers may pass a fixed nonempty string or the fixed
+	descriptor produced immediately before the call by an F033 wrapper.
 	"""
 	functions = {node['symbol']: node for node in generator.tree['body'] if node.get('kind') == 'function'}
 	reachable = reachable_source_functions(generator)
 	calls = {}
+	call_owners = {}
 	def collect(node, owner=None):
 		if isinstance(node, dict):
 			if node.get('kind') == 'function': owner = node.get('symbol')
 			if node.get('kind') == 'call':
 				symbol = node.get('callee', {}).get('symbol')
-				if symbol in functions and (owner is None or owner in reachable): calls.setdefault(symbol, []).append(node)
+				if symbol in functions and (owner is None or owner in reachable):
+					calls.setdefault(symbol, []).append(node)
+					call_owners[id(node)] = owner
 			for key, value in node.items():
 				if key != 'bindings': collect(value, owner)
 		elif isinstance(node, list):
 			for value in node: collect(value, owner)
 	collect(generator.tree)
+	def formatter_wrapper(symbol):
+		function = functions.get(symbol, {})
+		body = function.get('body', ())
+		if len(body) != 1 or body[0].get('kind') != 'asm': return False
+		lines = [line.split(';', 1)[0].strip().lower() for line in body[0]['body'].splitlines()
+			if line.split(';', 1)[0].strip()]
+		parameter_names = {parameter['name'].lower() for parameter in function.get('parameters', ())}
+		if len(lines) < 2 or lines[-1] != 'jsr $f033': return False
+		for line in lines[:-1]:
+			match = re.fullmatch(r'(?:ld[axy])\s+([a-z_][a-z_0-9]*)(?:\s*\[\s*(?:lo|mid|hi)\s*\])?', line)
+			if not match or match.group(1) not in parameter_names: return False
+		return True
+	def formatted_descriptor_argument(call):
+		owner = call_owners.get(id(call))
+		function = functions.get(owner, {})
+		body = function.get('body', ())
+		if len(body) != 2: return False
+		first, second = body
+		if (first.get('kind') != 'expression_statement' or second.get('kind') != 'expression_statement'
+				or second.get('expression') is not call): return False
+		format_call = first.get('expression', {})
+		return (format_call.get('kind') == 'call'
+			and formatter_wrapper(format_call.get('callee', {}).get('symbol')))
 	parameter_owner = {parameter['symbol']: function for function in functions.values()
 		for parameter in function.get('parameters', ())}
 	def nonempty_string_argument(argument):
@@ -126,6 +153,11 @@ def fixed_string_f012_blocks(generator):
 			arguments = call.get('arguments', ())
 			if index >= len(arguments): return False
 			argument = arguments[index]
+			if argument.get('kind') == 'name':
+				decl = generator.symbols.get(argument.get('symbol'), {})
+				if (_type(decl) == 'u16' and decl.get('constant') and decl.get('value', {}).get('kind') == 'literal'
+						and decl['value'].get('value') == 0x0a1 and formatted_descriptor_argument(call)):
+					return True
 			if argument.get('kind') != 'unary' or argument.get('operator') != '@': return False
 			value = argument.get('operand', {})
 			if value.get('kind') != 'name': return False

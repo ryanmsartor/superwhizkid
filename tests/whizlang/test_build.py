@@ -181,6 +181,23 @@ endfunc
 			build(root / 'program.wl', root / 'program.gam', optimize_assembly_output=False)
 			self.assertEqual((root / 'program.gam').stat().st_size, 0x10000)
 
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65')), 'cc65 required')
+	def test_expanded_paddlemate_builds_with_proven_bios_descriptors(self):
+		source = (ROOT / 'src/whizlang/examples/paddlemate.wl').read_text(encoding='ascii')
+		marker = '; Larnch\n\nmain()\n'
+		names = [f'padding_{first}{second}' for first in 'ab' for second in 'abcdefghijklmnopqrstuvwxyz'][:41]
+		padding = ''
+		for name in names:
+			padding += f'func void {name}():\n asm(\n' + '  nop\n' * 1000 + ' )\nendfunc\n'
+		padding += '\n' + '\n'.join(f'{name}()' for name in names) + '\nmain()\n'
+		self.assertIn(marker, source)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'paddlemate-expanded.wl').write_text(source.replace(marker, '; Larnch\n\n' + padding), encoding='ascii')
+			build(root / 'paddlemate-expanded.wl', root / 'paddlemate-expanded.gam',
+				optimize_assembly_output=False)
+			self.assertEqual((root / 'paddlemate-expanded.gam').stat().st_size, 0x10000)
+
 	def test_banked_inline_assembly_classifier(self):
 		from src.whizlang.bank_build import _unsafe_asm
 		for body in ('nop\n lda #$42\n tax\n clc', 'lda #%1010\n adc #12'):

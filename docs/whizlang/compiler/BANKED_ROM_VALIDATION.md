@@ -21,3 +21,13 @@ the expected final counter for generated 256 KiB and 512 KiB programs.
 
 The two commercial BIOS images were used locally as black boxes. No firmware or cartridge bytes
 are included in this record.
+
+An expanded PaddleMate experiment exercises the pointer-bearing calls used by a real WhizLang
+program. It adds 41 reachable no-op functions of 1,000 instructions each to the example, leaving
+all game logic unchanged. The automatic build selects 64 KiB and the generated bank call path
+handles the original fixed-string and score-formatted `$F012` descriptors, the `$F015` bitmap,
+the `$F01B` background stream, and the `$F027` compositor inputs. A 32-frame post-entry run passed
+protection, reached `$6020`, remained alive through frame 32, and returned to bank zero with
+SWK, Bit Corporation, and UMC BIOS images. Each BIOS recorded 78 bank changes. This test
+establishes boot and mapper activity for this generated program, not identical output across BIOSes
+or every possible PaddleMate pointer and interrupt schedule.
