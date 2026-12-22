@@ -6,11 +6,24 @@ import unittest
 from src.whizlang.codegen import Generator
 from src.whizlang.bank_build import _unsafe_asm
 from src.whizlang.parser import parse
-from src.whizlang.rom_bios import fixed_graphic_f015_blocks, fixed_string_f012_blocks
+from src.whizlang.rom_bios import fixed_graphic_f015_blocks, fixed_string_f012_blocks, reachable_source_functions
 from src.whizlang.typecheck import analyze_tree
 
 
 class RomBiosTests(unittest.TestCase):
+	def test_unreachable_calls_do_not_invalidate_bios_proof(self):
+		wrapper = ('func void show(u16 ptr):\n asm(\n lda ptr[lo]\n sta $000\n'
+			' lda ptr[hi]\n sta $001\n jsr $F012\n )\nendfunc\n')
+		source = ('const str message = "Hi"\n' + wrapper +
+			'func void unused():\n show($A000)\nendfunc\nshow(@message)\n')
+		tree, _ = analyze_tree(parse(source))
+		generator = Generator(tree)
+		dead = next(node for node in tree['body'] if node.get('name') == 'unused')
+		generator.tree['body'].append(dead)
+		self.assertNotIn(dead['symbol'], reachable_source_functions(generator))
+		self.assertEqual(len(fixed_string_f012_blocks(generator)), 1)
+		interrupt = source.replace('func void unused()', 'func nmi unused()')
+		self.assertFalse(self.proof(interrupt))
 	def test_fixed_tile_plane_proof_and_forwarding(self):
 		tile = 'const tile image = [\n' + ' ........\n' * 8 + ']\n'
 		wrapper = ('func void copy(u8 xpos, u8 ypos, u8 width, u8 height, u16 first, u16 second):\n asm(\n'

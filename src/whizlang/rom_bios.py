@@ -5,6 +5,33 @@
 import re
 
 
+def reachable_source_functions(generator):
+	"""Overapproximate functions reachable from the entry and interrupt roots."""
+	functions = {node['symbol']: node for node in generator.tree['body'] if node.get('kind') == 'function'}
+	edges = {symbol: set() for symbol in functions}
+	roots = {symbol for symbol, function in functions.items() if function.get('interrupt')}
+	def scan(node, owner=None):
+		if isinstance(node, dict):
+			if node.get('kind') == 'function': owner = node.get('symbol')
+			if node.get('kind') == 'call':
+				target = node.get('callee', {}).get('symbol')
+				if target in functions:
+					if owner in edges: edges[owner].add(target)
+					else: roots.add(target)
+			for key, value in node.items():
+				if key != 'bindings': scan(value, owner)
+		elif isinstance(node, list):
+			for value in node: scan(value, owner)
+	scan(generator.tree)
+	reachable, pending = set(), list(roots)
+	while pending:
+		symbol = pending.pop()
+		if symbol in reachable: continue
+		reachable.add(symbol)
+		pending.extend(edges[symbol])
+	return frozenset(reachable)
+
+
 def fixed_string_f012_blocks(generator):
 	"""Find simple F012 wrappers called only with fixed nonempty strings.
 
@@ -13,16 +40,18 @@ def fixed_string_f012_blocks(generator):
 	calls in the block. All WhizLang callers must pass a constant string address.
 	"""
 	functions = {node['symbol']: node for node in generator.tree['body'] if node.get('kind') == 'function'}
+	reachable = reachable_source_functions(generator)
 	calls = {}
-	def collect(node):
+	def collect(node, owner=None):
 		if isinstance(node, dict):
+			if node.get('kind') == 'function': owner = node.get('symbol')
 			if node.get('kind') == 'call':
 				symbol = node.get('callee', {}).get('symbol')
-				if symbol in functions: calls.setdefault(symbol, []).append(node)
+				if symbol in functions and (owner is None or owner in reachable): calls.setdefault(symbol, []).append(node)
 			for key, value in node.items():
-				if key != 'bindings': collect(value)
+				if key != 'bindings': collect(value, owner)
 		elif isinstance(node, list):
-			for value in node: collect(value)
+			for value in node: collect(value, owner)
 	collect(generator.tree)
 	parameter_owner = {parameter['symbol']: function for function in functions.values()
 		for parameter in function.get('parameters', ())}
@@ -103,6 +132,7 @@ def fixed_string_f012_blocks(generator):
 def fixed_graphic_f015_blocks(generator):
 	"""Prove simple F015 wrappers with bounded tile or sprite plane inputs."""
 	functions = {node['symbol']: node for node in generator.tree['body'] if node.get('kind') == 'function'}
+	reachable = reachable_source_functions(generator)
 	calls = {}
 	call_owners = {}
 	decimal_asm = False
@@ -114,7 +144,7 @@ def fixed_graphic_f015_blocks(generator):
 					for line in node['body'].splitlines()): decimal_asm = True
 			if node.get('kind') == 'call':
 				symbol = node.get('callee', {}).get('symbol')
-				if symbol in functions:
+				if symbol in functions and (owner is None or owner.get('symbol') in reachable):
 					calls.setdefault(symbol, []).append(node)
 					call_owners[id(node)] = owner
 			for key, value in node.items():
