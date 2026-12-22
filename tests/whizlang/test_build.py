@@ -19,6 +19,41 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CartridgeImageTests(unittest.TestCase):
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_automatic_512k_cartridge_executes_all_functions(self):
+		from src.whizlang.codegen import Generator
+		from src.whizlang.parser import parse
+		from src.whizlang.typecheck import analyze_tree
+		names = ['worker_' + char for char in 'abcdefghijklmnopqrst']
+		source = 'u16 counter=0\n'
+		for name in names: source += f'func void {name}():\n' + ' counter += 2\n' * 250 + 'endfunc\n'
+		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n lda #$A5\n sta $3F0\n)\n'
+		tree, _ = analyze_tree(parse(source))
+		generator = Generator(tree)
+		symbol = next(n['symbol'] for n in generator.tree['body'] if n.get('name') == 'counter')
+		address = generator.addresses[symbol]
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'program.wl').write_text(source)
+			build(root / 'program.wl', root / 'program.gam', optimize_assembly_output=False)
+			self.assertEqual((root / 'program.gam').stat().st_size, 0x80000)
+			(root / 'runner.c').write_text('''#include "core/gamate.h"
+#include <stdio.h>
+#include <stdlib.h>
+int main(int argc, char **argv) {
+ FILE *f=fopen(argv[1],"rb"); if (!f) return 2;
+ unsigned char *rom=malloc(524288), bios[GAMATE_BIOS_SIZE]={0};
+ if (!rom || fread(rom,1,524288,f)!=524288) return 2; fclose(f); bios[0x0c]=0x60;
+ struct Gamate g; gamateInit(&g); if (!gamateLoad(&g,rom,524288,bios,sizeof bios)) return 3; free(rom);
+ g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd;
+ for (int i=0;i<2000000;i++) { gamateCpuStep(&g);
+  if (g.ram[0x3f0]==0xa5 && g.ram[ADDRESS]==0x20 && g.ram[ADDRESS+1]==0x4e && g.bank==0) { gamateFree(&g); return 0; }
+ } gamateFree(&g); return 1;
+}'''.replace('ADDRESS', str(address)))
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
+				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),
+				str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			subprocess.run([str(root / 'runner'), str(root / 'program.gam')], check=True)
 	def test_automatic_banking_rejects_inline_assembly(self):
 		from src.whizlang.bank_build import build_banked
 		from src.whizlang.parser import parse
