@@ -30,6 +30,20 @@ class CartridgeImageTests(unittest.TestCase):
 		image[5] = 0
 		with self.assertRaisesRegex(ValueError, 'header'): finalize(image)
 
+	def test_banked_image_checksum_uses_fixed_bank(self):
+		for size in (0x10000, 0x20000, 0x40000, 0x80000):
+			with self.subTest(size=size):
+				image = bytearray(size)
+				image[2] = 1
+				image[5:0x1e] = SIGNATURE
+				for offset in (0x20, 0x23, 0x26): image[offset] = 0x4c
+				image[0x1000:0x2000] = bytes([7]) * 0x1000
+				image[0x5000:0x6000] = bytes([9]) * 0x1000
+				result = finalize(image)
+				self.assertEqual(len(result), size)
+				self.assertEqual(int.from_bytes(result[:2], 'little'), 0x7000)
+				self.assertEqual(result[2:], image[2:])
+
 	@unittest.skipUnless(shutil.which('ca65') and shutil.which('ld65'), 'cc65 required')
 	def test_build_and_preserve_output_on_failure(self):
 		with tempfile.TemporaryDirectory() as directory:

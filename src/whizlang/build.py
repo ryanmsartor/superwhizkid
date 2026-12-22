@@ -15,14 +15,14 @@ try:
 	from .parser import parse_file
 	from .typecheck import analyze_tree
 	from .font import positioned_glyphs
-	from .rom_layout import FLAT_ROM_SIZE
+	from .rom_layout import AUTHENTIC_ROM_SIZES, FLAT_ROM_SIZE
 	from .rom_inventory import direct_call_graph, function_spans, reachable_functions, region_references
 except ImportError:
 	from codegen import generate
 	from parser import parse_file
 	from typecheck import analyze_tree
 	from font import positioned_glyphs
-	from rom_layout import FLAT_ROM_SIZE
+	from rom_layout import AUTHENTIC_ROM_SIZES, FLAT_ROM_SIZE
 	from rom_inventory import direct_call_graph, function_spans, reachable_functions, region_references
 
 RUNTIME = Path(__file__).resolve().parent / 'runtime'
@@ -33,8 +33,8 @@ SIGNATURE = b'COPYRIGHT BIT CORPORATION'
 
 def finalize(image):
 	"""Validate the linked layout and install the BIOS checksum."""
-	if len(image) != ROM_SIZE:
-		raise ValueError(f'expected {ROM_SIZE} ROM bytes, got {len(image)}')
+	if len(image) not in AUTHENTIC_ROM_SIZES:
+		raise ValueError(f'expected a supported cartridge ROM size, got {len(image)} bytes')
 	if image[2] != 1 or image[5:0x1e] != SIGNATURE:
 		raise ValueError('linked cartridge header is invalid')
 	if any(image[offset] != 0x4c for offset in (0x20, 0x23, 0x26)):
