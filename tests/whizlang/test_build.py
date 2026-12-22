@@ -27,6 +27,7 @@ class CartridgeImageTests(unittest.TestCase):
 		names = ('alpha', 'bravo', 'charlie', 'delta')
 		source = ('const str message = "Hi"\nconst tile image = [\n' + ' 11111111\n' * 8 + ']\n'
 			'const bitmap picture = [8, 2, 11111111 00000000]\n'
+			'const arr u8 stream = [0, 5, 1, $FF, $FE]\n'
 			'u16 counter = 0\nfunc void copy(u8 xpos, u8 ypos, u8 width, u8 height, u16 first, u16 second):\n asm(\n'
 			' ldx xpos\n ldy ypos\n lda width\n sta $01C\n lda height\n sta $01D\n'
 			' lda first[lo]\n sta $000\n lda first[hi]\n sta $001\n'
@@ -34,12 +35,14 @@ class CartridgeImageTests(unittest.TestCase):
 			'func void draw(tile graphic):\n copy(0, 0, 8, 8, @graphic, @graphic + 8)\nendfunc\n'
 			'func void draw_bitmap(bitmap graphic):\n temp u16 plane_bytes = graphic[width][u16] / 8\n'
 			' plane_bytes *= graphic[height][u16]\n copy(0, 0, graphic[width], graphic[height], @graphic + 2, @graphic + 2 + plane_bytes)\nendfunc\n'
+			'func void draw_stream(u16 pointer):\n asm(\n lda $015\n and #%10111111\n sta $015\n'
+			' lda pointer[lo]\n sta $000\n lda pointer[hi]\n sta $001\n jsr $F01B\n )\nendfunc\n'
 			'func void show(u16 ptr):\n asm(\n'
 			' lda ptr[lo]\n sta $000\n lda ptr[hi]\n sta $001\n ldx #0\n ldy #0\n jsr $F012\n )\nendfunc\n'
 			'func void display(str text):\n u8 length = text[len]\n if length == 0:\n  return\n fi\n show(@text)\nendfunc\n')
 		for name in names:
 			source += f'func void {name}():\n'
-			if name == 'alpha': source += ' display("Hi")\n display(message)\n draw(image)\n draw_bitmap(picture)\n'
+			if name == 'alpha': source += ' display("Hi")\n display(message)\n draw(image)\n draw_bitmap(picture)\n draw_stream(@stream[0])\n'
 			source += ' counter += 2\n' * 220 + 'endfunc\n'
 		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n lda #$A5\n sta $3F0\n)\n'
 		tree, _ = analyze_tree(parse(source))
@@ -55,9 +58,9 @@ class CartridgeImageTests(unittest.TestCase):
 #include <stdio.h>
 int main(int argc, char **argv) {
  unsigned char rom[65536], bios[GAMATE_BIOS_SIZE]={0}; FILE *f=fopen(argv[1],"rb");
- if (!f || fread(rom,1,sizeof rom,f)!=sizeof rom) return 2; fclose(f); bios[0x0c]=0x60; bios[0x12]=0x60; bios[0x15]=0x60;
+ if (!f || fread(rom,1,sizeof rom,f)!=sizeof rom) return 2; fclose(f); bios[0x0c]=0x60; bios[0x12]=0x60; bios[0x15]=0x60; bios[0x1b]=0x60;
  struct Gamate g; gamateInit(&g); if (!gamateLoad(&g,rom,sizeof rom,bios,sizeof bios)) return 3;
- g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd; int calls=0, copies=0;
+ g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd; int calls=0, copies=0, streams=0;
  for (int i=0;i<1000000;i++) {
   if (g.cpu.pc==0xf012) { unsigned ptr=g.ram[0] | (g.ram[1]<<8);
    if (!g.bank || gamatePeek(&g,ptr)!=2 || gamatePeek(&g,ptr+1)!=0x21 || gamatePeek(&g,ptr+2)!=0x69) return 4; calls++; }
@@ -65,8 +68,11 @@ int main(int argc, char **argv) {
    unsigned height=g.ram[0x1d];
    if (!g.bank || first<0x6000 || first>=0xa000 || g.ram[0x1c]!=8 || (height!=8 && height!=2) || second!=first+height) return 5;
    for (unsigned j=0;j<height;j++) if (gamatePeek(&g,first+j)!=(height==2 && j==1 ? 0 : 0xff) || gamatePeek(&g,second+j)!=0) return 6; copies++; }
+  if (g.cpu.pc==0xf01b) { unsigned ptr=g.ram[0] | (g.ram[1]<<8); unsigned char expected[]={0,5,1,0xff,0xfe};
+   if (!g.bank || ptr<0x6000 || ptr+4>=0xa000) return 7;
+   for (int j=0;j<5;j++) if (gamatePeek(&g,ptr+j)!=expected[j]) return 8; streams++; }
   gamateCpuStep(&g);
-  if (g.ram[0x3f0]==0xa5 && g.ram[ADDRESS]==0xc0 && g.ram[ADDRESS+1]==0x0d && g.bank==0 && calls==4 && copies==4) { gamateFree(&g); return 0; }
+  if (g.ram[0x3f0]==0xa5 && g.ram[ADDRESS]==0xc0 && g.ram[ADDRESS+1]==0x0d && g.bank==0 && calls==4 && copies==4 && streams==2) { gamateFree(&g); return 0; }
  } gamateFree(&g); return 1;
 }'''.replace('ADDRESS', str(address)))
 			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
