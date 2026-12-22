@@ -4,7 +4,7 @@
 import unittest
 
 from src.whizlang.codegen import Generator
-from src.whizlang.bank_build import _unsafe_asm
+from src.whizlang.bank_build import _first_unsafe_asm, _prune_unreachable_functions, _unsafe_asm
 from src.whizlang.parser import parse
 from src.whizlang.rom_bios import fixed_graphic_f015_blocks, fixed_string_f012_blocks, reachable_source_functions
 from src.whizlang.typecheck import analyze_tree
@@ -24,6 +24,24 @@ class RomBiosTests(unittest.TestCase):
 		self.assertEqual(len(fixed_string_f012_blocks(generator)), 1)
 		interrupt = source.replace('func void unused()', 'func nmi unused()')
 		self.assertFalse(self.proof(interrupt))
+
+	def test_unreachable_assembly_is_removed_after_reachability_validation(self):
+		source = ('u8 item = 1\nfunc void unused(u8 parameter):\n asm(\n jsr $F018\n )\nendfunc\n'
+			'asm(\n lda $04\n)\n')
+		tree, _ = analyze_tree(parse(source))
+		generator = Generator(tree)
+		dead = next(node for node in tree['body'] if node.get('name') == 'unused')
+		if not any(node.get('symbol') == dead['symbol'] for node in generator.tree['body']):
+			generator.tree['body'].append(dead)
+		reachable = reachable_source_functions(generator)
+		self.assertIsNone(_first_unsafe_asm(generator.tree, 0x40, generator, reachable=reachable))
+		_prune_unreachable_functions(generator, reachable)
+		self.assertNotIn('jsr $F018', generator.generate(optimize_assembly_output=False))
+		live_source = source + 'unused(0)\n'
+		live_tree, _ = analyze_tree(parse(live_source))
+		live_generator = Generator(live_tree)
+		self.assertIsNotNone(_first_unsafe_asm(live_generator.tree, 0x40, live_generator,
+			reachable=reachable_source_functions(live_generator)))
 	def test_fixed_tile_plane_proof_and_forwarding(self):
 		tile = 'const tile image = [\n' + ' ........\n' * 8 + ']\n'
 		wrapper = ('func void copy(u8 xpos, u8 ypos, u8 width, u8 height, u16 first, u16 second):\n asm(\n'

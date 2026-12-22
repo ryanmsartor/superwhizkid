@@ -10,7 +10,7 @@ import subprocess
 try:
 	from .codegen import Generator
 	from .rom_calls import bank_call_stub, rewrite_bank_calls
-	from .rom_bios import fixed_graphic_f015_blocks, fixed_string_f012_blocks
+	from .rom_bios import fixed_graphic_f015_blocks, fixed_string_f012_blocks, reachable_source_functions
 	from .rom_data import constant_array_owners, fit_constant_arrays, group_constant_arrays, segment_local_data
 	from .rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from .rom_layout import BankOption, banked_linker_assertions, banked_linker_config, select_banked_options
@@ -20,7 +20,7 @@ try:
 except ImportError:
 	from codegen import Generator
 	from rom_calls import bank_call_stub, rewrite_bank_calls
-	from rom_bios import fixed_graphic_f015_blocks, fixed_string_f012_blocks
+	from rom_bios import fixed_graphic_f015_blocks, fixed_string_f012_blocks, reachable_source_functions
 	from rom_data import constant_array_owners, fit_constant_arrays, group_constant_arrays, segment_local_data
 	from rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from rom_layout import BankOption, banked_linker_assertions, banked_linker_config, select_banked_options
@@ -157,18 +157,26 @@ def _segment_sizes(path):
 		r'Name:\s+"([^"]+)"\s+Flags:[^\n]*\n\s+Size:\s+(\d+)', dump)}
 
 
-def _first_unsafe_asm(node, shadow, generator, proven_pointer_blocks=()):
+def _first_unsafe_asm(node, shadow, generator, proven_pointer_blocks=(), reachable=None):
 	if isinstance(node, dict):
+		if node.get('kind') == 'function' and reachable is not None and node.get('symbol') not in reachable:
+			return None
 		if node.get('kind') == 'asm':
 			return node if _unsafe_asm(node, shadow, generator, proven_pointer_blocks) else None
 		for value in node.values():
-			found = _first_unsafe_asm(value, shadow, generator, proven_pointer_blocks)
+			found = _first_unsafe_asm(value, shadow, generator, proven_pointer_blocks, reachable)
 			if found is not None: return found
 	elif isinstance(node, list):
 		for value in node:
-			found = _first_unsafe_asm(value, shadow, generator, proven_pointer_blocks)
+			found = _first_unsafe_asm(value, shadow, generator, proven_pointer_blocks, reachable)
 			if found is not None: return found
 	return None
+
+
+def _prune_unreachable_functions(generator, reachable):
+	"""Remove functions unreachable without unsupported assembly control flow."""
+	generator.tree['body'] = [node for node in generator.tree['body']
+		if node.get('kind') != 'function' or node.get('symbol') in reachable]
 
 
 def build_banked(tree, directory, cartridge_object, optimize_assembly_output, reserve_full_font_space):
@@ -182,14 +190,16 @@ def build_banked(tree, directory, cartridge_object, optimize_assembly_output, re
 	entry = {'name': 'ROM bank shadow', 'symbol': 'rom_bank_shadow', 'modifiers': [],
 		'location': {'line': 1, 'column': 1}}
 	shadow = generator.allocator.place(entry, 1, 'internal')['address']
+	reachable = reachable_source_functions(generator)
 	proven = fixed_string_f012_blocks(generator) | fixed_graphic_f015_blocks(generator)
-	unsafe = _first_unsafe_asm(generator.tree, shadow, generator, proven)
+	unsafe = _first_unsafe_asm(generator.tree, shadow, generator, proven, reachable)
 	if unsafe is not None:
 		location = unsafe.get('location', {})
 		source = location.get('source')
 		prefix = f'{source}:' if source else ''
 		raise ValueError(f'automatic banked builds do not yet support this inline assembly at '
 			f'{prefix}{location.get("line", "?")}:{location.get("column", "?")}')
+	_prune_unreachable_functions(generator, reachable)
 	assembly = generator.generate(optimize_assembly_output=optimize_assembly_output,
 		reserve_full_font_space=reserve_full_font_space)
 	marker = 'wl_entry:\n\tcld\n'
