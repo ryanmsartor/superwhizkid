@@ -38,6 +38,58 @@ class GlyphTests(unittest.TestCase):
 		self.assertIn('$81, $42, $24, $18, $FF, $00, $AA, $55', generate(tree))
 		with self.assertRaises(ParseError): parse('glyph x = [256, 0, 0, 0, 0, 0, 0, 0]\n')
 
+	def test_glyph_bytes_are_indexed_u8_values(self):
+		tree, _ = analyze_tree(parse(
+			f'glyph mutable = {PATTERN}\n'
+			'u8 first = mutable[0]\nu8 index = 7\n'
+			'mutable[index] = 0xAB\nmutable[1] += 1\nu16 last = @mutable[7]\n'))
+		body = {node.get('name'): node for node in tree['body'] if node.get('name')}
+		self.assertEqual(body['first']['value']['inferred_type'], 'u8')
+		self.assertEqual(body['last']['value']['inferred_type'], 'u16')
+		assembly = generate(tree)
+		self.assertIn('lda #$07', assembly)
+		for source in (f'glyph image = {PATTERN}\nconst u8 bad = image[8]\n',
+			f'const glyph image = {PATTERN}\nimage[0] = 1\n'):
+			with self.subTest(source=source), self.assertRaises(SemanticError):
+				analyze_tree(parse(source))
+
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_glyph_and_tile_byte_indexing_executes_through_references(self):
+		source = (f'glyph icon = {PATTERN}\n'
+			'tile image = [01230123 10000000 20000000 30000000 '
+			'00000001 00000002 00000003 33333333]\n'
+			'u8 glyph_index = 2\n'
+			'func void edit(glyph letter, tile graphic):\n'
+			' letter[1] = 10\n graphic[15] = 11\nendfunc\n'
+			'icon[glyph_index] = 9\nicon[7] += 1\nedit(icon, image)\n'
+			'u8 glyph_a = icon[2]\nu8 glyph_b = icon[1]\n'
+			'u8 glyph_c = icon[7]\nu8 tile_byte = image[15]\n'
+			'asm(\n lda glyph_a\n sta $00B\n jsr $F009\n'
+			' lda glyph_b\n sta $00B\n jsr $F009\n'
+			' lda glyph_c\n sta $00B\n jsr $F009\n'
+			' lda tile_byte\n sta $00B\n jsr $F009\n)\n')
+		tree, _ = analyze_tree(parse(source))
+		assembly = generate(tree)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			runner = root / 'runner'
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'),
+				'-lm', '-o', str(runner)], check=True)
+			(root / 'link.cfg').write_text(
+				'MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\n'
+				'SEGMENTS { CODE: load=ROM, type=ro; }\n')
+			(root / 'program.s').write_text(assembly)
+			subprocess.run(['ca65', str(root / 'program.s'),
+				'-o', str(root / 'program.o')], check=True)
+			subprocess.run(['ld65', '-C', str(root / 'link.cfg'),
+				str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+			result = subprocess.run([str(runner), str(root / 'program.bin'), '0'],
+				capture_output=True, text=True, check=True)
+		self.assertEqual([int(line.split('=')[1]) for line in result.stdout.splitlines()],
+			[9, 10, 86, 11])
+
 	def test_lexing_and_binary_rows(self):
 		self.assertEqual(Lexer('glyph').lex()[0].kind, TokenType.KEYWORD)
 		tree, _ = analyze_tree(parse(f'glyph shape = {PATTERN}\n'))

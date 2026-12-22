@@ -637,7 +637,7 @@ class Generator:
 				self.string_labels[id(node)] = label
 			self.emit(f'\tlda #<{label}' if byte == 0 else f'\tlda #>{label}')
 			return
-		if node['kind'] == 'index' and (node.get('access') in ('lo', 'mid', 'hi') or node['base'].get('inferred_type') in ('arr', 'bitmap')):
+		if node['kind'] == 'index' and (node.get('access') in ('lo', 'mid', 'hi') or node['base'].get('inferred_type') in ('arr', 'bitmap', 'glyph', 'tile')):
 			self.index_pointer(node)
 			self.emit(f'\tlda ${self.scratch + byte:02X}')
 			return
@@ -666,7 +666,7 @@ class Generator:
 			for byte in range(SIZES[node['inferred_type']]):
 				self.emit(f'\tldy #${byte:02X}', f'\tlda (${self.scratch:02X}),y', f'\tsta ${address + byte:04X}')
 			self.emit(f'\tlda #${address & 255:02X}', f'\tldx #${address >> 8:02X}')
-		elif node['kind'] == 'index' and (node.get('access') in ('lo', 'mid', 'hi') or node['base'].get('inferred_type') in ('arr', 'bitmap')):
+		elif node['kind'] == 'index' and (node.get('access') in ('lo', 'mid', 'hi') or node['base'].get('inferred_type') in ('arr', 'bitmap', 'glyph', 'tile')):
 			self.index_pointer(node)
 			self.emit(f'\tlda ${self.scratch:02X}', f'\tldx ${self.scratch + 1:02X}')
 		else:
@@ -1229,9 +1229,10 @@ class Generator:
 			decl = {'type': base['inferred_type'], 'element_type': base.get('inferred_element_type')}
 		else: self.fail(node, 'indexing requires a named array or string')
 		kind = canonical(decl['type'])
-		if kind not in ('arr', 'str', 'bitmap'): self.fail(node, 'only array, string, and bitmap indexing is supported')
+		if kind not in ('arr', 'str', 'bitmap', 'glyph', 'tile'):
+			self.fail(node, 'only array, string, bitmap, glyph, and tile indexing is supported')
 		if writing and decl.get('constant'): self.fail(node, 'cannot write to a constant collection')
-		element = canonical(decl['element_type']) if kind == 'arr' else 'u8' if kind == 'bitmap' else 'c8'
+		element = canonical(decl['element_type']) if kind == 'arr' else 'u8' if kind in ('bitmap', 'glyph', 'tile') else 'c8'
 		if node.get('access') not in ('length', 'width', 'height') and (element not in SIZES or SIZES[element] not in (1, 2, 3, 8, 16, 64)):
 			self.fail(node, 'unsupported array element type')
 		if node.get('access') in ('length', 'width', 'height'):
@@ -1239,7 +1240,7 @@ class Generator:
 		else:
 			index = node['index']
 			if index['kind'] == 'literal' and decl not in self.parameters:
-				count = self.allocator.size(decl) - 2 if kind == 'bitmap' else self.collection_capacity(base)
+				count = self.allocator.size(decl) - 2 if kind == 'bitmap' else SIZES[kind] if kind in ('glyph', 'tile') else self.collection_capacity(base)
 				if self.literal(index) >= count: self.fail(node, 'collection index is out of bounds')
 				if kind == 'arr' and decl.get('constant'):
 					offset = 1 + self.literal(index) * SIZES[element]
@@ -1281,7 +1282,8 @@ class Generator:
 			self.load_address(base, 1)
 			self.emit(f'\tadc ${self.index_scratch + 1:04X}', f'\tsta ${self.scratch + 1:02X}')
 		if node.get('access') not in ('length', 'width', 'height'):
-			for _ in range(2 if kind == 'bitmap' else 1):
+			prefix = 2 if kind == 'bitmap' else 1 if kind in ('arr', 'str') else 0
+			for _ in range(prefix):
 				no_carry = self.label('index_no_carry')
 				self.emit(f'\tinc ${self.scratch:02X}', f'\tbne {no_carry}', f'\tinc ${self.scratch + 1:02X}', no_carry + ':')
 

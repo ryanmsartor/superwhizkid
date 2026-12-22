@@ -118,6 +118,8 @@ class Resolver:
 			self.expression(index, scopes)
 			if base and canonical(base['type']) == 'arr' and base.get('element_type'):
 				return {'type': base['element_type']}
+			if base and canonical(base['type']) in ('glyph', 'tile'):
+				return {'type': 'u8'}
 			return None
 		if kind == 'call':
 			callee = node['callee']

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from src.whizlang.codegen import CodegenError, generate
 from src.whizlang.parser import ParseError, parse
+from src.whizlang.semantic import SemanticError
 from src.whizlang.typecheck import analyze_tree
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,6 +32,18 @@ class TileTests(unittest.TestCase):
 		tree, _ = analyze_tree(parse(source))
 		self.assertIn(', '.join(f'${value:02X}' for value in EXPECTED), generate(tree))
 		with self.assertRaises(ParseError): parse('tile x = [0, 1]\n')
+
+	def test_tile_bytes_are_indexed_u8_values(self):
+		tree, _ = analyze_tree(parse(
+			f'tile mutable = {PATTERN}\nu8 index = 15\n'
+			'u8 last = mutable[index]\nmutable[8] = 0xA5\nmutable[9]--\n'
+			'u16 address = @mutable[9]\n'))
+		nodes = {node.get('name'): node for node in tree['body'] if node.get('name')}
+		self.assertEqual(nodes['last']['value']['inferred_type'], 'u8')
+		self.assertEqual(nodes['address']['value']['inferred_type'], 'u16')
+		generate(tree)
+		with self.assertRaisesRegex(SemanticError, 'out of bounds'):
+			analyze_tree(parse(f'tile image = {PATTERN}\nu8 bad = image[16]\n'))
 
 	def test_dots_match_zero_in_tiles_and_arrays(self):
 		source = (f't128 picture = {VISUAL}\nconst arr tile icons = [{VISUAL}]\n'

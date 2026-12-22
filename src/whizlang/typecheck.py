@@ -390,7 +390,7 @@ class TypeChecker:
 					self.fail(node, 'conversion requires primitive types')
 				if source in ('c8', 'f8') or target in ('c8', 'f8'):
 					self.fail(node, f'cannot convert {source} to {target}')
-				if value['kind'] != 'name' and not (value['kind'] == 'index' and (value.get('access') == 'field' or value['base'].get('inferred_type') in ('arr', 'str', 'f8', 'bitmap'))):
+				if value['kind'] != 'name' and not (value['kind'] == 'index' and (value.get('access') == 'field' or value['base'].get('inferred_type') in ('arr', 'str', 'f8', 'bitmap', 'glyph', 'tile'))):
 					self.fail(node, 'conversion operand must be a variable, constant, collection element, or bitfield member')
 				constant = value['kind'] == 'name' and self.symbols[value['symbol']].get('constant')
 				if source == target: self.warn(node, f'conversion from {source} to the same type')
@@ -399,7 +399,7 @@ class TypeChecker:
 				node['inferred_type'] = target
 				return (target, None)
 			if target not in NUMERIC or source not in NUMERIC: self.fail(node, 'conversion requires primitive types')
-			if value['kind'] != 'name' and not (value['kind'] == 'index' and (value.get('access') == 'field' or value['base'].get('inferred_type') in ('arr', 'str', 'f8', 'bitmap'))):
+			if value['kind'] != 'name' and not (value['kind'] == 'index' and (value.get('access') == 'field' or value['base'].get('inferred_type') in ('arr', 'str', 'f8', 'bitmap', 'glyph', 'tile'))):
 				self.fail(node, 'conversion operand must be a variable, constant, collection element, or bitfield member')
 			if (source in ('c8', 'f8') and target in ('u16', 's16', 'p16')) or (target in ('c8', 'f8') and source in ('u16', 's16', 'p16')):
 				self.fail(node, f'cannot convert {source} to {target}')
@@ -432,9 +432,9 @@ class TypeChecker:
 			else:
 				it = self.expr(index)
 				if it[0] not in NUMERIC | {'integer'}: self.fail(index, 'index must be numeric')
-				if base[0] in ('arr', 'str', 'bitmap'):
+				if base[0] in ('arr', 'str', 'bitmap', 'glyph', 'tile'):
 					position = self.constant_index(index)
-					capacity = self.collection_capacity(node['base'])
+					capacity = 8 if base[0] == 'glyph' else 16 if base[0] == 'tile' else self.collection_capacity(node['base'])
 					if capacity is None and base[0] in ('arr', 'str'): capacity = 255
 					if position is not None and (position < 0 or capacity is not None and position >= capacity):
 						detail = f'index {position}' + (f', maximum capacity {capacity}' if capacity is not None else '')
@@ -442,6 +442,7 @@ class TypeChecker:
 				if base[0] == 'arr': result = (base[1], None)
 				elif base[0] == 'str': result = ('c8', None)
 				elif base[0] == 'bitmap': result = ('u8', None)
+				elif base[0] in ('glyph', 'tile'): result = ('u8', None)
 				elif base[0] == 'f8': result = ('b1', None)
 				else: self.fail(node, f"cannot index {base[0]}")
 		elif kind == 'unary':
@@ -449,7 +450,7 @@ class TypeChecker:
 			if node['operator'] == '@':
 				addressed = node['operand']
 				byte_view = addressed.get('access') in ('lo', 'mid', 'hi') and (addressed['base']['kind'] == 'name' or (addressed['base']['kind'] == 'index' and addressed['base']['base'].get('inferred_type') == 'arr'))
-				if addressed['kind'] != 'name' and not byte_view and not (addressed['kind'] == 'index' and addressed['base'].get('inferred_type') in ('arr', 'bitmap') and addressed.get('access') not in ('length', 'width', 'height')):
+				if addressed['kind'] != 'name' and not byte_view and not (addressed['kind'] == 'index' and addressed['base'].get('inferred_type') in ('arr', 'bitmap', 'glyph', 'tile') and addressed.get('access') not in ('length', 'width', 'height')):
 					self.fail(node, 'address-of requires a named variable, constant, array element, or byte view')
 				result = ('u16', None)
 			elif node['operator'] == '!':

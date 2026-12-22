@@ -255,6 +255,9 @@ const glyph icon = [$81, $42, $24, $18, $18, $24, $42, $81]
 
 Mutable glyphs occupy eight RAM bytes; constant glyphs are stored in ROM when referenced.
 Initialization and assignment copy all eight bytes, and `@working_icon` points to the first row.
+Numeric indexing accesses each row byte directly: `working_icon[0]` is the first row and
+`working_icon[7]` is the last. Indexed values are `u8`, support reads and writes, and `@working_icon[i]`
+returns the address of that byte. Constant glyph bytes are read-only.
 
 Arrays of tiles and glyphs have the same one-byte element count prefix as other arrays, followed
 by contiguous 16-byte tiles or eight-byte glyphs. Elements can be named values or inline literals;
@@ -479,7 +482,10 @@ the row form. For example, `[ $55, $80, ... ]` starts plane 0 with the packed fo
 `01230123`.
 
 Mutable tiles occupy 16 bytes of RAM; constant tiles are stored in ROM when referenced. Initializing
-or assigning a tile from another tile copies all 16 bytes.
+or assigning a tile from another tile copies all 16 bytes. Numeric indexing accesses the packed
+plane bytes: `working_icon[0]` through `working_icon[7]` are plane 0 and `[8]` through `[15]` are
+plane 1. Indexed values are `u8`, support reads and writes, and are individually addressable with
+`@working_icon[index]`. Constant tile bytes are read-only.
 
 ```whizlang
 const tile icon = [
