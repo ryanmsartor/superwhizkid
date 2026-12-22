@@ -129,6 +129,47 @@ int main(int argc, char **argv) {
 			build(root / 'program.wl', root / 'program.gam')
 			self.assertEqual((root / 'program.gam').stat().st_size, 0x10000)
 
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_oversized_branched_functions_execute_after_splitting(self):
+		from src.whizlang.codegen import Generator
+		from src.whizlang.parser import parse
+		from src.whizlang.rom_inventory import function_spans
+		from src.whizlang.typecheck import analyze_tree
+		names = ('alpha', 'bravo')
+		source = 'u16 counter = 0\n'
+		for name in names:
+			source += f'func void {name}():\n' + ' if counter < 60000:\n  counter += 2\n fi\n' * 350 + 'endfunc\n'
+		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\n'
+		tree, _ = analyze_tree(parse(source))
+		generator = Generator(tree)
+		symbol = next(n['symbol'] for n in generator.tree['body'] if n.get('name') == 'counter')
+		address = generator.addresses[symbol]
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'original.s').write_text(generator.generate())
+			subprocess.run(['ca65', '-l', str(root / 'original.lst'), str(root / 'original.s'),
+				'-o', str(root / 'original.o')], check=True)
+			self.assertTrue(any(span.size > 0x4000 for span in function_spans((root / 'original.lst').read_text())))
+			(root / 'program.wl').write_text(source)
+			build(root / 'program.wl', root / 'program.gam')
+			self.assertGreater((root / 'program.gam').stat().st_size, 0x8000)
+			(root / 'runner.c').write_text('''#include "core/gamate.h"
+#include <stdio.h>
+#include <stdlib.h>
+int main(int argc, char **argv) {
+ FILE *f=fopen(argv[1],"rb"); if (!f) return 2; fseek(f,0,SEEK_END); long size=ftell(f); rewind(f);
+ unsigned char *rom=malloc(size), bios[GAMATE_BIOS_SIZE]={0}; if (!rom || fread(rom,1,size,f)!=(size_t)size) return 2; fclose(f);
+ bios[0x0c]=0x60; struct Gamate g; gamateInit(&g); if (!gamateLoad(&g,rom,size,bios,sizeof bios)) return 3; free(rom);
+ g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd;
+ for (int i=0;i<1000000;i++) { gamateCpuStep(&g);
+  if (g.ram[ADDRESS]==0xf0 && g.ram[ADDRESS+1]==0x0a && g.bank==0) { gamateFree(&g); return 0; }
+ } gamateFree(&g); return 1;
+}'''.replace('ADDRESS', str(address)))
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
+				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),
+				str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			subprocess.run([str(root / 'runner'), str(root / 'program.gam')], check=True)
+
 	def test_checksum_and_layout_validation(self):
 		image = bytearray(0x8000)
 		image[2] = 1

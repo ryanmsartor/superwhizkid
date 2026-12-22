@@ -5,6 +5,63 @@
 import re
 
 
+def _branch_safe_boundaries(body):
+	"""Return line indices safe for a continuation, or None if unknown."""
+	label_pattern = re.compile(r'^([a-z_][\w.]*)\s*:$', re.I)
+	inst_pattern = re.compile(r'^([a-z]{3})(?:\s+(.*))?$', re.I)
+	branches = {'bcc', 'bcs', 'beq', 'bne', 'bmi', 'bpl', 'bvc', 'bvs'}
+	labels, instructions, starts = {}, [], []
+	pending_start = 0
+	for line_index, line in enumerate(body):
+		code = line.split(';', 1)[0].strip().lower()
+		if not code: continue
+		label = label_pattern.fullmatch(code)
+		if label:
+			if label.group(1) in labels: return None
+			labels[label.group(1)] = len(instructions)
+			continue
+		parsed = inst_pattern.fullmatch(code)
+		if not parsed or parsed.group(1) in {'brk', 'rti', 'tsx', 'txs'}: return None
+		instructions.append((parsed.group(1), parsed.group(2) or ''))
+		starts.append(pending_start)
+		pending_start = line_index + 1
+	if not instructions or instructions[-1][0] != 'rts': return None
+	count = len(instructions)
+	if any(index >= count for index in labels.values()): return None
+	depths = {0: 0}
+	pending = [0]
+	edges = []
+	for index, (op, operand) in enumerate(instructions):
+		if op == 'jsr' and operand in labels: return None
+		for token in re.findall(r'(?<![\w.])([a-z_][\w.]*)(?![\w.])', operand):
+			if token in labels: edges.append((index, labels[token]))
+		if op in branches | {'jmp'} and operand not in labels: return None
+	while pending:
+		index = pending.pop()
+		op, operand = instructions[index]
+		depth = depths[index] + (1 if op in ('pha', 'php') else -1 if op in ('pla', 'plp') else 0)
+		if depth < 0 or op == 'rts' and depth != 0: return None
+		if op == 'rts': continue
+		next_indices = [] if op == 'jmp' else [index + 1]
+		if op in branches | {'jmp'}: next_indices.append(labels[operand])
+		for successor in next_indices:
+			if successor >= count: return None
+			if successor in depths and depths[successor] != depth: return None
+			if successor not in depths:
+				depths[successor] = depth
+				pending.append(successor)
+	blocked = [0] * (count + 1)
+	for source, target in edges:
+		lo, hi = sorted((source, target))
+		blocked[lo + 1] += 1
+		blocked[hi + 1] -= 1
+	active, safe = 0, set()
+	for index in range(count):
+		active += blocked[index]
+		if index and not active and depths.get(index) == 0: safe.add(starts[index])
+	return safe
+
+
 def split_straight_functions(assembly, oversized, max_instructions=3500):
 	"""Split oversized straight-line functions into callable continuations.
 
@@ -46,7 +103,21 @@ def split_straight_functions(assembly, oversized, max_instructions=3500):
 			instructions.append((index, op))
 		if depth or not instructions or instructions[-1][1] != 'rts' or any(op == 'rts' for _, op in instructions[:-1]): valid = False
 		if not valid:
-			result.extend(lines[i:end]); i = end; continue
+			safe = _branch_safe_boundaries(body)
+			if safe is None:
+				result.extend(lines[i:end]); i = end; continue
+			result.append(lines[i])
+			count = 0
+			for line_index, line in enumerate(body):
+				if count >= max_instructions and line_index in safe:
+					name = f'wl_fn_s{next_id}'
+					next_id += 1
+					result.extend((f'\tjsr {name}', '\trts', name + ':'))
+					count = 0
+				if inst.fullmatch(line.split(';', 1)[0].strip()): count += 1
+				result.append(line)
+			i = end
+			continue
 		result.append(lines[i])
 		count = 0
 		depth = 0

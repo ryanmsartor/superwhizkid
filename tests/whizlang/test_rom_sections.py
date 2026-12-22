@@ -29,6 +29,15 @@ class RomSectionsTests(unittest.TestCase):
 		unbalanced = assembly.replace(' pla\n', '')
 		self.assertEqual(split_straight_functions(unbalanced, {'wl_fn_s1'}, 2), unbalanced)
 
+	def test_split_waits_until_branches_rejoin(self):
+		assembly = ('wl_fn_s1:\n lda #1\n beq joined\n lda #2\njoined:\n nop\n'
+			' lda #3\n tax\nwl_return_1:\n rts\nwl_irq:\n rts\n')
+		result = split_straight_functions(assembly, {'wl_fn_s1'}, max_instructions=2)
+		self.assertIn('joined:\n nop\n\tjsr wl_fn_s2\n\trts\nwl_fn_s2:\n lda #3', result)
+		self.assertNotIn('beq joined\n\tjsr', result)
+		unbalanced = assembly.replace(' lda #2', ' pha')
+		self.assertEqual(split_straight_functions(unbalanced, {'wl_fn_s1'}, 2), unbalanced)
+
 	def test_function_segmentation_and_rejections(self):
 		assembly = '.segment "CODE"\nwl_fn_s1:\n nop\n rts\nwl_fn_s2:\n rts\nwl_irq:\n rts\n'
 		result = segment_functions(assembly, ['wl_fn_s1'])
