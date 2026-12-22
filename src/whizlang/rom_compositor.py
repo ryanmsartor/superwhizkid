@@ -6,7 +6,8 @@
 def compositor_selectors(*, small_objects=(), large_objects=(), background=()):
 	"""Return selectors read by the supplied possible record and map values.
 
-	A current-object selector of $FF disables that object; a background-map
+	This models the documented binary-mode behavior. A current-object selector
+	of $FF disables that object; a background-map
 	selector of $FF remains drawable. Large objects advance through four
 	selectors using eight-bit wrapping.
 	"""
@@ -28,7 +29,7 @@ def fixed_rom_planes_contain(selectors, planes):
 	"""Check that every eight-byte selector read stays inside both ROM planes.
 
 	``planes`` is an iterable of exactly two ``(base, size)`` pairs. The caller
-	must independently prove the bases, sizes, and complete selector set.
+	must independently prove binary mode, the bases, sizes, and complete selector set.
 	"""
 	selectors = tuple(selectors)
 	planes = tuple(planes)
