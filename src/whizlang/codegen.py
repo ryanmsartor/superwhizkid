@@ -969,7 +969,7 @@ class Generator:
 		self.emit(f'\tlda #${int(is_and):02X}', f'\tjmp {done}', short + ':',
 			f'\tlda #${int(not is_and):02X}', done + ':')
 
-	def condition_branch(self, value, true_label, false_label):
+	def condition_branch(self, value, true_label, false_label, preserve_result=True):
 		# Branch from a bitfield directly, without first materializing the
 		# bit and then comparing it. Preserve the condition's A and C/N/Z state.
 		combined = self.same_bitfield_mask(value)
@@ -1008,7 +1008,8 @@ class Generator:
 				f'\tlda #${int(invert):02X}', '\tsec', f'\tjmp {true_label if invert else false_label}')
 			return
 		if self.optimize_assembly_output and value.get('kind') == 'binary' and value.get('operator') in ('==', '!=', '<>', '<', '<=', '>', '>='):
-			self.comparison(value, (true_label, false_label))
+			self.comparison(value, (true_label, false_label),
+				materialize_branch_result=preserve_result)
 		else:
 			self.truth(value)
 			self.emit('\tcmp #$00', f'\tbne {true_label}', f'\tjmp {false_label}')
@@ -1069,7 +1070,7 @@ class Generator:
 			for label, truth in truths.items(): self.emit(label + ':', f'\tlda #${int(truth):02X}', f'\tjmp {finish}')
 			self.emit(finish + ':')
 
-	def comparison(self, node, branch_targets=None):
+	def comparison(self, node, branch_targets=None, materialize_branch_result=True):
 		left, right = node['left'], node['right']
 		if node['operator'] in ('==', '!=', '<>', '<', '>', '<=', '>=') and any(operand.get('inferred_type') in ('bcd24', 'bcd_literal') for operand in (left, right)):
 			return self.bcd_comparison(node, branch_targets)
@@ -1108,8 +1109,17 @@ class Generator:
 				self.emit('\tpha')
 				self.arithmetic_load(right, 0, type_name)
 		op = node['operator']
-		if branch_targets:
-			true_result, false_result = self.label('compare_true'), self.label('compare_false')
+		materialize_true = materialize_false = materialize_branch_result is True
+		if branch_targets and isinstance(materialize_branch_result, tuple):
+			materialize_true, materialize_false = materialize_branch_result
+		if branch_targets and (materialize_true or materialize_false):
+			true_result = self.label('compare_true') if materialize_true else branch_targets[0]
+			false_result = self.label('compare_false') if materialize_false else branch_targets[1]
+			less = true_result if op in ('<', '<=', '!=', '<>') else false_result
+			equal = true_result if op in ('==', '<=', '>=') else false_result
+			greater = true_result if op in ('>', '>=', '!=', '<>') else false_result
+		elif branch_targets:
+			true_result, false_result = branch_targets
 			less = true_result if op in ('<', '<=', '!=', '<>') else false_result
 			equal = true_result if op in ('==', '<=', '>=') else false_result
 			greater = true_result if op in ('>', '>=', '!=', '<>') else false_result
@@ -1143,11 +1153,13 @@ class Generator:
 				high_less + ':', '\tpla', f'\tjmp {less}', high_greater + ':', '\tpla', f'\tjmp {greater}',
 				high_equal + ':', '\tpla', low_compare)
 		self.emit(f'\tbcc {less}', f'\tbeq {equal}', f'\tjmp {greater}')
-		if branch_targets:
-			# The ordinary Boolean path leaves A=0/1, C=1, and N/Z from A.
-			for label, result, target in ((true_result, 1, branch_targets[0]), (false_result, 0, branch_targets[1])):
-				self.emit(label + ':', f'\tlda #${result:02X}', '\tsec', f'\tjmp {target}')
+		if branch_targets and (materialize_true or materialize_false):
+			if materialize_true:
+				self.emit(true_result + ':', '\tlda #$01', '\tsec', f'\tjmp {branch_targets[0]}')
+			if materialize_false:
+				self.emit(false_result + ':', '\tlda #$00', '\tsec', f'\tjmp {branch_targets[1]}')
 			return
+		if branch_targets: return
 		for label, truth in ((less, op in ('<', '<=', '!=', '<>')),
 			(equal, op in ('==', '<=', '>=')), (greater, op in ('>', '>=', '!=', '<>'))):
 			self.emit(label + ':', f'\tlda #${int(truth):02X}', f'\tjmp {done}')
@@ -1444,7 +1456,7 @@ class Generator:
 			set_bit, clear_bit, done = (
 				self.label('bit_condition_set'), self.label('bit_condition_clear'),
 				self.label('bit_condition_done'))
-			self.condition_branch(value, set_bit, clear_bit)
+			self.condition_branch(value, set_bit, clear_bit, preserve_result=False)
 			self.emit(set_bit + ':')
 			if indexed:
 				self.restore_index_pointer()
@@ -2849,9 +2861,18 @@ class Generator:
 			self.emit(f'\tjmp {self.return_label}')
 		elif kind == 'if':
 			end = self.label('if_end')
-			for branch in node['branches']:
+			for branch_index, branch in enumerate(node['branches']):
 				next_label, body_label = self.label('if_next'), self.label('if_body')
-				self.condition_branch(branch['condition'], body_label, next_label)
+				preserve_true = bool(branch['body'] and branch['body'][0].get('kind') == 'asm')
+				last_branch = branch_index == len(node['branches']) - 1
+				if last_branch:
+					else_body = node.get('else')
+					preserve_false = else_body is None or bool(
+						else_body and else_body[0].get('kind') == 'asm')
+				else:
+					preserve_false = False
+				self.condition_branch(branch['condition'], body_label, next_label,
+					(preserve_true, preserve_false))
 				self.emit(body_label + ':')
 				for child in branch['body']: self.statement(child)
 				self.emit(f'\tjmp {end}', next_label + ':')
@@ -2861,7 +2882,8 @@ class Generator:
 		elif kind == 'while':
 			start, body, end = self.label('while_start'), self.label('while_body'), self.label('while_end')
 			self.emit(start + ':')
-			self.condition_branch(node['condition'], body, end)
+			preserve_true = bool(node['body'] and node['body'][0].get('kind') == 'asm')
+			self.condition_branch(node['condition'], body, end, (preserve_true, True))
 			self.emit(body + ':')
 			for child in node['body']: self.statement(child)
 			self.emit(f'\tjmp {start}', end + ':')

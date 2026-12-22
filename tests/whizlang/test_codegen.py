@@ -238,6 +238,14 @@ class CodegenTests(unittest.TestCase):
 		self.assertIn('ora #$01', assembly)
 		self.assertIn('and #$FE', assembly)
 
+		direct = generate(analyze_tree(parse(
+			'u8 left = 4\nu8 right = 3\nf8 flags = [set=0]\n'
+			'flags[set] = left > right\n'))[0], optimize_assembly_output=True)
+		self.assertNotIn('wl_compare_true_', direct)
+		self.assertNotIn('wl_compare_false_', direct)
+		self.assertIn('wl_bit_condition_set_', direct)
+		self.assertNotIn('wl_compare_true_', direct)
+
 		combined = ('f8 flags = [left=0 right=0 result=0]\n'
 			'flags[result] = flags[left] && flags[right]\n'
 			'flags[result] = flags[left] || flags[right]\nasm(\n lda flags\n)\n')

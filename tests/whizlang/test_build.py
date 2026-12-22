@@ -380,7 +380,7 @@ int main(int argc, char **argv) {
 		names = ('alpha', 'bravo', 'charlie', 'delta')
 		source = 'u16 counter = 0\n'
 		for name in names:
-			source += f'func void {name}():\n' + ' if counter < 60000:\n  counter += 2\n fi\n' * 350 + 'endfunc\n'
+			source += f'func void {name}():\n' + ' if counter < 60000:\n  counter += 2\n fi\n' * 450 + 'endfunc\n'
 		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\n'
 		tree, _ = analyze_tree(parse(source))
 		generator = Generator(tree)
@@ -404,7 +404,7 @@ int main(int argc, char **argv) {
  bios[0x0c]=0x60; struct Gamate g; gamateInit(&g); if (!gamateLoad(&g,rom,size,bios,sizeof bios)) return 3; free(rom);
  g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd;
  for (int i=0;i<1000000;i++) { gamateCpuStep(&g);
-  if (g.ram[ADDRESS]==0xe0 && g.ram[ADDRESS+1]==0x15 && g.bank==0) { gamateFree(&g); return 0; }
+  if (g.ram[ADDRESS]==0x20 && g.ram[ADDRESS+1]==0x1c && g.bank==0) { gamateFree(&g); return 0; }
  } gamateFree(&g); return 1;
 }'''.replace('ADDRESS', str(address)))
 			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),

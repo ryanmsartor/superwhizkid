@@ -5,6 +5,9 @@
 ;;       Collision detection library for WhizLang        ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+import math
+
+
 ; `Or` together p0 and p1 of each row of a tile to create
 ; a collision mask, represented as a glyph.
 
@@ -15,6 +18,10 @@ func glyph get_collision_mask(tile myTile):
     endfor
     return mask
 endfunc
+
+
+; Return true if two 8x8 tiles are directly adjacent or overlapping.
+; Intended to give an early out if the tiles are clearly not colliding.
 
 func b8 might_collide(u8 x_one, u8 y_one, u8 x_two, u8 y_two):
     t f8 flags = [
@@ -39,5 +46,31 @@ func b8 might_collide(u8 x_one, u8 y_one, u8 x_two, u8 y_two):
 
     flags[result] = flags[x_in_range] && flags[y_in_range]
     return flags[result][b8]
+
+endfunc
+
+func glyph get_shifted_glyph(glyph myGlyph, u8 shift_x, u8 shift_y):
+
+    t glyph shifted = myGlyph
+
+    shift_y = min(shift_y, 8)
+    shift_x = min(shift_x, 8)
+
+    while shift_y > 0:
+        for i in 0..7:
+            shifted[i] = shifted[i + 1]
+        endfor
+        shifted[7] = 0
+        shift_y -= 1
+    endwhile
+
+    while shift_x > 0:
+        for i in 0..7:
+            shifted[i] = shifted[i] << 1
+        endfor
+        shift_x -= 1
+    endwhile
+
+    return shifted
 
 endfunc

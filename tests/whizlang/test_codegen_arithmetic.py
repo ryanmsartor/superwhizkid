@@ -57,6 +57,17 @@ class CompoundArithmeticTests(unittest.TestCase):
 			with self.subTest(source=source), self.assertRaises(SemanticError):
 				analyze_tree(parse(source))
 
+	def test_comparison_conditions_branch_directly(self):
+		source = ('u8 value = 3\nu8 limit = 4\n'
+			'if value < limit:\n value = 5\nendif\n'
+			'asm(\n lda value\n)\n')
+		tree, _ = analyze_tree(parse(source))
+		assembly = generate(tree)
+		self.assertIn('\tbcc wl_if_body_', assembly)
+		self.assertNotIn('wl_compare_true_', assembly)
+		self.assertIn('wl_compare_false_', assembly)
+		self.assertNotIn('\tlda #$01\n\tsec\n\tjmp wl_if_body_', assembly)
+
 	def test_bitwise_expressions_and_compound_assignments(self):
 		source = '''u8 and_byte = $F3 & $AA
 u8 or_byte = $0F | $A0
