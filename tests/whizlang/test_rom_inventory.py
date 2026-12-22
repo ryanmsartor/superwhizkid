@@ -3,10 +3,36 @@
 
 import unittest
 
-from src.whizlang.rom_inventory import FunctionSpan, direct_call_graph, function_spans, reachable_functions
+from src.whizlang.rom_inventory import (FunctionSpan, RegionReferences, direct_call_graph,
+	function_spans, reachable_functions, region_references)
 
 
 class RomInventoryTests(unittest.TestCase):
+	def test_rom_data_and_unresolved_transfers(self):
+		assembly = '''wl_entry:
+ jsr wl_fn_s1
+wl_fn_s1:
+ lda #<wl_string_1
+ ldx #>wl_string_1
+ lda wl_font_s2,x
+ jsr $F012
+ jmp (ptr)
+ bne wl_local
+wl_local:
+ rts
+wl_irq:
+ rts
+wl_nmi:
+ rts
+wl_string_1:
+ .byte $01
+.segment "FONT"
+wl_font_s2:
+ .byte $00
+'''
+		refs = region_references(assembly)['wl_fn_s1']
+		self.assertEqual(refs, RegionReferences(('wl_font_s2', 'wl_string_1'), ('jmp (ptr)', 'jsr $F012')))
+
 	def test_interrupt_reachability_through_direct_transfers_and_cycles(self):
 		assembly = '''wl_entry:
  jsr wl_fn_s1

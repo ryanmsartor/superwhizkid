@@ -16,14 +16,14 @@ try:
 	from .typecheck import analyze_tree
 	from .font import positioned_glyphs
 	from .rom_layout import FLAT_ROM_SIZE
-	from .rom_inventory import direct_call_graph, function_spans, reachable_functions
+	from .rom_inventory import direct_call_graph, function_spans, reachable_functions, region_references
 except ImportError:
 	from codegen import generate
 	from parser import parse_file
 	from typecheck import analyze_tree
 	from font import positioned_glyphs
 	from rom_layout import FLAT_ROM_SIZE
-	from rom_inventory import direct_call_graph, function_spans, reachable_functions
+	from rom_inventory import direct_call_graph, function_spans, reachable_functions, region_references
 
 RUNTIME = Path(__file__).resolve().parent / 'runtime'
 DEFAULT_FONT = Path(__file__).resolve().parent / 'lib' / 'default_font.wl'
@@ -71,12 +71,17 @@ def build(source, output, optimize_assembly_output=True, reserve_full_font_space
 			objects.append(object_path)
 		if report_rom_inventory:
 			graph = direct_call_graph(assembly)
+			references = region_references(assembly)
 			irq = reachable_functions(graph, 'wl_irq')
 			nmi = reachable_functions(graph, 'wl_nmi')
 			for span in function_spans(listing.read_text(encoding='utf-8')):
 				paths = ', '.join(kind for kind, reachable in (('IRQ', irq), ('NMI', nmi)) if span.name in reachable)
 				suffix = f' [direct {paths} path]' if paths else ''
 				print(f'{span.name}: {span.size} bytes (CODE offset ${span.offset:04X}){suffix}', file=sys.stderr)
+			for name, refs in sorted(references.items()):
+				if refs.data: print(f'  {name} ROM labels: {", ".join(refs.data)}', file=sys.stderr)
+				if refs.unresolved_transfers:
+					print(f'  {name} unresolved transfers: {", ".join(refs.unresolved_transfers)}', file=sys.stderr)
 		image = temp / 'cartridge.bin'
 		subprocess.run(['ld65', '-C', str(RUNTIME / 'cartridge.cfg'),
 			*[str(path) for path in objects], '-o', str(image)], check=True)

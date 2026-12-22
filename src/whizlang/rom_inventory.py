@@ -91,3 +91,46 @@ def reachable_functions(graph, root):
 		reachable.add(name)
 		pending.extend(graph.get(name, ()))
 	return frozenset(reachable)
+
+
+@dataclass(frozen=True)
+class RegionReferences:
+	data: tuple[str, ...]
+	unresolved_transfers: tuple[str, ...]
+
+
+def region_references(assembly):
+	"""Report named ROM data references and unresolved transfers per region.
+
+	This is lexical analysis of generated assembly, not a complete alias or
+	control-flow analysis. Numeric references and runtime pointers can also
+	reach ROM data without naming its label.
+	"""
+	owners = re.compile(r'^(wl_entry|wl_irq|wl_nmi|wl_fn_s\d+):$', re.I)
+	label = re.compile(r'^([a-z_][\w.]*)\s*:$', re.I)
+	transfer = re.compile(r'^(?:jsr|jmp|bcc|bcs|beq|bne|bmi|bpl|bvc|bvs)\s+(.+)$', re.I)
+	tokens = re.compile(r'(?<![\w.])([a-z_][\w.]*)(?![\w.])', re.I)
+	owner = None
+	labels, lines = {}, []
+	for raw in assembly.splitlines():
+		code = raw.split(';', 1)[0].strip()
+		region = owners.fullmatch(code)
+		if region: owner = region.group(1).lower()
+		match = label.fullmatch(code)
+		if match: labels[match.group(1).lower()] = owner
+		if owner and not match: lines.append((owner, code))
+		if owner in ('wl_irq', 'wl_nmi') and code.lower() == 'rts': owner = None
+	data_labels = {name for name, region in labels.items() if region is None and name.startswith('wl_')}
+	data, unresolved = {}, {}
+	for region, code in lines:
+		if not code or code.startswith('.'): continue
+		parts = code.split(None, 1)
+		operand = parts[1] if len(parts) > 1 else ''
+		data.setdefault(region, set()).update(token.lower() for token in tokens.findall(operand) if token.lower() in data_labels)
+		match = transfer.fullmatch(code)
+		if match:
+			target = match.group(1).strip().lower()
+			if target not in labels or labels[target] is None:
+				unresolved.setdefault(region, set()).add(code)
+	return {region: RegionReferences(tuple(sorted(data.get(region, ()))), tuple(sorted(unresolved.get(region, ()))))
+		for region in data.keys() | unresolved.keys()}

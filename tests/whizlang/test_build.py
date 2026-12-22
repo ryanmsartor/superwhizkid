@@ -59,6 +59,7 @@ class CartridgeImageTests(unittest.TestCase):
 			result = subprocess.run([sys.executable, str(ROOT / 'src/whizlang/build.py'), str(source),
 				'-o', str(output), '--rom-inventory'], capture_output=True, text=True, check=True)
 			self.assertRegex(result.stderr, r'wl_fn_s\d+: \d+ bytes \(CODE offset \$[0-9A-F]+\)')
+			self.assertRegex(result.stderr, r'wl_entry ROM labels: .*wl_string_\d+')
 			self.assertEqual(output.read_bytes(), original)
 
 	@unittest.skipUnless(shutil.which('ca65') and shutil.which('ld65'), 'cc65 required')

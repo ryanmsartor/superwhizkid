@@ -22,8 +22,10 @@ of each generated function remaining after optimization. Inlined functions are i
 callers. The report marks functions reachable from IRQ or NMI through direct symbolic transfers.
 Named internal labels resolve to their containing generated code region. Computed addresses and
 numeric transfers are not resolved, so an unmarked function can still be reachable from an interrupt.
-The report measures spans from the
-assembler listing; it does not establish that a function can safely move between banks. Builds
+The report also lists named generated ROM data references and unresolved control transfers by code
+region. This is lexical analysis: numeric addresses, aliases, runtime pointers, and inline assembly
+can hide dependencies, and external BIOS calls appear as unresolved transfers. The report measures
+spans from the assembler listing; it does not establish that a function can safely move between banks. Builds
 still produce flat 32 KiB cartridges.
 
 The runtime supplies the header and entry
