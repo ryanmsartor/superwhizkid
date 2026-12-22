@@ -14,20 +14,29 @@ def local_constant_arrays(generator, assembly, unsplit_functions):
 	"""Map eligible functions to generated constant-array labels and sizes.
 
 	Only constant scalar arrays whose every source use is a literal indexed
-	value are eligible. Addresses, call arguments, dynamic indexes, and multiple
-	emitted code owners are excluded.
+	value are eligible. Addresses, reference arguments, dynamic indexes, and
+	multiple emitted code owners are excluded.
 	"""
 	scalar = {'u8', 's8', 'c8', 'b8', 'f8', 'p8', 'u16', 's16', 'p16'}
 	eligible = {symbol: label for symbol, label in generator.constant_labels.items()
 		if (decl := generator.symbols.get(symbol, {})).get('constant') and decl.get('type', '').lower() == 'arr'
 		and (decl.get('element_type') or '').lower() in scalar}
 	invalid = set()
+	def safe_call_argument(call, index):
+		function = generator.symbols.get(call.get('callee', {}).get('symbol'), {})
+		arguments = call.get('arguments', ())
+		parameters = function.get('parameters', ())
+		for argument, parameter in zip(arguments, parameters):
+			if argument is index:
+				return not parameter.get('reference') and parameter.get('type', '').lower() in scalar
+		return False
 	def visit(node, parent=None, ancestors=()):
 		if isinstance(node, dict):
 			if node.get('kind') == 'name' and node.get('symbol') in eligible:
 				index = parent if isinstance(parent, dict) and parent.get('kind') == 'index' and parent.get('base') is node else None
 				if (index is None or index.get('access') is not None or index.get('index', {}).get('kind') != 'literal'
-					or any(a.get('kind') == 'call' or a.get('kind') == 'unary' and a.get('operator') == '@' for a in ancestors)):
+					or any(a.get('kind') == 'call' and not safe_call_argument(a, index)
+						or a.get('kind') == 'unary' and a.get('operator') == '@' for a in ancestors)):
 					invalid.add(node['symbol'])
 			for key, value in node.items():
 				if key != 'bindings': visit(value, node, ancestors + (node,))

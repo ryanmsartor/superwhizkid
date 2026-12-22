@@ -32,7 +32,6 @@ class RomDataTests(unittest.TestCase):
 			'func u8 read_value(u8 index):\n return values[index]\nendfunc\nu8 result = read_value(1)\n',
 			'func u16 read_value():\n return @values\nendfunc\nu16 result = read_value()\n',
 			'func u16 read_value():\n return @values[0]\nendfunc\nu16 result = read_value()\n',
-			'func u8 identity(u8 value):\n return value\nendfunc\nfunc u8 read_value():\n return identity(values[0])\nendfunc\nu8 result = read_value()\n',
 			'func u8 first():\n return values[0]\nendfunc\nfunc u8 second():\n return values[1]\nendfunc\n'
 			'u8 result = first() + second()\n',
 		)
@@ -40,6 +39,13 @@ class RomDataTests(unittest.TestCase):
 			with self.subTest(code=code):
 				_, _, groups = self.analyze('const arr u8 values = [7, 42]\n' + code + 'asm(\n lda result\n)\n')
 				self.assertFalse(groups)
+
+	def test_scalar_call_argument_can_be_read_from_owning_bank(self):
+		_, _, groups = self.analyze('const arr u8 values = [7, 42]\n'
+			'func u8 identity(u8 value):\n return value\nendfunc\n'
+			'func u8 read_value():\n return identity(values[0])\nendfunc\n'
+			'u8 result = read_value()\nasm(\n lda result\n)\n')
+		self.assertEqual(len(groups), 1)
 
 
 if __name__ == '__main__':
