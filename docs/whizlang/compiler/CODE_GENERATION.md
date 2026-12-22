@@ -37,8 +37,9 @@ operands whose entire possible address range is safe. Stack accesses, banked-win
 memory operands, and inline control transfers outside the same assembly block are rejected, except
 calls to `$F003`, `$F006`, `$F009`, `$F00C`, `$F00F`, `$F024`, `$F02A`, `$F02D`, and `$F030`.
 Their measured mapper behavior is recorded in the [BIOS development log](../../bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md).
-The placement search selects the smallest supported
-image for the eligible whole functions and fixed data; a different split or moving data may fit
+Oversized straight-line functions can be split at points where their temporary stack use is balanced;
+other oversized functions remain fixed. The placement search selects the smallest supported
+image for the eligible functions and fixed data; a different split or moving data may fit
 in a smaller image. Unsupported programs produce a build error. Builds that fit in 32 KiB retain
 the flat layout.
 

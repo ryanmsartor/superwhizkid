@@ -12,14 +12,14 @@ try:
 	from .rom_calls import bank_call_stub, rewrite_bank_calls
 	from .rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from .rom_layout import banked_linker_assertions, banked_linker_config, select_banked_functions
-	from .rom_sections import segment_functions
+	from .rom_sections import segment_functions, split_straight_functions
 	from .optimizer import unknown_assembly
 except ImportError:
 	from codegen import Generator
 	from rom_calls import bank_call_stub, rewrite_bank_calls
 	from rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from rom_layout import banked_linker_assertions, banked_linker_config, select_banked_functions
-	from rom_sections import segment_functions
+	from rom_sections import segment_functions, split_straight_functions
 	from optimizer import unknown_assembly
 
 
@@ -125,6 +125,13 @@ def build_banked(tree, directory, cartridge_object, optimize_assembly_output, re
 	(root / 'bank-source.s').write_text(assembly, encoding='ascii')
 	subprocess.run(['ca65', '-l', str(root / 'bank-source.lst'), str(root / 'bank-source.s'),
 		'-o', str(root / 'bank-source.o')], check=True)
+	spans = function_spans((root / 'bank-source.lst').read_text())
+	split = split_straight_functions(assembly, {span.name for span in spans if span.size > 0x4000})
+	if split != assembly:
+		assembly = split
+		(root / 'bank-source.s').write_text(assembly, encoding='ascii')
+		subprocess.run(['ca65', '-l', str(root / 'bank-source.lst'), str(root / 'bank-source.s'),
+			'-o', str(root / 'bank-source.o')], check=True)
 	graph = direct_call_graph(assembly)
 	fixed = reachable_functions(graph, 'wl_irq') | reachable_functions(graph, 'wl_nmi')
 	candidates = []

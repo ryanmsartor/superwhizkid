@@ -5,6 +5,69 @@
 import re
 
 
+def split_straight_functions(assembly, oversized, max_instructions=3500):
+	"""Split oversized straight-line functions into callable continuations.
+
+	Functions with branches, internal labels, directives or early returns are
+	left untouched. 3500 ordinary 6502 instructions occupy at most 10500 bytes.
+	"""
+	if not isinstance(max_instructions, int) or max_instructions < 1:
+		raise ValueError('invalid continuation size')
+	lines = assembly.splitlines()
+	entry = re.compile(r'^wl_fn_s(\d+):$', re.I)
+	boundary = re.compile(r'^(?:wl_fn_s\d+:|wl_irq:|\.export\s+wl_irq)$', re.I)
+	return_label = re.compile(r'^wl_return_\w+:$', re.I)
+	inst = re.compile(r'^([a-z]{3})(?:\s+.*)?$', re.I)
+	blocked = {'jmp', 'bcc', 'bcs', 'beq', 'bne', 'bmi', 'bpl', 'bvc', 'bvs', 'brk', 'rti', 'tsx', 'txs'}
+	ids = [int(m.group(1)) for line in lines if (m := entry.fullmatch(line.strip()))]
+	next_id = max(ids, default=0) + 1
+	result = []
+	i = 0
+	while i < len(lines):
+		match = entry.fullmatch(lines[i].strip())
+		if not match or ('wl_fn_s' + match.group(1)).lower() not in oversized:
+			result.append(lines[i]); i += 1; continue
+		end = i + 1
+		while end < len(lines) and not boundary.fullmatch(lines[end].strip()): end += 1
+		body = lines[i + 1:end]
+		instructions = []
+		valid = True
+		depth = 0
+		for index, line in enumerate(body):
+			code = line.split(';', 1)[0].strip()
+			if not code or return_label.fullmatch(code): continue
+			parsed = inst.fullmatch(code)
+			if not parsed or parsed.group(1).lower() in blocked:
+				valid = False; break
+			op = parsed.group(1).lower()
+			if op in ('pha', 'php'): depth += 1
+			if op in ('pla', 'plp'): depth -= 1
+			if depth < 0: valid = False; break
+			instructions.append((index, op))
+		if depth or not instructions or instructions[-1][1] != 'rts' or any(op == 'rts' for _, op in instructions[:-1]): valid = False
+		if not valid:
+			result.extend(lines[i:end]); i = end; continue
+		result.append(lines[i])
+		count = 0
+		depth = 0
+		for line in body:
+			code = line.split(';', 1)[0].strip()
+			parsed = inst.fullmatch(code)
+			if parsed:
+				if count >= max_instructions and depth == 0:
+					name = f'wl_fn_s{next_id}'
+					next_id += 1
+					result.extend((f'\tjsr {name}', '\trts', name + ':'))
+					count = 0
+				count += 1
+				op = parsed.group(1).lower()
+				if op in ('pha', 'php'): depth += 1
+				if op in ('pla', 'plp'): depth -= 1
+			result.append(line)
+		i = end
+	return '\n'.join(result) + '\n'
+
+
 def segment_functions(assembly, functions):
 	"""Place selected generated functions into named ca65 segments.
 

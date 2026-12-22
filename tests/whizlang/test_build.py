@@ -76,13 +76,28 @@ int main(int argc, char **argv) {
  int injected=0;
  for (int i=0;i<1000000;i++) { if (!injected && g.bank != 0) { g.nmi=true; injected=1; } gamateCpuStep(&g);
   if (g.ram[ADDRESS]==0x40 && g.ram[ADDRESS+1]==0x1f && g.bank==0 && g.ram[TICKADDR]==1 && g.ram[0x3f0]==0xa5 && g.ram[0x3f1]==0x40 && g.ram[0x3f2]==0x3c) { gamateFree(&g); return 0; }
- } gamateFree(&g); return 1;
+ } fprintf(stderr,"counter=%02x%02x tick=%u markers=%02x,%02x,%02x bank=%u pc=%04x\\n",
+  g.ram[ADDRESS+1],g.ram[ADDRESS],g.ram[TICKADDR],g.ram[0x3f0],g.ram[0x3f1],g.ram[0x3f2],g.bank,g.cpu.pc);
+ gamateFree(&g); return 1;
 }'''.replace('ADDRESS', str(address)).replace('TICKADDR', str(tick_address)))
 			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
 				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),
 				str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
 			subprocess.run([str(root / 'runner'), str(root / 'program.gam')], check=True)
 			build(root / 'program.wl', root / 'program.gam', optimize_assembly_output=True)
+			self.assertEqual((root / 'program.gam').stat().st_size, 0x20000)
+			subprocess.run([str(root / 'runner'), str(root / 'program.gam')], check=True)
+			# The optimized functions here each exceed a physical bank and must
+			# be split into continuations before they can be placed.
+			split_source = 'const u16 MARK = $3F0\nconst u8 MAGIC = $A5\nu16 counter = 0\nu8 ticks = 0\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
+			for name in names[:4]:
+				split_source += f'func void {name}():\n' + ' counter += 2\n' * 500
+				if name == 'alpha': split_source += 'asm(\n jsr $F030\n sta $3F2\n)\n'
+				split_source += 'endfunc\n'
+			split_source += '\n'.join(f'{name}()\n{name}()' for name in names[:4])
+			split_source += '\nasm(\n ldx #2\nloop:\n dex\n bne loop\n lda counter[lo]\n sta $3F1\n lda #MAGIC\n sta MARK\n)\n'
+			(root / 'program.wl').write_text(split_source)
+			build(root / 'program.wl', root / 'program.gam')
 			self.assertEqual((root / 'program.gam').stat().st_size, 0x20000)
 			subprocess.run([str(root / 'runner'), str(root / 'program.gam')], check=True)
 

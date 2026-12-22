@@ -9,11 +9,26 @@ from pathlib import Path
 
 from src.whizlang.codegen import generate
 from src.whizlang.parser import parse
-from src.whizlang.rom_sections import segment_functions
+from src.whizlang.rom_sections import segment_functions, split_straight_functions
 from src.whizlang.typecheck import analyze_tree
 
 
 class RomSectionsTests(unittest.TestCase):
+	def test_split_only_straight_line_functions(self):
+		assembly = ('.segment "CODE"\nwl_fn_s1:\n lda #1\n tax\n inx\n tay\n'
+			'wl_return_1:\n rts\nwl_fn_s2:\n bne wl_return_2\nwl_return_2:\n rts\nwl_irq:\n rts\n')
+		result = split_straight_functions(assembly, {'wl_fn_s1', 'wl_fn_s2'}, max_instructions=2)
+		self.assertIn('tax\n\tjsr wl_fn_s3\n\trts\nwl_fn_s3:\n inx', result)
+		self.assertIn('wl_fn_s2:\n bne wl_return_2', result)
+		self.assertIn('jsr wl_fn_s4', result)
+
+	def test_split_waits_for_stack_temporaries_to_be_popped(self):
+		assembly = 'wl_fn_s1:\n lda #1\n pha\n lda #2\n pla\n tax\nwl_return_1:\n rts\nwl_irq:\n rts\n'
+		result = split_straight_functions(assembly, {'wl_fn_s1'}, max_instructions=2)
+		self.assertIn('lda #2\n pla\n\tjsr wl_fn_s2\n\trts\nwl_fn_s2:\n tax', result)
+		unbalanced = assembly.replace(' pla\n', '')
+		self.assertEqual(split_straight_functions(unbalanced, {'wl_fn_s1'}, 2), unbalanced)
+
 	def test_function_segmentation_and_rejections(self):
 		assembly = '.segment "CODE"\nwl_fn_s1:\n nop\n rts\nwl_fn_s2:\n rts\nwl_irq:\n rts\n'
 		result = segment_functions(assembly, ['wl_fn_s1'])
