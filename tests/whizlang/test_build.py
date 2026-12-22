@@ -26,10 +26,11 @@ class CartridgeImageTests(unittest.TestCase):
 		from src.whizlang.typecheck import analyze_tree
 		names = ('alpha', 'bravo', 'charlie', 'delta')
 		source = ('const str message = "Hi"\nu16 counter = 0\nfunc void show(u16 ptr):\n asm(\n'
-			' lda ptr[lo]\n sta $000\n lda ptr[hi]\n sta $001\n ldx #0\n ldy #0\n jsr $F012\n )\nendfunc\n')
+			' lda ptr[lo]\n sta $000\n lda ptr[hi]\n sta $001\n ldx #0\n ldy #0\n jsr $F012\n )\nendfunc\n'
+			'func void display(str text):\n u8 length = text[len]\n if length == 0:\n  return\n fi\n show(@text)\nendfunc\n')
 		for name in names:
 			source += f'func void {name}():\n'
-			if name == 'alpha': source += ' show(@message)\n'
+			if name == 'alpha': source += ' display("Hi")\n display(message)\n'
 			source += ' counter += 2\n' * 220 + 'endfunc\n'
 		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n lda #$A5\n sta $3F0\n)\n'
 		tree, _ = analyze_tree(parse(source))
@@ -52,7 +53,7 @@ int main(int argc, char **argv) {
   if (g.cpu.pc==0xf012) { unsigned ptr=g.ram[0] | (g.ram[1]<<8);
    if (!g.bank || gamatePeek(&g,ptr)!=2 || gamatePeek(&g,ptr+1)!=0x21 || gamatePeek(&g,ptr+2)!=0x69) return 4; calls++; }
   gamateCpuStep(&g);
-  if (g.ram[0x3f0]==0xa5 && g.ram[ADDRESS]==0xc0 && g.ram[ADDRESS+1]==0x0d && g.bank==0 && calls==2) { gamateFree(&g); return 0; }
+  if (g.ram[0x3f0]==0xa5 && g.ram[ADDRESS]==0xc0 && g.ram[ADDRESS+1]==0x0d && g.bank==0 && calls==4) { gamateFree(&g); return 0; }
  } gamateFree(&g); return 1;
 }'''.replace('ADDRESS', str(address)))
 			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),

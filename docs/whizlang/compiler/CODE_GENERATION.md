@@ -45,7 +45,8 @@ memory operands, and inline control transfers outside the same assembly block ar
 calls to `$F000`, `$F003`, `$F006`, `$F009`, `$F00C`, `$F00F`, `$F024`, `$F02A`, `$F02D`, `$F030`, and `$F033`.
 Their measured mapper behavior is recorded in the [BIOS development log](../../bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md).
 Simple `$F012` wrappers can also be used when every caller passes the address of a nonempty
-constant string; the string remains in fixed ROM. Other pointer-based BIOS calls remain guarded.
+constant string; the string remains in fixed ROM. A limited forwarding function can also pass a
+nonempty literal or constant string through a `str` parameter. Other pointer-based BIOS calls remain guarded.
 Oversized functions can be split at points where control-flow analysis proves that branches remain
 within their sections and temporary stack use is balanced. Functions without such points remain fixed.
 The placement search selects the smallest supported
