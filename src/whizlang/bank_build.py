@@ -13,18 +13,21 @@ try:
 	from .rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from .rom_layout import banked_linker_assertions, banked_linker_config, select_banked_functions
 	from .rom_sections import segment_functions
+	from .optimizer import unknown_assembly
 except ImportError:
 	from codegen import Generator
 	from rom_calls import bank_call_stub, rewrite_bank_calls
 	from rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from rom_layout import banked_linker_assertions, banked_linker_config, select_banked_functions
 	from rom_sections import segment_functions
+	from optimizer import unknown_assembly
 
 
 def _unsafe_asm(node, shadow=None, generator=None):
 	"""Allow assembly whose direct memory accesses cannot affect bank state."""
 	if isinstance(node, dict):
 		if node.get('kind') == 'asm':
+			if unknown_assembly(node['body']): return True
 			register_ops = {'nop', 'clc', 'sec', 'cld', 'sed', 'clv', 'cli', 'sei',
 				'inx', 'iny', 'dex', 'dey', 'tax', 'tay', 'txa', 'tya'}
 			immediate_ops = {'lda', 'ldx', 'ldy', 'adc', 'sbc', 'and', 'ora', 'eor', 'cmp', 'cpx', 'cpy'}
@@ -41,8 +44,13 @@ def _unsafe_asm(node, shadow=None, generator=None):
 				return int(value[1:], 16) if re.fullmatch(r'\$[0-9a-f]+', value, re.I) else None
 			for line in node['body'].splitlines():
 				code = line.split(';', 1)[0].strip().lower()
+				while match := re.match(r'^(?:[.@a-z_][\w.@]*\s*:|:)\s*', code):
+					if re.match(r'^(?:jmp|bcc|bcs|beq|bne|bmi|bpl|bvc|bvs)\s+:[+-]', code): break
+					if re.fullmatch(r'(?:wl_entry|wl_irq|wl_nmi|wl_fn_s\d+)\s*:\s*', match.group(0)): return True
+					code = code[match.end():]
 				if not code: continue
 				parts = code.split(None, 1)
+				if parts[0] in {'jmp', 'bcc', 'bcs', 'beq', 'bne', 'bmi', 'bpl', 'bvc', 'bvs'}: continue
 				if len(parts) == 1 and parts[0] in register_ops: continue
 				if (len(parts) == 2 and parts[0] in immediate_ops and
 					re.fullmatch(r'#(?:\$[0-9a-f]+|%[01]+|[0-9]+)', parts[1])): continue

@@ -32,9 +32,9 @@ class CartridgeImageTests(unittest.TestCase):
 			with self.subTest(body=body): self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': body}))
 		for body in ('sta $C000', 'lda value', 'lda #<label', 'tsx', 'pha', 'jsr $F012', 'jmp target'):
 			with self.subTest(body=body): self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': body}))
-		for body in ('lda $4000', 'sta $00B', 'lda $6000', 'asl a', 'sta $4000,x'):
+		for body in ('lda $4000', 'sta $00B', 'lda $6000', 'asl a', 'sta $4000,x', 'loop:\n dex\n bne loop', 'bne :+\n:\n nop'):
 			with self.subTest(body=body): self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': body}, 0x40))
-		for body in ('sta $C000', 'lda $A000', 'sta $0040', 'lda $0440', 'lda $0500', 'lda $9FFF,x', 'lda $FF80,x', 'lda ($20),y'):
+		for body in ('sta $C000', 'lda $A000', 'sta $0040', 'lda $0440', 'lda $0500', 'lda $9FFF,x', 'lda $FF80,x', 'lda ($20),y', 'jmp outside', 'wl_fn_s99:\n nop'):
 			with self.subTest(body=body): self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': body}, 0x40))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
@@ -45,7 +45,7 @@ class CartridgeImageTests(unittest.TestCase):
 		names = ('alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel')
 		source = 'const u16 MARK = $3F0\nconst u8 MAGIC = $A5\nu16 counter = 0\nu8 ticks = 0\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
 		for name in names: source += f'func void {name}():\n' + ' counter += 2\n' * 250 + 'endfunc\n'
-		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n lda counter[lo]\n sta $3F1\n lda #MAGIC\n sta MARK\n)\n'
+		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n ldx #2\nloop:\n dex\n bne loop\n lda counter[lo]\n sta $3F1\n lda #MAGIC\n sta MARK\n)\n'
 		tree, _ = analyze_tree(parse(source))
 		generator = Generator(tree)
 		symbol = next(n['symbol'] for n in generator.tree['body'] if n.get('name') == 'counter')

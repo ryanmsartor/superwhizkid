@@ -32,7 +32,7 @@ ROM banks and route calls through fixed-bank stubs. This initial path keeps inte
 functions and data in the fixed bank. It accepts register, literal-immediate, and certain direct
 numeric-memory, scalar-constant, and allocated-variable inline assembly operations, including indexed
 operands whose entire possible address range is safe. Stack accesses, banked-window accesses, indirect
-memory operands, and inline control transfers are rejected. The placement search selects the smallest supported
+memory operands, and inline control transfers outside the same assembly block are rejected. The placement search selects the smallest supported
 image for the eligible whole functions and fixed data; a different split or moving data may fit
 in a smaller image. Unsupported programs produce a build error. Builds that fit in 32 KiB retain
 the flat layout.
