@@ -2131,6 +2131,25 @@ class Generator:
 				return
 			if op not in ('+', '-'):
 				self.fail(value, f'16-bit operator {op} is not supported yet')
+			if self.optimize_assembly_output and type_name in ('u16', 's16', 'p16'):
+				right = value['right']
+				constant = None
+				if type_name == 'p16' and right.get('kind') in ('literal', 'unary'):
+					constant = self.fixed_literal(right, type_name)
+				elif right.get('kind') in ('literal', 'unary'):
+					sign = 1
+					if right.get('kind') == 'unary' and right.get('operator') in ('+', '-'):
+						sign = -1 if right['operator'] == '-' else 1
+						right = right['operand']
+					if right.get('kind') == 'literal' and right.get('type') in ('integer', 'hex_integer', 'binary_integer'):
+						constant = right.get('value') * sign & 0xffff
+				if constant is not None:
+					self.load_word(value['left'], target_type)
+					operation = 'adc' if op == '+' else 'sbc'
+					self.emit('\tclc' if operation == 'adc' else '\tsec',
+						f'\t{operation} #${constant & 255:02X}', '\tpha', '\ttxa',
+						f'\t{operation} #${constant >> 8:02X}', '\ttax', '\tpla')
+					return
 			self.load_word(value['left'], target_type)
 			self.emit('\tpha', '\ttxa', '\tpha')
 			self.load_word(value['right'], target_type)
