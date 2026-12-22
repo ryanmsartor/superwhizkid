@@ -759,6 +759,49 @@ static void advanceSilentAy(struct Gamate* g, unsigned clocks) {
 	}
 }
 
+static uint8_t audibleAyChannels(const struct Gamate* g) {
+	return (uint8_t) (((g->ayRegisters[8] & 0x1F) != 0) |
+		((g->ayRegisters[9] & 0x1F) != 0) << 1 |
+		((g->ayRegisters[10] & 0x1F) != 0) << 2);
+}
+
+static void advanceAyTone(struct Gamate* g, unsigned channel, unsigned clocks) {
+	uint64_t total = (uint64_t) g->ay.toneCounter[channel] + clocks;
+	uint64_t toggles = total / g->ayTonePeriod[channel];
+	g->ay.toneCounter[channel] = (uint32_t) (total % g->ayTonePeriod[channel]);
+	if (toggles & 1) g->ay.toneLevel[channel] = !g->ay.toneLevel[channel];
+}
+
+static void advanceAyNoise(struct Gamate* g, unsigned clocks) {
+	uint64_t events = ((uint64_t) g->ay.noiseCounter + clocks) / g->ayNoisePeriod;
+	g->ay.noiseCounter =
+		(uint32_t) (((uint64_t) g->ay.noiseCounter + clocks) % g->ayNoisePeriod);
+	while (events--) {
+		uint32_t feedback = (g->ay.noiseLfsr ^ (g->ay.noiseLfsr >> 3)) & 1;
+		g->ay.noiseLfsr = g->ay.noiseLfsr >> 1 | feedback << 16;
+		g->ay.noiseLevel = g->ay.noiseLfsr & 1;
+	}
+}
+
+static void advanceAyEnvelope(struct Gamate* g, unsigned clocks) {
+	uint64_t events =
+		((uint64_t) g->ay.envelopeCounter + clocks) / g->ayEnvelopePeriod;
+	g->ay.envelopeCounter =
+		(uint32_t) (((uint64_t) g->ay.envelopeCounter + clocks) % g->ayEnvelopePeriod);
+	while (events--) {
+		if (!g->ay.envelopeHolding && --g->ay.envelopeStep < 0) {
+			if (g->ay.envelopeHold) {
+				if (g->ay.envelopeAlternate) g->ay.envelopeAttack ^= 15;
+				g->ay.envelopeHolding = true;
+				g->ay.envelopeStep = 0;
+			} else {
+				if (g->ay.envelopeAlternate) g->ay.envelopeAttack ^= 15;
+				g->ay.envelopeStep = 15;
+			}
+		}
+	}
+}
+
 void gamateSetAudio(struct Gamate* g, int16_t* output, size_t frameCapacity, unsigned sampleRate) {
 	g->audioOut = output;
 	g->audioCapacity = frameCapacity;
@@ -987,13 +1030,163 @@ static void gamateRunSilentClocks(struct Gamate* g, unsigned clocks) {
 	}
 }
 
-void gamateRunClocks(struct Gamate* g, unsigned clocks) {
-	if (silentAudio(g)) {
-		gamateRunSilentClocks(g, clocks);
-		return;
-	}
+static void gamateRunPartialClocks(struct Gamate* g, unsigned clocks) {
 	// Most CPU instructions end before the next observable device edge. Advance those counters in
 	// one step; the event loop below retains the original ordering whenever any boundary is crossed.
+	uint8_t audibleChannels = audibleAyChannels(g);
+	bool batchTone[3], batchNoise = g->ayNoisePeriod != 0;
+	bool batchEnvelope = g->ayEnvelopePeriod != 0;
+	for (unsigned channel = 0; channel < 3; ++channel) {
+		batchTone[channel] = !(audibleChannels & (1u << channel)) &&
+			g->ayTonePeriod[channel] != 0;
+		if (!(audibleChannels & (1u << channel))) continue;
+		if (!(g->ayRegisters[7] & (8u << channel))) batchNoise = false;
+		if (g->ayRegisters[8 + channel] & 0x10) batchEnvelope = false;
+	}
+	uint64_t sampleAfter = g->samplePhase + (uint64_t) clocks * g->sampleRate;
+	if ((g->displayStopped || g->lcdClock >= 162 || g->lcdClock + clocks < 162) &&
+		(batchNoise || g->ay.noiseCounter + clocks < g->ayNoisePeriod) &&
+		(batchTone[2] ||
+			g->ay.toneCounter[2] + clocks < g->ayTonePeriod[2]) &&
+		(batchTone[1] ||
+			g->ay.toneCounter[1] + clocks < g->ayTonePeriod[1]) &&
+		(batchTone[0] ||
+			g->ay.toneCounter[0] + clocks < g->ayTonePeriod[0]) &&
+		(batchEnvelope || g->ay.envelopeCounter + clocks < g->ayEnvelopePeriod) &&
+		(!g->audioOut || sampleAfter < 4433000) &&
+		(g->irqClocks >= GAMATE_IRQ_PERIOD ||
+			g->irqClocks + clocks < GAMATE_IRQ_PERIOD) &&
+		(g->frameClocks >= GAMATE_CLOCKS_PER_FRAME ||
+			g->frameClocks + clocks < GAMATE_CLOCKS_PER_FRAME)) {
+		g->masterClocks += clocks;
+		for (int channel = 0; channel < 3; channel++)
+			if (batchTone[channel])
+				advanceAyTone(g, (unsigned) channel, clocks);
+			else
+				g->ay.toneCounter[channel] += clocks;
+		if (batchNoise) advanceAyNoise(g, clocks);
+		else g->ay.noiseCounter += clocks;
+		if (batchEnvelope) advanceAyEnvelope(g, clocks);
+		else g->ay.envelopeCounter += clocks;
+		if (g->audioOut) g->samplePhase = sampleAfter;
+		else {
+			g->audioCount += sampleAfter / 4433000;
+			g->samplePhase = sampleAfter % 4433000;
+		}
+		g->irqClocks += clocks;
+		if (!g->displayStopped) g->lcdClock += clocks;
+		g->frameClocks += clocks;
+		return;
+	}
+	while (clocks) {
+		unsigned step = clocks;
+		for (int channel = 0; channel < 3; channel++) {
+			if (!batchTone[channel])
+				step = earlierEvent(step, g->ay.toneCounter[channel], g->ayTonePeriod[channel]);
+		}
+		if (!batchNoise) step = earlierEvent(step, g->ay.noiseCounter, g->ayNoisePeriod);
+		if (!batchEnvelope)
+			step = earlierEvent(step, g->ay.envelopeCounter, g->ayEnvelopePeriod);
+		if (g->irqClocks < GAMATE_IRQ_PERIOD) {
+			step = earlierEvent(step, g->irqClocks, GAMATE_IRQ_PERIOD);
+		}
+		if (!g->displayStopped && g->lcdClock < 162) {
+			step = earlierEvent(step, g->lcdClock, 162);
+		}
+		if (g->frameClocks < GAMATE_CLOCKS_PER_FRAME) {
+			step = earlierEvent(step, g->frameClocks, GAMATE_CLOCKS_PER_FRAME);
+		}
+		// Avoid dividing unless the next device interval actually reaches a sample boundary.
+		if (g->audioOut && g->sampleRate && (g->samplePhase >= 4433000 ||
+				g->samplePhase + (uint64_t) step * g->sampleRate >= 4433000)) {
+			uint64_t remaining = g->samplePhase < 4433000 ? 4433000 - g->samplePhase : 0;
+			uint64_t untilSample = remaining ?
+				(remaining + g->sampleRate - 1) / g->sampleRate : 1;
+			if (untilSample < step) step = (unsigned) untilSample;
+		}
+
+		g->masterClocks += step;
+		for (int channel = 0; channel < 3; channel++) {
+			if (batchTone[channel]) {
+				advanceAyTone(g, (unsigned) channel, step);
+			} else {
+				g->ay.toneCounter[channel] += step;
+				if (g->ay.toneCounter[channel] >= g->ayTonePeriod[channel]) {
+					g->ay.toneCounter[channel] = 0;
+					g->ay.toneLevel[channel] = !g->ay.toneLevel[channel];
+				}
+			}
+		}
+		if (batchNoise) advanceAyNoise(g, step);
+		else {
+			g->ay.noiseCounter += step;
+			if (g->ay.noiseCounter >= g->ayNoisePeriod) {
+				g->ay.noiseCounter = 0;
+				uint32_t feedback = (g->ay.noiseLfsr ^ (g->ay.noiseLfsr >> 3)) & 1;
+				g->ay.noiseLfsr = g->ay.noiseLfsr >> 1 | feedback << 16;
+				g->ay.noiseLevel = g->ay.noiseLfsr & 1;
+			}
+		}
+		if (batchEnvelope) advanceAyEnvelope(g, step);
+		else {
+			g->ay.envelopeCounter += step;
+			if (g->ay.envelopeCounter >= g->ayEnvelopePeriod) {
+				g->ay.envelopeCounter = 0;
+				if (!g->ay.envelopeHolding && --g->ay.envelopeStep < 0) {
+					if (g->ay.envelopeHold) {
+						if (g->ay.envelopeAlternate) g->ay.envelopeAttack ^= 15;
+						g->ay.envelopeHolding = true;
+						g->ay.envelopeStep = 0;
+					} else {
+						if (g->ay.envelopeAlternate) g->ay.envelopeAttack ^= 15;
+						g->ay.envelopeStep = 15;
+					}
+				}
+			}
+		}
+		g->samplePhase += (uint64_t) step * g->sampleRate;
+		if (g->samplePhase >= 4433000) {
+			if (g->audioOut) {
+				g->samplePhase -= 4433000;
+				audioSample(g);
+			} else {
+				g->audioCount += g->samplePhase / 4433000;
+				g->samplePhase %= 4433000;
+			}
+		}
+		g->irqClocks += step;
+		if (g->irqClocks == GAMATE_IRQ_PERIOD) g->irq = true;
+		if (!g->displayStopped) {
+			g->lcdClock += step;
+			if (g->lcdClock == 162) {
+				g->lcdClock = 0;
+				lcdRefreshRow(g);
+				if (++g->lcdRowEvent == GAMATE_HEIGHT * 3) g->lcdRowEvent = 0;
+			}
+		}
+		g->frameClocks += step;
+		if (g->frameClocks == GAMATE_CLOCKS_PER_FRAME) {
+			g->frameClocks = 0;
+			g->frameDone = true;
+		}
+		clocks -= step;
+	}
+}
+
+void gamateRunClocks(struct Gamate* g, unsigned clocks) {
+	uint8_t volumes = (uint8_t) ((g->ayRegisters[8] & 0x1F) != 0) |
+		(uint8_t) ((g->ayRegisters[9] & 0x1F) != 0) << 1 |
+		(uint8_t) ((g->ayRegisters[10] & 0x1F) != 0) << 2;
+	if (volumes == 0) {
+		if (silentAudio(g)) gamateRunSilentClocks(g, clocks);
+		else gamateRunPartialClocks(g, clocks);
+		return;
+	}
+	if (volumes != 7) {
+		gamateRunPartialClocks(g, clocks);
+		return;
+	}
+
 	uint64_t sampleAfter = g->samplePhase + (uint64_t) clocks * g->sampleRate;
 	if ((g->displayStopped || g->lcdClock >= 162 || g->lcdClock + clocks < 162) &&
 		g->ay.noiseCounter + clocks < g->ayNoisePeriod &&
@@ -1022,23 +1215,18 @@ void gamateRunClocks(struct Gamate* g, unsigned clocks) {
 	}
 	while (clocks) {
 		unsigned step = clocks;
-		for (int channel = 0; channel < 3; channel++) {
+		for (int channel = 0; channel < 3; channel++)
 			step = earlierEvent(step, g->ay.toneCounter[channel], g->ayTonePeriod[channel]);
-		}
 		step = earlierEvent(step, g->ay.noiseCounter, g->ayNoisePeriod);
 		step = earlierEvent(step, g->ay.envelopeCounter, g->ayEnvelopePeriod);
-		if (g->irqClocks < GAMATE_IRQ_PERIOD) {
+		if (g->irqClocks < GAMATE_IRQ_PERIOD)
 			step = earlierEvent(step, g->irqClocks, GAMATE_IRQ_PERIOD);
-		}
-		if (!g->displayStopped && g->lcdClock < 162) {
+		if (!g->displayStopped && g->lcdClock < 162)
 			step = earlierEvent(step, g->lcdClock, 162);
-		}
-		if (g->frameClocks < GAMATE_CLOCKS_PER_FRAME) {
+		if (g->frameClocks < GAMATE_CLOCKS_PER_FRAME)
 			step = earlierEvent(step, g->frameClocks, GAMATE_CLOCKS_PER_FRAME);
-		}
-		// Avoid dividing unless the next device interval actually reaches a sample boundary.
 		if (g->audioOut && g->sampleRate && (g->samplePhase >= 4433000 ||
-				g->samplePhase + (uint64_t) step * g->sampleRate >= 4433000)) {
+			g->samplePhase + (uint64_t) step * g->sampleRate >= 4433000)) {
 			uint64_t remaining = g->samplePhase < 4433000 ? 4433000 - g->samplePhase : 0;
 			uint64_t untilSample = remaining ?
 				(remaining + g->sampleRate - 1) / g->sampleRate : 1;
