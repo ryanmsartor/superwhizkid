@@ -1,0 +1,32 @@
+# Copyright (c) 2026 Ry
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Physical layouts for flat and common-mapper Gamate cartridges."""
+
+BANK_SIZE = 0x4000
+FLAT_ROM_SIZE = 0x8000
+AUTHENTIC_ROM_SIZES = (0x8000, 0x10000, 0x20000, 0x40000, 0x80000)
+
+
+def size_for_banks(bank_count):
+	"""Choose the smallest banked cartridge containing the requested physical banks.
+
+	Bank zero is fixed in the lower window and is also selectable in the upper
+	window. Callers must count it once, even though it has two CPU mappings.
+	"""
+	if not isinstance(bank_count, int) or isinstance(bank_count, bool) or bank_count < 1:
+		raise ValueError('bank count must be a positive integer')
+	for size in AUTHENTIC_ROM_SIZES[1:]:
+		if bank_count * BANK_SIZE <= size:
+			return size
+	raise ValueError('program exceeds the largest supported banked cartridge')
+
+
+def bank_offset(bank, address, rom_size):
+	"""Translate an upper-window CPU address to a physical banked ROM offset."""
+	if rom_size not in AUTHENTIC_ROM_SIZES[1:]:
+		raise ValueError('unsupported banked cartridge size')
+	if not isinstance(bank, int) or isinstance(bank, bool) or not 0 <= bank < rom_size // BANK_SIZE:
+		raise ValueError('bank is outside the cartridge')
+	if not isinstance(address, int) or isinstance(address, bool) or not 0xA000 <= address <= 0xDFFF:
+		raise ValueError('address is outside the upper cartridge window')
+	return bank * BANK_SIZE + address - 0xA000

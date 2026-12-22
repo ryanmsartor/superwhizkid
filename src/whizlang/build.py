@@ -15,15 +15,17 @@ try:
 	from .parser import parse_file
 	from .typecheck import analyze_tree
 	from .font import positioned_glyphs
+	from .rom_layout import FLAT_ROM_SIZE
 except ImportError:
 	from codegen import generate
 	from parser import parse_file
 	from typecheck import analyze_tree
 	from font import positioned_glyphs
+	from rom_layout import FLAT_ROM_SIZE
 
 RUNTIME = Path(__file__).resolve().parent / 'runtime'
 DEFAULT_FONT = Path(__file__).resolve().parent / 'lib' / 'default_font.wl'
-ROM_SIZE = 0x8000
+ROM_SIZE = FLAT_ROM_SIZE
 SIGNATURE = b'COPYRIGHT BIT CORPORATION'
 
 
