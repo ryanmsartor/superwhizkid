@@ -33,6 +33,9 @@ def _unsafe_asm(node, shadow=None, generator=None):
 			immediate_ops = {'lda', 'ldx', 'ldy', 'adc', 'sbc', 'and', 'ora', 'eor', 'cmp', 'cpx', 'cpy'}
 			memory_ops = immediate_ops | {'sta', 'stx', 'sty', 'bit', 'inc', 'dec', 'asl', 'lsr', 'rol', 'ror'}
 			writes = {'sta', 'stx', 'sty', 'inc', 'dec', 'asl', 'lsr', 'rol', 'ror'}
+			# These services have measured contracts that do not change mapper
+			# state or consume caller-supplied ROM pointers.
+			safe_bios = {'$f003', '$f006', '$f009', '$f00c', '$f00f', '$f024', '$f02a', '$f02d', '$f030'}
 			bindings = {k.lower(): v for k, v in node.get('bindings', {}).items()}
 			def constant(operand):
 				if generator is None: return None
@@ -51,6 +54,7 @@ def _unsafe_asm(node, shadow=None, generator=None):
 				if not code: continue
 				parts = code.split(None, 1)
 				if parts[0] in {'jmp', 'bcc', 'bcs', 'beq', 'bne', 'bmi', 'bpl', 'bvc', 'bvs'}: continue
+				if len(parts) == 2 and parts[0] == 'jsr' and parts[1] in safe_bios: continue
 				if len(parts) == 1 and parts[0] in register_ops: continue
 				if (len(parts) == 2 and parts[0] in immediate_ops and
 					re.fullmatch(r'#(?:\$[0-9a-f]+|%[01]+|[0-9]+)', parts[1])): continue
