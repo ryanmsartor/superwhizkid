@@ -80,6 +80,9 @@ int main(int argc, char **argv) {
 				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),
 				str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
 			subprocess.run([str(root / 'runner'), str(root / 'program.gam')], check=True)
+			build(root / 'program.wl', root / 'program.gam', optimize_assembly_output=True)
+			self.assertEqual((root / 'program.gam').stat().st_size, 0x20000)
+			subprocess.run([str(root / 'runner'), str(root / 'program.gam')], check=True)
 
 	@unittest.skipUnless(shutil.which('ca65') and shutil.which('ld65'), 'cc65 required')
 	def test_automatic_banking_uses_64k_for_medium_program(self):
