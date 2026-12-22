@@ -34,6 +34,18 @@ class RomBiosTests(unittest.TestCase):
 		self.assertTrue(_unsafe_asm(block, 0x40, generator))
 		self.assertFalse(_unsafe_asm(block, 0x40, generator, fixed_string_f012_blocks(generator)))
 
+	def test_forwarded_literal_and_constant_strings_are_proven(self):
+		wrapper = ('func void show(u16 ptr):\n asm(\n lda ptr[lo]\n sta $000\n'
+			' lda ptr[hi]\n sta $001\n jsr $F012\n )\nendfunc\n')
+		forwarder = ('func void display(str text):\n u8 length = text[len]\n'
+			' if length == 0:\n  return\n fi\n show(@text)\nendfunc\n')
+		self.assertEqual(len(self.proof(wrapper + forwarder + 'display("Hi")\n')), 1)
+		self.assertEqual(len(self.proof('const str message = "Hi"\n' + wrapper + forwarder + 'display(message)\n')), 1)
+		for call in ('display("")', 'str message = "Hi"\ndisplay(message)'):
+			with self.subTest(call=call): self.assertFalse(self.proof(wrapper + forwarder + call + '\n'))
+		mutating = forwarder.replace('show(@text)', 'u8 accumulator = 0\n accumulator = 1\n show(@text)')
+		self.assertFalse(self.proof(wrapper + mutating + 'display("Hi")\n'))
+
 
 if __name__ == '__main__':
 	unittest.main()

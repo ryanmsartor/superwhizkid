@@ -24,6 +24,46 @@ def fixed_string_f012_blocks(generator):
 		elif isinstance(node, list):
 			for value in node: collect(value)
 	collect(generator.tree)
+	parameter_owner = {parameter['symbol']: function for function in functions.values()
+		for parameter in function.get('parameters', ())}
+	def nonempty_string_argument(argument):
+		if argument.get('kind') == 'literal' and argument.get('type') == 'string':
+			return 0 < len(argument.get('value', '')) <= 255
+		if argument.get('kind') != 'name': return False
+		decl = generator.symbols.get(argument.get('symbol'), {})
+		literal = decl.get('value') or {}
+		return (decl.get('constant') and decl.get('type', '').lower() == 'str'
+			and literal.get('kind') == 'literal' and literal.get('type') == 'string'
+			and 0 < len(literal.get('value', '')) <= 255)
+	def safe_forwarded_string(parameter_symbol, wrapper_symbol):
+		function = parameter_owner.get(parameter_symbol)
+		if not function: return False
+		parameters = function.get('parameters', ())
+		indexes = [i for i, parameter in enumerate(parameters)
+			if parameter.get('symbol') == parameter_symbol and parameter.get('type', '').lower() == 'str']
+		if len(indexes) != 1 or not calls.get(function['symbol']): return False
+		valid = True
+		def inspect(node, parent=None, ancestors=()):
+			nonlocal valid
+			if isinstance(node, dict):
+				kind = node.get('kind')
+				if kind in ('asm', 'assignment', 'update'): valid = False
+				if kind == 'call' and node.get('callee', {}).get('symbol') != wrapper_symbol: valid = False
+				if kind == 'name' and node.get('symbol') == parameter_symbol:
+					length = (isinstance(parent, dict) and parent.get('kind') == 'index'
+						and parent.get('base') is node and parent.get('access') == 'length')
+					address = (isinstance(parent, dict) and parent.get('kind') == 'unary' and parent.get('operator') == '@'
+						and any(a.get('kind') == 'call' and a.get('callee', {}).get('symbol') == wrapper_symbol
+							and any(argument is parent for argument in a.get('arguments', ())) for a in ancestors))
+					if not length and not address: valid = False
+				for key, value in node.items():
+					if key != 'bindings': inspect(value, node, ancestors + (node,))
+			elif isinstance(node, list):
+				for value in node: inspect(value, parent, ancestors)
+		inspect(function.get('body', ()))
+		index = indexes[0]
+		return valid and all(index < len(call.get('arguments', ())) and nonempty_string_argument(call['arguments'][index])
+			for call in calls[function['symbol']])
 	approved = set()
 	for symbol, function in functions.items():
 		body = function.get('body', ())
@@ -55,6 +95,6 @@ def fixed_string_f012_blocks(generator):
 			literal = decl.get('value') or {}
 			return (decl.get('constant') and decl.get('type', '').lower() == 'str'
 				and literal.get('kind') == 'literal' and literal.get('type') == 'string'
-				and 0 < len(literal.get('value', '')) <= 255)
+				and 0 < len(literal.get('value', '')) <= 255) or safe_forwarded_string(value.get('symbol'), symbol)
 		if all(safe_argument(call) for call in calls[symbol]): approved.add(id(block))
 	return frozenset(approved)
