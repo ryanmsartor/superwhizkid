@@ -64,7 +64,7 @@ def stack_peaks(assembly, bios_call_bytes=32):
 			if depth < 0: raise ValueError(f'unbalanced stack in {name}')
 			maximum = max(maximum, depth)
 			if op == 'jsr':
-				if re.fullmatch(r'\$f0(?:03|06|09|0c|0f|24|2a|2d|30)', operand): child = bios_call_bytes
+				if re.fullmatch(r'\$f0(?:03|06|09|0c|0f|24|2a|2d|30|33)', operand): child = bios_call_bytes
 				else: child = peak(operand)
 				maximum = max(maximum, depth + 2 + child)
 			if op == 'rts':
