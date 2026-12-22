@@ -912,11 +912,23 @@ class Generator:
 			self.comparison(node)
 		elif op in ('&&', '||'):
 			self.logical(node)
+		elif op in ('&', '|') and node.get('inferred_type') in (
+				'u8', 's8', 'c8', 'b8', 'f8'):
+			self.byte_bitwise(node)
 		elif op in ('+', '-', '*', '/', '%', '&', '|', '<<', '>>'):
 			type_name = node.get('inferred_type')
 			self.expression_arithmetic(node, type_name if type_name in ('s8', 'p8') else 'u8')
 		else:
 			self.fail(node, f'operator {op} is not supported yet')
+
+	def byte_bitwise(self, node):
+		"""Evaluate a bytewise AND/OR without using the general arithmetic workspace."""
+		right = self.arithmetic + 4
+		self.arithmetic_load(node['left'], 0, node.get('inferred_type'))
+		self.emit('\tpha')
+		self.arithmetic_load(node['right'], 0, node.get('inferred_type'))
+		self.emit(f'\tsta ${right:04X}', '\tpla',
+			f"\t{'and' if node['operator'] == '&' else 'ora'} ${right:04X}")
 
 	def requires_word(self, node):
 		if node.get('inferred_type') in ('u16', 's16', 'p16'): return True
@@ -2087,6 +2099,10 @@ class Generator:
 	def arithmetic_load(self, value, byte, target_type):
 		if value.get('raw_unit'):
 			self.emit(f'\tlda #${1 if byte == 0 else 0:02X}')
+			return
+		if (byte == 0 and value['kind'] == 'binary' and value['operator'] in ('&', '|') and
+				value.get('inferred_type') in ('u8', 's8', 'c8', 'b8', 'f8')):
+			self.byte_bitwise(value)
 			return
 		if value['kind'] == 'binary' and value['operator'] in ('+', '-', '*', '/', '%', '&', '|', '<<', '>>') and target_type in ('u8', 's8', 'p8', 'c8', 'b8', 'f8'):
 			type_name = value.get('inferred_type')

@@ -11,18 +11,8 @@
 
 func glyph get_collision_mask(tile myTile):
     t glyph mask
-    t u8 plane_zero
-    t u8 plane_one
-    t u8 mask_byte
     for i in 0..7:
-        plane_zero = myTile[i]
-        plane_one = myTile[i+8]
-        asm(
-            lda plane_one
-            ora plane_zero
-            sta mask_byte
-        )
-        mask[i] = mask_byte
+        mask[i] = myTile[i] | myTile[i + 8]
     endfor
     return mask
 endfunc

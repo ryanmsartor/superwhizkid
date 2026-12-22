@@ -108,6 +108,14 @@ asm(
 		self.assertEqual(tree['body'][0]['value']['right']['operator'], '&')
 		self.assertEqual(tree['body'][0]['value']['right']['left']['operator'], '<<')
 
+	def test_byte_bitwise_avoids_general_arithmetic_staging(self):
+		tree, _ = analyze_tree(parse(
+			'u8 left = 1\nu8 right = 2\nu8 result = left | right\n'
+			'asm(\n lda result\n)\n'))
+		assembly = generate(tree, optimize_assembly_output=False)
+		self.assertIn('\tora $', assembly)
+		self.assertNotIn('\tsta $0024', assembly)
+
 	def test_zero_extended_byte_multiplier_preserves_state(self):
 		cases = ((0, 255, False), (1, 128, False), (255, 255, False),
 			(0x8001, 128, False), (0xffff, 255, False), (0x1234, 0, False), (0x1234, 255, True))
