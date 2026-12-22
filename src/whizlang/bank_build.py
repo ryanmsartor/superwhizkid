@@ -10,7 +10,7 @@ import subprocess
 try:
 	from .codegen import Generator
 	from .rom_calls import bank_call_stub, rewrite_bank_calls
-	from .rom_bios import fixed_string_f012_blocks
+	from .rom_bios import fixed_graphic_f015_blocks, fixed_string_f012_blocks
 	from .rom_data import constant_array_owners, fit_constant_arrays, group_constant_arrays, segment_local_data
 	from .rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from .rom_layout import BankOption, banked_linker_assertions, banked_linker_config, select_banked_options
@@ -20,7 +20,7 @@ try:
 except ImportError:
 	from codegen import Generator
 	from rom_calls import bank_call_stub, rewrite_bank_calls
-	from rom_bios import fixed_string_f012_blocks
+	from rom_bios import fixed_graphic_f015_blocks, fixed_string_f012_blocks
 	from rom_data import constant_array_owners, fit_constant_arrays, group_constant_arrays, segment_local_data
 	from rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from rom_layout import BankOption, banked_linker_assertions, banked_linker_config, select_banked_options
@@ -29,7 +29,7 @@ except ImportError:
 	from optimizer import unknown_assembly
 
 
-def _unsafe_asm(node, shadow=None, generator=None, fixed_string_blocks=()):
+def _unsafe_asm(node, shadow=None, generator=None, proven_pointer_blocks=()):
 	"""Allow assembly whose direct memory accesses cannot affect bank state."""
 	if isinstance(node, dict):
 		if node.get('kind') == 'asm':
@@ -88,7 +88,7 @@ def _unsafe_asm(node, shadow=None, generator=None, fixed_string_blocks=()):
 				parts = code.split(None, 1)
 				if parts[0] in {'jmp', 'bcc', 'bcs', 'beq', 'bne', 'bmi', 'bpl', 'bvc', 'bvs'}: continue
 				if len(parts) == 2 and parts[0] == 'jsr' and (parts[1] in safe_bios or
-					parts[1] == '$f012' and id(node) in fixed_string_blocks):
+					parts[1] in ('$f012', '$f015') and id(node) in proven_pointer_blocks):
 					update('jsr'); continue
 				if len(parts) == 1 and parts[0] in register_ops:
 					update(parts[0]); continue
@@ -145,8 +145,8 @@ def _unsafe_asm(node, shadow=None, generator=None, fixed_string_blocks=()):
 						continue
 				return True
 			return False
-		return any(_unsafe_asm(value, shadow, generator, fixed_string_blocks) for value in node.values())
-	if isinstance(node, list): return any(_unsafe_asm(value, shadow, generator, fixed_string_blocks) for value in node)
+		return any(_unsafe_asm(value, shadow, generator, proven_pointer_blocks) for value in node.values())
+	if isinstance(node, list): return any(_unsafe_asm(value, shadow, generator, proven_pointer_blocks) for value in node)
 	return False
 
 
@@ -157,16 +157,16 @@ def _segment_sizes(path):
 		r'Name:\s+"([^"]+)"\s+Flags:[^\n]*\n\s+Size:\s+(\d+)', dump)}
 
 
-def _first_unsafe_asm(node, shadow, generator, fixed_string_blocks=()):
+def _first_unsafe_asm(node, shadow, generator, proven_pointer_blocks=()):
 	if isinstance(node, dict):
 		if node.get('kind') == 'asm':
-			return node if _unsafe_asm(node, shadow, generator, fixed_string_blocks) else None
+			return node if _unsafe_asm(node, shadow, generator, proven_pointer_blocks) else None
 		for value in node.values():
-			found = _first_unsafe_asm(value, shadow, generator, fixed_string_blocks)
+			found = _first_unsafe_asm(value, shadow, generator, proven_pointer_blocks)
 			if found is not None: return found
 	elif isinstance(node, list):
 		for value in node:
-			found = _first_unsafe_asm(value, shadow, generator, fixed_string_blocks)
+			found = _first_unsafe_asm(value, shadow, generator, proven_pointer_blocks)
 			if found is not None: return found
 	return None
 
@@ -182,7 +182,8 @@ def build_banked(tree, directory, cartridge_object, optimize_assembly_output, re
 	entry = {'name': 'ROM bank shadow', 'symbol': 'rom_bank_shadow', 'modifiers': [],
 		'location': {'line': 1, 'column': 1}}
 	shadow = generator.allocator.place(entry, 1, 'internal')['address']
-	unsafe = _first_unsafe_asm(generator.tree, shadow, generator, fixed_string_f012_blocks(generator))
+	proven = fixed_string_f012_blocks(generator) | fixed_graphic_f015_blocks(generator)
+	unsafe = _first_unsafe_asm(generator.tree, shadow, generator, proven)
 	if unsafe is not None:
 		location = unsafe.get('location', {})
 		source = location.get('source')
