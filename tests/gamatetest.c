@@ -1062,6 +1062,47 @@ static void testSampleEventBatching(void) {
 	}
 }
 
+static void testSilentAudioBatching(void) {
+	static const unsigned rates[] = { 1, 44100, 48000, 192000, 4433000, 8866000, UINT32_MAX };
+	uint8_t bios[GAMATE_BIOS_SIZE] = { 0 }, rom[0x4000] = { 0 };
+	for (size_t r = 0; r < sizeof(rates) / sizeof(*rates); ++r) {
+		for (unsigned phase = 0; phase < 3; ++phase) {
+			struct Gamate batch, single;
+			gamateInit(&batch);
+			gamateInit(&single);
+			assert(gamateLoad(&batch, rom, sizeof(rom), bios, sizeof(bios)));
+			assert(gamateLoad(&single, rom, sizeof(rom), bios, sizeof(bios)));
+			int16_t batchAudio[2000 * 2], singleAudio[2000 * 2];
+			memset(batchAudio, 0x55, sizeof(batchAudio));
+			memset(singleAudio, 0x55, sizeof(singleAudio));
+			gamateSetAudio(&batch, batchAudio, 2000, rates[r]);
+			gamateSetAudio(&single, singleAudio, 2000, rates[r]);
+			batch.samplePhase = single.samplePhase = phase == 0 ? 0 :
+				phase == 1 ? 4432999 : 2 * UINT64_C(4433000) + 1;
+			gamateRunClocks(&batch, 1024);
+			for (unsigned clock = 0; clock < 1024; ++clock)
+				gamateRunClocks(&single, 1);
+			assert(batch.audioCount == single.audioCount);
+			assert(batch.samplePhase == single.samplePhase);
+			assert(!memcmp(batchAudio, singleAudio, sizeof(batchAudio)));
+			for (size_t i = 0; i < batch.audioCount * 2; ++i) assert(batchAudio[i] == 0);
+			assert(!memcmp(&batch.diagnostics, &single.diagnostics,
+				sizeof(batch.diagnostics)));
+			size_t stateSize = gamateStateSize(&batch);
+			void* batchState = malloc(stateSize);
+			void* singleState = malloc(stateSize);
+			assert(batchState && singleState);
+			assert(gamateSaveState(&batch, batchState, stateSize));
+			assert(gamateSaveState(&single, singleState, stateSize));
+			assert(!memcmp(batchState, singleState, stateSize));
+			free(batchState);
+			free(singleState);
+			gamateFree(&batch);
+			gamateFree(&single);
+		}
+	}
+}
+
 static void testWatchpoints(void) {
 	struct Gamate g;
 	gamateInit(&g);
@@ -1500,5 +1541,6 @@ int main(void) {
 	testAudio();
 	testClockBatching();
 	testSampleEventBatching();
+	testSilentAudioBatching();
 	return 0;
 }

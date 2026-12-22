@@ -703,6 +703,62 @@ static void audioSample(struct Gamate* g) {
 	g->audioCount++;
 }
 
+static bool silentAudio(const struct Gamate* g) {
+	return g->ayTonePeriod[0] && g->ayTonePeriod[1] && g->ayTonePeriod[2] &&
+		g->ayNoisePeriod && g->ayEnvelopePeriod &&
+		!(g->ayRegisters[8] & 0x1F) &&
+		!(g->ayRegisters[9] & 0x1F) &&
+		!(g->ayRegisters[10] & 0x1F) &&
+		g->ay.previousInput[0] == 0 && g->ay.previousInput[1] == 0 &&
+		g->ay.highPass[0] == 0 && g->ay.highPass[1] == 0;
+}
+
+static void advanceSilentAudio(struct Gamate* g, unsigned clocks) {
+	uint64_t sampleAfter = g->samplePhase + (uint64_t) clocks * g->sampleRate;
+	uint64_t samples = sampleAfter / 4433000;
+	if (samples > clocks) samples = clocks;
+	g->samplePhase = sampleAfter - samples * 4433000;
+	if (g->audioOut && samples && g->audioCount < g->audioCapacity) {
+		size_t writable = g->audioCapacity - g->audioCount;
+		if (samples < writable) writable = (size_t) samples;
+		memset(g->audioOut + g->audioCount * 2, 0, writable * 2 * sizeof(*g->audioOut));
+	}
+	g->audioCount += (size_t) samples;
+}
+
+static void advanceSilentAy(struct Gamate* g, unsigned clocks) {
+	for (unsigned channel = 0; channel < 3; ++channel) {
+		uint64_t total = (uint64_t) g->ay.toneCounter[channel] + clocks;
+		uint64_t toggles = total / g->ayTonePeriod[channel];
+		g->ay.toneCounter[channel] = (uint32_t) (total % g->ayTonePeriod[channel]);
+		if (toggles & 1) g->ay.toneLevel[channel] = !g->ay.toneLevel[channel];
+	}
+	uint64_t noiseEvents = ((uint64_t) g->ay.noiseCounter + clocks) / g->ayNoisePeriod;
+	g->ay.noiseCounter =
+		(uint32_t) (((uint64_t) g->ay.noiseCounter + clocks) % g->ayNoisePeriod);
+	while (noiseEvents--) {
+		uint32_t feedback = (g->ay.noiseLfsr ^ (g->ay.noiseLfsr >> 3)) & 1;
+		g->ay.noiseLfsr = g->ay.noiseLfsr >> 1 | feedback << 16;
+		g->ay.noiseLevel = g->ay.noiseLfsr & 1;
+	}
+	uint64_t envelopeEvents =
+		((uint64_t) g->ay.envelopeCounter + clocks) / g->ayEnvelopePeriod;
+	g->ay.envelopeCounter =
+		(uint32_t) (((uint64_t) g->ay.envelopeCounter + clocks) % g->ayEnvelopePeriod);
+	while (envelopeEvents--) {
+		if (!g->ay.envelopeHolding && --g->ay.envelopeStep < 0) {
+			if (g->ay.envelopeHold) {
+				if (g->ay.envelopeAlternate) g->ay.envelopeAttack ^= 15;
+				g->ay.envelopeHolding = true;
+				g->ay.envelopeStep = 0;
+			} else {
+				if (g->ay.envelopeAlternate) g->ay.envelopeAttack ^= 15;
+				g->ay.envelopeStep = 15;
+			}
+		}
+	}
+}
+
 void gamateSetAudio(struct Gamate* g, int16_t* output, size_t frameCapacity, unsigned sampleRate) {
 	g->audioOut = output;
 	g->audioCapacity = frameCapacity;
@@ -876,7 +932,56 @@ static unsigned earlierEvent(unsigned current, uint32_t counter, uint32_t period
 	return until < current ? until : current;
 }
 
+static void gamateRunSilentClocks(struct Gamate* g, unsigned clocks) {
+	if ((g->displayStopped || g->lcdClock >= 162 || g->lcdClock + clocks < 162) &&
+		(g->irqClocks >= GAMATE_IRQ_PERIOD ||
+			g->irqClocks + clocks < GAMATE_IRQ_PERIOD) &&
+		(g->frameClocks >= GAMATE_CLOCKS_PER_FRAME ||
+			g->frameClocks + clocks < GAMATE_CLOCKS_PER_FRAME)) {
+		g->masterClocks += clocks;
+		advanceSilentAy(g, clocks);
+		advanceSilentAudio(g, clocks);
+		g->irqClocks += clocks;
+		if (!g->displayStopped) g->lcdClock += clocks;
+		g->frameClocks += clocks;
+		return;
+	}
+	while (clocks) {
+		unsigned step = clocks;
+		if (g->irqClocks < GAMATE_IRQ_PERIOD)
+			step = earlierEvent(step, g->irqClocks, GAMATE_IRQ_PERIOD);
+		if (!g->displayStopped && g->lcdClock < 162)
+			step = earlierEvent(step, g->lcdClock, 162);
+		if (g->frameClocks < GAMATE_CLOCKS_PER_FRAME)
+			step = earlierEvent(step, g->frameClocks, GAMATE_CLOCKS_PER_FRAME);
+
+		g->masterClocks += step;
+		advanceSilentAy(g, step);
+		advanceSilentAudio(g, step);
+		g->irqClocks += step;
+		if (g->irqClocks == GAMATE_IRQ_PERIOD) g->irq = true;
+		if (!g->displayStopped) {
+			g->lcdClock += step;
+			if (g->lcdClock == 162) {
+				g->lcdClock = 0;
+				lcdRefreshRow(g);
+				if (++g->lcdRowEvent == GAMATE_HEIGHT * 3) g->lcdRowEvent = 0;
+			}
+		}
+		g->frameClocks += step;
+		if (g->frameClocks == GAMATE_CLOCKS_PER_FRAME) {
+			g->frameClocks = 0;
+			g->frameDone = true;
+		}
+		clocks -= step;
+	}
+}
+
 void gamateRunClocks(struct Gamate* g, unsigned clocks) {
+	if (silentAudio(g)) {
+		gamateRunSilentClocks(g, clocks);
+		return;
+	}
 	// Most CPU instructions end before the next observable device edge. Advance those counters in
 	// one step; the event loop below retains the original ordering whenever any boundary is crossed.
 	uint64_t sampleAfter = g->samplePhase + (uint64_t) clocks * g->sampleRate;
