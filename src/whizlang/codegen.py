@@ -49,7 +49,7 @@ class Generator:
 						param['unused'] = True
 		self.multi_bank_indices, bank_reservation = plan_multi_sprite_bank(tree, layout_uses)
 		self.tree = tree
-		allocator = Allocator(max_collection_length)
+		allocator = Allocator(max_collection_length, reserve_compiler_scratch=True)
 		entries = allocator.allocate(tree, planar_bank=bank_reservation)
 		self.allocator = allocator
 		self.addresses = {e['symbol']: e['address'] for e in entries}
@@ -152,9 +152,7 @@ class Generator:
 			elif isinstance(value, list):
 				for child in value: allocate_collection_conversions(child)
 		allocate_collection_conversions(tree)
-		scratch = {'name': 'compiler scratch', 'symbol': 'internal',
-			'modifiers': ['zeropage'], 'location': {'line': 1, 'column': 1}}
-		self.scratch = allocator.place(scratch, 2, 'internal')['address']
+		self.scratch = allocator.compiler_scratch
 		def has_index(value):
 			if isinstance(value, dict): return value.get('kind') == 'index' or any(has_index(v) for v in value.values())
 			if isinstance(value, list): return any(has_index(v) for v in value)

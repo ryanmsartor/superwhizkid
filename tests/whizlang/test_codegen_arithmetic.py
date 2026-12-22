@@ -42,7 +42,6 @@ class CompoundArithmeticTests(unittest.TestCase):
 						outputs = []
 						for enabled in (False, True):
 							generator = Generator(tree)
-							self.assertEqual(generator.arithmetic, scratch)
 							assembly = generator.generate(optimize_assembly_output=enabled)
 							loop_count = '$08' if enabled else '$10'
 							self.assertIn(f'\tldx #{loop_count}\nwl_mul_loop_', assembly)

@@ -225,7 +225,7 @@ asm(
 		self.assertTrue(planes[0]['address'] + 96 <= planes[1]['address'] or planes[1]['address'] + 96 <= planes[0]['address'])
 		generator.generate()
 
-	def test_writable_sprite_bank_fails_if_ram_cannot_hold_both_planes(self):
+	def test_writable_sprite_bank_uses_released_f027_workspace(self):
 		rows = ' '.join(['................'] * 16)
 		names = ('first', 'second', 'third', 'fourth', 'fifth')
 		selectors = ('sela', 'selb', 'selc', 'seld', 'sele')
@@ -233,8 +233,12 @@ asm(
 		source += ''.join(f'u8 {sel} = {name}[sel]\n' for name, sel in zip(names, selectors))
 		source += 'asm(\n' + ''.join(f' lda {sel}\n' for sel in selectors) + ')\n'
 		tree, _ = analyze(source)
-		with self.assertRaisesRegex(SemanticError, 'no contiguous.*RAM block of 160 bytes'):
-			Generator(tree)
+		generator = Generator(tree)
+		planes = [entry for entry in generator.allocator.entries
+			if entry['category'] == 'graphics_bank']
+		self.assertEqual([entry['size'] for entry in planes], [160, 160])
+		self.assertTrue(planes[0]['address'] + 160 <= planes[1]['address'] or
+			planes[1]['address'] + 160 <= planes[0]['address'])
 	def test_returned_tile_can_be_a_singleton_bank_argument(self):
 		rows = ' '.join(['11111111'] * 8)
 		source = f'''const tile original = [{rows}]

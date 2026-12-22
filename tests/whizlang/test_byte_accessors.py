@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from src.whizlang.allocator import allocate
-from src.whizlang.codegen import CodegenError, generate
+from src.whizlang.codegen import CodegenError, Generator, generate
 from src.whizlang.parser import parse, parse_file
 from src.whizlang.semantic import SemanticError
 from src.whizlang.typecheck import analyze_tree
@@ -56,8 +56,9 @@ class ByteAccessorTests(unittest.TestCase):
 		source = ('const u16 ADDRESS = $1234\nu16 pointer = $ABCD\nasm(\n lda pointer[lo]\n lda pointer[hi]\n'
 			' lda #ADDRESS[lo]\n lda #ADDRESS[hi]\n .byte "pointer[hi]"\n)\n')
 		tree, _ = analyze_tree(parse(source))
-		assembly = generate(tree)
-		entries, _ = allocate(source)
+		generator = Generator(tree)
+		assembly = generator.generate()
+		entries = generator.allocator.entries
 		addr = next(e['address'] for e in entries if e['name'] == 'pointer')
 		self.assertIn(f'lda ${addr:04X}', assembly)
 		self.assertIn(f'lda ${addr + 1:04X}', assembly)

@@ -1,27 +1,39 @@
 # WhizLang RAM allocation and interrupt convention
 
 WhizLang targets 1 KiB of physical work RAM at `$0000–$03FF`, mirrored through `$1FFF`.
-The following are allocation candidates supported by the BIOS access audit below. They assume
-intentional use of caller-supplied pointers and the interrupt convention described here. The
-allocator must initialize its data after BIOS boot reaches cartridge entry.
+The allocator initializes data after BIOS boot reaches cartridge entry. It permanently reserves
+the BIOS interrupt and persistent state at `$000A–$0015`, the stack at `$0100–$01FF`, and
+service-specific RAM only when the reachable program calls that service. Remaining low RAM and
+non-stack general RAM are allocation candidates, subject to the access contracts and interrupt
+convention below.
 
-| Physical range | Bytes | Initial basis |
-| --- | ---: | --- |
-| `$0004–$0005` | 2 | Outside the documented fixed service workspace. |
-| `$0016–$0017` | 2 | Outside the documented fixed service workspace. |
-| `$0020` | 1 | Immediately before the `$F027` record table. |
-| `$0024–$0025`, `$002C–$002D`, …, `$009C–$009D` | 32 | Sixteen two-byte `+3/+4` ranges opaque to `$F027`. |
-| `$00A9–$00FF` | 87 | Above the documented formatter buffer and `$00A8` scratch. |
-| `$0200–$02FF` | 256 | Outside the stack and documented fixed service workspace. |
-| `$03C8–$03FF` | 56 | Above the documented `$F027` scratch area. |
+The candidate search therefore begins at `$0000`, can use `$016–$00FF` and general RAM at
+`$0200–$03FF`, and removes the following service-specific unions before placement:
 
-Reserve `$0100–$01FF` for the stack and `$0300–$03C7` for `$F027`. Reserve BIOS inputs,
-state, tables, and scratch in low RAM except for the listed noncontiguous `+3/+4` ranges. `$F027`
-reads and copies those bytes but does not interpret them in the measured BIOS contract. A future
-WhizLang compositor-record API must coordinate use of them. Larger values must not span the
-reserved byte between pairs; the allocator treats each pair as an independent range. Consult the
-[runtime API](../../bios/BIOS_RUNTIME_API_ANALYSIS.md) for individual services. These ranges are
-not yet a complete access guarantee.
+| Service | Reserved when called |
+| --- | --- |
+| `$F000` | `$0015` |
+| `$F003`, `$F006`, `$F009` | `$000B` |
+| `$F00C` | `$0015`, `$001E` |
+| `$F00F` | `$0015`, `$0018–$001D`, `$00A8` |
+| `$F012` | `$0000–$0001`, `$0015`, `$0018–$001B` |
+| `$F015` | `$0000–$0003`, `$0015`, `$0018–$001F` |
+| `$F018` | `$0000–$0003`, `$0006–$0009`, `$0018–$001B` |
+| `$F01B` | `$0000–$0001`, `$0015`, `$0018–$001A` |
+| `$F01E` | `$0000–$0003`, `$0006–$0009`, `$0015`, `$0018–$001B` |
+| `$F021` | `$0000–$0001`, `$0015` |
+| `$F024` | Record `+2` and `+7` fields at `$0023/$0028` through `$009B/$00A0` |
+| `$F027` | `$0006–$0009`, `$0015`, interpreted compositor fields in `$0021–$00A0`, `$0300–$03C7` |
+| `$F02A` | `$0018–$001D`, `$00A8` |
+| `$F02D` | `$0015`, `$0018–$001D`, `$00A8` |
+| `$F030` | `$0012–$0014` |
+| `$F033` | `$00A1–$00A7` |
+
+F027's opaque `+3/+4` record bytes remain allocatable; larger values cannot span the reserved
+record field between each pair. Opaque inline assembly that could reach an unspecified BIOS call
+conservatively reserves the full service union. Consult the
+[runtime API](../../bios/BIOS_RUNTIME_API_ANALYSIS.md) for individual services. This remains an
+audited calling policy, not a complete proof for arbitrary caller-supplied pointers or callbacks.
 
 ## Interrupt convention
 
@@ -111,7 +123,10 @@ Inline assembly is opaque to WhizLang call analysis. An unrecognized assembly co
 macro, or directive in a function makes that function conservatively conflict with every function;
 its callers also conflict with every function. Such a construct at top level disables parameter
 sharing for parameters and temporaries. Direct calls to the documented BIOS service entries and branches or jumps to labels in the
-same assembly block do not introduce unknown WhizLang calls. Immediate assembly expressions that
+same assembly block do not introduce unknown WhizLang calls. The allocator scans direct BIOS
+calls after unreachable-function and declaration pruning, so only service workspace reachable
+from an entry point is reserved. Numeric RAM operands in inline assembly are also reserved;
+zero-page indirect operands reserve both pointer bytes. Immediate assembly expressions that
 reference a parameter or temporary make its slot exclusive. Assembly must not access unrelated compiler-allocated
 slots by hard-coded address, must balance the stack, and must not alter control flow in ways hidden
 from this analysis. The interrupt convention above continues to prohibit uncoordinated

@@ -31,6 +31,98 @@ GENERAL = ((0x200, 0x2FF), (0x3C8, 0x3FF))
 SIZES = {'u8': 1, 's8': 1, 'p8': 1, 'c8': 1, 'b8': 1, 'f8': 1,
 	'u16': 2, 's16': 2, 'p16': 2, 'bcd24': 3, 'tile': 16, 'glyph': 8, 'sprite': 64}
 
+PERMANENT_BIOS_RAM = set(range(0x00A, 0x016))
+BIOS_RAM = {
+	0xF000: set(range(0x015, 0x016)),
+	0xF003: {0x00B},
+	0xF006: {0x00B},
+	0xF009: {0x00B},
+	0xF00C: {0x015, 0x01E},
+	0xF00F: set(range(0x015, 0x016)) | set(range(0x018, 0x01E)) | {0x0A8},
+	0xF012: {0x000, 0x001, 0x015} | set(range(0x018, 0x01C)),
+	0xF015: set(range(0x000, 0x004)) | {0x015} | set(range(0x018, 0x020)),
+	0xF018: set(range(0x000, 0x004)) | set(range(0x006, 0x00A)) | set(range(0x018, 0x01C)),
+	0xF01B: {0x000, 0x001, 0x015} | set(range(0x018, 0x01B)),
+	0xF01E: (set(range(0x000, 0x004)) | set(range(0x006, 0x00A)) |
+		{0x015} | set(range(0x018, 0x01C))),
+	0xF021: {0x000, 0x001, 0x015},
+	0xF024: {0x023 + 8 * record for record in range(16)} |
+		{0x028 + 8 * record for record in range(16)},
+	0xF027: (set(range(0x006, 0x00A)) | {0x015} |
+		set(range(0x021, 0x0A1)) -
+		{0x024 + 8 * record for record in range(16)} -
+		{0x025 + 8 * record for record in range(16)} |
+		set(range(0x300, 0x3C8))),
+	0xF02A: set(range(0x018, 0x01B)) | set(range(0x01C, 0x01E)) | {0x0A8},
+	0xF02D: {0x015, 0x0A8} | set(range(0x018, 0x01B)) | set(range(0x01C, 0x01E)),
+	0xF030: {0x012, 0x013, 0x014},
+	0xF033: set(range(0x0A1, 0x0A8)),
+}
+BIOS_CALLS = re.compile(r'\bjsr\s+\$f0(?:(?:00)|(?:03)|(?:06)|(?:09)|(?:0c)|(?:0f)|'
+	r'(?:12)|(?:15)|(?:18)|(?:1b)|(?:1e)|(?:21)|(?:24)|(?:27)|(?:2a)|(?:2d)|(?:30)|'
+	r'(?:33))\b', re.IGNORECASE)
+ASSEMBLY_ADDRESS = re.compile(r'(?<![#\w])\$([0-9a-f]+)\b', re.IGNORECASE)
+
+
+def contiguous_ranges(addresses):
+	"""Convert inclusive allocation candidates into contiguous inclusive ranges."""
+	if not addresses: return ()
+	addresses = sorted(addresses)
+	ranges = []
+	start = previous = addresses[0]
+	for address in addresses[1:]:
+		if address != previous + 1:
+			ranges.append((start, previous))
+			start = address
+		previous = address
+	ranges.append((start, previous))
+	return tuple(ranges)
+
+
+def bios_allocation_ranges(tree):
+	"""Return RAM candidates after reserving only reachable BIOS service workspace."""
+	reserved = set(PERMANENT_BIOS_RAM)
+	unknown = False
+	def scan(value):
+		nonlocal unknown
+		if isinstance(value, dict):
+			if value.get('kind') == 'asm':
+				body = value.get('body', '')
+				unknown = unknown or unknown_assembly(body)
+				for line in body.splitlines():
+					code = line.split(';', 1)[0]
+					operand = code.partition(' ')[2]
+					indirect = re.search(r'\(\s*\$([0-9a-f]+)\s*[,)]', operand, re.IGNORECASE)
+					indexed = re.search(r',\s*[xy]\b', operand, re.IGNORECASE)
+					if not re.match(r'^\s*(?:jsr|jmp|b(?:cc|cs|eq|mi|ne|pl|vc|vs|ra))\b', code,
+							re.IGNORECASE):
+						for match in ASSEMBLY_ADDRESS.finditer(operand):
+							prefix = operand[:match.start()].rstrip()
+							if prefix.endswith(('#', '#<', '#>')): continue
+							address = int(match.group(1), 16)
+							if address >= 0x2000: continue
+							physical = address & 0x3FF
+							if indexed and not indirect:
+								reserved.update((address + offset) & 0x3FF
+									for offset in range(256))
+							else:
+								reserved.add(physical)
+								if indirect and int(indirect.group(1), 16) == address:
+									reserved.add((physical + 1) & 0xFF if physical < 0x100
+										else (physical + 1) & 0x3FF)
+					for match in BIOS_CALLS.finditer(code):
+						reserved.update(BIOS_RAM[int(match.group().split('$', 1)[1], 16)])
+			for child in value.values(): scan(child)
+		elif isinstance(value, list):
+			for child in value: scan(child)
+	scan(tree)
+	if unknown:
+		for addresses in BIOS_RAM.values(): reserved.update(addresses)
+	zero_page = contiguous_ranges(set(range(0x000, 0x100)) - reserved)
+	general = contiguous_ranges(
+		set(range(0x200, 0x400)) - reserved)
+	return zero_page, general
+
 
 def plan_multi_sprite_bank(tree, layout_uses):
 	"""Mark named mutable sprites that share a bank and describe its reservation."""
@@ -102,7 +194,7 @@ class AllocationError(SemanticError):
 
 
 class Allocator:
-	def __init__(self, max_collection_length=None):
+	def __init__(self, max_collection_length=None, reserve_compiler_scratch=False):
 		self.max_collection_length = max_collection_length
 		self.used = set()
 		self.entries = []
@@ -113,6 +205,10 @@ class Allocator:
 		self.parameter_functions = {}
 		self.slot_functions = {}
 		self.declarations = {}
+		self.zero_page = ZERO_PAGE
+		self.general = GENERAL
+		self.reserve_compiler_scratch = reserve_compiler_scratch
+		self.compiler_scratch = None
 
 	def analyze_calls(self, tree):
 		"""Find functions that may have live parameter and temporary slots at once."""
@@ -193,7 +289,7 @@ class Allocator:
 
 	def place_reusable(self, node, size, category):
 		owner = self.slot_functions[node['symbol']]
-		ranges = ZERO_PAGE if 'zeropage' in node['modifiers'] else ZERO_PAGE + GENERAL
+		ranges = self.zero_page if 'zeropage' in node['modifiers'] else self.zero_page + self.general
 		for start, end in ranges:
 			for address in range(start, end - size + 2):
 				overlaps = set()
@@ -294,7 +390,7 @@ class Allocator:
 
 	def place(self, node, size, category):
 		zp = 'zeropage' in node['modifiers']
-		ranges = ZERO_PAGE if zp else ZERO_PAGE + GENERAL
+		ranges = self.zero_page if zp else self.zero_page + self.general
 		for start, end in ranges:
 			for address in range(start, end - size + 2):
 				if all(i not in self.used for i in range(address, address + size)):
@@ -336,6 +432,7 @@ class Allocator:
 	def allocate(self, tree, planar_bank=None):
 		if self.max_collection_length is None: self.max_collection_length = collection_limit(tree)
 		tree = optimize(tree)
+		self.zero_page, self.general = bios_allocation_ranges(tree)
 		if planar_bank is None:
 			try:
 				from .graphics_usage import graphics_layout_uses
@@ -355,7 +452,13 @@ class Allocator:
 		# Allocate constrained declarations first, then any graphics bank, then the rest.
 		ordered = sorted(self.pending, key=lambda item: 'zeropage' not in item[0]['modifiers'])
 		bank_placed = False
+		scratch_placed = not self.reserve_compiler_scratch
 		for node, size, category in ordered:
+			if not scratch_placed and 'zeropage' not in node['modifiers']:
+				scratch = {'name': 'compiler scratch', 'symbol': 'internal',
+					'modifiers': ['zeropage'], 'location': {'line': 1, 'column': 1}}
+				self.compiler_scratch = self.place(scratch, 2, 'internal')['address']
+				scratch_placed = True
 			if planar_bank and not bank_placed and 'zeropage' not in node['modifiers']:
 				self.place_planar_bank(*planar_bank)
 				bank_placed = True
@@ -365,6 +468,10 @@ class Allocator:
 			else:
 				entry = self.place(node, size, category)
 			if category == 'variable': self.add_fields(node, entry['address'], node['symbol'])
+		if not scratch_placed:
+			scratch = {'name': 'compiler scratch', 'symbol': 'internal',
+				'modifiers': ['zeropage'], 'location': {'line': 1, 'column': 1}}
+			self.compiler_scratch = self.place(scratch, 2, 'internal')['address']
 		if planar_bank and not bank_placed: self.place_planar_bank(*planar_bank)
 		banked = [decl for decl in self.declarations.values() if decl.get('bank_storage')]
 		if banked:

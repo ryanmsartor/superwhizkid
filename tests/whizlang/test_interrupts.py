@@ -81,12 +81,12 @@ int main(int argc,char **argv) {
  g.protectionPassed=true;
  for(unsigned pass=0;pass<2;pass++) {
   for(unsigned i=0;i<0x100;i++)g.ram[i]=0x5a;
-  g.ram[4]=9; g.cpu.pc=pass?0x6023:0x6026; g.cpu.s=0xfd;
+  g.ram[2]=9; g.cpu.pc=pass?0x6023:0x6026; g.cpu.s=0xfd;
   g.ram[0x1fe]=0xfe; g.ram[0x1ff]=0x5f;
   g.cpu.a=0x32; g.cpu.x=0x54; g.cpu.y=0x76; g.cpu.p=0x29;
   unsigned steps=0; while(g.cpu.pc!=0x5fff && steps++<10000)gamateCpuStep(&g);
-  if(g.cpu.pc!=0x5fff || g.cpu.s!=0xff || g.cpu.a!=0x32 || g.cpu.x!=0x54 || g.cpu.y!=0x76 || g.cpu.p!=0x29 || g.ram[4]!=10 || g.ram[11]!=10)return 3;
-  for(unsigned i=0;i<0x100;i++) if(i!=4 && i!=11 && g.ram[i]!=0x5a)return 4;
+  if(g.cpu.pc!=0x5fff || g.cpu.s!=0xff || g.cpu.a!=0x32 || g.cpu.x!=0x54 || g.cpu.y!=0x76 || g.cpu.p!=0x29 || g.ram[2]!=10 || g.ram[11]!=10)return 3;
+  for(unsigned i=0;i<0x100;i++) if(i!=2 && i!=11 && g.ram[i]!=0x5a)return 4;
  }
  gamateFree(&g);return 0;
 }''')

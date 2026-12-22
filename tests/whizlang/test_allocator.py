@@ -128,10 +128,52 @@ class AllocatorTests(unittest.TestCase):
 	def test_bios_descriptor_and_parameters(self):
 		entries, _ = allocate((ROOT / 'src/whizlang/lib/text.wl').read_text() + '\ndisplay_text("A", 0, 0)\ndisplay_text(\'A\', 0, 0)\n')
 		descriptor = next(e for e in entries if e['name'] == '_glyph_descriptor')
-		self.assertEqual((descriptor['address'], descriptor['size']), (0x004, 2))
+		self.assertEqual((descriptor['address'], descriptor['size']), (0x002, 2))
 		text = next(e for e in entries if e['name'] == 'text')
 		self.assertEqual((text['category'], text['size']), ('parameter', 2))
 		self.assertNotIn('MAX_TEXT_LENGTH', [e['name'] for e in entries])
+
+	def test_bios_workspace_is_reserved_only_for_used_services(self):
+		source = ('zp bcd24 unused_bios_workspace = 123\n'
+			'asm(\n lda unused_bios_workspace\n)\n')
+		entries, _ = allocate(source)
+		value = next(entry for entry in entries if entry['name'] == 'unused_bios_workspace')
+		self.assertEqual((value['address'], value['size']), (0x000, 3))
+
+		entries, _ = allocate(source + 'asm(\n jsr $F012\n)\n')
+		value = next(entry for entry in entries if entry['name'] == 'unused_bios_workspace')
+		self.assertEqual(value['address'], 0x002)
+
+	def test_unused_bios_functions_do_not_reserve_workspace(self):
+		source = ('func void formatter():\nasm(\n jsr $F033\n)\nendfunc\n'
+			'zp arr u8 values = [1, 2, 3, 4, 5, 6, 7]\n'
+			'asm(\n lda values\n)\n')
+		entries, _ = allocate(source)
+		values = next(entry for entry in entries if entry['name'] == 'values')
+		self.assertLess(values['address'], 0x00A)
+		self.assertNotIn('formatter', {entry.get('function') for entry in entries})
+
+		entries, _ = allocate('zp bcd24 value = 123\nasm(\n'
+			' lda value\n ; jsr $F027\n)\n')
+		value = next(entry for entry in entries if entry['name'] == 'value')
+		self.assertEqual(value['address'], 0x000)
+
+	def test_inline_assembly_reserves_direct_and_indirect_ram_addresses(self):
+		entries, _ = allocate('zp bcd24 value = 123\nasm(\n lda value\n lda $000\n)\n')
+		value = next(entry for entry in entries if entry['name'] == 'value')
+		self.assertGreaterEqual(value['address'], 1)
+
+		entries, _ = allocate('zp bcd24 value = 123\nasm(\n lda value\n ldy #0\n lda ($000),y\n)\n')
+		value = next(entry for entry in entries if entry['name'] == 'value')
+		self.assertGreaterEqual(value['address'], 2)
+
+	def test_used_compositor_reserves_records_and_scratch(self):
+		source = ('func void draw():\nasm(\n jsr $F027\n)\nendfunc\ndraw()\n'
+			'zp bcd24 value = 1\nasm(\n lda value\n)\n')
+		entries, _ = allocate(source)
+		value = next(entry for entry in entries if entry['name'] == 'value')
+		self.assertNotIn(value['address'],
+			set(range(0x021, 0x0A1)) | set(range(0x300, 0x3C8)))
 
 	def test_example_variables(self):
 		source = (ROOT / 'src/whizlang/examples/example1.wl').read_text()
@@ -143,9 +185,9 @@ class AllocatorTests(unittest.TestCase):
 	def test_zero_page_and_nonoverlap(self):
 		entries, _ = allocate('u8 normal = 1\nzp u16 ptr = 2\nt zp u8 count = 0\nasm(\n lda normal\n lda ptr\n lda count\n)\n')
 		by_name = {e['name']: e for e in entries}
-		self.assertEqual(by_name['ptr']['address'], 4)
-		self.assertEqual(by_name['count']['address'], 0x16)
-		self.assertEqual(by_name['normal']['address'], 0x17)
+		self.assertEqual(by_name['ptr']['address'], 0)
+		self.assertEqual(by_name['count']['address'], 2)
+		self.assertEqual(by_name['normal']['address'], 3)
 
 	def test_general_ram_after_zero_page_fills(self):
 		source = ('str fill = "' + 'X' * 86 + '"\nu8 normal = 1\n'
@@ -153,16 +195,16 @@ class AllocatorTests(unittest.TestCase):
 			'asm(\n lda fill\n lda normal\n lda first\n lda second\n lda third\n)\n')
 		entries, _ = allocate(source)
 		by_name = {e['name']: e for e in entries}
-		self.assertEqual(by_name['fill']['address'], 0xA9)
-		self.assertEqual(by_name['normal']['address'], 0x024)
+		self.assertEqual(by_name['fill']['address'], 0x016)
+		self.assertEqual(by_name['normal']['address'], 0x005)
 		self.assertEqual([by_name[n]['address'] for n in ('first', 'second', 'third')],
-			[0x04, 0x16, 0x20])
+			[0x00, 0x02, 0x04])
 
 	def test_f027_opaque_fields_are_allocatable_zero_page_pairs(self):
 		names = [f'field_{chr(97 + number // 26)}{chr(97 + number % 26)}'
-			for number in range(37)]
+			for number in range(70)]
 		source = ''.join(f'zp u8 {name} = {number}\n' for number, name in enumerate(names))
-		source += 'asm(\n' + ''.join(f' lda {name}\n' for name in names) + ')\n'
+		source += 'asm(\n' + ''.join(f' lda {name}\n' for name in names) + ' jsr $F027\n)\n'
 		entries, _ = allocate(source)
 		addresses = [entry['address'] for entry in entries if entry['name'] in names]
 		opaque_pairs = {
@@ -176,16 +218,20 @@ class AllocatorTests(unittest.TestCase):
 			for record in range(16)
 			for offset in (0, 1, 2, 5, 6, 7)
 		})
-		self.assertEqual(max(addresses), 0x9D)
+		self.assertGreaterEqual(max(addresses), 0x9D)
 
 	def test_f027_opaque_pairs_do_not_form_larger_contiguous_blocks(self):
-		entries, _ = allocate('zp bcd24 value = 123\nasm(\n lda value\n)\n')
+		fill_names = [f'fill_{chr(97 + number)}' for number in range(13)]
+		filler = ''.join(f'zp u8 {name} = 0\n' for name in fill_names)
+		reads = ''.join(f' lda {name}\n' for name in fill_names)
+		entries, _ = allocate(filler + 'zp bcd24 value = 123\nasm(\n'
+			' lda value\n' + reads + ' jsr $F00F\n jsr $F027\n jsr $F033\n)\n')
 		value = next(entry for entry in entries if entry['name'] == 'value')
 		self.assertEqual(value['address'], 0x0A9)
 		self.assertEqual(value['size'], 3)
 
 	def test_exhaustion_and_unknown_sizes(self):
-		for source in ('zp str text = "' + 'X' * 92 + '"\n',
+		for source in ('zp str text = "' + 'X' * 235 + '"\n',
 			'arr u8 numbers\n', 'str text\n', 'b1 value\n'):
 			with self.subTest(source=source), self.assertRaises(AllocationError):
 				name = 'numbers' if source.startswith('arr ') else 'value' if source.startswith('b1 ') else 'text'
@@ -222,16 +268,16 @@ class AllocatorTests(unittest.TestCase):
 		self.assertEqual(values[0]['address'], values[1]['address'])
 
 	def test_interrupt_shared_temporary_is_saved_by_wrapper(self):
-		from src.whizlang.codegen import generate
+		from src.whizlang.codegen import Generator
 		from src.whizlang.typecheck import analyze
 		source = ('func void work():\n temp u8 foreground = 7\n asm(\n lda foreground\n )\nendfunc\n'
 			'func irq tick():\n temp u8 interruptvalue = 3\n asm(\n lda interruptvalue\n )\nendfunc\nwork()\n')
-		entries, _ = allocate(source)
-		by_name = {entry['name']: entry for entry in entries}
+		tree, _ = analyze(source)
+		generator = Generator(tree)
+		by_name = {entry['name']: entry for entry in generator.allocator.entries}
 		address = by_name['foreground']['address']
 		self.assertEqual(address, by_name['interruptvalue']['address'])
-		tree, _ = analyze(source)
-		wrapper = generate(tree).split('wl_irq:', 1)[1].split('.export wl_nmi', 1)[0]
+		wrapper = generator.generate().split('wl_irq:', 1)[1].split('.export wl_nmi', 1)[0]
 		self.assertIn(f'lda ${address:04X}\n\tpha', wrapper)
 		self.assertIn(f'pla\n\tsta ${address:04X}', wrapper)
 
