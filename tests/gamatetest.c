@@ -1184,6 +1184,35 @@ static void testEnvelopeBatchingStates(void) {
 	}
 }
 
+static void testNoiseBatchingStates(void) {
+	static const uint32_t states[] = {
+		0, 1, 2, 8, 0xFFFF, 0x10000, 0x1FFFF, 0x12345
+	};
+	for (size_t i = 0; i < sizeof(states) / sizeof(*states); ++i) {
+		for (uint64_t clocks = 1023; clocks <= 4096; clocks += 1024) {
+			struct Gamate batch, single;
+			uint8_t bios[GAMATE_BIOS_SIZE] = { 0 }, rom[0x4000] = { 0 };
+			gamateInit(&batch);
+			gamateInit(&single);
+			assert(gamateLoad(&batch, rom, sizeof(rom), bios, sizeof(bios)));
+			assert(gamateLoad(&single, rom, sizeof(rom), bios, sizeof(bios)));
+			batch.displayStopped = single.displayStopped = true;
+			batch.ay.noiseLfsr = single.ay.noiseLfsr = states[i];
+			batch.ay.noiseLevel = single.ay.noiseLevel = states[i] & 1;
+			gamateSetAudio(&batch, NULL, 100000, 48000);
+			gamateSetAudio(&single, NULL, 100000, 48000);
+			gamateRunClocks(&batch, (unsigned) (clocks * 64));
+			for (uint64_t clock = 0; clock < clocks * 64; ++clock)
+				gamateRunClocks(&single, 1);
+			assert(batch.ay.noiseLfsr == single.ay.noiseLfsr);
+			assert(batch.ay.noiseLevel == single.ay.noiseLevel);
+			assert(batch.ay.noiseCounter == single.ay.noiseCounter);
+			gamateFree(&batch);
+			gamateFree(&single);
+		}
+	}
+}
+
 static void testWatchpoints(void) {
 	struct Gamate g;
 	gamateInit(&g);
@@ -1625,5 +1654,6 @@ int main(void) {
 	testSilentAudioBatching();
 	testPartiallySilentAudioBatching();
 	testEnvelopeBatchingStates();
+	testNoiseBatchingStates();
 	return 0;
 }

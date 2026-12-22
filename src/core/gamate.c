@@ -759,10 +759,29 @@ static void advanceAyTone(struct Gamate* g, unsigned channel, unsigned clocks) {
 	if (toggles & 1) g->ay.toneLevel[channel] = !g->ay.toneLevel[channel];
 }
 
+static uint32_t advanceNoise1024(uint32_t state) {
+	static const uint32_t transitions[17] = {
+		0x10DDE, 0x01BBC, 0x03779, 0x1632C, 0x0C658, 0x18CB0,
+		0x11961, 0x032C3, 0x06586, 0x0CB0D, 0x1961B, 0x12C37,
+		0x0586E, 0x0B0DD, 0x161BB, 0x0C377, 0x186EF
+	};
+	uint32_t advanced = 0;
+	while (state) {
+		unsigned bit = (unsigned) __builtin_ctz(state);
+		advanced ^= transitions[bit];
+		state &= state - 1;
+	}
+	return advanced & 0x1FFFF;
+}
+
 static void advanceAyNoise(struct Gamate* g, unsigned clocks) {
 	uint64_t events = ((uint64_t) g->ay.noiseCounter + clocks) / g->ayNoisePeriod;
 	g->ay.noiseCounter =
 		(uint32_t) (((uint64_t) g->ay.noiseCounter + clocks) % g->ayNoisePeriod);
+	while (events >= 1024) {
+		g->ay.noiseLfsr = advanceNoise1024(g->ay.noiseLfsr);
+		events -= 1024;
+	}
 	while (events--) {
 		uint32_t feedback = (g->ay.noiseLfsr ^ (g->ay.noiseLfsr >> 3)) & 1;
 		g->ay.noiseLfsr = g->ay.noiseLfsr >> 1 | feedback << 16;
