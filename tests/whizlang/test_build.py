@@ -39,13 +39,15 @@ class CartridgeImageTests(unittest.TestCase):
 		from src.whizlang.parser import parse
 		from src.whizlang.typecheck import analyze_tree
 		names = ('alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel')
-		source = 'u16 counter = 0\n'
+		source = 'u16 counter = 0\nu8 ticks = 0\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
 		for name in names: source += f'func void {name}():\n' + ' counter += 2\n' * 250 + 'endfunc\n'
 		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n nop\n)\n'
 		tree, _ = analyze_tree(parse(source))
 		generator = Generator(tree)
 		symbol = next(n['symbol'] for n in generator.tree['body'] if n.get('name') == 'counter')
 		address = generator.addresses[symbol]
+		tick_symbol = next(n['symbol'] for n in generator.tree['body'] if n.get('name') == 'ticks')
+		tick_address = generator.addresses[tick_symbol]
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
 			(root / 'program.wl').write_text(source)
@@ -58,12 +60,14 @@ class CartridgeImageTests(unittest.TestCase):
 int main(int argc, char **argv) {
  unsigned char rom[131072], bios[GAMATE_BIOS_SIZE]={0}; FILE *f=fopen(argv[1],"rb");
  if (!f || fread(rom,1,sizeof rom,f)!=sizeof rom) return 2; fclose(f); bios[0x0c]=0x60;
+ bios[0x110]=0x20; bios[0x111]=0x23; bios[0x112]=0x60; bios[0x113]=0x40; bios[0xffa]=0x10; bios[0xffb]=0xf1;
  struct Gamate g; gamateInit(&g); if (!gamateLoad(&g,rom,sizeof rom,bios,sizeof bios)) return 3;
  g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd;
- for (int i=0;i<1000000;i++) { gamateCpuStep(&g);
-  if (g.ram[ADDRESS]==0x40 && g.ram[ADDRESS+1]==0x1f && g.bank==0) { gamateFree(&g); return 0; }
+ int injected=0;
+ for (int i=0;i<1000000;i++) { if (!injected && g.bank != 0) { g.nmi=true; injected=1; } gamateCpuStep(&g);
+  if (g.ram[ADDRESS]==0x40 && g.ram[ADDRESS+1]==0x1f && g.bank==0 && g.ram[TICKADDR]==1) { gamateFree(&g); return 0; }
  } gamateFree(&g); return 1;
-}'''.replace('ADDRESS', str(address)))
+}'''.replace('ADDRESS', str(address)).replace('TICKADDR', str(tick_address)))
 			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
 				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),
 				str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)

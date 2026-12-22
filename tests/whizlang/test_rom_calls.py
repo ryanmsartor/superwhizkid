@@ -134,14 +134,24 @@ wl_fn_s2:
 int main(int argc, char **argv) {
  unsigned char rom[65536], bios[GAMATE_BIOS_SIZE] = {0};
  FILE *f = fopen(argv[1], "rb"); if (!f || fread(rom, 1, sizeof rom, f) != sizeof rom) return 2; fclose(f);
+ bios[0x100] = 0x40; bios[0xffa] = 0; bios[0xffb] = 0xf1; bios[0xffe] = 0; bios[0xfff] = 0xf1;
+ int baseline_steps = 10000;
+ for (int mode = -1; mode < 2; mode++) for (int point = 0; point < (mode < 0 ? 1 : baseline_steps); point++) {
  struct Gamate g; gamateInit(&g); if (!gamateLoad(&g, rom, sizeof rom, bios, sizeof bios)) return 3;
- g.protectionPassed = true; g.cpu.pc = 0x6000; g.cpu.s = 0xfd;
- for (int i = 0; i < 10000 && g.cpu.pc != 0x5fff; i++) gamateCpuStep(&g);
+ g.protectionPassed = true; g.cpu.pc = 0x6000; g.cpu.s = 0xfd; g.cpu.p = 0x20; g.cpu.irqMask = false;
+ int steps = 0;
+ while (steps < 10000 && g.cpu.pc != 0x5fff) {
+  if (mode >= 0 && steps == point) { if (mode == 0) g.irq = true; else g.nmi = true; }
+  gamateCpuStep(&g); steps++;
+ }
+ if (mode < 0) baseline_steps = steps;
  int ok = g.cpu.pc == 0x5fff && g.ram[0x20] == 0x44 && g.ram[0x21] == 0x55 && g.ram[0x22] == 0x66
   && (g.ram[0x23] & 1) && g.ram[0x24] == 0 && g.bank == 0
   && g.ram[0x30] == 0x11 && g.ram[0x31] == 0x22 && g.ram[0x32] == 0x33
-  && (g.ram[0x33] & 1) && g.ram[0x34] == 0x77 && g.ram[0x35] == 1 && g.cpu.s == 0xfd;
- gamateFree(&g); return ok ? 0 : 1;
+  && (g.ram[0x33] & 1) && g.ram[0x34] == 0x77 && g.ram[0x35] == 1 && g.cpu.s == 0xfd
+  && (mode < 0 || (mode == 0 ? g.diagnostics.irqsTaken == 1 : g.diagnostics.nmisTaken == 1));
+ gamateFree(&g); if (!ok) { fprintf(stderr, "mode=%d point=%d steps=%d\\n", mode, point, steps); return 1; }
+ } return 0;
 }''')
 			subprocess.run(['ca65', str(root / 'test.s'), '-o', str(root / 'test.o')], check=True)
 			subprocess.run(['ld65', '-C', str(root / 'test.cfg'), str(root / 'test.o'), '-o', str(root / 'test.bin')], check=True)
