@@ -7,12 +7,24 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.whizlang.rom_calls import bank_call_stub
+from src.whizlang.rom_calls import bank_call_stub, rewrite_bank_calls
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class RomCallsTests(unittest.TestCase):
+	def test_rewrite_calls_and_reject_code_addresses(self):
+		assembly = '.segment "CODE"\nwl_entry:\n jsr wl_fn_s1 ; call\n rts\nwl_fn_s1:\n rts\nwl_irq:\n rts\n'
+		result = rewrite_bank_calls(assembly, {'wl_fn_s1': 1}, 0x40)
+		self.assertIn('jsr wl_bank_call_s1; call', result)
+		self.assertIn('wl_bank_call_s1:', result)
+		self.assertIn('jsr wl_fn_s1', result)
+		for bad in ('lda #<wl_fn_s1', 'jmp wl_fn_s1', '.word wl_fn_s1'):
+			with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'non-call'):
+				rewrite_bank_calls(assembly.replace('jsr wl_fn_s1', bad), {'wl_fn_s1': 1}, 0x40)
+		with self.assertRaisesRegex(ValueError, 'missing'):
+			rewrite_bank_calls(assembly, {'wl_fn_s2': 1}, 0x40)
+
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_nested_calls_preserve_registers_flags_and_restore_banks(self):
 		with tempfile.TemporaryDirectory() as directory:

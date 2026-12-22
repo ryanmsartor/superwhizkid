@@ -30,3 +30,36 @@ def bank_call_stub(function, bank, shadow):
 		lines.extend((f'\tlda ${0x100 + source:04X},x', f'\tsta ${0x100 + destination:04X},x'))
 	lines.extend(['\tpla'] * 5 + ['\tpla', '\ttay', '\tpla', '\ttax', '\tpla', '\tplp', '\trts'])
 	return '\n'.join(lines) + '\n'
+
+
+def rewrite_bank_calls(assembly, banks, shadow):
+	"""Redirect direct calls to selected functions through fixed-bank stubs.
+
+	Reject other references: code addresses, branches and computed expressions
+	require separate analysis before their target can safely move.
+	"""
+	stubs = {name: bank_call_stub(name, bank, shadow) for name, bank in banks.items()}
+	pattern = re.compile(r'(?<![\w.])(wl_fn_s\d+)(?![\w.])', re.I)
+	call = re.compile(r'^(\s*)jsr\s+(wl_fn_s\d+)\s*$', re.I)
+	lines = []
+	definitions = set()
+	for line in assembly.splitlines():
+		code, separator, comment = line.partition(';')
+		references = {m.group(1).lower() for m in pattern.finditer(code)} & banks.keys()
+		if references:
+			label = code.strip().lower()
+			match = call.fullmatch(code.rstrip())
+			if len(references) == 1 and label == next(iter(references)) + ':':
+				name = next(iter(references))
+				if name in definitions: raise ValueError(f'duplicate definition of {name}')
+				definitions.add(name)
+			elif match and match.group(2).lower() in references:
+				code = match.group(1) + 'jsr wl_bank_call_' + match.group(2).lower()[6:]
+			else:
+				raise ValueError('banked function has a non-call reference')
+		lines.append(code + (separator + comment if separator else ''))
+	if definitions != banks.keys(): raise ValueError('banked function definition missing')
+	if stubs:
+		lines.append('.segment "CODE"')
+		for name in sorted(stubs): lines.extend(stubs[name].splitlines())
+	return '\n'.join(lines) + '\n'
