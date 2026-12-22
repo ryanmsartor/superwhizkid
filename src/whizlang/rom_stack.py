@@ -94,3 +94,12 @@ def stack_peaks(assembly, bios_call_bytes=32):
 		return maximum
 	for name in regions: peak(name)
 	return peaks
+
+
+def validate_banked_stack(assembly):
+	"""Reject overflow even under a best-case BIOS and interrupt schedule."""
+	peaks = stack_peaks(assembly, bios_call_bytes=0)
+	# The cartridge runtime calls wl_entry with JSR, consuming two more bytes.
+	if 2 + peaks.get('wl_entry', 0) > 256:
+		raise ValueError('banked foreground calls exceed the CPU stack capacity')
+	return peaks

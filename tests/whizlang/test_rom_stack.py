@@ -4,7 +4,7 @@
 import unittest
 
 from src.whizlang.rom_calls import bank_call_stub
-from src.whizlang.rom_stack import stack_peaks
+from src.whizlang.rom_stack import stack_peaks, validate_banked_stack
 
 
 class RomStackTests(unittest.TestCase):
@@ -47,6 +47,11 @@ wl_nmi:
 		assembly = '.segment "CODE"\nwl_entry:\n' + ' pha\n' * 250 + ' jsr wl_fn_s1\n' + ' pla\n' * 250 + ' rts\n'
 		assembly += 'wl_fn_s1:\n' + ' pha\n' * 5 + ' pla\n' * 5 + ' rts\n'
 		self.assertEqual(stack_peaks(assembly)['wl_entry'], 257)
+
+	def test_runtime_entry_call_counts_toward_stack_limit(self):
+		assembly = '.segment "CODE"\nwl_entry:\n' + ' pha\n' * 255 + ' pla\n' * 255 + ' rts\n'
+		with self.assertRaisesRegex(ValueError, 'stack capacity'):
+			validate_banked_stack(assembly)
 
 
 if __name__ == '__main__':
