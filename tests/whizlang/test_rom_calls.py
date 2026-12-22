@@ -8,11 +8,65 @@ import unittest
 from pathlib import Path
 
 from src.whizlang.rom_calls import bank_call_stub, rewrite_bank_calls
+from src.whizlang.codegen import Generator
+from src.whizlang.parser import parse
+from src.whizlang.rom_inventory import function_spans
+from src.whizlang.rom_layout import banked_linker_assertions, banked_linker_config, plan_banked_sections
+from src.whizlang.rom_sections import segment_functions
+from src.whizlang.typecheck import analyze_tree
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class RomCallsTests(unittest.TestCase):
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_generated_function_runs_from_banked_cartridge(self):
+		source = ('func u8 helper(u8 value):\n return value + 1\nendfunc\n'
+			'u8 result = helper(4)\nasm(\n lda result\n sta $00B\n)\n')
+		tree, _ = analyze_tree(parse(source))
+		generator = Generator(tree)
+		shadow = generator.allocator.place({'name': 'bank shadow', 'symbol': 'bank_shadow',
+			'modifiers': [], 'location': {'line': 1, 'column': 1}}, 1, 'internal')['address']
+		function = next('wl_fn_' + node['symbol'] for node in generator.tree['body'] if node['kind'] == 'function')
+		assembly = generator.generate(optimize_assembly_output=False)
+		assembly = assembly.replace('wl_entry:\n\tcld\n', f'wl_entry:\n\tcld\n\tlda #$00\n\tsta ${shadow:04X}\n', 1)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'original.s').write_text(assembly)
+			subprocess.run(['ca65', '-l', str(root / 'original.lst'), str(root / 'original.s'), '-o', str(root / 'original.o')], check=True)
+			span = next(span for span in function_spans((root / 'original.lst').read_text()) if span.name == function)
+			plan = plan_banked_sections(0, [(function.upper(), span.size)])
+			assembly = segment_functions(assembly, [function])
+			assembly = rewrite_bank_calls(assembly, {function: plan.placements[0].bank}, shadow)
+			(root / 'program.s').write_text(assembly)
+			(root / 'checks.s').write_text(banked_linker_assertions(plan))
+			(root / 'config').write_text(banked_linker_config(plan))
+			for name, path in (('program', root / 'program.s'), ('checks', root / 'checks.s'),
+					('cartridge', ROOT / 'src/whizlang/runtime/cartridge.s')):
+				subprocess.run(['ca65', str(path), '-o', str(root / (name + '.o'))], check=True)
+			subprocess.run(['ld65', '-C', str(root / 'config'), *(str(root / (name + '.o'))
+				for name in ('program', 'checks', 'cartridge')), '-o', str(root / 'cart')], check=True)
+			(root / 'runner.c').write_text('''#include "core/gamate.h"
+#include <stdio.h>
+int main(int argc, char **argv) {
+ unsigned char rom[65536], bios[GAMATE_BIOS_SIZE] = {0};
+ FILE *f=fopen(argv[1],"rb"); if (!f || fread(rom,1,sizeof rom,f)!=sizeof rom) return 2; fclose(f);
+ bios[0x0c]=0x60; struct Gamate g; gamateInit(&g);
+ if (!gamateLoad(&g,rom,sizeof rom,bios,sizeof bios)) return 3;
+ g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd; g.ram[0x0b]=0;
+ for (int i=0;i<10000 && g.ram[0x0b]!=5;i++) gamateCpuStep(&g);
+ int ok = g.ram[0x0b]==5 && g.bank==0; gamateFree(&g); return ok ? 0 : 1;
+}''')
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
+				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),
+				str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			subprocess.run([str(root / 'runner'), str(root / 'cart')], check=True)
+
+	def test_shadow_rejects_stack_mirrors_and_non_ram(self):
+		for address in (0x100, 0x1ff, 0x400, 0x500, 0x2000):
+			with self.subTest(address=address), self.assertRaises(ValueError):
+				bank_call_stub('wl_fn_s1', 1, address)
+
 	def test_rewrite_calls_and_reject_code_addresses(self):
 		assembly = '.segment "CODE"\nwl_entry:\n jsr wl_fn_s1 ; call\n rts\nwl_fn_s1:\n rts\nwl_irq:\n rts\n'
 		result = rewrite_bank_calls(assembly, {'wl_fn_s1': 1}, 0x40)

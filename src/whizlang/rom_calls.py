@@ -15,7 +15,7 @@ def bank_call_stub(function, bank, shadow):
 	if not re.fullmatch(r'wl_fn_s\d+', function): raise ValueError('invalid function name')
 	if not isinstance(bank, int) or isinstance(bank, bool) or not 1 <= bank <= 255:
 		raise ValueError('invalid bank')
-	if not isinstance(shadow, int) or isinstance(shadow, bool) or not 0 <= shadow < 0x2000 or 0x100 <= shadow < 0x200:
+	if not isinstance(shadow, int) or isinstance(shadow, bool) or not 0 <= shadow < 0x400 or 0x100 <= shadow < 0x200:
 		raise ValueError('bank shadow must be a non-stack RAM address')
 	stub = 'wl_bank_call_' + function[6:]
 	lines = [stub + ':', '\tphp', '\tpha', '\ttxa', '\tpha', '\ttya', '\tpha',
@@ -45,6 +45,9 @@ def rewrite_bank_calls(assembly, banks, shadow):
 	definitions = set()
 	for line in assembly.splitlines():
 		code, separator, comment = line.partition(';')
+		if re.fullmatch(r'\s*\.segment\s+"WL_FN_S\d+"\s*', code, re.I):
+			lines.append(line)
+			continue
 		references = {m.group(1).lower() for m in pattern.finditer(code)} & banks.keys()
 		if references:
 			label = code.strip().lower()
