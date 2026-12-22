@@ -32,9 +32,9 @@ class CartridgeImageTests(unittest.TestCase):
 			with self.subTest(body=body): self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': body}))
 		for body in ('sta $C000', 'lda value', 'lda #<label', 'tsx', 'pha', 'jsr $F012', 'jmp target'):
 			with self.subTest(body=body): self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': body}))
-		for body in ('lda $4000', 'sta $00B', 'lda $6000', 'asl a'):
+		for body in ('lda $4000', 'sta $00B', 'lda $6000', 'asl a', 'sta $4000,x'):
 			with self.subTest(body=body): self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': body}, 0x40))
-		for body in ('sta $C000', 'lda $A000', 'sta $0040', 'lda $0440', 'lda $0500', 'sta $4000,x', 'lda ($20),y'):
+		for body in ('sta $C000', 'lda $A000', 'sta $0040', 'lda $0440', 'lda $0500', 'lda $9FFF,x', 'lda $FF80,x', 'lda ($20),y'):
 			with self.subTest(body=body): self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': body}, 0x40))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')

@@ -50,6 +50,8 @@ def _unsafe_asm(node, shadow=None, generator=None):
 				if len(parts) == 2 and parts[0] in ('asl', 'lsr', 'rol', 'ror') and parts[1] == 'a': continue
 				if len(parts) == 2 and parts[0] in memory_ops and shadow is not None:
 					operand = parts[1]
+					indexed = re.fullmatch(r'(.+?)\s*,\s*([xy])', operand)
+					if indexed: operand = indexed.group(1).strip()
 					address = None
 					if re.fullmatch(r'\$[0-9a-f]+|%[01]+|[0-9]+', operand):
 						address = int(operand[1:], 16 if operand[0] == '$' else 2) if operand[0] in '$%' else int(operand)
@@ -66,8 +68,15 @@ def _unsafe_asm(node, shadow=None, generator=None):
 								address = generator.addresses[symbol] + offset
 					if address is not None:
 						if not 0 <= address <= 0xffff: return True
-						if address < 0x2000 and (0x100 <= (address & 0x3ff) < 0x200 or (address & 0x3ff) == shadow): return True
-						if 0xa000 <= address < 0xe000 or parts[0] in writes and 0x6000 <= address < 0xe000: return True
+						for offset in range(256 if indexed else 1):
+							targets = {(address + offset) & 0xffff}
+							if indexed:
+								# NMOS indexed operations can also read the uncorrected page.
+								targets.add((address & 0xff00) | ((address + offset) & 0xff))
+								if address <= 0xff: targets.add((address + offset) & 0xff)
+							for target in targets:
+								if target < 0x2000 and (0x100 <= (target & 0x3ff) < 0x200 or (target & 0x3ff) == shadow): return True
+								if 0xa000 <= target < 0xe000 or parts[0] in writes and 0x6000 <= target < 0xe000: return True
 						continue
 				return True
 			return False
