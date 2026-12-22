@@ -52,6 +52,27 @@ wl_nmi:
 		assembly = '.segment "CODE"\nwl_entry:\n' + ' pha\n' * 255 + ' pla\n' * 255 + ' rts\n'
 		with self.assertRaisesRegex(ValueError, 'stack capacity'):
 			validate_banked_stack(assembly)
+		assembly = '.segment "CODE"\nwl_entry:\n' + ' pha\n' * 180 + ' pla\n' * 180 + ' rts\n'
+		assembly += 'wl_irq:\n rts\nwl_nmi:\n rts\n'
+		with self.assertRaisesRegex(ValueError, 'stack capacity'):
+			validate_banked_stack(assembly)
+
+	def test_bios_and_nested_interrupt_budget_counts_toward_stack_limit(self):
+		assembly = '''.segment "CODE"
+wl_entry:
+ jsr $F012
+ rts
+wl_irq:
+ rts
+wl_nmi:
+ rts
+'''
+		peaks = validate_banked_stack(assembly)
+		self.assertEqual(peaks['wl_entry'], 34)
+		assembly = '.segment "CODE"\nwl_entry:\n rts\nwl_irq:\n' + ' pha\n' * 91 + ' pla\n' * 91
+		assembly += ' rts\nwl_nmi:\n' + ' pha\n' * 91 + ' pla\n' * 91 + ' rts\n'
+		with self.assertRaisesRegex(ValueError, 'with interrupts'):
+			validate_banked_stack(assembly)
 
 
 if __name__ == '__main__':

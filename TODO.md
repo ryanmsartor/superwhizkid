@@ -39,6 +39,7 @@ native  160x150
 - Revisit explicit conversions of literals, function results, and other expressions if useful.
 - Consider supporting whole-collection initialization and assignment from parameters when their
   capacity can be established safely.
-- Explore compile-time stack usage estimates for foreground calls and interrupt handlers, including
-  an NMI interrupting an IRQ.
+- Refine the conservative banked-build stack budget with measured service-specific and BIOS-specific
+  maxima as they become available. The initial compiler estimate already covers foreground calls,
+  handlers, a BIOS budget, and an NMI interrupting an IRQ.
 

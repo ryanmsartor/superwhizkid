@@ -4,8 +4,12 @@
 
 import re
 
+BIOS_STACK_BYTES = 32
+INTERRUPT_FRAME_BYTES = 3
+CALLBACK_RETURN_BYTES = 2
 
-def stack_peaks(assembly, bios_call_bytes=32):
+
+def stack_peaks(assembly, bios_call_bytes=BIOS_STACK_BYTES):
 	"""Compute maximum stack bytes used by each directly callable region.
 
 	BIOS calls use a conservative caller-supplied allowance. Unknown transfers,
@@ -97,9 +101,13 @@ def stack_peaks(assembly, bios_call_bytes=32):
 
 
 def validate_banked_stack(assembly):
-	"""Reject overflow even under a best-case BIOS and interrupt schedule."""
-	peaks = stack_peaks(assembly, bios_call_bytes=0)
+	"""Reject overflow within the conservative BIOS and interrupt budget."""
+	peaks = stack_peaks(assembly, bios_call_bytes=BIOS_STACK_BYTES)
 	# The cartridge runtime calls wl_entry with JSR, consuming two more bytes.
-	if 2 + peaks.get('wl_entry', 0) > 256:
-		raise ValueError('banked foreground calls exceed the CPU stack capacity')
+	foreground = CALLBACK_RETURN_BYTES + peaks.get('wl_entry', 0)
+	callback = CALLBACK_RETURN_BYTES + BIOS_STACK_BYTES + INTERRUPT_FRAME_BYTES
+	irq = callback + peaks.get('wl_irq', 0)
+	nmi = callback + peaks.get('wl_nmi', 0)
+	if max(foreground, foreground + irq, foreground + nmi, foreground + irq + nmi) >= 256:
+		raise ValueError('banked calls exceed the CPU stack capacity with interrupts')
 	return peaks

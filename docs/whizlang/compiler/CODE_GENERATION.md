@@ -67,9 +67,11 @@ image for the eligible function and data groups; a different split or moving oth
 in a smaller image. Unsupported programs produce a build error. Builds that fit in 32 KiB retain
 the flat layout.
 
-Banked builds reject foreground call paths that exceed the 256-byte CPU stack even before accounting
-for BIOS internals and interrupts. This check does not prove that the remaining stack is sufficient
-for every interrupt schedule or BIOS call.
+Banked builds reject call paths that exceed the 256-byte CPU stack under a conservative 32-byte
+BIOS-service budget. Validation also includes each callback's generated peak, the CPU interrupt
+frame, the callback return address, and an NMI interrupting an IRQ. This policy rejects overlapping
+BIOS, callback, and nested-interrupt paths before they wrap the hardware stack, but it is not a
+cycle-accurate bound on unrecognized firmware or interrupt re-entry.
 
 The runtime supplies the header and entry
 stubs, initializes `$0015` and scroll, clears both VRAM planes with `$F00C`, calls `wl_entry`, and
