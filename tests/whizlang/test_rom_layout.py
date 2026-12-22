@@ -7,6 +7,14 @@ from src.whizlang.rom_layout import BANK_SIZE, bank_offset, plan_banked_sections
 
 
 class RomLayoutTests(unittest.TestCase):
+	def test_search_finds_smaller_cartridge_than_first_fit(self):
+		sections = [(str(i), size * 1600) for i, size in enumerate((2, 2, 2, 3, 5, 6, 9))]
+		plan = plan_banked_sections(BANK_SIZE, sections)
+		self.assertEqual(plan.rom_size, 0x10000)
+		self.assertEqual(len({p.bank for p in plan.placements}), 3)
+		for bank in {p.bank for p in plan.placements}:
+			self.assertLessEqual(sum(p.size for p in plan.placements if p.bank == bank), BANK_SIZE)
+
 	def test_plan_packs_sections_without_overlapping_fixed_bank(self):
 		sections = [('small', 0x1000), ('large', 0x3000), ('other', 0x2800), ('tail', 0x1800)]
 		plan = plan_banked_sections(0x3fff, sections)

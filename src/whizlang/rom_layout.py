@@ -29,8 +29,8 @@ def plan_banked_sections(fixed_size, sections):
 	fixed_size includes the header, entry stubs, runtime and any other content
 	that must remain mapped. Sections are (unique name, byte size) pairs whose
 	contents are independently movable. Sizes must already include padding and
-	any bank-switching overhead. This first-fit decreasing heuristic is
-	deterministic, but does not guarantee the globally smallest packing.
+	any bank-switching overhead. A first-fit plan supplies an upper bound;
+	exact search checks smaller supported cartridge sizes when necessary.
 	"""
 	if not isinstance(fixed_size, int) or isinstance(fixed_size, bool) or not 0 <= fixed_size <= BANK_SIZE:
 		raise ValueError('fixed content must fit in bank zero')
@@ -42,14 +42,55 @@ def plan_banked_sections(fixed_size, sections):
 		if not isinstance(size, int) or isinstance(size, bool) or not 0 < size <= BANK_SIZE:
 			raise ValueError(f'section {name} must fit within one bank')
 		names.add(name)
+	items.sort(key=lambda item: (-item[1], item[0]))
 	used = []
 	placements = []
-	for name, size in sorted(items, key=lambda item: (-item[1], item[0])):
+	for name, size in items:
 		bank_index = next((i for i, occupied in enumerate(used) if occupied + size <= BANK_SIZE), len(used))
 		if bank_index == len(used): used.append(0)
 		placements.append(Placement(name, bank_index + 1, 0xA000 + used[bank_index], size))
 		used[bank_index] += size
-	return BankPlan(size_for_banks(1 + len(used)), tuple(placements))
+	upper = size_for_banks(1 + len(used)) if len(used) <= 31 else None
+	for rom_size in AUTHENTIC_ROM_SIZES[1:]:
+		if upper is not None and rom_size >= upper:
+			return BankPlan(upper, tuple(placements))
+		capacity = rom_size // BANK_SIZE - 1
+		if sum(size for _, size in items) > capacity * BANK_SIZE: continue
+		assignment = _pack_sections(items, capacity)
+		if assignment is not None:
+			used = [0] * capacity
+			result = []
+			for (name, size), bank_index in zip(items, assignment):
+				result.append(Placement(name, bank_index + 1, 0xA000 + used[bank_index], size))
+				used[bank_index] += size
+			return BankPlan(rom_size, tuple(result))
+	raise ValueError('program exceeds the largest supported banked cartridge')
+
+
+def _pack_sections(items, capacity):
+	"""Find a packing using iterative backtracking and equivalent-bin pruning."""
+	used = [0] * capacity
+	assignment = []
+	choices = [0]
+	while choices:
+		index = len(assignment)
+		if index == len(items): return assignment
+		size = items[index][1]
+		candidate = choices[-1]
+		while candidate < capacity:
+			if used[candidate] + size <= BANK_SIZE and used[candidate] not in used[:candidate]: break
+			candidate += 1
+		if candidate == capacity:
+			choices.pop()
+			if assignment:
+				previous = assignment.pop()
+				used[previous] -= items[len(assignment)][1]
+			continue
+		choices[-1] = candidate + 1
+		assignment.append(candidate)
+		used[candidate] += size
+		choices.append(0)
+	return None
 
 
 def size_for_banks(bank_count):
