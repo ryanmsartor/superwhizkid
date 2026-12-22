@@ -1,0 +1,53 @@
+# Copyright (c) 2026 Ry
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+import unittest
+
+from src.whizlang.rom_calls import bank_call_stub
+from src.whizlang.rom_stack import stack_peaks
+
+
+class RomStackTests(unittest.TestCase):
+	def test_nested_calls_and_local_branches(self):
+		assembly = '''.segment "CODE"
+wl_entry:
+ pha
+ jsr wl_bank_call_s1
+ pla
+ rts
+wl_fn_s1:
+ bne :+
+ pha
+ pla
+:
+ rts
+wl_irq:
+ rts
+wl_nmi:
+ rts
+''' + bank_call_stub('wl_fn_s1', 1, 0x40)
+		peaks = stack_peaks(assembly)
+		self.assertEqual(peaks['wl_fn_s1'], 1)
+		self.assertGreater(peaks['wl_bank_call_s1'], 5)
+		self.assertEqual(peaks['wl_entry'], 3 + peaks['wl_bank_call_s1'])
+
+	def test_rejects_recursion_unbalanced_paths_and_stack_pointer_edits(self):
+		for body in ('jsr wl_entry\n rts', 'pha\n rts', 'tsx\n rts', 'jmp nowhere'):
+			with self.subTest(body=body), self.assertRaises(ValueError):
+				stack_peaks('.segment "CODE"\nwl_entry:\n ' + body + '\n')
+
+	def test_rejects_calls_deeper_than_the_stack(self):
+		assembly = '.segment "CODE"\nwl_entry:\n jsr wl_fn_s0\n rts\n'
+		for i in range(130):
+			assembly += f'wl_fn_s{i}:\n' + (f' jsr wl_fn_s{i + 1}\n' if i < 129 else '') + ' rts\n'
+		with self.assertRaisesRegex(ValueError, 'stack capacity'):
+			stack_peaks(assembly)
+
+	def test_counts_staged_values_across_calls(self):
+		assembly = '.segment "CODE"\nwl_entry:\n' + ' pha\n' * 250 + ' jsr wl_fn_s1\n' + ' pla\n' * 250 + ' rts\n'
+		assembly += 'wl_fn_s1:\n' + ' pha\n' * 5 + ' pla\n' * 5 + ' rts\n'
+		self.assertEqual(stack_peaks(assembly)['wl_entry'], 257)
+
+
+if __name__ == '__main__':
+	unittest.main()

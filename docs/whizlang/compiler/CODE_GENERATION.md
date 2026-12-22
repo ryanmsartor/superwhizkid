@@ -44,6 +44,10 @@ image for the eligible functions and fixed data; a different split or moving dat
 in a smaller image. Unsupported programs produce a build error. Builds that fit in 32 KiB retain
 the flat layout.
 
+Banked builds reject foreground call paths that exceed the 256-byte CPU stack even before accounting
+for BIOS internals and interrupts. This check does not prove that the remaining stack is sufficient
+for every interrupt schedule or BIOS call.
+
 The runtime supplies the header and entry
 stubs, initializes `$0015` and scroll, clears both VRAM planes with `$F00C`, calls `wl_entry`, and
 then idles. Generated IRQ and NMI callbacks dispatch to declared handlers, or return immediately when absent. Unless the source

@@ -13,6 +13,7 @@ try:
 	from .rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from .rom_layout import banked_linker_assertions, banked_linker_config, select_banked_functions
 	from .rom_sections import segment_functions, split_straight_functions
+	from .rom_stack import stack_peaks
 	from .optimizer import unknown_assembly
 except ImportError:
 	from codegen import Generator
@@ -20,6 +21,7 @@ except ImportError:
 	from rom_inventory import direct_call_graph, function_spans, reachable_functions
 	from rom_layout import banked_linker_assertions, banked_linker_config, select_banked_functions
 	from rom_sections import segment_functions, split_straight_functions
+	from rom_stack import stack_peaks
 	from optimizer import unknown_assembly
 
 
@@ -152,6 +154,9 @@ def build_banked(tree, directory, cartridge_object, optimize_assembly_output, re
 	plan = select_banked_functions(fixed_size, [(span.name.upper(), span.size) for span in candidates], stub_size)
 	banks = {p.name.lower(): p.bank for p in plan.placements}
 	transformed = rewrite_bank_calls(segment_functions(assembly, banks), banks, shadow)
+	peaks = stack_peaks(transformed, bios_call_bytes=0)
+	if peaks.get('wl_entry', 0) > 256:
+		raise ValueError('banked foreground calls exceed the CPU stack capacity')
 	(root / 'bank-program.s').write_text(transformed, encoding='ascii')
 	(root / 'bank-checks.s').write_text(banked_linker_assertions(plan), encoding='ascii')
 	(root / 'bank.cfg').write_text(banked_linker_config(plan), encoding='ascii')
