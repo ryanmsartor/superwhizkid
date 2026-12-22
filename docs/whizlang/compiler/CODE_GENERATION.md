@@ -29,7 +29,8 @@ spans from the assembler listing; it does not establish that a function can safe
 
 When a flat cartridge overflows, the builder can move whole generated functions into selectable
 ROM banks and route calls through fixed-bank stubs. This initial path keeps interrupt-reachable
-functions and data in the fixed bank, and rejects programs containing inline assembly. It cannot
+functions and data in the fixed bank. It accepts only register and literal-immediate inline assembly,
+without stack access or control transfers. It cannot
 yet place all programs or guarantee the smallest possible banked image; unsupported programs
 produce a build error. Builds that fit in 32 KiB retain the flat layout.
 

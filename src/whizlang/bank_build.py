@@ -3,6 +3,7 @@
 """Conservative automatic banked build for generated code without inline assembly."""
 
 from pathlib import Path
+import re
 import subprocess
 
 try:
@@ -19,22 +20,37 @@ except ImportError:
 	from rom_sections import segment_functions
 
 
-def _contains_asm(node):
-	if isinstance(node, dict): return node.get('kind') == 'asm' or any(_contains_asm(value) for value in node.values())
-	if isinstance(node, list): return any(_contains_asm(value) for value in node)
+def _unsafe_asm(node):
+	"""Allow only register and literal immediate assembly with no stack access."""
+	if isinstance(node, dict):
+		if node.get('kind') == 'asm':
+			register_ops = {'nop', 'clc', 'sec', 'cld', 'sed', 'clv', 'cli', 'sei',
+				'inx', 'iny', 'dex', 'dey', 'tax', 'tay', 'txa', 'tya'}
+			immediate_ops = {'lda', 'ldx', 'ldy', 'adc', 'sbc', 'and', 'ora', 'eor', 'cmp', 'cpx', 'cpy'}
+			for line in node['body'].splitlines():
+				code = line.split(';', 1)[0].strip().lower()
+				if not code: continue
+				parts = code.split(None, 1)
+				if len(parts) == 1 and parts[0] in register_ops: continue
+				if (len(parts) == 2 and parts[0] in immediate_ops and
+					re.fullmatch(r'#(?:\$[0-9a-f]+|%[01]+|[0-9]+)', parts[1])): continue
+				return True
+			return False
+		return any(_unsafe_asm(value) for value in node.values())
+	if isinstance(node, list): return any(_unsafe_asm(value) for value in node)
 	return False
 
 
 def build_banked(tree, directory, cartridge_object, optimize_assembly_output, reserve_full_font_space):
 	"""Build a banked image when fixed code fits after moving whole functions.
 
-	Inline assembly is rejected until bank and memory effects can be modeled.
+	Only register and literal-immediate inline assembly is currently accepted.
 	Interrupt-reachable functions and all generated data remain in fixed ROM.
 	"""
-	if _contains_asm(tree):
-		raise ValueError('automatic banked builds do not yet support inline assembly')
 	root = Path(directory)
 	generator = Generator(tree)
+	if _unsafe_asm(generator.tree):
+		raise ValueError('automatic banked builds do not yet support this inline assembly')
 	entry = {'name': 'ROM bank shadow', 'symbol': 'rom_bank_shadow', 'modifiers': [],
 		'location': {'line': 1, 'column': 1}}
 	shadow = generator.allocator.place(entry, 1, 'internal')['address']

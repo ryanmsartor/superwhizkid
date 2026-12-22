@@ -21,10 +21,17 @@ class CartridgeImageTests(unittest.TestCase):
 		from src.whizlang.bank_build import build_banked
 		from src.whizlang.parser import parse
 		from src.whizlang.typecheck import analyze_tree
-		tree, _ = analyze_tree(parse('asm(\n nop\n)\n'))
+		tree, _ = analyze_tree(parse('asm(\n sta $C000\n)\n'))
 		with tempfile.TemporaryDirectory() as directory:
 			with self.assertRaisesRegex(ValueError, 'inline assembly'):
 				build_banked(tree, directory, Path(directory) / 'unused.o', True, False)
+
+	def test_banked_inline_assembly_classifier(self):
+		from src.whizlang.bank_build import _unsafe_asm
+		for body in ('nop\n lda #$42\n tax\n clc', 'lda #%1010\n adc #12'):
+			with self.subTest(body=body): self.assertFalse(_unsafe_asm({'kind': 'asm', 'body': body}))
+		for body in ('sta $C000', 'lda value', 'lda #<label', 'tsx', 'pha', 'jsr $F012', 'jmp target'):
+			with self.subTest(body=body): self.assertTrue(_unsafe_asm({'kind': 'asm', 'body': body}))
 
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_large_program_automatically_builds_and_runs_banked(self):
@@ -34,7 +41,7 @@ class CartridgeImageTests(unittest.TestCase):
 		names = ('alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel')
 		source = 'u16 counter = 0\n'
 		for name in names: source += f'func void {name}():\n' + ' counter += 2\n' * 250 + 'endfunc\n'
-		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\n'
+		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n nop\n)\n'
 		tree, _ = analyze_tree(parse(source))
 		generator = Generator(tree)
 		symbol = next(n['symbol'] for n in generator.tree['body'] if n.get('name') == 'counter')
