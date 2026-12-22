@@ -6,11 +6,30 @@ import unittest
 from src.whizlang.codegen import Generator
 from src.whizlang.bank_build import _unsafe_asm
 from src.whizlang.parser import parse
-from src.whizlang.rom_bios import fixed_string_f012_blocks
+from src.whizlang.rom_bios import fixed_graphic_f015_blocks, fixed_string_f012_blocks
 from src.whizlang.typecheck import analyze_tree
 
 
 class RomBiosTests(unittest.TestCase):
+	def test_fixed_tile_plane_proof_and_forwarding(self):
+		tile = 'const tile image = [\n' + ' ........\n' * 8 + ']\n'
+		wrapper = ('func void copy(u8 xpos, u8 ypos, u8 width, u8 height, u16 first, u16 second):\n asm(\n'
+			' ldx xpos\n ldy ypos\n lda width\n sta $01C\n lda height\n sta $01D\n'
+			' lda first[lo]\n sta $000\n lda first[hi]\n sta $001\n'
+			' lda second[lo]\n sta $002\n lda second[hi]\n sta $003\n jsr $F015\n )\nendfunc\n')
+		def proof(source):
+			tree, _ = analyze_tree(parse(source))
+			return fixed_graphic_f015_blocks(Generator(tree))
+		direct = tile + wrapper + 'copy(0, 0, 8, 8, @image, @image + 8)\n'
+		self.assertEqual(len(proof(direct)), 1)
+		forward = tile + wrapper + ('func void draw(tile graphic):\n'
+			' copy(0, 0, 8, 8, @graphic, @graphic + 8)\nendfunc\ndraw(image)\n')
+		self.assertEqual(len(proof(forward)), 1)
+		for source in (direct.replace('@image + 8', '@image + 9'),
+				direct.replace('0, 0, 8, 8', '0, 0, 16, 16'),
+				direct + 'asm(\n sed\n)\n'):
+			with self.subTest(source=source): self.assertFalse(proof(source))
+
 	def proof(self, source):
 		tree, _ = analyze_tree(parse(source))
 		return fixed_string_f012_blocks(Generator(tree))
