@@ -45,7 +45,7 @@ class CartridgeImageTests(unittest.TestCase):
 		names = ('alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel')
 		source = 'u16 counter = 0\nu8 ticks = 0\nfunc nmi on_event():\n ticks += 1\nendfunc\n'
 		for name in names: source += f'func void {name}():\n' + ' counter += 2\n' * 250 + 'endfunc\n'
-		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n lda #$A5\n sta $3F0\n)\n'
+		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\nasm(\n lda counter[lo]\n sta $3F1\n lda #$A5\n sta $3F0\n)\n'
 		tree, _ = analyze_tree(parse(source))
 		generator = Generator(tree)
 		symbol = next(n['symbol'] for n in generator.tree['body'] if n.get('name') == 'counter')
@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
  g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd;
  int injected=0;
  for (int i=0;i<1000000;i++) { if (!injected && g.bank != 0) { g.nmi=true; injected=1; } gamateCpuStep(&g);
-  if (g.ram[ADDRESS]==0x40 && g.ram[ADDRESS+1]==0x1f && g.bank==0 && g.ram[TICKADDR]==1 && g.ram[0x3f0]==0xa5) { gamateFree(&g); return 0; }
+  if (g.ram[ADDRESS]==0x40 && g.ram[ADDRESS+1]==0x1f && g.bank==0 && g.ram[TICKADDR]==1 && g.ram[0x3f0]==0xa5 && g.ram[0x3f1]==0x40) { gamateFree(&g); return 0; }
  } gamateFree(&g); return 1;
 }'''.replace('ADDRESS', str(address)).replace('TICKADDR', str(tick_address)))
 			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),

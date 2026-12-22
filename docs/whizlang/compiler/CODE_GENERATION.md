@@ -30,7 +30,7 @@ spans from the assembler listing; it does not establish that a function can safe
 When a flat cartridge overflows, the builder can move whole generated functions into selectable
 ROM banks and route calls through fixed-bank stubs. This initial path keeps interrupt-reachable
 functions and data in the fixed bank. It accepts register, literal-immediate, and certain direct
-numeric-memory inline assembly operations. Stack accesses, banked-window accesses, indexed and
+numeric-memory and allocated-variable inline assembly operations. Stack accesses, banked-window accesses, indexed and
 indirect memory operands, and inline control transfers are rejected. The placement search selects the smallest supported
 image for the eligible whole functions and fixed data; a different split or moving data may fit
 in a smaller image. Unsupported programs produce a build error. Builds that fit in 32 KiB retain

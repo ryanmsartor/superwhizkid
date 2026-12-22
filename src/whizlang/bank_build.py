@@ -21,7 +21,7 @@ except ImportError:
 	from rom_sections import segment_functions
 
 
-def _unsafe_asm(node, shadow=None):
+def _unsafe_asm(node, shadow=None, generator=None):
 	"""Allow assembly whose direct memory accesses cannot affect bank state."""
 	if isinstance(node, dict):
 		if node.get('kind') == 'asm':
@@ -40,16 +40,27 @@ def _unsafe_asm(node, shadow=None):
 				if len(parts) == 2 and parts[0] in ('asl', 'lsr', 'rol', 'ror') and parts[1] == 'a': continue
 				if len(parts) == 2 and parts[0] in memory_ops and shadow is not None:
 					operand = parts[1]
+					address = None
 					if re.fullmatch(r'\$[0-9a-f]+|%[01]+|[0-9]+', operand):
 						address = int(operand[1:], 16 if operand[0] == '$' else 2) if operand[0] in '$%' else int(operand)
+					elif generator is not None:
+						match = re.fullmatch(r'([a-z_][a-z_0-9]*)(?:\s*\[\s*(lo|mid|hi)\s*\])?', operand)
+						if match:
+							symbol = {k.lower(): v for k, v in node.get('bindings', {}).items()}.get(match.group(1))
+							decl = generator.symbols.get(symbol, {})
+							if decl.get('kind') == 'declaration' and not decl.get('constant') and symbol in generator.addresses:
+								part = match.group(2)
+								offset = 0 if not part or part == 'lo' else 2 if part == 'hi' and decl.get('type', '').lower() == 'bcd24' else 1
+								address = generator.addresses[symbol] + offset
+					if address is not None:
 						if not 0 <= address <= 0xffff: return True
 						if address < 0x2000 and (0x100 <= (address & 0x3ff) < 0x200 or (address & 0x3ff) == shadow): return True
 						if 0xa000 <= address < 0xe000 or parts[0] in writes and 0x6000 <= address < 0xe000: return True
 						continue
 				return True
 			return False
-		return any(_unsafe_asm(value, shadow) for value in node.values())
-	if isinstance(node, list): return any(_unsafe_asm(value, shadow) for value in node)
+		return any(_unsafe_asm(value, shadow, generator) for value in node.values())
+	if isinstance(node, list): return any(_unsafe_asm(value, shadow, generator) for value in node)
 	return False
 
 
@@ -71,7 +82,7 @@ def build_banked(tree, directory, cartridge_object, optimize_assembly_output, re
 	entry = {'name': 'ROM bank shadow', 'symbol': 'rom_bank_shadow', 'modifiers': [],
 		'location': {'line': 1, 'column': 1}}
 	shadow = generator.allocator.place(entry, 1, 'internal')['address']
-	if _unsafe_asm(generator.tree, shadow):
+	if _unsafe_asm(generator.tree, shadow, generator):
 		raise ValueError('automatic banked builds do not yet support this inline assembly')
 	assembly = generator.generate(optimize_assembly_output=optimize_assembly_output,
 		reserve_full_font_space=reserve_full_font_space)
