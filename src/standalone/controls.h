@@ -64,6 +64,8 @@ bool standaloneControlsBackKey(const struct StandaloneControls* controls, SDL_Sc
 bool standaloneControlsActionDown(const struct StandaloneControls* controls,
 	enum StandaloneControlAction action);
 uint8_t standaloneControlsReadGamateButtons(const struct StandaloneControls* controls);
+uint8_t standaloneControlsReadGamateButtonsFromKeyboardState(
+	const struct StandaloneControls* controls, const Uint8* keyState);
 enum StandaloneControlsResult standaloneControlsHandleEvent(struct StandaloneControls* controls,
 	const SDL_Event* event, int windowWidth, int windowHeight);
 void standaloneControlsDraw(SDL_Renderer* renderer, const struct StandaloneControls* controls,

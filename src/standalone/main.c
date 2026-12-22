@@ -1866,10 +1866,12 @@ int main(int argc, char** argv) {
 		}
 		if (!paused) {
 			uint64_t controllerReads = g.diagnostics.controllerReads;
-			g.buttons = standaloneControlsReadGamateButtons(&preferences.controls);
+			const Uint8* keyState = SDL_GetKeyboardState(NULL);
+			g.buttons = standaloneControlsReadGamateButtonsFromKeyboardState(
+				&preferences.controls, keyState);
 			if (config.linked)
-				second.buttons =
-					standaloneControlsReadGamateButtons(&preferences.playerTwoControls);
+				second.buttons = standaloneControlsReadGamateButtonsFromKeyboardState(
+					&preferences.playerTwoControls, keyState);
 			if (config.tapLatch && !config.linked)
 				g.buttons = swkTapLatchApply(&tapLatchState, g.buttons);
 			else swkTapLatchReset(&tapLatchState);

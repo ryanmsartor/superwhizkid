@@ -186,15 +186,21 @@ bool standaloneControlsActionDown(const struct StandaloneControls* controls,
 }
 
 uint8_t standaloneControlsReadGamateButtons(const struct StandaloneControls* controls) {
+	return standaloneControlsReadGamateButtonsFromKeyboardState(controls,
+		SDL_GetKeyboardState(NULL));
+}
+
+uint8_t standaloneControlsReadGamateButtonsFromKeyboardState(
+		const struct StandaloneControls* controls, const Uint8* keyState) {
 	uint8_t buttons = 0xFF;
-	if (standaloneControlsActionDown(controls, SWK_CONTROL_UP)) buttons &= (uint8_t) ~(1u << 0);
-	if (standaloneControlsActionDown(controls, SWK_CONTROL_DOWN)) buttons &= (uint8_t) ~(1u << 1);
-	if (standaloneControlsActionDown(controls, SWK_CONTROL_LEFT)) buttons &= (uint8_t) ~(1u << 2);
-	if (standaloneControlsActionDown(controls, SWK_CONTROL_RIGHT)) buttons &= (uint8_t) ~(1u << 3);
-	if (standaloneControlsActionDown(controls, SWK_CONTROL_A)) buttons &= (uint8_t) ~(1u << 4);
-	if (standaloneControlsActionDown(controls, SWK_CONTROL_B)) buttons &= (uint8_t) ~(1u << 5);
-	if (standaloneControlsActionDown(controls, SWK_CONTROL_START)) buttons &= (uint8_t) ~(1u << 6);
-	if (standaloneControlsActionDown(controls, SWK_CONTROL_SELECT)) buttons &= (uint8_t) ~(1u << 7);
+	static const enum StandaloneControlAction actions[8] = {
+		SWK_CONTROL_UP, SWK_CONTROL_DOWN, SWK_CONTROL_LEFT, SWK_CONTROL_RIGHT,
+		SWK_CONTROL_A, SWK_CONTROL_B, SWK_CONTROL_START, SWK_CONTROL_SELECT
+	};
+	for (unsigned i = 0; i < 8; ++i) {
+		SDL_Scancode key = standaloneControlsGetKey(controls, actions[i]);
+		if (key != SDL_SCANCODE_UNKNOWN && keyState[key]) buttons &= (uint8_t) ~(1u << i);
+	}
 	return buttons;
 }
 

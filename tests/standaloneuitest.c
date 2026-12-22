@@ -76,6 +76,13 @@ static void testControls(void) {
 		SWK_CONTROL_SELECT);
 	assert(!strcmp(standaloneControlsPlayerTwoConfigKey(SWK_CONTROL_B),
 		"player2_keyboard_b"));
+	Uint8 keyState[SDL_NUM_SCANCODES] = { 0 };
+	keyState[SDL_SCANCODE_W] = 1;
+	keyState[SDL_SCANCODE_J] = 1;
+	assert(standaloneControlsReadGamateButtonsFromKeyboardState(&controls, keyState) ==
+		0xFF);
+	assert(standaloneControlsReadGamateButtonsFromKeyboardState(&playerTwo, keyState) ==
+		(uint8_t) ~((1u << 0) | (1u << 4)));
 
 	standaloneControlsOpen(&controls);
 	SDL_Event click = clickEvent(170, 69); /* first row with a short window */
