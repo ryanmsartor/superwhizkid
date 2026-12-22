@@ -398,6 +398,19 @@ conversion rules. Signed and unsigned integer comparisons compare their numeric 
 required zero-extension of the narrower operand; signed/fixed-point mixed comparisons are not yet
 implemented.
 
+## Bitwise Operators
+
+Integer values support bitwise AND (`&`), OR (`|`), logical left shift (`<<`), and logical right
+shift (`>>`). `and` and `or` remain logical boolean operators. Shift counts are 8-bit integer
+values; bits shifted beyond the expression width are discarded. Signed integers use their stored
+bit patterns for these operations.
+
+```whizlang
+u8 mask = plane_zero | plane_one
+u8 high_nibble = mask & $F0
+u8 shifted = mask << 1
+```
+
 ## Shortcut Operators
 
 WhizLang supports shortcut operators for common arithmetic operations. These operators combine an arithmetic operation with assignment, allowing you to update the value of a variable more concisely.
@@ -411,6 +424,10 @@ The assignment shortcut operators include:
 - `*=` : multiplication assignment
 - `/=` : division assignment
 - `%=` : modulo assignment
+- `&=` : bitwise AND assignment
+- `|=` : bitwise OR assignment
+- `<<=` : logical left-shift assignment
+- `>>=` : logical right-shift assignment
 
 These operators support 8-bit and 16-bit numeric destinations. Results wrap to the destination
 width. Signed integer division rounds toward negative infinity: `-7 / 2` is `-4` and `7 / -2` is

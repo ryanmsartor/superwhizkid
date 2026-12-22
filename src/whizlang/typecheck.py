@@ -93,11 +93,14 @@ class TypeChecker:
 			bits = 8 if type_name in ('u8', 's8') else 16
 			if not -(1 << (bits - 1)) <= value < (1 << bits): return None
 			return value & ((1 << bits) - 1)
-		if kind == 'binary' and node.get('operator') in ('+', '-', '*'):
+		if kind == 'binary' and node.get('operator') in ('+', '-', '*', '&', '|', '<<', '>>'):
 			left = self.constant_index(node['left'], active)
 			right = self.constant_index(node['right'], active)
 			if left is None or right is None or left < 0 or right < 0: return None
-			result = left + right if node['operator'] == '+' else left - right if node['operator'] == '-' else left * right
+			op = node['operator']
+			result = (left + right if op == '+' else left - right if op == '-' else
+				left * right if op == '*' else left & right if op == '&' else
+				left | right if op == '|' else left << right if op == '<<' else left >> right)
 			type_name = node.get('inferred_type')
 			limit = 255 if type_name == 'u8' else 65535 if type_name in ('u16', 'integer', None) else None
 			return result if limit is not None and 0 <= result <= limit else None
@@ -487,14 +490,25 @@ class TypeChecker:
 				else:
 					self.fail(node, 'bcd24 supports same-type comparisons and left-hand addition or subtraction')
 			else:
-				if left[0] not in NUMERIC | {'integer', 'fixed_literal'} or right[0] not in NUMERIC | {'integer', 'fixed_literal'}:
+				if node['operator'] in ('&', '|', '<<', '>>'):
+					bitwise = {'u8', 's8', 'c8', 'b8', 'f8', 'u16', 's16', 'integer'}
+					if left[0] not in bitwise or right[0] not in bitwise:
+						self.fail(node, 'bitwise operator requires integer operands')
+					if node['operator'] in ('<<', '>>') and (
+						right[0] in ('u16', 's16') or
+						(right[0] == 'integer' and isinstance(node['right'].get('value'), int) and
+							(node['right']['value'] < 0 or node['right']['value'] > 255))):
+						self.fail(node['right'], 'shift count must be an 8-bit integer')
+					arithmetic_type = right if left[0] == 'integer' else left
+				elif left[0] not in NUMERIC | {'integer', 'fixed_literal'} or right[0] not in NUMERIC | {'integer', 'fixed_literal'}:
 					self.fail(node, 'operator requires numeric operands')
-				if left[0] in NUMERIC and right[0] in NUMERIC and left != right:
+				elif left[0] in NUMERIC and right[0] in NUMERIC and left != right:
 					self.warn(node, f"operation combines {left[0]} and {right[0]}")
-				if left[0] in NUMERIC and right[0] in NUMERIC and WIDTH[right[0]] > WIDTH[left[0]]:
-					arithmetic_type = right
-				else:
-					arithmetic_type = right if left[0] in ('integer', 'fixed_literal') else left
+				if node['operator'] not in ('&', '|', '<<', '>>'):
+					if left[0] in NUMERIC and right[0] in NUMERIC and WIDTH[right[0]] > WIDTH[left[0]]:
+						arithmetic_type = right
+					else:
+						arithmetic_type = right if left[0] in ('integer', 'fixed_literal') else left
 				result = ('b8', None) if node['operator'] in ('==', '!=', '<>', '<', '>', '<=', '>=', '&&', '||') else arithmetic_type
 		elif kind == 'call':
 			callee = node['callee']
@@ -587,7 +601,16 @@ class TypeChecker:
 						allowed_values = ('name', 'literal', 'binary', 'call', 'index', 'conversion')
 						if node['target']['kind'] not in ('name', 'index') or node['operator'] not in ('=', '+=', '-=') or node['value']['kind'] not in allowed_values:
 							self.fail(node, 'unsupported bcd24 assignment or operand')
-					elif node['operator'] != '=' and target[0] not in NUMERIC | {'bcd24'}: self.fail(node, 'arithmetic assignment requires numeric target')
+					elif node['operator'] != '=' and target[0] not in NUMERIC | {'bcd24'}:
+						self.fail(node, 'arithmetic assignment requires numeric target')
+					elif node['operator'] in ('&=', '|=', '<<=', '>>=') and target[0] not in {'u8', 's8', 'c8', 'b8', 'f8', 'u16', 's16'}:
+						self.fail(node, 'bitwise assignment requires an integer target')
+					elif node['operator'] in ('<<=', '>>=') and (
+						value[0] in ('u16', 's16', 'integer') and
+						(value[0] in ('u16', 's16') or
+							isinstance(node['value'].get('value'), int) and
+								(node['value']['value'] < 0 or node['value']['value'] > 255))):
+						self.fail(node['value'], 'shift count must be an 8-bit integer')
 				elif target[0] not in NUMERIC | {'bcd24'}: self.fail(node, 'increment and decrement require numeric target')
 			elif kind == 'expression_statement': self.expr(node['expression'])
 			elif kind == 'return':

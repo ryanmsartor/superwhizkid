@@ -23,7 +23,11 @@ class ParseError(ValueError):
 TYPES = set('arr array b1 b8 bcd24 bitmap bmp bool byte c8 char f8 field g64 glyph p8 p16 point point8 s8 s16 sbyte str string sword sprite t128 tile u8 u16 void word'.split())
 MODIFIERS = {'const': 'const', 'zp': 'zeropage', 'zeropage': 'zeropage',
 	'temp': 'temp', 't': 'temp', 'local': 'temp', 'scratch': 'temp'}
-PRECEDENCE = {'||': 1, '&&': 2, '==': 3, '!=': 3, '<>': 3, '<': 3, '>': 3, '<=': 3, '>=': 3, '+': 4, '-': 4, '*': 5, '/': 5, '%': 5}
+PRECEDENCE = {
+	'||': 1, '&&': 2, '|': 3, '&': 4,
+	'==': 5, '!=': 5, '<>': 5, '<': 5, '>': 5, '<=': 5, '>=': 5,
+	'<<': 6, '>>': 6, '+': 7, '-': 7, '*': 8, '/': 8, '%': 8,
+}
 
 
 def located(method):
@@ -236,7 +240,7 @@ class Parser:
 					self.error('expected increment or decrement target')
 				result = {'kind': 'update', 'target': target, 'operator': self.token.text}
 				self.pos += 1
-			elif self.token.text in ('=', '+=', '-=', '*=', '/=', '%='):
+			elif self.token.text in ('=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '<<=', '>>='):
 				if target['kind'] not in ('name', 'index'):
 					self.error('expected assignment target')
 				op = self.token.text
@@ -473,7 +477,8 @@ class Parser:
 		grouped = False
 		if token.text.lower() in ('-', '+', '@', '!', 'not'):
 			self.pos += 1
-			left = {'kind': 'unary', 'operator': '!' if token.text.lower() == 'not' else token.text, 'operand': self.expression(6, multiline)}
+			left = {'kind': 'unary', 'operator': '!' if token.text.lower() == 'not' else token.text,
+				'operand': self.expression(9, multiline)}
 		elif token.kind in (TokenType.INTEGER, TokenType.HEX_INTEGER, TokenType.BINARY_INTEGER, TokenType.BCD_INTEGER, TokenType.FIXED_POINT, TokenType.STRING, TokenType.CHARACTER) or token.text.lower() in ('true', 'false'):
 			self.pos += 1
 			left = {'kind': 'literal', 'type': token.kind.value.lower(), 'value': token.value}

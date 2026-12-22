@@ -189,6 +189,10 @@ def optimize(tree):
 		elif op == '*': result = left * right
 		elif op == '/' and right: result = left // right
 		elif op == '%' and right: result = left % right
+		elif op == '&': result = left & right
+		elif op == '|': result = left | right
+		elif op == '<<': result = left << right
+		elif op == '>>': result = left >> right
 		else: return None
 		return result if 0 <= result <= 255 else None
 

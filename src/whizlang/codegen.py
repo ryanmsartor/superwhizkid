@@ -207,7 +207,7 @@ class Generator:
 			if isinstance(value, dict):
 				bcd_comparison = value.get('kind') == 'binary' and value.get('operator') in ('==', '!=', '<>', '<', '>', '<=', '>=') and any(operand.get('inferred_type') in ('bcd24', 'bcd_literal') for operand in (value.get('left', {}), value.get('right', {})))
 				bcd_range = value.get('kind') == 'for' and value.get('iterator_type') == 'bcd24'
-				return value.get('kind') == 'update' or value.get('bcd_runtime_conversion', False) or (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=')) or (value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%')) or bcd_comparison or bcd_range or any(needs_arithmetic(v) for v in value.values())
+				return value.get('kind') == 'update' or value.get('bcd_runtime_conversion', False) or (value.get('kind') == 'assignment' and value.get('operator') in ('+=', '-=', '*=', '/=', '%=', '&=', '|=', '<<=', '>>=')) or (value.get('kind') == 'binary' and value.get('operator') in ('+', '-', '*', '/', '%', '&', '|', '<<', '>>')) or bcd_comparison or bcd_range or any(needs_arithmetic(v) for v in value.values())
 			if isinstance(value, list): return any(needs_arithmetic(v) for v in value)
 			return False
 		self.arithmetic = None
@@ -359,7 +359,7 @@ class Generator:
 				return constant(decl.get('value') or {}, active | {symbol})
 			if kind == 'unary' and node.get('operator') in ('+', '-'):
 				return constant(node['operand'], active)
-			if kind == 'binary' and node.get('operator') in ('+', '-', '*', '/', '%'):
+			if kind == 'binary' and node.get('operator') in ('+', '-', '*', '/', '%', '&', '|', '<<', '>>'):
 				return constant(node['left'], active) and constant(node['right'], active)
 			return False
 		if not constant(value, set()): return None
@@ -912,7 +912,7 @@ class Generator:
 			self.comparison(node)
 		elif op in ('&&', '||'):
 			self.logical(node)
-		elif op in ('+', '-', '*', '/', '%'):
+		elif op in ('+', '-', '*', '/', '%', '&', '|', '<<', '>>'):
 			type_name = node.get('inferred_type')
 			self.expression_arithmetic(node, type_name if type_name in ('s8', 'p8') else 'u8')
 		else:
@@ -1874,7 +1874,7 @@ class Generator:
 				other = self.symbols[value['symbol']]
 				if not other.get('constant'): self.fail(node, 'constant expression requires constant values')
 				return self.scalar_constant(other, node, active)
-			if value['kind'] == 'binary' and value['operator'] in ('+', '-', '*', '/', '%'):
+			if value['kind'] == 'binary' and value['operator'] in ('+', '-', '*', '/', '%', '&', '|', '<<', '>>'):
 				operation_type = value.get('inferred_type')
 				if operation_type not in ('p8', 'p16'): operation_type = type_name
 				left, right = evaluate(value['left'], operation_type), evaluate(value['right'], operation_type)
@@ -1883,6 +1883,10 @@ class Generator:
 				if op == '+': result = left + right
 				elif op == '-': result = left - right
 				elif op == '*': result = (left * right) >> fraction
+				elif op == '&': result = left & right
+				elif op == '|': result = left | right
+				elif op == '<<': result = left << right
+				elif op == '>>': result = left >> right
 				else:
 					if not right: return 0
 					result = (left << fraction) // right if op == '/' else left % right
@@ -1978,12 +1982,16 @@ class Generator:
 				return -result if value['operator'] == '-' else result
 			if kind == 'unary' and value['operator'] == '!':
 				return int(evaluate(value['operand']) == 0)
-			if kind == 'binary' and value['operator'] in ('+', '-', '*', '/', '%'):
+			if kind == 'binary' and value['operator'] in ('+', '-', '*', '/', '%', '&', '|', '<<', '>>'):
 				left, right = evaluate(value['left']), evaluate(value['right'])
 				op = value['operator']
 				if op == '+': return left + right
 				if op == '-': return left - right
 				if op == '*': return left * right
+				if op == '&': return left & right
+				if op == '|': return left | right
+				if op == '<<': return left << right
+				if op == '>>': return left >> right
 				if not right: return 0
 				quotient = (abs(left) // abs(right)) * (-1 if (left < 0) != (right < 0) else 1)
 				return left // right if op == '/' else left - quotient * right
@@ -2080,7 +2088,7 @@ class Generator:
 		if value.get('raw_unit'):
 			self.emit(f'\tlda #${1 if byte == 0 else 0:02X}')
 			return
-		if value['kind'] == 'binary' and value['operator'] in ('+', '-', '*', '/', '%') and target_type in ('u8', 's8', 'p8', 'c8', 'b8', 'f8'):
+		if value['kind'] == 'binary' and value['operator'] in ('+', '-', '*', '/', '%', '&', '|', '<<', '>>') and target_type in ('u8', 's8', 'p8', 'c8', 'b8', 'f8'):
 			type_name = value.get('inferred_type')
 			self.expression_arithmetic(value, type_name if type_name in ('u8', 's8', 'p8', 'c8', 'b8', 'f8') else target_type)
 			return
@@ -2126,7 +2134,7 @@ class Generator:
 			return
 		if value['kind'] == 'binary' and type_name not in ('u8', 's8', 'p8', 'c8', 'b8', 'b1', 'f8'):
 			op = value['operator']
-			if op in ('*', '/', '%'):
+			if op in ('*', '/', '%', '&', '|', '<<', '>>'):
 				self.expression_arithmetic(value, type_name if type_name in ('u16', 's16', 'p16') else target_type)
 				return
 			if op not in ('+', '-'):
@@ -2361,6 +2369,25 @@ class Generator:
 			self.emit('\tclc' if op == '+=' else '\tsec')
 			for i in range(width):
 				self.emit(f'\tlda ${a + i:04X}', f"\t{'adc' if op == '+=' else 'sbc'} ${b + i:04X}", f'\tsta ${address + i:04X}')
+			return
+		if op in ('&=', '|='):
+			instruction = 'and' if op == '&=' else 'ora'
+			for i in range(width):
+				self.emit(f'\tlda ${a + i:04X}', f'\t{instruction} ${b + i:04X}',
+					f'\tsta ${address + i:04X}')
+			return
+		if op in ('<<=', '>>='):
+			loop, done = self.label('shift_loop'), self.label('shift_done')
+			self.emit(f'\tldx ${b:04X}', f'\tbeq {done}', loop + ':')
+			if op == '<<=':
+				self.emit(f'\tasl ${a:04X}')
+				if width == 2: self.emit(f'\trol ${a + 1:04X}')
+			else:
+				self.emit(f'\tlsr ${a + width - 1:04X}')
+				if width == 2: self.emit(f'\tror ${a:04X}')
+			self.emit('\tdex', f'\tbne {loop}', done + ':')
+			for i in range(width):
+				self.emit(f'\tlda ${a + i:04X}', f'\tsta ${address + i:04X}')
 			return
 		if op == '*=':
 			right = node.get('right') if node.get('kind') == 'binary' else node.get('value')

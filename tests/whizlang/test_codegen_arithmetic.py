@@ -9,6 +9,7 @@ from pathlib import Path
 
 from src.whizlang.codegen import Generator, generate
 from src.whizlang.parser import parse
+from src.whizlang.semantic import SemanticError
 from src.whizlang.typecheck import analyze_tree
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,6 +17,97 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 class CompoundArithmeticTests(unittest.TestCase):
+	def test_bitwise_expressions_and_compound_assignments(self):
+		source = '''u8 and_byte = $F3 & $AA
+u8 or_byte = $0F | $A0
+u8 left_byte = 1 << 7
+u8 right_byte = $81 >> 7
+u16 and_word = $0101 & $00F0
+u16 or_word = $0101 | $0202
+u16 left_word = 1 << 8
+u16 right_word = $8000 >> 15
+u8 dynamic = 3
+u8 shifted = 1
+shifted <<= dynamic
+shifted |= $81
+shifted &= $85
+shifted >>= 1
+asm(
+ lda and_byte
+ sta $00B
+ jsr $F009
+ lda or_byte
+ sta $00B
+ jsr $F009
+ lda left_byte
+ sta $00B
+ jsr $F009
+ lda right_byte
+ sta $00B
+ jsr $F009
+ lda and_word
+ sta $00B
+ jsr $F009
+ lda and_word+1
+ sta $00B
+ jsr $F009
+ lda or_word
+ sta $00B
+ jsr $F009
+ lda or_word+1
+ sta $00B
+ jsr $F009
+ lda left_word
+ sta $00B
+ jsr $F009
+ lda left_word+1
+ sta $00B
+ jsr $F009
+ lda right_word
+ sta $00B
+ jsr $F009
+ lda right_word+1
+ sta $00B
+ jsr $F009
+ lda shifted
+ sta $00B
+ jsr $F009
+)
+'''
+		tree, _ = analyze_tree(parse(source))
+		assembly = generate(tree)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'),
+				str(ROOT / 'tests/whizlang/codegen_runner.c'), str(ROOT / 'src/core/gamate.c'),
+				str(ROOT / 'src/core/cpu.c'), str(ROOT / 'src/core/disassembler.c'),
+				'-lm', '-o', str(root / 'runner')], check=True)
+			(root / 'link.cfg').write_text(
+				'MEMORY { ROM: start=$6000, size=$4000, file=%O, fill=yes; }\n'
+				'SEGMENTS { CODE: load=ROM, type=ro; }\n')
+			(root / 'program.s').write_text(assembly)
+			subprocess.run(['ca65', str(root / 'program.s'),
+				'-o', str(root / 'program.o')], check=True)
+			subprocess.run(['ld65', '-C', str(root / 'link.cfg'),
+				str(root / 'program.o'), '-o', str(root / 'program.bin')], check=True)
+			result = subprocess.run([str(root / 'runner'), str(root / 'program.bin'), '0'],
+				capture_output=True, text=True, check=True)
+		values = [int(line.split('=')[1]) for line in result.stdout.splitlines()]
+		self.assertEqual(values, [0xA2, 0xAF, 0x80, 1, 0, 0, 3, 3, 0, 1, 1, 0, 0x40])
+
+	def test_bitwise_diagnostics_and_precedence(self):
+		for source, message in (
+			('p8 value = 1.0\nvalue &= 1\n', 'bitwise assignment'),
+			('u8 value = 1 << 256\n', 'shift count'),
+			('u16 value = 1\nvalue <<= 256\n', 'shift count'),
+		):
+			with self.subTest(source=source), self.assertRaisesRegex(SemanticError, message):
+				analyze_tree(parse(source))
+		tree, _ = analyze_tree(parse('u8 value = 1 | 2 << 3 & 7\n'))
+		self.assertEqual(tree['body'][0]['value']['operator'], '|')
+		self.assertEqual(tree['body'][0]['value']['right']['operator'], '&')
+		self.assertEqual(tree['body'][0]['value']['right']['left']['operator'], '<<')
+
 	def test_zero_extended_byte_multiplier_preserves_state(self):
 		cases = ((0, 255, False), (1, 128, False), (255, 255, False),
 			(0x8001, 128, False), (0xffff, 255, False), (0x1234, 0, False), (0x1234, 255, True))

@@ -128,9 +128,10 @@ KEYWORDS = frozenset({
 })
 
 OPERATORS = frozenset({
-	"+=", "-=", "*=", "/=", "%=", "++", "--", "==", "!=", "<>", "<=", ">=",
-	"&&", "||", "..", "=", "@",
+	"<<=", ">>=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "++", "--",
+	"==", "!=", "<>", "<=", ">=", "<<", ">>", "&&", "||", "..", "=", "@",
 	"+", "-", "*", "/", "%", "<", ">",
+	"&", "|",
 })
 
 PUNCTUATION = frozenset({
@@ -624,13 +625,10 @@ class Lexer:
 		column = self.column
 		offset = self.position
 
-		for length in (2, 1):
+		for length in (3, 2, 1):
 			text = self.source[self.position:self.position + length]
-			if length == 2 and text in OPERATORS:
-				self._advance(2)
-				return Token(TokenType.OPERATOR, text, line, column, offset, text)
-			if length == 1 and text in OPERATORS:
-				self._advance()
+			if text in OPERATORS:
+				self._advance(length)
 				return Token(TokenType.OPERATOR, text, line, column, offset, text)
 
 		char = self.source[self.position]

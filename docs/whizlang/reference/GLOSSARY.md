@@ -11,6 +11,8 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md).
 | `%` | Arithmetic operator and literal prefix | Computes a remainder, or prefixes a binary literal such as `%00000000`. | [f8 Type](TYPES.md#f8-type) |
 | `%=` | Assignment shortcut operator | Modulo assignment. | [Assignment Shortcut Operators](../WHIZLANG.md#assignment-shortcut-operators) |
 | `&&` | Logical operator | Combines conditions with logical AND. | [Conditional Statements](../WHIZLANG.md#conditional-statements), [if Statement](../WHIZLANG.md#if-statement) |
+| `&` | Bitwise operator | Combines corresponding integer bits with AND. | [Bitwise Operators](../WHIZLANG.md#bitwise-operators) |
+| `&=` | Assignment shortcut operator | Bitwise AND assignment. | [Assignment Shortcut Operators](../WHIZLANG.md#assignment-shortcut-operators) |
 | `!` | Logical operator | Inverts a `b1` or `b8` value. | [Conditional Statements](../WHIZLANG.md#conditional-statements) |
 | `'...'` | Character literal syntax | Delimits a character literal, as in `'A'`; `c8` and `str` literals use the F012 selector encoding. | [F012-selector character encoding](../WHIZLANG.md#f012-selector-character-encoding), [Assignment Statements](../WHIZLANG.md#assignment-statements) |
 | `()` | Grouping syntax | Groups subexpressions to control evaluation order. | [Conditional Statements](../WHIZLANG.md#conditional-statements), [if Statement](../WHIZLANG.md#if-statement) |
@@ -34,11 +36,17 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md).
 | `;( ... )` | Block-comment syntax | Starts a multi-line comment and ends at the first closing parenthesis. | [Comments](../WHIZLANG.md#comments) |
 | `<` | Comparison operator | Tests whether the left value is less than the right value. | [if Statement](../WHIZLANG.md#if-statement) |
 | `<=` | Comparison operator | Tests whether the left value is less than or equal to the right value. | [if Statement](../WHIZLANG.md#if-statement) |
+| `<<` | Bitwise operator | Logically shifts integer bits left. | [Bitwise Operators](../WHIZLANG.md#bitwise-operators) |
+| `<<=` | Assignment shortcut operator | Logical left-shift assignment. | [Assignment Shortcut Operators](../WHIZLANG.md#assignment-shortcut-operators) |
 | `<>` | Alternative operator | Alternative for `!=`. | [if Statement](../WHIZLANG.md#if-statement) |
 | `=` | Assignment operator | Assigns the value of an expression to a variable. | [Assignment Statements](../WHIZLANG.md#assignment-statements) |
 | `==` | Comparison operator | Tests whether two values are equal. | [if Statement](../WHIZLANG.md#if-statement) |
 | `>` | Comparison operator | Tests whether the left value is greater than the right value. | [if Statement](../WHIZLANG.md#if-statement) |
 | `>=` | Comparison operator | Tests whether the left value is greater than or equal to the right value. | [if Statement](../WHIZLANG.md#if-statement) |
+| `>>` | Bitwise operator | Logically shifts integer bits right. | [Bitwise Operators](../WHIZLANG.md#bitwise-operators) |
+| `>>=` | Assignment shortcut operator | Logical right-shift assignment. | [Assignment Shortcut Operators](../WHIZLANG.md#assignment-shortcut-operators) |
+| `\|` | Bitwise operator | Combines corresponding integer bits with OR. | [Bitwise Operators](../WHIZLANG.md#bitwise-operators) |
+| `\|=` | Assignment shortcut operator | Bitwise OR assignment. | [Assignment Shortcut Operators](../WHIZLANG.md#assignment-shortcut-operators) |
 | `@` | Address and placement operator | Returns a storage address; after a `const glyph` name, selects its F012 slot. | [Address-of operator](../WHIZLANG.md#address-of-operator), [glyph Type](TYPES.md#glyph-type) |
 | `[]` | Collection, index, and conversion syntax | Creates or indexes a collection; `value[type]` explicitly converts a primitive value. | [Compound Types](../WHIZLANG.md#compound-types), [Type Conversions](../WHIZLANG.md#type-conversions) |
 | `\"` | Escape sequence | Represents a literal double quote in a character or string literal. | [Escape Sequences](../WHIZLANG.md#escape-sequences) |
