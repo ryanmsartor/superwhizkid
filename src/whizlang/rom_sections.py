@@ -145,9 +145,12 @@ def segment_functions(assembly, functions):
 	This only changes section boundaries. Callers must arrange bank switching,
 	check dependencies, and verify the linked sizes before executing the result.
 	"""
-	requested = set(functions)
+	segments = functions if isinstance(functions, dict) else {name: name.upper() for name in functions}
+	requested = set(segments)
 	if any(not re.fullmatch(r'wl_fn_s\d+', name) for name in requested):
 		raise ValueError('invalid generated function name')
+	if any(not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name) for name in segments.values()):
+		raise ValueError('invalid function segment name')
 	entry = re.compile(r'^(wl_fn_s\d+):$', re.I)
 	irq = re.compile(r'^wl_irq:$', re.I)
 	segment = re.compile(r'^\.segment\b', re.I)
@@ -163,7 +166,7 @@ def segment_functions(assembly, functions):
 				name = match.group(1).lower()
 				if name in seen: raise ValueError(f'duplicate function {name}')
 				seen.add(name)
-				lines.append(f'.segment "{name.upper()}"')
+				lines.append(f'.segment "{segments[name]}"')
 				active = True
 		elif active and segment.match(code):
 			raise ValueError('segment change inside movable function')

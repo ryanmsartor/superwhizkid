@@ -125,6 +125,47 @@ int main(int argc, char **argv) {
 			self.assertIn('pre-banking assembly; bank placements follow', report.getvalue())
 			self.assertRegex(report.getvalue(), r'wl_fn_s\d+: bank \d+, \$[A-F0-9]{4}, \d+ bytes')
 
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_automatic_banking_groups_shared_constant_array(self):
+		from src.whizlang.codegen import Generator
+		from src.whizlang.parser import parse
+		from src.whizlang.typecheck import analyze_tree
+		names = ('alpha', 'bravo', 'charlie', 'delta')
+		source = ('const arr u8 table = [' + ', '.join(str(i) for i in range(255)) + ']\nu16 counter=0\n'
+			'func u8 first():\n return table[7]\nendfunc\nfunc u8 second():\n return table[42]\nendfunc\n')
+		for name in names: source += f'func void {name}():\n' + ' counter += 2\n' * 220 + 'endfunc\n'
+		source += '\n'.join(f'{name}()\n{name}()' for name in names) + '\ncounter += first()\ncounter += second()\n' + 'counter += 2\n' * 76
+		tree, _ = analyze_tree(parse(source))
+		generator = Generator(tree)
+		symbol = next(n['symbol'] for n in generator.tree['body'] if n.get('name') == 'counter')
+		address = generator.addresses[symbol]
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'program.wl').write_text(source)
+			report = io.StringIO()
+			with contextlib.redirect_stderr(report):
+				build(root / 'program.wl', root / 'program.gam', optimize_assembly_output=False, report_rom_inventory=True)
+			image = (root / 'program.gam').read_bytes()
+			self.assertEqual(len(image), 0x10000)
+			self.assertIn('wl_group_', report.getvalue())
+			self.assertNotIn(bytes([255] + list(range(255))), image[:0x4000])
+			self.assertIn(bytes([255] + list(range(255))), image[0x4000:])
+			(root / 'runner.c').write_text('''#include "core/gamate.h"
+#include <stdio.h>
+int main(int argc, char **argv) {
+ unsigned char rom[65536], bios[GAMATE_BIOS_SIZE]={0}; FILE *f=fopen(argv[1],"rb");
+ if (!f || fread(rom,1,sizeof rom,f)!=sizeof rom) return 2; fclose(f); bios[0x0c]=0x60;
+ struct Gamate g; gamateInit(&g); if (!gamateLoad(&g,rom,sizeof rom,bios,sizeof bios)) return 3;
+ g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd;
+ for (int i=0;i<1000000;i++) { gamateCpuStep(&g);
+  if (g.ram[ADDRESS]==0x89 && g.ram[ADDRESS+1]==0x0e && g.bank==0) { gamateFree(&g); return 0; }
+ } gamateFree(&g); return 1;
+}'''.replace('ADDRESS', str(address)))
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
+				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),
+				str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			subprocess.run([str(root / 'runner'), str(root / 'program.gam')], check=True)
+
 	@unittest.skipUnless(shutil.which('ca65') and shutil.which('ld65'), 'cc65 required')
 	def test_automatic_banking_with_optimization_enabled(self):
 		names = ('alpha', 'bravo', 'charlie', 'delta')

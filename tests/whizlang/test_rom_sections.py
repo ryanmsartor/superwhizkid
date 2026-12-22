@@ -43,6 +43,8 @@ class RomSectionsTests(unittest.TestCase):
 		result = segment_functions(assembly, ['wl_fn_s1'])
 		self.assertIn('.segment "WL_FN_S1"\nwl_fn_s1:', result)
 		self.assertIn('.segment "CODE"\nwl_fn_s2:', result)
+		grouped = segment_functions(assembly, {'wl_fn_s1': 'WL_GROUP_1', 'wl_fn_s2': 'WL_GROUP_1'})
+		self.assertEqual(grouped.count('.segment "WL_GROUP_1"'), 2)
 		for text, names in ((assembly, ['wl_fn_s3']), (assembly, ['invalid']),
 				(assembly.replace(' nop', '.segment "OTHER"'), ['wl_fn_s1']),
 				(assembly.replace('wl_irq:', 'missing:'), ['wl_fn_s2'])):

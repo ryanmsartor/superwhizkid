@@ -5,7 +5,7 @@ import unittest
 
 from src.whizlang.codegen import Generator
 from src.whizlang.parser import parse
-from src.whizlang.rom_data import local_constant_arrays, segment_local_data
+from src.whizlang.rom_data import constant_array_owners, local_constant_arrays, segment_local_data
 from src.whizlang.typecheck import analyze_tree
 
 
@@ -46,6 +46,17 @@ class RomDataTests(unittest.TestCase):
 			'func u8 read_value():\n return identity(values[0])\nendfunc\n'
 			'u8 result = read_value()\nasm(\n lda result\n)\n')
 		self.assertEqual(len(groups), 1)
+
+	def test_shared_array_records_both_owners(self):
+		generator, assembly, local = self.analyze('const arr u8 values = [7, 42]\n'
+			'func u8 first():\n return values[0]\nendfunc\n'
+			'func u8 second():\n return values[1]\nendfunc\n'
+			'u8 result = first() + second()\nasm(\n lda result\n)\n')
+		self.assertFalse(local)
+		functions = {'wl_fn_' + node['symbol'] for node in generator.tree['body'] if node['kind'] == 'function'}
+		owners = constant_array_owners(generator, assembly, functions)
+		self.assertEqual(len(owners), 1)
+		self.assertEqual(len(next(iter(owners.values()))[0]), 2)
 
 	def test_modulo_bounds_dynamic_index_only_with_binary_arithmetic(self):
 		base = ('const arr u8 values = [7, 42, 13, 5]\n'

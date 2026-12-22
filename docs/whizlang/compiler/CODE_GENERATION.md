@@ -27,12 +27,13 @@ region. This is lexical analysis: numeric addresses, aliases, runtime pointers, 
 can hide dependencies, and external BIOS calls appear as unresolved transfers. The report measures
 spans from the assembler listing; it does not establish that a function can safely move between banks.
 For banked builds, these offsets describe the initial flat assembly, and a second list reports
-the final bank and CPU address of each moved function.
+the final bank and CPU address of each moved section. A section can contain multiple functions
+and their shared data.
 
 When a flat cartridge overflows, the builder can move generated functions into selectable ROM banks
 and route calls through fixed-bank stubs. Interrupt-reachable functions stay in the fixed bank. A
-constant scalar array used only through proven in-range indexes in a single eligible function may move
-alongside that function; this includes literal indexes and certain unsigned modulo expressions when
+constant scalar array used only through proven in-range indexes in eligible functions may move
+alongside its users when they fit in one bank; this includes literal indexes and certain unsigned modulo expressions when
 decimal mode is not used. Other data stays fixed. The builder accepts register, literal-immediate, and certain direct
 numeric-memory, scalar-constant, and allocated-variable inline assembly operations, including indexed
 operands whose entire possible address range is safe. Stack accesses, banked-window accesses, indirect

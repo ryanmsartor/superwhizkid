@@ -7,11 +7,20 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from src.whizlang.rom_layout import (BANK_SIZE, BankPlan, Placement, bank_offset, banked_linker_assertions, banked_linker_config,
-	plan_banked_sections, select_banked_functions, size_for_banks)
+from src.whizlang.rom_layout import (BANK_SIZE, BankOption, BankPlan, Placement, bank_offset, banked_linker_assertions,
+	banked_linker_config, plan_banked_sections, select_banked_functions, select_banked_options, size_for_banks)
 
 
 class RomLayoutTests(unittest.TestCase):
+	def test_overlapping_function_and_data_options_are_not_selected_twice(self):
+		options = [BankOption('FIRST', 6000, 1, frozenset({'first'})),
+			BankOption('SECOND', 6000, 1, frozenset({'second'})),
+			BankOption('GROUP', 15000, 2, frozenset({'first', 'second', 'data'}))]
+		plan = select_banked_options(BANK_SIZE + 14000, options, 100)
+		self.assertEqual(plan.rom_size, 0x10000)
+		self.assertEqual([p.name for p in plan.placements], ['GROUP'])
+		with self.assertRaisesRegex(ValueError, 'cannot be placed'):
+			select_banked_options(BANK_SIZE + 15000, options, 100)
 	def test_function_selection_considers_fixed_savings_and_bank_packing(self):
 		sections = [(f'F{i}', size * 1600) for i, size in enumerate((2, 2, 2, 3, 5, 6, 9))]
 		fixed_size = BANK_SIZE + sum(size for _, size in sections)

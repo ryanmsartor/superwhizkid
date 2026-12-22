@@ -10,12 +10,12 @@ except ImportError:
 	from rom_inventory import region_references
 
 
-def local_constant_arrays(generator, assembly, unsplit_functions):
-	"""Map eligible functions to generated constant-array labels and sizes.
+def constant_array_owners(generator, assembly, unsplit_functions):
+	"""Map eligible array labels to their emitted function owners and sizes.
 
 	Only constant scalar arrays whose every source use has a proven in-range
 	index are eligible. Addresses, reference arguments, unbounded indexes, and
-	multiple emitted code owners are excluded.
+	owners outside the supplied movable set are excluded.
 	"""
 	scalar = {'u8', 's8', 'c8', 'b8', 'f8', 'p8', 'u16', 's16', 'p16'}
 	eligible = {symbol: label for symbol, label in generator.constant_labels.items()
@@ -76,8 +76,16 @@ def local_constant_arrays(generator, assembly, unsplit_functions):
 	for symbol, label in eligible.items():
 		label = label.lower()
 		uses = owners.get(label, set())
-		if symbol not in invalid and len(uses) == 1 and (owner := next(iter(uses))) in unsplit_functions and label in sizes:
-			result.setdefault(owner, []).append((label, sizes[label]))
+		if symbol not in invalid and uses and uses <= unsplit_functions and label in sizes:
+			result[label] = (tuple(sorted(uses)), sizes[label])
+	return result
+
+
+def local_constant_arrays(generator, assembly, unsplit_functions):
+	"""Return eligible arrays that have exactly one emitted function owner."""
+	result = {}
+	for label, (owners, size) in constant_array_owners(generator, assembly, unsplit_functions).items():
+		if len(owners) == 1: result.setdefault(owners[0], []).append((label, size))
 	return {name: tuple(sorted(items)) for name, items in result.items()}
 
 

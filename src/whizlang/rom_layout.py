@@ -24,6 +24,68 @@ class BankPlan:
 	placements: tuple[Placement, ...]
 
 
+@dataclass(frozen=True)
+class BankOption:
+	name: str
+	size: int
+	stub_count: int
+	members: frozenset[str]
+
+
+def select_banked_options(fixed_size, options, stub_size):
+	"""Find a smallest supported layout among non-overlapping placement options."""
+	if not isinstance(fixed_size, int) or isinstance(fixed_size, bool) or fixed_size < 0:
+		raise ValueError('invalid fixed content size')
+	if not isinstance(stub_size, int) or isinstance(stub_size, bool) or stub_size < 0:
+		raise ValueError('invalid stub size')
+	items = list(options)
+	if len({item.name for item in items}) != len(items): raise ValueError('duplicate option name')
+	for item in items:
+		if (not isinstance(item.name, str) or not item.name or not isinstance(item.size, int) or isinstance(item.size, bool)
+			or item.size <= 0 or not isinstance(item.stub_count, int) or isinstance(item.stub_count, bool)
+			or item.stub_count < 1 or not isinstance(item.members, frozenset) or not item.members
+			or any(not isinstance(x, str) or not x for x in item.members)):
+			raise ValueError('invalid bank placement option')
+	items = sorted((item for item in items if item.size <= BANK_SIZE and item.size > item.stub_count * stub_size),
+		key=lambda item: (-(item.size - item.stub_count * stub_size), item.name))
+	member_ids = {name: i for i, name in enumerate(sorted({name for item in items for name in item.members}))}
+	masks = [sum(1 << member_ids[name] for name in item.members) for item in items]
+	remaining = [0] * (len(items) + 1)
+	for i in range(len(items) - 1, -1, -1):
+		remaining[i] = remaining[i + 1] + items[i].size - items[i].stub_count * stub_size
+	need = max(0, fixed_size - BANK_SIZE)
+	for rom_size in AUTHENTIC_ROM_SIZES[1:]:
+		capacity = rom_size // BANK_SIZE - 1
+		stack = [(0, need, (0,) * capacity, 0, ())]
+		visited = set()
+		while stack:
+			index, deficit, used, occupied_members, chosen = stack.pop()
+			if deficit <= 0:
+				cursor = [0] * capacity
+				placements = []
+				for item_index, bank in chosen:
+					item = items[item_index]
+					placements.append(Placement(item.name, bank + 1, 0xA000 + cursor[bank], item.size))
+					cursor[bank] += item.size
+				return BankPlan(rom_size, tuple(placements))
+			if index == len(items) or remaining[index] < deficit: continue
+			key = (index, deficit, tuple(sorted(used)), occupied_members)
+			if key in visited: continue
+			visited.add(key)
+			stack.append((index + 1, deficit, used, occupied_members, chosen))
+			item = items[index]
+			if occupied_members & masks[index]: continue
+			seen = set()
+			for bank, occupied in enumerate(used):
+				if occupied in seen or occupied + item.size > BANK_SIZE: continue
+				seen.add(occupied)
+				next_used = list(used)
+				next_used[bank] += item.size
+				stack.append((index + 1, deficit - item.size + item.stub_count * stub_size,
+					tuple(next_used), occupied_members | masks[index], chosen + ((index, bank),)))
+	raise ValueError('program cannot be placed in supported banked ROM sizes')
+
+
 def banked_linker_config(plan):
 	"""Generate an ld65 layout for a packed bank plan.
 

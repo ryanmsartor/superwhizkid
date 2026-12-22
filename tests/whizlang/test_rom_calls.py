@@ -10,6 +10,7 @@ from pathlib import Path
 from src.whizlang.rom_calls import bank_call_stub, rewrite_bank_calls
 from src.whizlang.codegen import Generator
 from src.whizlang.parser import parse
+from src.whizlang.rom_data import constant_array_owners, segment_local_data
 from src.whizlang.rom_inventory import function_spans
 from src.whizlang.rom_layout import banked_linker_assertions, banked_linker_config, plan_banked_sections
 from src.whizlang.rom_sections import segment_functions
@@ -19,6 +20,53 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class RomCallsTests(unittest.TestCase):
+	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
+	def test_shared_array_and_two_functions_run_in_same_bank(self):
+		source = ('const arr u8 values = [7, 42]\nfunc u8 first():\n return values[0]\nendfunc\n'
+			'func u8 second():\n return values[1]\nendfunc\nu8 result = first() + second()\n'
+			'asm(\n lda result\n sta $00B\n)\n')
+		tree, _ = analyze_tree(parse(source))
+		generator = Generator(tree)
+		shadow = generator.allocator.place({'name': 'bank shadow', 'symbol': 'bank_shadow', 'modifiers': [],
+			'location': {'line': 1, 'column': 1}}, 1, 'internal')['address']
+		functions = {'wl_fn_' + node['symbol'] for node in generator.tree['body'] if node['kind'] == 'function'}
+		assembly = generator.generate(optimize_assembly_output=False)
+		assembly = assembly.replace('wl_entry:\n\tcld\n', f'wl_entry:\n\tcld\n\tlda #$00\n\tsta ${shadow:04X}\n', 1)
+		arrays = constant_array_owners(generator, assembly, functions)
+		label, (owners, size) = next(iter(arrays.items()))
+		self.assertEqual(set(owners), functions)
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			(root / 'original.s').write_text(assembly)
+			subprocess.run(['ca65', '-l', str(root / 'original.lst'), str(root / 'original.s'), '-o', str(root / 'original.o')], check=True)
+			spans = function_spans((root / 'original.lst').read_text())
+			plan = plan_banked_sections(0, [('WL_GROUP_0', size + sum(span.size for span in spans if span.name in functions))])
+			assembly = segment_functions(assembly, {name: 'WL_GROUP_0' for name in functions})
+			assembly = segment_local_data(assembly, {'wl_group_0': ((label, size),)})
+			assembly = rewrite_bank_calls(assembly, {name: 1 for name in functions}, shadow)
+			(root / 'program.s').write_text(assembly)
+			(root / 'checks.s').write_text(banked_linker_assertions(plan))
+			(root / 'config').write_text(banked_linker_config(plan))
+			for name, path in (('program', root / 'program.s'), ('checks', root / 'checks.s'),
+					('cartridge', ROOT / 'src/whizlang/runtime/cartridge.s')):
+				subprocess.run(['ca65', str(path), '-o', str(root / (name + '.o'))], check=True)
+			subprocess.run(['ld65', '-C', str(root / 'config'), *(str(root / (name + '.o'))
+				for name in ('program', 'checks', 'cartridge')), '-o', str(root / 'cart')], check=True)
+			(root / 'runner.c').write_text('''#include "core/gamate.h"
+#include <stdio.h>
+int main(int argc, char **argv) {
+ unsigned char rom[65536], bios[GAMATE_BIOS_SIZE]={0}; FILE *f=fopen(argv[1],"rb");
+ if (!f || fread(rom,1,sizeof rom,f)!=sizeof rom) return 2; fclose(f); bios[0x0c]=0x60;
+ struct Gamate g; gamateInit(&g); if (!gamateLoad(&g,rom,sizeof rom,bios,sizeof bios)) return 3;
+ g.protectionPassed=true; g.cpu.pc=0x6020; g.cpu.s=0xfd; g.ram[0x0b]=0;
+ for (int i=0;i<10000 && g.ram[0x0b]!=49;i++) gamateCpuStep(&g);
+ int ok=g.ram[0x0b]==49 && g.bank==0; gamateFree(&g); return ok ? 0 : 1;
+}''')
+			subprocess.run(['cc', '-std=c11', '-I', str(ROOT / 'src'), str(root / 'runner.c'),
+				str(ROOT / 'src/core/gamate.c'), str(ROOT / 'src/core/cpu.c'),
+				str(ROOT / 'src/core/disassembler.c'), '-lm', '-o', str(root / 'runner')], check=True)
+			subprocess.run([str(root / 'runner'), str(root / 'cart')], check=True)
+
 	@unittest.skipUnless(all(shutil.which(x) for x in ('ca65', 'ld65', 'cc')), 'cc65 and C compiler required')
 	def test_generated_function_runs_from_banked_cartridge(self):
 		source = ('func u8 helper(u8 value):\n return value + 1\nendfunc\n'
