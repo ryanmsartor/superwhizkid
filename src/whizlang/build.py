@@ -92,8 +92,13 @@ def build(source, output, optimize_assembly_output=True, reserve_full_font_space
 				from .bank_build import build_banked
 			except ImportError:
 				from bank_build import build_banked
-			result = finalize(build_banked(tree, temp, objects[1], optimize_assembly_output,
-				reserve_full_font_space or implicit_font))
+			banked_image, plan = build_banked(tree, temp, objects[1], optimize_assembly_output,
+				reserve_full_font_space or implicit_font)
+			if report_rom_inventory:
+				print('Inventory offsets above describe pre-banking assembly; bank placements follow:', file=sys.stderr)
+				for placement in sorted(plan.placements, key=lambda item: (item.bank, item.address)):
+					print(f'  {placement.name.lower()}: bank {placement.bank}, ${placement.address:04X}, {placement.size} bytes', file=sys.stderr)
+			result = finalize(banked_image)
 		else:
 			result = finalize(image.read_bytes())
 	output = Path(output)

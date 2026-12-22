@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 import shutil
+import contextlib
 import hashlib
+import io
 import tempfile
 import subprocess
 import sys
@@ -93,8 +95,12 @@ int main(int argc, char **argv) {
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
 			(root / 'program.wl').write_text(source)
-			build(root / 'program.wl', root / 'program.gam', optimize_assembly_output=False)
+			report = io.StringIO()
+			with contextlib.redirect_stderr(report):
+				build(root / 'program.wl', root / 'program.gam', optimize_assembly_output=False, report_rom_inventory=True)
 			self.assertEqual((root / 'program.gam').stat().st_size, 0x10000)
+			self.assertIn('pre-banking assembly; bank placements follow', report.getvalue())
+			self.assertRegex(report.getvalue(), r'wl_fn_s\d+: bank \d+, \$[A-F0-9]{4}, \d+ bytes')
 
 	@unittest.skipUnless(shutil.which('ca65') and shutil.which('ld65'), 'cc65 required')
 	def test_automatic_banking_with_optimization_enabled(self):

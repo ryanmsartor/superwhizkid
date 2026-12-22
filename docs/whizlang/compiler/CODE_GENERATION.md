@@ -26,6 +26,8 @@ The report also lists named generated ROM data references and unresolved control
 region. This is lexical analysis: numeric addresses, aliases, runtime pointers, and inline assembly
 can hide dependencies, and external BIOS calls appear as unresolved transfers. The report measures
 spans from the assembler listing; it does not establish that a function can safely move between banks.
+For banked builds, these offsets describe the initial flat assembly, and a second list reports
+the final bank and CPU address of each moved function.
 
 When a flat cartridge overflows, the builder can move whole generated functions into selectable
 ROM banks and route calls through fixed-bank stubs. This initial path keeps interrupt-reachable

@@ -154,4 +154,4 @@ def build_banked(tree, directory, cartridge_object, optimize_assembly_output, re
 	link = subprocess.run(['ld65', '-C', str(root / 'bank.cfg'), str(root / 'bank-program.o'),
 		str(root / 'bank-checks.o'), str(cartridge_object), '-o', str(image)], capture_output=True, text=True)
 	if link.returncode: raise ValueError(link.stderr.strip())
-	return image.read_bytes()
+	return image.read_bytes(), plan
