@@ -234,6 +234,16 @@ class CodegenTests(unittest.TestCase):
 		self.assertIn('ora #$01', assembly)
 		self.assertIn('and #$FE', assembly)
 
+		combined = ('f8 flags = [left=0 right=0 result=0]\n'
+			'flags[result] = flags[left] && flags[right]\nasm(\n lda flags\n)\n')
+		tree, warnings = analyze_tree(parse(combined))
+		assembly = generate(tree, optimize_assembly_output=False)
+		self.assertFalse(warnings)
+		self.assertIn('and #$03', assembly)
+		self.assertIn('cmp #$03', assembly)
+		self.assertNotIn('wl_logical_short_', assembly)
+		self.assertNotIn('wl_bit_zero_', assembly)
+
 	def test_constant_collection_cannot_be_written(self):
 		with self.assertRaisesRegex(SemanticError, 'cannot modify constant'):
 			analyze_tree(parse('const str text = "AB"\ntext[0] = \'C\'\n'))

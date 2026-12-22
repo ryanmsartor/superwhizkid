@@ -969,6 +969,13 @@ class Generator:
 	def condition_branch(self, value, true_label, false_label):
 		# Branch from a bitfield directly, without first materializing the
 		# bit and then comparing it. Preserve the condition's A and C/N/Z state.
+		combined = self.same_bitfield_mask(value)
+		if combined is not None:
+			address, mask = combined
+			self.emit(f'\tlda ${address:04X}', f'\tand #${mask:02X}',
+				f'\tcmp #${mask:02X}', f'\tbeq {true_label}',
+				f'\tjmp {false_label}')
+			return
 		bit, invert = value, False
 		if value.get('kind') == 'binary' and value.get('operator') in ('==', '!=', '<>'):
 			left, right = value['left'], value['right']
@@ -999,6 +1006,33 @@ class Generator:
 		else:
 			self.truth(value)
 			self.emit('\tcmp #$00', f'\tbne {true_label}', f'\tjmp {false_label}')
+
+	def same_bitfield_mask(self, value):
+		"""Return address and mask for static same-field bitwise boolean operands."""
+		if value.get('kind') != 'binary' or value.get('operator') != '&&':
+			return None
+		operands = (value.get('left', {}), value.get('right', {}))
+		if any(operand.get('kind') != 'index' or
+				operand.get('base', {}).get('inferred_type') != 'f8'
+				for operand in operands):
+			return None
+		bases = [operand['base'] for operand in operands]
+		if bases[0].get('kind') != 'name' or bases[1].get('kind') != 'name' or (
+				bases[0].get('symbol') != bases[1].get('symbol')):
+			return None
+		bit_numbers = []
+		for operand in operands:
+			index = operand['index']
+			bit = self.bits.get(index.get('symbol'))
+			if bit is None and operand.get('access') == 'field':
+				decl = self.symbols.get(bases[0].get('symbol'), {})
+				bit = next((i for i, field in enumerate((decl.get('value') or {}).get('items', ()))
+					if field.get('symbol') == index.get('symbol')), None)
+			if bit is None and index.get('kind') == 'literal':
+				bit = self.literal(index)
+			if bit is None or not 0 <= bit < 8: return None
+			bit_numbers.append(bit)
+		return self.address(bases[0]), (1 << bit_numbers[0]) | (1 << bit_numbers[1])
 
 	def bcd_comparison(self, node, branch_targets=None):
 		left, right, op = node['left'], node['right'], node['operator']
