@@ -13,7 +13,7 @@ except ImportError:
 
 
 ACCESSORS = ('len', 'lo', 'mid', 'hi', 'abs', 'sel', 'selector', 'p0', 'p1',
-	'plane_zero', 'plane_one', 'width', 'height')
+	'plane_zero', 'plane_one', 'g0', 'g1', 'width', 'height')
 
 
 def index(path, sources=None, offset=0):

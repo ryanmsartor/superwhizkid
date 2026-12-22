@@ -99,6 +99,12 @@ class Resolver:
 				name = index['name'].lower()
 				node['access'] = {'p0': 'plane_zero', 'p1': 'plane_one', 'sel': 'selector'}.get(name, name)
 				return {'type': 'u8' if node['access'] == 'selector' else 'u16'}
+			if base and canonical(base['type']) == 'tile' and index['kind'] == 'name' and index['name'].lower() in ('g0', 'g1'):
+				node['access'] = index['name'].lower()
+				return {'type': 'glyph'}
+			if base and index['kind'] == 'name' and index['name'].lower() in ('g0', 'g1'):
+				node['access'] = index['name'].lower()
+				return {'type': 'glyph'}
 			if base and canonical(base['type']) == 'bitmap' and index['kind'] == 'name' and index['name'].lower() in ('width', 'height'):
 				node['access'] = index['name'].lower()
 				return {'type': 'u8'}

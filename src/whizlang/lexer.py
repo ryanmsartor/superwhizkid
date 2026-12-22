@@ -348,7 +348,7 @@ class Lexer:
 				return asm_block
 		if normalized in KEYWORDS:
 			return Token(TokenType.KEYWORD, text, line, column, offset, normalized)
-		if normalized in ('p0', 'p1') and self._previous_token == '[':
+		if normalized in ('p0', 'p1', 'g0', 'g1') and self._previous_token == '[':
 			return Token(TokenType.IDENTIFIER, text, line, column, offset, text)
 		if any(char.isdigit() for char in text):
 			return Token(TokenType.INVALID, text, line, column, offset, text)

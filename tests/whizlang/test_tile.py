@@ -20,6 +20,21 @@ EXPECTED = [0x55, 0x80, 0x00, 0x80, 0x01, 0x00, 0x01, 0xFF,
 
 
 class TileTests(unittest.TestCase):
+	def test_glyph_plane_accessors_copy_tile_halves(self):
+		source = (f'tile image = {PATTERN}\n'
+			'glyph first = image[g0]\nglyph second = image[g1]\n'
+			'u8 first_byte = image[g0][0]\nu8 second_byte = image[g1][0]\n'
+			'asm(\n lda first_byte\n lda second_byte\n)\n')
+		tree, _ = analyze_tree(parse(source))
+		assembly = generate(tree)
+		self.assertIn('adc #$08', assembly)
+		self.assertEqual(tree['body'][1]['value']['inferred_type'], 'glyph')
+		self.assertEqual(tree['body'][2]['value']['inferred_type'], 'glyph')
+		with self.assertRaisesRegex(SemanticError, 'cannot be assigned'):
+			analyze_tree(parse(f'tile image = {PATTERN}\nimage[g0] = 0[glyph]\n'))
+		with self.assertRaisesRegex(SemanticError, 'g0 and g1 require a tile'):
+			analyze_tree(parse('glyph image = [........ ........ ........ ........ ........ ........ ........ ........]\nglyph first = image[g0]\n'))
+
 	def test_packed_tile_accepts_whitespace(self):
 		source = ('const tile icon = [$55 128 0 128 1 0 1 255 '
 			'$33 0 128 128 0 1 1 %11111111]\nu16 ptr = @icon\nasm(\n lda ptr\n)\n')

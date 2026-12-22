@@ -633,6 +633,15 @@ class Generator:
 			if not decl.get('constant'): self.fail(node, 'constant collection requires a constant initializer')
 
 	def load_address(self, node, byte):
+		if node.get('access') in ('g0', 'g1'):
+			self.load_address_word(node['base'])
+			self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
+			if node['access'] == 'g1':
+				self.emit('\tclc', f'\tlda ${self.scratch:02X}', '\tadc #$08',
+					f'\tsta ${self.scratch:02X}', f'\tlda ${self.scratch + 1:02X}',
+					'\tadc #$00', f'\tsta ${self.scratch + 1:02X}')
+			self.emit(f'\tlda ${self.scratch + byte:02X}')
+			return
 		if node.get('typed_graphic_literal'):
 			label = self.typed_graphic_labels.get(node['inferred_type'])
 			if label is None:
@@ -669,6 +678,11 @@ class Generator:
 			self.emit(f'\tlda #${(addr >> (8 * byte)) & 255:02X}')
 
 	def load_address_word(self, node):
+		if node.get('access') in ('g0', 'g1'):
+			self.load_address_word(node['base'])
+			if node['access'] == 'g1':
+				self.emit('\tclc', '\tadc #$08', '\tpha', '\ttxa', '\tadc #$00', '\ttax', '\tpla')
+			return
 		if node.get('collection_conversion'):
 			self.convert_collection(node)
 		elif node['kind'] == 'call' and node.get('inferred_type') in ('tile', 'glyph', 'sprite'):
@@ -1380,6 +1394,13 @@ class Generator:
 			return
 		converted = bool(base.get('collection_conversion'))
 		if base['kind'] == 'name': decl = self.symbols[base['symbol']]
+		elif base.get('access') in ('g0', 'g1') and base['base'].get('inferred_type') == 'tile':
+			self.load_address_word(base)
+			self.emit(f'\tsta ${self.scratch:02X}', f'\tstx ${self.scratch + 1:02X}')
+			self.load_word(node['index'], 'u16')
+			self.emit('\tclc', f'\tadc ${self.scratch:02X}', f'\tsta ${self.scratch:02X}',
+				'\ttxa', f'\tadc ${self.scratch + 1:02X}', f'\tsta ${self.scratch + 1:02X}')
+			return
 		elif converted:
 			if writing: self.fail(node, 'cannot write to a collection conversion')
 			decl = {'type': base['inferred_type'], 'element_type': base.get('inferred_element_type')}

@@ -487,6 +487,16 @@ plane bytes: `working_icon[0]` through `working_icon[7]` are plane 0 and `[8]` t
 plane 1. Indexed values are `u8`, support reads and writes, and are individually addressable with
 `@working_icon[index]`. Constant tile bytes are read-only.
 
+Tile plane values can also be extracted as glyphs:
+
+```whizlang
+glyph plane_zero = working_icon[g0]
+glyph plane_one  = working_icon[g1]
+```
+
+`[g0]` returns bytes 0–7 and `[g1]` returns bytes 8–15. These are value copies with type `glyph`.
+They are distinct from `[p0]` and `[p1]`, which remain graphics-bank base-address accessors.
+
 ```whizlang
 const tile icon = [
     .123.123

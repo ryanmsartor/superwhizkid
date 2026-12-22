@@ -454,7 +454,10 @@ class TypeChecker:
 		elif kind == 'index':
 			base = self.expr(node['base'])
 			index = node['index']
-			if node.get('access') in ('selector', 'plane_zero', 'plane_one'):
+			if node.get('access') in ('g0', 'g1'):
+				if base[0] != 'tile': self.fail(node, 'g0 and g1 require a tile')
+				result = ('glyph', None)
+			elif node.get('access') in ('selector', 'plane_zero', 'plane_one'):
 				image = node['base']
 				if image['kind'] == 'index' and image['base']['kind'] == 'name' and image.get('access') is None:
 					if image['index'].get('inferred_type') not in ('u8', 's8', 'p8', 'c8', 'b8', 'f8', 'integer'):
@@ -643,7 +646,7 @@ class TypeChecker:
 				if function_type != 'void' and not self.block_terminates(node['body']):
 					self.fail(node, f"function '{node['name']}' can reach its end without returning a value")
 			elif kind in ('assignment', 'update'):
-				if node['target'].get('access') in ('width', 'height', 'selector', 'plane_zero', 'plane_one', 'abs'): self.fail(node['target'], 'this accessor cannot be assigned')
+				if node['target'].get('access') in ('width', 'height', 'selector', 'plane_zero', 'plane_one', 'g0', 'g1', 'abs'): self.fail(node['target'], 'this accessor cannot be assigned')
 				target = self.expr(node['target'])
 				if node['target'].get('access') == 'length':
 					name = 'array' if node['target']['base'].get('inferred_type') == 'arr' else 'string'
