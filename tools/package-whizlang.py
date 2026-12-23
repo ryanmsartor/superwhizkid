@@ -35,6 +35,7 @@ def package(output, release_tag, commit, bios):
 		shutil.copytree(ROOT / 'src' / 'whizlang', root / 'src' / 'whizlang',
 			ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '*.bin', '*.gam', '*.zip', '*.7z'))
 		shutil.copytree(ROOT / 'docs', root / 'docs')
+		shutil.copytree(ROOT / 'changelog', root / 'changelog')
 		(root / 'tools').mkdir()
 		shutil.copytree(ROOT / 'tools' / 'vscode-whizlang', root / 'tools' / 'vscode-whizlang')
 		manifest_path = root / 'tools' / 'vscode-whizlang' / 'package.json'

@@ -12,14 +12,16 @@ variables globally, associates parameters with their function, and restricts loo
 `temp` names to their blocks. Named bitfield members are resolved against their owner.
 It reports duplicate declarations, duplicate function signatures (including type aliases), unknown
 names and fields, and function calls with an unknown name or incompatible argument count.
-In an array or string index, `len` denotes the prefix byte instead of a variable lookup. The
-contextual indexes `lo` and `hi` select bytes on 16-bit values; on arrays they remain ordinary
-index-variable names.
+In an array or string index, `len` denotes the prefix byte instead of a variable lookup.
+Contextual accesses such as `lo`, `mid`, `hi`, `abs`, `sel`, `p0`, `p1`, `g0`, and `g1` are
+resolved according to the indexed value's type; otherwise the same spelling can remain an
+ordinary index-variable name.
 
 This pass collects global declarations before resolving uses, including forward references. It
-retains all overloads with the requested argument count; selecting an overload by argument type is
-future work. It does not analyze names inside opaque assembly, determine types, check storage
-allocation, or generate code. Named bitfield members must currently be declared in the initializer;
-the documented operation that introduces a new bit through assignment is not yet resolved.
+retains overloads with the requested argument count. The subsequent
+[type checker](TYPE_ANALYSIS.md) ranks and selects candidates by argument type, including typed
+literals. Name resolution does not analyze opaque assembly, allocate storage, or generate code.
+Named bitfield members must be declared in the initializer; assigning an undeclared name is an
+error rather than a declaration.
 
 Copyright (c) 2026 Ry. SPDX-License-Identifier: GPL-2.0-or-later.

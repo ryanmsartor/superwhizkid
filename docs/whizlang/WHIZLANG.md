@@ -10,6 +10,13 @@ Numeric literals can be expressed in decimal, hexadecimal (prefixed with `$` or 
 
 WL keywords and identifiers are case-insensitive and must be separated by whitespace or other delimiters to be recognized correctly. The contents of character literals and string literals are treated as raw sequences of characters and **are** case-sensitive.
 
+## Quoted-literal escapes
+
+Inside character and string literals, `\"`, `\'`, and `\\` represent a quote or backslash.
+The lexer also recognizes `\n` and `\t`. `c8` and `str` still use the
+[F012 selector encoding](reference/CHARACTER_ENCODING.md), so a decoded character that has no
+selector entry is rejected when the literal is checked.
+
 ## F012-selector character encoding
 
 WhizLang `c8` values and `str` contents use a one-byte selector encoding, patterned on a slightly modified
@@ -106,8 +113,9 @@ underscores, hyphens, dots, and slashes; use quotes for paths containing spaces 
 Missing files and malformed imports are errors. Compiler diagnostics retain the originating
 filename and location.
 
-Import `graphics` for drawing and compositor helpers, `text` for text, scores and the BIOS logo,
-`time` for `wait_n_irqs()`, and `random` for pseudorandom seeding and values.
+The standard libraries cover graphics, text, controller input, timing, audio, random values,
+math, collision helpers, and LCD control. See the
+[standard-library reference](reference/STANDARD_LIBRARY.md) for the complete public surface.
 
 # Variables and Constants
 
@@ -117,7 +125,8 @@ All variables' lengths must be known at compile time, as the compiler needs to a
 
 Constants are similar, but in ROM, meaning their values must be known at compile time and cannot be changed during program execution. One-byte constants may be inlined unless their address is requested with `@`; an address-taken constant receives fixed ROM storage.
 
-Variable and constant names are identifiers that must begin with, and can only contain, letters and underscores. They are not case-sensitive.
+Identifiers must begin with a letter or underscore and may then contain letters, digits, and
+underscores. They are case-insensitive.
 
 Top-level variable and constant names are resolved across the whole source file, so a function
 or expression may refer to one before its declaration. This does not move variable initialization:
@@ -141,8 +150,9 @@ Assigning an 8-bit value to a 16-bit numeric variable produces a warning and fil
 with zeroes, including when the source is signed. Assigning a 16-bit value to an 8-bit numeric
 variable is an error. Converting `c8` to `u8` continues to produce a warning.
 
-For function overloads, numeric literals prefer the smallest matching type that can represent the
-literal. Equally ranked matching types of the same size remain ambiguous.
+For function overloads, untyped numeric literals prefer the smallest matching type that can
+represent the literal. Equally ranked matching types of the same size remain ambiguous. A
+[typed literal](#arithmetic-operators), such as `25[u16]`, supplies the exact parameter type.
 
 ### Primitive Types
 
@@ -805,7 +815,9 @@ asm(
 
 The WhizLang compiler translates source into 6502 assembly and builds a Gamate cartridge using
 `ca65` and `ld65` from cc65. See [building cartridges and code generation](compiler/CODE_GENERATION.md)
-for the build command, options, and runtime details.
+for the build command, automatic banked builds, font reservation, ROM inventory reporting, and
+optimization controls. The VS Code integration and editor-side compiler protocol are documented
+in [editor tooling](compiler/EDITOR_TOOLING.md).
 
 # Related documentation
 
@@ -813,7 +825,9 @@ for the build command, options, and runtime details.
 - [F012 character encoding table](reference/CHARACTER_ENCODING.md)
 - [Type reference](reference/TYPES.md)
 - [Primitive type conversion rules](reference/TYPE_CONVERSIONS.md)
+- [Standard libraries](reference/STANDARD_LIBRARY.md)
 - [Building cartridges and code generation](compiler/CODE_GENERATION.md)
 - [RAM allocation and interrupt convention](compiler/MEMORY_ALLOCATION.md)
+- [Editor tooling](compiler/EDITOR_TOOLING.md)
 - Compiler stages: [lexer](compiler/LEXER_USAGE.md), [parser](compiler/PARSER_USAGE.md),
-  [name resolution](compiler/NAME_RESOLUTION.md), and [type analysis](compiler/TYPE_ANALYSIS.md)
+  [name resolution](compiler/NAME_RESOLUTION.md), and [type checking](compiler/TYPE_ANALYSIS.md)

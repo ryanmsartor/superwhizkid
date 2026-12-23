@@ -7,7 +7,7 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md).
 |---------------------|----------|---------|------------------------|
 | `!=` | Comparison operator | Tests whether two values are not equal. | [if Statement](../WHIZLANG.md#if-statement) |
 | `[abs]` | Contextual accessor | Returns the unsigned magnitude of an `s8` or `s16` value. | [Arithmetic Operators](../WHIZLANG.md#arithmetic-operators) |
-| `value[type]` | Typed literal | Fixes a literal's scalar or zero-graphic type for checking and overload resolution. | [Arithmetic Operators](../WHIZLANG.md#arithmetic-operators) |
+| `literal[type]` | Typed literal | Fixes a scalar or zero-graphic literal's type for checking and overload resolution. | [Arithmetic Operators](../WHIZLANG.md#arithmetic-operators) |
 | `"..."` | String literal syntax | Delimits a length-prefixed string literal, as in `"Hello"`. | [str Type](TYPES.md#str-type) |
 | `$` | Numeric prefix | Starts a hexadecimal literal, as in `$FF0A`. | [Character and Number Encodings](../WHIZLANG.md#character-and-number-encodings) |
 | `%` | Arithmetic operator and literal prefix | Computes a remainder, or prefixes a binary literal such as `%00000000`. | [f8 Type](TYPES.md#f8-type) |
@@ -50,12 +50,12 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md).
 | `\|` | Bitwise operator | Combines corresponding integer bits with OR. | [Bitwise Operators](../WHIZLANG.md#bitwise-operators) |
 | `\|=` | Assignment shortcut operator | Bitwise OR assignment. | [Assignment Shortcut Operators](../WHIZLANG.md#assignment-shortcut-operators) |
 | `@` | Address and placement operator | Returns a storage address; after a `const glyph` name, selects its F012 slot. | [Address-of operator](../WHIZLANG.md#address-of-operator), [glyph Type](TYPES.md#glyph-type) |
-| `[]` | Collection, index, and conversion syntax | Creates or indexes a collection; `value[type]` explicitly converts a primitive value. | [Compound Types](../WHIZLANG.md#compound-types), [Type Conversions](../WHIZLANG.md#type-conversions) |
-| `\"` | Escape sequence | Represents a literal double quote in a character or string literal. | [Escape Sequences](../WHIZLANG.md#escape-sequences) |
-| `\'` | Escape sequence | Represents a literal single quote in a character or string literal. | [Escape Sequences](../WHIZLANG.md#escape-sequences) |
-| `\\` | Escape sequence | Represents a literal backslash in a character or string literal. | [Escape Sequences](../WHIZLANG.md#escape-sequences) |
-| `\n` | Escape sequence | Represents a newline character in a character or string literal. | [Escape Sequences](../WHIZLANG.md#escape-sequences) |
-| `\t` | Escape sequence | Represents a horizontal tab in a character or string literal. | [Escape Sequences](../WHIZLANG.md#escape-sequences) |
+| `[]` | Collection, index, conversion, and literal syntax | Creates or indexes a collection; `value[type]` converts a value and `literal[type]` fixes a literal's type. | [Compound Types](../WHIZLANG.md#compound-types), [Type Conversions](../WHIZLANG.md#type-conversions), [Arithmetic Operators](../WHIZLANG.md#arithmetic-operators) |
+| `\"` | Escape sequence | Represents a literal double quote in a character or string literal. | [Quoted-literal escapes](../WHIZLANG.md#quoted-literal-escapes) |
+| `\'` | Escape sequence | Represents a literal single quote in a character or string literal. | [Quoted-literal escapes](../WHIZLANG.md#quoted-literal-escapes) |
+| `\\` | Escape sequence | Represents a literal backslash in a character or string literal. | [Quoted-literal escapes](../WHIZLANG.md#quoted-literal-escapes) |
+| `\n` | Escape sequence | Represents a decoded newline; F012 encoding must still support the character. | [Quoted-literal escapes](../WHIZLANG.md#quoted-literal-escapes) |
+| `\t` | Escape sequence | Represents a decoded tab; F012 encoding must still support the character. | [Quoted-literal escapes](../WHIZLANG.md#quoted-literal-escapes) |
 | `_` | Identifier and numeric separator | `_` may begin or occur within an identifier and may separate digits in a numeric literal. | [Underscore use](../WHIZLANG.md#underscore-use) |
 | `and` | Logical operator alias | Alternative for `&&`. | [Conditional Statements](../WHIZLANG.md#conditional-statements) |
 | `arr` | Compound type | Length-prefixed, fixed-storage sequence of elements with the same type. | [Compound Types](../WHIZLANG.md#compound-types), [arr Type](TYPES.md#arr-type) |
@@ -88,6 +88,7 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md).
 | `func` | Declaration keyword | Declares a function. | [Functions](../WHIZLANG.md#functions) |
 | `g64` | Type alias | Alternative for `glyph`. | [glyph Type](TYPES.md#glyph-type) |
 | `glyph` | Compound type | One-bit 8×8 image stored as eight row bytes. | [glyph Type](TYPES.md#glyph-type) |
+| `g0`, `g1` | Contextual accessors | Read a tile's plane-0 or plane-1 bytes as a `glyph` value. | [tile Type](TYPES.md#tile-type) |
 | `if` | Control-flow keyword | Begins a conditional block. | [if Statement](../WHIZLANG.md#if-statement) |
 | `import` | Import keyword | Includes a source file before the main program; quotes and the `.wl` extension are optional. | [Imports](../WHIZLANG.md#imports) |
 | `in` | Control-flow keyword | Connects a loop counter or iterator to a range or collection. | [for Loop](../WHIZLANG.md#for-loop) |
@@ -127,13 +128,5 @@ mentioned in [`WHIZLANG.md`](../WHIZLANG.md).
 | `zeropage` | Variable-placement keyword | Places a variable in the first 256 bytes of RAM. | [Explicit zeropage](../WHIZLANG.md#explicit-zeropage) |
 | `zp` | Keyword alias | Alternative spelling for `zeropage`. | [Explicit zeropage](../WHIZLANG.md#explicit-zeropage) |
 
-## Standard NMOS 6502 instruction mnemonics
-
-The lexer treats `asm(...)` as an opaque block and does not validate these mnemonics. This list
-collects the documented NMOS 6502 instruction names for a later compiler/assembler stage; addressing
-modes and operands are outside the WhizLang lexer.
-
-`ADC`, `AND`, `ASL`, `BCC`, `BCS`, `BEQ`, `BIT`, `BMI`, `BNE`, `BPL`, `BRK`, `BVC`, `BVS`, `CLC`,
-`CLD`, `CLI`, `CLV`, `CMP`, `CPX`, `CPY`, `DEC`, `DEX`, `DEY`, `EOR`, `INC`, `INX`, `INY`, `JMP`,
-`JSR`, `LDA`, `LDX`, `LDY`, `LSR`, `NOP`, `ORA`, `PHA`, `PHP`, `PLA`, `PLP`, `ROL`, `ROR`, `RTI`,
-`RTS`, `SBC`, `SEC`, `SED`, `SEI`, `STA`, `STX`, `STY`, `TAX`, `TAY`, `TSX`, `TXA`, `TXS`, `TYA`.
+Inline assembly uses ca65 syntax and is opaque to the WhizLang lexer and parser. See
+[Assembly](../WHIZLANG.md#assembly) for its integration rules.

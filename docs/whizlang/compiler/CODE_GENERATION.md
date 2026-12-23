@@ -160,13 +160,13 @@ provide the cartridge runtime and an F012-compatible font. Its initial code clea
 initializes top-level variables, runs
 ordinary top-level statements, and returns with `RTS`.
 
-The first supported path imports `text.wl` and calls `display_text` with a literal `str` or
-`c8` and byte coordinates. String literals are emitted in ROM as a one-byte length followed by
-F012 selector bytes. The descriptor for a single character is initialized in allocated RAM.
-Function parameters and temporaries use static slots that the allocator can share between functions
-that cannot be active together; string, array, tile, glyph, sprite, and bitmap parameters receive pointers to the caller's data.
-Passing a tile, glyph, sprite, or bitmap therefore uses a two-byte parameter slot; assigning through one temporarily
-uses 16 or eight stack bytes, respectively. See the [allocation and interrupt
+String literals are emitted in ROM as a one-byte length followed by F012 selector bytes. The
+descriptor for a single character is initialized in allocated RAM. Function parameters and
+temporaries use static slots that the allocator can share between functions that cannot be active
+together. String, array, tile, glyph, sprite, and bitmap parameters receive pointers to the
+caller's data unless selector-bank analysis proves that only a one-byte selector is needed.
+Passing by reference normally uses a two-byte parameter slot. Whole-image assignment through a
+graphics parameter may need a temporary snapshot of the image's 8, 16, or 64 bytes. See the [allocation and interrupt
 convention](MEMORY_ALLOCATION.md) for address-taking and inline-assembly restrictions.
 Arguments are evaluated and temporarily pushed before being copied into those slots. The generator
 reserves an additional two-byte zero-page scratch area and uses the CPU stack for expression and
@@ -178,14 +178,13 @@ collection loop four bytes of private loop state in addition to its element-size
 convention; the scratch allocation is internal to the generator and is not shown by the standalone
 allocator command.
 
-Other supported constructs are limited to those needed by this path: 8-bit and 16-bit scalar variables, scalar-array
-literal initialization, indexed reads and writes to scalar arrays and strings, RAM and ROM tile and
-glyph values, named and numeric bitfield access, literal integer and
-character values, selected
-8-bit and 16-bit arithmetic expressions and assignments, signed and unsigned comparisons,
-short-circuit logical expressions, conditionals, `while` and `for` loops, 8-bit and 16-bit compound
-arithmetic assignments,
-functions, returns, 16-bit `[lo]` and `[hi]` accessors, `bcd24` `[lo]`, `[mid]`, and `[hi]` accessors, and inline assembly. Inline assembly is emitted in ca65 syntax; in operands, names of
+The generated-code path supports the language constructs in the
+[language guide](../WHIZLANG.md), including scalar and `bcd24` arithmetic, bitwise operations,
+typed literals, bracket accessors, compound types, overloads, loops, interrupts, and graphics
+banking. The [type reference](../reference/TYPES.md) is the authority for type-specific storage and
+access behavior.
+
+Inline assembly is emitted in ca65 syntax; in operands, names of
 visible WhizLang variables are replaced with their allocated RAM addresses. Numeric and character
 constants are substituted as values: `#` in the assembly operand selects immediate addressing,
 while omitting it uses the value as an address or other assembler operand. For a named 16-bit
@@ -194,7 +193,7 @@ high bytes. For a named `bcd24`, `[lo]`, `[mid]`, and `[hi]` address offsets 0, 
 For a constant, the accessors substitute the corresponding byte value; assembly `#`
 still selects immediate addressing. Literal and integer
 arithmetic constant expressions are supported, with the result represented at the declared width.
-Address-taken scalar constants, constant tiles and glyphs, and referenced constant arrays are emitted
+Address-taken scalar constants, constant graphics, and referenced constant arrays are emitted
 once in ROM, with
 16-bit values in little-endian order; value-only scalar constants are inlined. Positioned glyphs are emitted at their F012 slots even when
 their names are not otherwise referenced. Constant arrays use
@@ -205,7 +204,8 @@ source parameter uses the largest array declaration or string literal in the com
 capacity bound; opaque assembly that could introduce or replace a collection pointer restores the
 255-element bound. Raw memory modifications must keep a collection's length within its actual capacity.
 Constant conversions are emitted in ROM.
-Tile and glyph elements are stored inline; their indexed addresses may be passed to graphic
+Graphics elements are stored inline where their type permits; indexed `tile` and `glyph`
+addresses may be passed to graphic
 parameters. Assignment to an indexed graphic uses a 16-byte compiler scratch area to preserve the
 source while copying, and each index expression is evaluated once. Inline assembly is not
 validated or analyzed for register use, recursion, stack balance, or interrupt safety.

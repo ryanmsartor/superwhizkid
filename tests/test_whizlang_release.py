@@ -25,7 +25,8 @@ class WhizLangReleaseTests(unittest.TestCase):
 		script = '\n'.join(line[10:] for line in step.split('        run: |\n', 1)[1].splitlines())
 		with tempfile.TemporaryDirectory() as directory:
 			root = Path(directory)
-			for name in ('docs', 'src/whizlang', 'tools/vscode-whizlang', 'assets/fonts/terminus'):
+			for name in ('docs', 'changelog', 'src/whizlang', 'tools/vscode-whizlang',
+				'assets/fonts/terminus'):
 				shutil.copytree(ROOT / name, root / name, ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
 			for name in ('LICENSE', 'version.txt', 'tools/package-whizlang.py',
 				'tools/install-whizlang-vscode.py', 'tools/WHIZLANG_RELEASE_README.md'):
@@ -70,6 +71,7 @@ class WhizLangReleaseTests(unittest.TestCase):
 					'src/whizlang/build.py', 'src/whizlang/runtime/cartridge.s',
 					'src/whizlang/lib/text.wl', 'src/whizlang/examples/hello.wl',
 					'docs/whizlang/WHIZLANG.md', 'docs/roms/F012_GLYPH_ROM_ANALYSIS.md',
+					'changelog/WHIZLANG_0.8.3.md',
 					'tools/vscode-whizlang/extension.js'):
 					self.assertIn(prefix + name, names)
 				self.assertFalse(any(name.endswith(('.pyc', '.bin', '.gam')) or '__pycache__/' in name for name in names))

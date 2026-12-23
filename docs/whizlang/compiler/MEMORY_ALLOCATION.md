@@ -64,7 +64,7 @@ can redirect a formatter access outside its normal output buffer. It is an imple
 not a proof that all service and interrupt combinations are safe. Callback entry is via the BIOS
 wrapper at `$6023` (NMI) or `$6026` (IRQ); callback enable is controlled by `$000C`.
 
-## Runtime access audit
+## Runtime access evidence
 
 Across the complete local collection, both authentic BIOS revisions completed 2,000 post-entry
 controller-cycle frames for each of 62 cartridges. All 18 BIOS service slots were reached. The
@@ -79,7 +79,7 @@ its normal buffer; the convention above avoids that observed register-clobber ca
 access union and the limits of service attribution are recorded in the
 [BIOS RAM access audit](../../bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bios-runtime-physical-ram-access-audit-for-whizlang).
 
-## First allocator
+## Inspecting allocations
 
 Run the current allocator with:
 

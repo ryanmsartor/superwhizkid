@@ -1,8 +1,8 @@
-# WhizLang syntax highlighting for VS Code
+# WhizLang for VS Code
 
 This local extension highlights WhizLang source and common 6502 instructions in `asm(...)` blocks.
 It also reports compiler errors and warnings, suggests language and project symbols, and shows
-function parameter hints.
+function parameter hints. It includes graphics-focused drawing and inspection tools.
 Visual rows in tile, sprite, bitmap and glyph definitions are shaded by pixel value. Packed-byte
 representations retain ordinary numeric highlighting. Recognizable visual rows with an invalid pixel
 are marked in bright red; compiler diagnostics report its row, column, and source location.
@@ -23,8 +23,8 @@ to use a different Python executable. Relative compiler paths use the active wor
 The active file is checked after a short pause while editing. Open WhizLang buffers, including
 imports, are analyzed with their unsaved contents; other imports are read from disk. Diagnostics
 are assigned to their source files. The compiler currently stops at the first error; warnings are
-reported when analysis succeeds. This initial check covers parsing, name resolution, and type
-analysis, not code generation, assembly, or linking. Only saved-path files are supported.
+reported when analysis succeeds. This check covers parsing, name resolution, and type analysis, not code generation, assembly,
+linking, ROM layout, or bank placement. Only saved-path files are supported.
 
 After entering the dimensions of an empty bitmap, choose **Create bitmap canvas** from completion
 to insert the matching rows of dots. When bitmap dimensions change, choose **Resize bitmap canvas**
@@ -55,6 +55,8 @@ The clipboard holds text rows, so selections can be pasted between drawing panel
 into a glyph, nonzero pixels become 1; glyph `#` pixels become 3 in other graphics. Glyphs use
 only 0 and 1. Packed-byte graphics are not supported.
 
-Keep the grammar's keywords aligned with `src/whizlang/lexer.py`.
+See the [editor tooling reference](../../docs/whizlang/compiler/EDITOR_TOOLING.md) for the
+complete feature and configuration summary. Keep the grammar's keywords aligned with
+`src/whizlang/lexer.py`.
 
 Copyright (c) 2026 Ry. SPDX-License-Identifier: GPL-2.0-or-later.

@@ -5,8 +5,16 @@
 
 This reference describes each WhizLang type. The [language guide](../WHIZLANG.md#types)
 provides the overview and type tables.
+Each section below also includes a bracket-accessor table. These tables cover contextual
+indexing and properties; postfix type notation such as `25[u16]` is a typed literal or
+conversion, not an accessor of the resulting value.
 
 ## `arr` Type
+
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| `[index]` | Element type | Read/write the indexed element; the index skips the one-byte length prefix. |
+| `[len]` | `u8` | Read the current element count. Read-only. |
 
 The `arr` type represents a sequence of elements of the same type, stored as `[length][element 0][element 1]...`. The one-byte prefix contains the number of elements, not the number of payload bytes, and supports 0–255 elements. Arrays have fixed storage determined at declaration. `numbers[len]` accesses the prefix as a `u8`; numeric indexing starts at zero and skips the prefix. For multi-byte elements, the payload uses each element's full storage size. `@numbers` addresses the prefix byte. A `const` array of scalar elements uses this same layout in ROM; its elements must be constant expressions and its storage is emitted when referenced.
 
@@ -61,13 +69,27 @@ numbers[2] = numbers[0] + numbers[1] ; numbers now [10, 2, 12]
 
 ## `b1` Type
 
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| — | — | `b1` is not a standalone value and has no direct bracket accessor. Access it through an `f8` field. |
+
 A `b1` is a single Boolean bit in an [`f8` bitfield](#f8-type). It cannot be declared as a standalone variable.
 
 ## `b8` Type
 
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| — | — | No bracketed accessors are defined. |
+
 A `b8` is a one-byte Boolean value. Its canonical values are 0 and 1, also written as `false` and `true`.
 
 ## `bcd24` Type
+
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| `[lo]` | `u8` | Raw least-significant byte at offset 0, including `$FF` for a suffix value. |
+| `[mid]` | `u8` | Middle packed decimal pair. |
+| `[hi]` | `u8` | Most-significant packed decimal pair for ordinary values. |
 
 `bcd24` stores two decimal digits per byte. A normal value ranges from 0 to 999999.
 The least significant pair occupies the lowest address, followed by the middle and most
@@ -105,7 +127,7 @@ including in `*=` and `/=` updates. Division truncates fractional digits; divisi
 produces zero. Remainder (`%` and `%=`) accepts a `bcd24` value or an integer literal as the
 divisor. A zero divisor produces zero, preserving the left value’s suffix.
 
-The initial implementation supports named variables and constants, copying, `+` and `-`
+`bcd24` supports named variables and constants, copying, `+` and `-`
 expressions, and `+=`, `-=`, `++`, and `--` updates. The right operand of `+=` and `-=`
 can be a `bcd24` expression or a nonnegative integer literal; it is evaluated once.
 Parameters and arrays are supported. `bcd24` values support `==`, `!=`, `<`, `>`, `<=`, and `>=`
@@ -124,6 +146,12 @@ Arithmetic temporarily enables decimal mode and restores binary mode afterward. 
 and NMI callbacks clear decimal mode while they run and restore the interrupted status.
 
 ## `bitmap` Type
+
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| `[index]` | `u8` | Read/write a packed plane byte; index 0 follows the two-byte header. |
+| `[width]` | `u8` | Read the fixed width in pixels. Read-only. |
+| `[height]` | `u8` | Read the fixed height in rows. Read-only. |
 
 A `bitmap` (also spelled `bmp`) stores two-plane graphics for `$F015`. Its literal begins with its width in pixels and
 height in rows, followed by either visual rows or packed bytes. Width and height are integer
@@ -172,9 +200,18 @@ to the containing eight-pixel byte column. The call writes both LCD planes.
 
 ## `c8` Type
 
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| — | — | No bracketed accessors are defined. |
+
 A `c8` stores one F012 character selector in one byte. See the [character encoding table](CHARACTER_ENCODING.md) for the supported characters and selector values.
 
 ## `f8` Type
+
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| `[name]` | `b1` | Read/write the named bit declared in the initializer. |
+| `[index]` | `b1` | Read/write bit 0–7 by numeric expression. |
 
 The `f8` type is a special type that represents a bitfield of 8 Booleans. Each bit in the byte corresponds to a Boolean value, allowing you to efficiently store and check multiple Boolean flags within a single byte. Each bit in the field can be individually named and accessed, implying a `b1` type for each bit. (`b1`, however, cannot be dimensioned outside of an `f8` field).
 
@@ -223,6 +260,10 @@ playerAbilities[swim] = 1
 ```
 
 ## `glyph` Type
+
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| `[index]` | `u8` | Read/write row byte 0–7. |
 
 A `glyph` (also spelled `g64`) is a one-bit 8×8 image stored in eight bytes, one byte per row from top to bottom.
 Each row contains eight pixels, with the leftmost pixel stored in bit 7. Use `0` or `.` for an
@@ -315,6 +356,11 @@ fixed cartridge-font selector layout; it does not accept an arbitrary `@glyph` p
 
 ## `p16` Type
 
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| `[lo]` | `u8` | Raw fractional byte. |
+| `[hi]` | `u8` | Raw integral byte. |
+
 A `p16` is an unsigned 8:8 fixed-point number, with a range from 0 to approximately 255.9961. The compiler converts and rounds fixed-point literals to this representation.
 
 ```whizlang
@@ -322,6 +368,10 @@ p16 largeNumber = 100.25
 ```
 
 ## `p8` Type
+
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| — | — | No bracketed accessors are defined; its single byte is the whole value. |
 
 A `p8` is an unsigned 4:4 fixed-point number, with a range from 0 to 15.9375. The compiler converts and rounds fixed-point literals to this representation.
 
@@ -331,13 +381,29 @@ p8 smallNumber = 10.5
 
 ## `s16` Type
 
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| `[lo]` | `u8` | Low raw storage byte. |
+| `[hi]` | `u8` | High raw storage byte. |
+| `[abs]` | `u16` | Unsigned magnitude, including `-32768 → 32768`. Read-only. |
+
 An `s16` is a signed 16-bit integer with a range from -32768 to 32767.
 
 ## `s8` Type
 
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| `[abs]` | `u8` | Unsigned magnitude, including `-128 → 128`. Read-only. |
+
 An `s8` is a signed 8-bit integer with a range from -128 to 127.
 
 ## `sprite` Type
+
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| `[sel]` / `[selector]` | `u8` | First selector slot in the shared graphics bank. Read-only. |
+| `[p0]` / `[plane_zero]` | `u16` | Shared graphics-bank plane-0 base address. Read-only. |
+| `[p1]` / `[plane_one]` | `u16` | Shared graphics-bank plane-1 base address. Read-only. |
 
 A `sprite` is a 16×16, four-level pixel image. It occupies 64 bytes with no dimension
 prefix: 32 bytes for plane 0 followed by 32 for plane 1. Within each plane, the first
@@ -427,6 +493,11 @@ order, just like direct assignment. A banked tile parameter can be assigned thro
 
 ## `str` Type
 
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| `[index]` | `c8` | Read/write the indexed character selector; the index skips the length prefix. |
+| `[len]` | `u8` | Read the current character count. Read-only. |
+
 The `str` type is stored as `[length][selector 0][selector 1]...`. The first byte is the number of
 characters, excluding the prefix; each character then occupies one byte according to the
 F012-selector character-encoding table. `text[len]` accesses this prefix directly, so the device
@@ -460,6 +531,15 @@ c8 playerInitial = name[0]
 ```
 
 ## `tile` Type
+
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| `[index]` | `u8` | Read/write packed plane byte 0–15. |
+| `[g0]` | `glyph` | Value copy of plane-0 bytes 0–7. Read-only. |
+| `[g1]` | `glyph` | Value copy of plane-1 bytes 8–15. Read-only. |
+| `[sel]` / `[selector]` | `u8` | First selector slot in the shared graphics bank. Read-only. |
+| `[p0]` / `[plane_zero]` | `u16` | Shared graphics-bank plane-0 base address. Read-only. |
+| `[p1]` / `[plane_one]` | `u16` | Shared graphics-bank plane-1 base address. Read-only. |
 
 A `tile` is an 8×8, four-level pixel image stored in 16 bytes. Its literal has eight rows of
 eight pixels, ordered top to bottom and left to right. Use `0`, `1`, `2`, or `3` for each pixel;
@@ -522,12 +602,25 @@ const tile icon = [
 
 ## `u16` Type
 
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| `[lo]` | `u8` | Low raw storage byte. |
+| `[hi]` | `u8` | High raw storage byte. |
+
 A `u16` is an unsigned 16-bit integer with a range from 0 to 65535.
 
 ## `u8` Type
 
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| — | — | No bracketed accessors are defined. |
+
 A `u8` is an unsigned 8-bit integer with a range from 0 to 255.
 
 ## `void` Type
+
+| Accessor | Result | Meaning |
+| --- | --- | --- |
+| — | — | No values or bracketed accessors exist. |
 
 `void` indicates that a function returns no value; it is not a variable data type.
