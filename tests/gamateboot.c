@@ -46,9 +46,6 @@ static uint32_t audioHash(const int16_t* audio, size_t frames) {
 static const char* experimentalBiosTrap(uint16_t pc) {
 	switch (pc) {
 	case 0xF036: return "unsupported BIOS service or link NMI";
-	case 0xF039: return "cartridge protection failed";
-	case 0xF03C: return "cartridge identity failed";
-	case 0xF03F: return "cartridge checksum failed";
 	default: return NULL;
 	}
 }

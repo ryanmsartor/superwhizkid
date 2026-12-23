@@ -364,8 +364,7 @@ static int comparePair(int argc, char** argv) {
 			while (!g[i].frameDone) {
 				uint16_t pc = g[i].cpu.pc;
 				if (g[i].cpu.stopped || ++instructions > 100000 ||
-						(i % 2 == 1 && (pc == 0xF036 || pc == 0xF039 ||
-							pc == 0xF03C || pc == 0xF03F))) {
+						(i % 2 == 1 && pc == 0xF036)) {
 					fprintf(stderr, "machine %u stopped at frame %u, PC=$%04X\n", i, frame, pc);
 					goto cleanup;
 				}
@@ -452,7 +451,7 @@ static int compareAudioStream(int argc, char** argv) {
 			while (!g[i].frameDone) {
 				uint16_t pc = g[i].cpu.pc;
 				if (g[i].cpu.stopped || ++instructions > 100000 ||
-						(i == 1 && (pc == 0xF036 || pc == 0xF039 || pc == 0xF03C || pc == 0xF03F))) {
+						(i == 1 && pc == 0xF036)) {
 					fprintf(stderr, "machine %u stopped at frame %u, PC=$%04X\n", i, frame, pc);
 					goto cleanup_audio;
 				}

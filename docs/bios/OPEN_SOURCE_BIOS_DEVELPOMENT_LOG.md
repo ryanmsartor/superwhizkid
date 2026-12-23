@@ -130,6 +130,26 @@ reproduced the previous comparison table exactly: 55,438/61,307 raw/controlled L
 The firmware was rebuilt and its focused prototype test passed after restoration. These are
 emulator-based observations; they do not establish every interrupt phase or physical behavior.
 
+## Trap consolidation space recovery
+
+The four failure/unsupported slots originally used separate three-byte absolute self-jumps at
+`$F036`, `$F039`, `$F03C`, and `$F03F`. A retained consolidation changes invalid protection,
+identity, and checksum branches to enter the existing `$F036` unsupported trap. The 12-byte trap
+segment retains its extent, but `$F039-$F041` is now an explicit nine-byte reserved block.
+All generated CODE and later segment addresses remain unchanged.
+
+The focused prototype test was updated to expect the shared trap and passed. The 4,096-byte image
+has SHA-256 `de93b4fb46a762e36f7450c069a81d2eb7dd20f0227879002fc101744e139443`. A complete
+62-cartridge, 1,000-frame UMC comparison was run with both the prior
+`6a5fcbe110c63450127e01380e79621662e0560f7d92d67b409ba3fe11624d69` image and the consolidated
+image under the same rebuilt comparator; their Markdown reports were byte-identical. The aggregate
+raw matches remained 55,438 LCD and 55,361 VRAM frames, and the controlled totals remained
+61,307 and 61,445. Current audio comparison output contains 40,889 exact matches.
+
+This recovers nine contiguous bytes, but not the original distinct diagnostic addresses
+`$F039/$F03C/$F03F`. Any later presentation asset must consume the reserved region without moving
+service code, changing its fill until a reader is present, or restoring executable failure paths.
+
 ## Box Forum audio and display phase
 
 ### Frame 45 after large-object selector retiming

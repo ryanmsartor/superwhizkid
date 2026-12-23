@@ -68,12 +68,7 @@ CHECKSUM_COPY_HI     = $0E6
 .segment "TRAPS"
 unsupported:
 	jmp unsupported
-bad_protection:
-	jmp bad_protection
-bad_identity:
-	jmp bad_identity
-bad_checksum:
-	jmp bad_checksum
+	.res 9, $FF
 
 .segment "CODE"
 reset:
@@ -130,14 +125,14 @@ reset:
 	lda $04
 	cmp #$47
 	beq :+
-	jmp bad_protection
+	jmp unsupported
 :
 	ldx #$18
 @check_identity:
 	lda CART_IDENTITY,x
 	cmp cartridge_identity,x
 	beq :+
-	jmp bad_identity
+	jmp unsupported
 :
 	dex
 	bpl @check_identity
@@ -167,12 +162,12 @@ reset:
 	lda $00
 	cmp CART_CHECKSUM_LO
 	beq :+
-	jmp bad_checksum
+	jmp unsupported
 :
 	lda $01
 	cmp CART_CHECKSUM_HI
 	beq :+
-	jmp bad_checksum
+	jmp unsupported
 :
 	lda CART_CHECKSUM_LO
 	sta CHECKSUM_WORK_LO

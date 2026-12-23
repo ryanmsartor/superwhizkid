@@ -1438,7 +1438,7 @@ static enum GamateDebugStopReason gamateDebugEvaluateStep(struct Gamate* g,
 			g->diagnostics.unsupportedOpcodes != unsupportedBefore) {
 		return gamateDebugStop(g, GAMATE_DEBUG_STOP_UNSUPPORTED_OPCODE);
 	}
-	if (g->debug.breakOnBiosTrap && g->cpu.pc >= 0xF036 && g->cpu.pc <= 0xF03F) {
+	if (g->debug.breakOnBiosTrap && (startPc == 0xF036 || g->cpu.pc == 0xF036)) {
 		return gamateDebugStop(g, GAMATE_DEBUG_STOP_BIOS_TRAP);
 	}
 	(void) startPc;

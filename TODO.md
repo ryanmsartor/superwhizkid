@@ -1,7 +1,13 @@
 # To-do
 
-- Further bios accuracy work
-- Compact bios calls to make way for title artwork
+- Further BIOS accuracy work.
+- **High priority — SWK BIOS presentation.** First recover verified firmware bytes by
+  compacting or sharing BIOS service code, then use the resulting budget for richer independently
+  authored startup/title graphics, preferably on-screen scrolling, and finally small sound effects
+  if bytes and cartridge compatibility permit. Preserve all measured service contracts, entry
+  state, IRQ timing, and corpus behavior; presentation bytes are never to be taken from
+  timing-sensitive padding without evidence. Trap consolidation recovered nine contiguous bytes;
+  continue finding space for the presentation reader and assets.
 - investigate crash (towards end of?) level 1 of bao qing tian w/ UMC bios - occurred while testing on RG Cube XX
 - Explore hard clipping instead of soft clipping for audio output
 - Explore adjustable audio distortion

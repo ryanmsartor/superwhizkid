@@ -163,7 +163,9 @@ The startup mark occupies 32 bytes at `$F823-$F842`. The three bytes immediately
 `$F820-$F822`, are layout padding within the code segment. `$F843-$F844` hold the `$F01E` skip
 vector and `$F845` starts a helper; they are not spare bytes. The linker leaves one byte at `$FFF9`
 between the last code segment and the vectors. The interval `$F9F9-$F9FF` contains a timing helper.
-Padding and gaps may protect timing or placement and are not automatically available.
+The consolidated `$F036` unsupported/invalid-boot trap leaves nine reserved bytes at `$F039-$F041`;
+invalid boot paths no longer stop at distinct `$F039`, `$F03C`, and `$F03F` addresses. Padding and
+gaps elsewhere may protect timing or placement and are not automatically available.
 
 To regenerate a source-based layout and candidate inventory, run:
 
@@ -184,6 +186,8 @@ Initial size trials left the firmware unchanged: two shortened `$F018` delays ch
 and were rejected despite one improving aggregate audio. A nine-byte fragmented padding-data probe
 passed the focused prototype test and reproduced the complete current comparison table, but needs
 further reachability and asset-reader validation before those bytes can be treated as usable storage.
+Trap consolidation now provides a separate contiguous nine-byte region at `$F039-$F041`; asset
+accessors must preserve that region's currently non-executed status on valid boots.
 The [candidate trial results](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#first-layout-size-candidate-trials)
 record the gains, regressions, and scope.
 
@@ -223,7 +227,7 @@ stay under temporary local storage.
 | Reset and entry state | Implemented | Serial protection, identity/checksum, low-RAM policy, cleared VRAM with independent startup mark, silent AY entry, LCD state and `$6020` entry |
 | Resident IRQ wrapper | Implemented | Periodic IRQ, `$00B/$00E-$011` counters, callback gating and `$6026` dispatch |
 | Resident NMI wrapper | Implemented | `$4800` receive-byte copy, `$00A` result, `$6023` dispatch and in-flight receive-state save/resume |
-| BRK/unsupported traps | Implemented | BRK and unsupported direct/absolute-JMP callback behavior with explicit `$F036/$F039/$F03C/$F03F` traps |
+| BRK/unsupported traps | Implemented | BRK, unsupported-service, and invalid-boot paths halt at the shared `$F036` trap; `$F039-$F041` is reserved data capacity |
 | Service ABI | Implemented subset | The 18 observed service slots below; no new slot is claimed outside this surface |
 | Startup presentation | Implemented; validation partial | Independently authored mark during boot and at entry; no authentic pixel reconstruction |
 | Broad cartridge coverage | In progress | Long schedules, 4-in-1 selection, link/NMI activity, save-state and complete-playthrough validation |
@@ -272,9 +276,9 @@ stay under temporary local storage.
 ### UMC versus SWK: current 62-cartridge input comparison
 
 This comparison uses the current SWK firmware image with SHA-256
-`6a5fcbe110c63450127e01380e79621662e0560f7d92d67b409ba3fe11624d69` and the same emulator core
-for both BIOSes. The table was refreshed after the layout-size trials; the restored firmware
-retains the previously reported aggregate totals.
+`de93b4fb46a762e36f7450c069a81d2eb7dd20f0227879002fc101744e139443` and the same emulator core
+for both BIOSes. The table was refreshed after trap consolidation; the current image retains the
+pre-consolidation aggregate video/controller results and has refreshed audio diagnostics.
 Each cartridge independently boots to `$6020`, then runs for
 1,000 frame boundaries with the same `controller_cycle` input schedule. Frame 1 is the first
 boundary after entry and can contain part of the boot display. The input masks are active-high:
@@ -401,74 +405,72 @@ show UMC above SWK. These counts describe the scripted input window, not complet
 
 | Cartridge | First audio match | Next audio diff | Audio equal | Longest audio diff [start] | Audio active UMC/SWK | Pressed reads UMC/SWK |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 4-in-1 (Mini Golf, Cube-Up, Brick Blaster, and Vindicators) | 1 | 352 | 628 | 298<br>[447] | 738<br>738 | 165328<br>165328 |
-| Bao Qing Tian | 1 | — | 1000 | 0<br>— | 651<br>651 | 551<br>551 |
-| Baseball | 1 | 42 | 74 | 506<br>[310] | 969<br>969 | 82<br>82 |
-| Basketball | 1 | 717 | 785 | 103<br>[859] | 784<br>784 | 79149<br>79149 |
-| Bomb Blaster (Alt) | 1 | 17 | 626 | 266<br>[572] | 837<br>837 | 55<br>55 |
-| Bomb Blaster | 1 | 17 | 626 | 266<br>[572] | 837<br>837 | 55<br>55 |
+| 4-in-1 (Mini Golf, Cube-Up, Brick Blaster, and Vindicators) | 1 | 352 | 588 | 298<br>[447] | 778<br>778 | 165328<br>165328 |
+| Bao Qing Tian | 1 | — | 1000 | 0<br>— | 590<br>590 | 551<br>551 |
+| Baseball | 1 | 42 | 73 | 453<br>[363] | 969<br>969 | 82<br>82 |
+| Basketball | 1 | 717 | 802 | 90<br>[872] | 754<br>754 | 79149<br>79149 |
+| Bomb Blaster (Alt) | 1 | 17 | 628 | 264<br>[572] | 835<br>835 | 55<br>55 |
+| Bomb Blaster | 1 | 17 | 628 | 264<br>[572] | 835<br>835 | 55<br>55 |
 | Boom | 1 | 502 | 560 | 436<br>[565] | 892<br>892 | 20<br>20 |
 | Box Forum | 1 | 123 | 393 | 607<br>[123] | 729<br>729 | 35<br>35 |
-| Brick Blaster | 1 | 122 | 714 | 34<br>[333] | 390<br>390 | 49<br>49 |
+| Brick Blaster | 1 | 122 | 766 | 23<br>[164] | 365<br>366 | 49<br>49 |
 | Cosmic Fighter | 1 | 435 | 698 | 226<br>[507] | 632<br>632 | 3030<br>3030 |
-| Cube Up | 1 | 343 | 875 | 29<br>[581] | 408<br>408 | 27<br>27 |
-| Devil Castle | 1 | 464 | 692 | 122<br>[860] | 780<br>780 | 50<br>50 |
+| Cube Up | 1 | 343 | 875 | 29<br>[581] | 423<br>423 | 27<br>27 |
+| Devil Castle | 1 | 464 | 681 | 122<br>[860] | 791<br>791 | 50<br>50 |
 | Dino Ball | 1 | 970 | 998 | 2<br>[970] | 808<br>808 | 8<br>8 |
 | Dino Bibo | 1 | — | 1000 | 0<br>— | 322<br>322 | 712<br>712 |
 | Dinosaur Park | 1 | 157 | 354 | 96<br>[317] | 773<br>773 | 32<br>32 |
-| Enchanted Bricks | 1 | 37 | 406 | 291<br>[57] | 637<br>637 | 17<br>17 |
+| Enchanted Bricks | 1 | 37 | 408 | 283<br>[55] | 630<br>629 | 17<br>17 |
 | Famous 7 | 1 | — | 1000 | 0<br>— | 479<br>479 | 16596<br>16596 |
 | Fantasy Travel | 1 | 348 | 805 | 67<br>[463] | 966<br>966 | 5<br>5 |
-| Fist of Thunder | 1 | — | 1000 | 0<br>— | 182<br>182 | 197753<br>197753 |
-| Flipuzzle | 1 | 797 | 998 | 2<br>[797] | 627<br>627 | 45<br>45 |
-| Flying Goblin | 1 | 52 | 452 | 141<br>[179] | 648<br>651 | 208063<br>208082 |
+| Fist of Thunder | 1 | — | 1000 | 0<br>— | 188<br>188 | 197753<br>197753 |
+| Flipuzzle | 1 | 797 | 998 | 2<br>[797] | 643<br>643 | 45<br>45 |
+| Flying Goblin | 1 | 52 | 535 | 141<br>[179] | 575<br>575 | 208063<br>208082 |
 | Fortress of Fierceness | 1 | — | 1000 | 0<br>— | 510<br>510 | 25<br>25 |
 | Fortune 'n Luck | 1 | 17 | 16 | 984<br>[17] | 996<br>996 | 517<br>517 |
 | Further Adventures of Hannibal The Cat | 1 | — | 1000 | 0<br>— | 292<br>292 | 542<br>542 |
-| GP Race | 1 | 9 | 403 | 187<br>[704] | 597<br>596 | 9131<br>9132 |
-| Galaxy Invaders | 1 | 33 | 507 | 226<br>[202] | 540<br>539 | 34<br>34 |
+| GP Race | 1 | 9 | 403 | 187<br>[704] | 603<br>602 | 9131<br>9132 |
+| Galaxy Invaders | 1 | 33 | 506 | 226<br>[202] | 557<br>556 | 34<br>34 |
 | Hot Hero | 1 | — | 1000 | 0<br>— | 681<br>681 | 542<br>542 |
-| Incantational Couple | 1 | 217 | 227 | 412<br>[589] | 992<br>992 | 23<br>23 |
+| Incantational Couple | 1 | 215 | 223 | 412<br>[589] | 992<br>992 | 23<br>23 |
 | Insect War | 1 | — | 1000 | 0<br>— | 558<br>558 | 537<br>537 |
-| Jewelriss | 1 | 763 | 990 | 2<br>[763] | 600<br>600 | 68068<br>68070 |
-| Kiki Inland | 1 | — | 1000 | 0<br>— | 481<br>481 | 3539<br>3539 |
-| Kill Shot | 1 | 71 | 166 | 329<br>[421] | 918<br>918 | 297933<br>297889 |
+| Jewelriss | 1 | 763 | 990 | 2<br>[763] | 402<br>402 | 68068<br>68070 |
+| Kiki Inland | 1 | — | 1000 | 0<br>— | 516<br>516 | 3539<br>3539 |
+| Kill Shot | 1 | 71 | 163 | 329<br>[421] | 918<br>918 | 297933<br>297889 |
 | Kung-Fu Fighter | 1 | 85 | 327 | 462<br>[539] | 784<br>784 | 26<br>26 |
-| Legend of Dragon Knight | 1 | 34 | 125 | 393<br>[302] | 929<br>929 | 1<br>1 |
+| Legend of Dragon Knight | 1 | 34 | 111 | 393<br>[302] | 943<br>943 | 1<br>1 |
 | Magic Jigsaw | 1 | 17 | 403 | 334<br>[23] | 612<br>612 | 52864<br>52867 |
 | Marauder | 1 | 36 | 324 | 195<br>[188] | 703<br>701 | 3<br>3 |
-| Mars Voyage | 1 | 14 | 339 | 153<br>[14] | 749<br>749 | 45<br>45 |
-| Mighty Boxer | 1 | 86 | 276 | 714<br>[86] | 728<br>728 | 43332<br>43332 |
-| Mighty Tank | 1 | 46 | 624 | 221<br>[116] | 452<br>453 | 163713<br>163713 |
-| Mini Golf | 1 | 329 | 706 | 290<br>[455] | 740<br>740 | 185688<br>185688 |
+| Mars Voyage | 1 | 14 | 513 | 153<br>[14] | 686<br>686 | 45<br>45 |
+| Mighty Boxer | 1 | 86 | 276 | 714<br>[86] | 799<br>799 | 43332<br>43332 |
+| Mighty Tank | 1 | 46 | 619 | 221<br>[116] | 477<br>478 | 163713<br>163713 |
+| Mini Golf | 1 | 329 | 706 | 290<br>[455] | 780<br>780 | 185688<br>185688 |
 | Money Maze | 1 | 17 | 31 | 710<br>[204] | 999<br>999 | 47<br>47 |
-| Monster Pitfall | 1 | 32 | 373 | 535<br>[32] | 996<br>996 | 40<br>40 |
-| Myth of Asamia | 1 | 15 | 34 | 567<br>[15] | 980<br>980 | 42<br>42 |
-| Nightmare of Santa Claus | 1 | 780 | 994 | 2<br>[780] | 662<br>662 | 8<br>8 |
+| Monster Pitfall | 1 | 32 | 380 | 496<br>[32] | 996<br>996 | 40<br>40 |
+| Myth of Asamia | 1 | 15 | 21 | 569<br>[15] | 993<br>993 | 42<br>42 |
+| Nightmare of Santa Claus | 1 | 780 | 994 | 2<br>[780] | 661<br>661 | 8<br>8 |
 | One Million Whys | 1 | 565 | 584 | 241<br>[760] | 553<br>553 | 195548<br>195549 |
-| Pharaoh Revenger | 1 | 458 | 869 | 66<br>[487] | 936<br>936 | 195573<br>195573 |
-| Pipemania | 1 | 926 | 932 | 36<br>[926] | 534<br>535 | 138154<br>138154 |
-| Punk Boy | 1 | — | 1000 | 0<br>— | 542<br>542 | 61<br>61 |
+| Pharaoh Revenger | 1 | 458 | 869 | 66<br>[487] | 933<br>933 | 195573<br>195573 |
+| Pipemania | 1 | 926 | 932 | 36<br>[926] | 364<br>365 | 138154<br>138154 |
+| Punk Boy | 1 | — | 1000 | 0<br>— | 539<br>539 | 61<br>61 |
 | QuizFighter | 1 | 277 | 484 | 209<br>[277] | 510<br>510 | 23<br>23 |
 | Riddle of the Ancient Tomb | 1 | — | 1000 | 0<br>— | 760<br>760 | 557<br>557 |
-| Robin Hood | 1 | 871 | 911 | 21<br>[885] | 741<br>741 | 217<br>217 |
-| Snowman Legend | 1 | — | 1000 | 0<br>— | 702<br>702 | 24716<br>24716 |
-| Tennis | 1 | 22 | 527 | 148<br>[309] | 463<br>463 | 275503<br>275509 |
+| Robin Hood | 1 | 871 | 911 | 21<br>[885] | 743<br>743 | 217<br>217 |
+| Snowman Legend | 1 | — | 1000 | 0<br>— | 715<br>715 | 24716<br>24716 |
+| Tennis | 1 | 22 | 532 | 148<br>[309] | 458<br>458 | 275503<br>275509 |
 | The Golden Pyramid | 1 | — | 1000 | 0<br>— | 856<br>856 | 542<br>542 |
-| Time Warrior | 1 | 31 | 668 | 174<br>[156] | 366<br>366 | 173214<br>173214 |
+| Time Warrior | 1 | 31 | 658 | 174<br>[156] | 376<br>376 | 173214<br>173214 |
 | Tornado | 1 | 325 | 751 | 146<br>[702] | 407<br>407 | 12<br>12 |
 | Tough Guy | 1 | 208 | 531 | 328<br>[413] | 596<br>596 | 88<br>88 |
-| Treasure Hunter | 1 | 797 | 984 | 12<br>[801] | 555<br>555 | 62<br>62 |
-| Vindicators | 1 | 46 | 923 | 13<br>[152] | 453<br>453 | 34<br>34 |
+| Treasure Hunter | 1 | 797 | 990 | 3<br>[802] | 551<br>551 | 62<br>62 |
+| Vindicators | 1 | 46 | 917 | 13<br>[152] | 479<br>479 | 34<br>34 |
 | Volcano Panic | 1 | 139 | 164 | 663<br>[338] | 1000<br>1000 | 8<br>8 |
-| Witty Apee | 1 | 11 | 810 | 186<br>[11] | 195<br>195 | 54079<br>54079 |
+| Witty Apee | 1 | 11 | 813 | 166<br>[29] | 193<br>193 | 54079<br>54079 |
 | World Cup Soccer | 1 | 733 | 957 | 41<br>[733] | 968<br>968 | 223528<br>223528 |
 
-Across 62,000 sampled frames, 40,644 had exactly matching audio. All 62 cartridges had at
+Across 62,000 sampled frames, 40,889 had exactly matching audio. All 62 cartridges had at
 least one matching frame, and 13 matched for all 1,000 frames. Matching silence contributes to these
-totals. The provisional fixed-clear row and column timing changes lose 966 matching audio frames
-overall compared with the prior firmware.
-Incantational Couple has an earlier continuous waveform difference at frame 217, previously 220.
+totals. Incantational Couple first reports a different continuous waveform at frame 215.
 Nightmare of Santa Claus first reports a different audio buffer at frame 780, previously 953,
 while all 788,716 continuous stereo samples still match UMC.
 
@@ -493,7 +495,7 @@ At 48 kHz, 62 cartridges were compared against UMC for 2,000 post-entry frames e
 both no input and the standard controller-cycle schedule. The latter's scripted inputs end at
 frame 851. Samples are aligned as continuous stereo streams, independent of frame buffer splits.
 The current SWK firmware SHA-256 is
-`6a5fcbe110c63450127e01380e79621662e0560f7d92d67b409ba3fe11624d69`.
+`de93b4fb46a762e36f7450c069a81d2eb7dd20f0227879002fc101744e139443`.
 
 | Input | Cases | Stereo samples compared | Different samples | Cases with no differences | Unequal frame buffers |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -532,7 +534,7 @@ in the [runtime API](BIOS_RUNTIME_API_ANALYSIS.md); experiment history is in the
 | Bomb Blaster frame-550 LCD phase | With entry display and `$F000` controlled, both dumps match LCD output through frame 549 and differ at frame 550. All 37 frame-550 `$F015` calls have matching order, duration, and IRQ counts; SWK enters them 16 clocks earlier, and neither BIOS calls `$F027` in that frame. The first IRQ-phase difference occurs in frame-7 `$F021`; IRQ-spanning `$F012` calls then move SWK's phase to 12 clocks ahead, and the frame-10 `$F003` wait returns 16 clocks early. A trial aligned the first `$F021` IRQ but added two clocks to the call and lost 19 controlled LCD, 25 VRAM, and 2,614 audio matches corpus-wide. | Trace the IRQ-spanning `$F012` boundaries and `$F003` poll/exit path; for `$F021`, seek a cycle-neutral boundary shift and verify the complete service duration before another corpus sweep. Then connect the upstream lead to the first differing frame-550 pixel/write. [Frame-550 upstream phase trace and `$F021` trial](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-frame-550-service-inventory) [Earlier glyph sampling evidence](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#bomb-blaster-frame-9-glyph-write-phase) |
 | Service interrupt phase | `$F015`, `$F018`, `$F027`, and `$F00F` have measured IRQ-boundary or live-event residuals outside their exact tested cases. | Extend representative caller, source-wrap, IRQ, and callback cases where output depends on the boundary; do not infer success from isolated IRQ matches alone. |
 | Callback and alias behavior | Arbitrary callback mutation, nested IRQ/NMI, D-set paths, and mutable I/O/stack aliases are not fully specified. | Add caller-shaped probes for demonstrated cases and document the supported boundary in each service contract. |
-| Startup display and audio | The independent mark is implemented; the continuous comparison starts at cartridge entry and does not cover boot audio or complete gameplay. | Validate startup and representative gameplay interactively, including audio during boot. |
+| Startup display and audio | The independent mark is implemented. Trap consolidation recovered nine contiguous bytes, but richer graphics, preferred on-screen scrolling, and small startup sound effects still need more budget than currently available for their readers and assets. The continuous comparison starts at cartridge entry and does not cover boot audio or complete gameplay. | Continue measured service-code compaction or sharing. Revalidate contracts and corpus comparisons, then add graphics, scrolling, and finally optional sound effects only within a verified budget. Validate startup and representative gameplay interactively, including audio during boot. |
 | Gameplay and link | The 1,000-frame scripted comparison does not establish complete playthrough or live link behavior. | Extend representative gameplay, NMI/link, and long-run coverage before claiming drop-in equivalence. |
 
 Authentic BIOS priority remains the default. SWK is available as a replacement BIOS; the open

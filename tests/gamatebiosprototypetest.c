@@ -12,9 +12,6 @@ enum {
 	ENTRY = 0x6020,
 	RETURN = 0x6100,
 	UNSUPPORTED = 0xF036,
-	BAD_PROTECTION = 0xF039,
-	BAD_IDENTITY = 0xF03C,
-	BAD_CHECKSUM = 0xF03F,
 	BOOT_LIMIT = 6000000,
 };
 
@@ -160,24 +157,24 @@ static void testBoot(struct Gamate* g) {
 
 	gamateReset(g);
 	g->protectionFailed = true;
-	runUntil(g, BAD_PROTECTION, 100000);
+	runUntil(g, UNSUPPORTED, 100000);
 	assert(!g->protectionPassed);
 
 	g->rom[5] ^= 1;
 	gamateReset(g);
-	runUntil(g, BAD_IDENTITY, 100000);
+	runUntil(g, UNSUPPORTED, 100000);
 	assert(g->protectionPassed);
 	g->rom[5] ^= 1;
 
 	g->rom[0x1000] ^= 1;
 	gamateReset(g);
-	runUntil(g, BAD_CHECKSUM, 100000);
+	runUntil(g, UNSUPPORTED, 100000);
 	assert(g->protectionPassed);
 	g->rom[0x1000] ^= 1;
 
 	g->rom[1] ^= 1;
 	gamateReset(g);
-	runUntil(g, BAD_CHECKSUM, 100000);
+	runUntil(g, UNSUPPORTED, 100000);
 	assert(g->protectionPassed);
 	g->rom[1] ^= 1;
 
