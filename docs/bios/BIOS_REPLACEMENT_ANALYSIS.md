@@ -166,8 +166,9 @@ between the last code segment and the vectors. The interval `$F9F9-$F9FF` contai
 The consolidated `$F036` unsupported/invalid-boot trap leaves nine reserved bytes at `$F039-$F041`;
 invalid boot paths no longer stop at distinct `$F039`, `$F03C`, and `$F03F` addresses. Padding and
 gaps elsewhere may protect timing or placement and are not automatically available. `$F024` uses
-an exact-duration X loop in place of its former 11-NOP tail, shrinking CODE by two bytes and leaving
-two bytes immediately before the page-aligned compositor available as linker space.
+an exact-duration X loop in place of its former 11-NOP tail, shrinking its live code and reserving
+three data bytes at `$F2C0-$F2C2` to preserve downstream addresses. The earlier two-byte CODE
+reduction also leaves a linker gap immediately before the page-aligned compositor.
 
 To regenerate a source-based layout and candidate inventory, run:
 
@@ -202,7 +203,7 @@ callback-visible state already covered by contract, stack balance, and the obser
 
 | Priority | Candidate | Potential recovery | Current assessment |
 | --- | --- | ---: | --- |
-| Next | `$F024` delay tail | 3 bytes | Keep the required 24 CPU-cycle delay and record output, but replace the current C/Z reconstruction with a compact exact-duration sequence. C and X are secondary; arbitrary callback observations of live state still require care. |
+| Complete | `$F024` delay tail | 3 bytes | Replaced the C/Z reconstruction with an X-counted delay and `BIT $00`. The 24-cycle duration and record output remain exact; three bytes at `$F2C0-$F2C2` are reserved data. Arbitrary callback observations of live status remain secondary and outside the exercised catalog. |
 | Next | `$F000` epilogue | 3 bytes | Replace the explicit A/X/Y and C/Z/N/V residue setup with a cycle-equivalent loop or register sequence. The bitmap, LCD mode, D/I, stack, and 3,278-clock duration remain mandatory; returned register/flag residue does not. |
 | Low | Trap/failure paths | Complete: 9 bytes | Consolidated invalid protection, identity, checksum, and unsupported-service paths at `$F036`, reserving `$F039-$F041`. |
 | Low | Long boot-only delays | Variable | Prefer counted loops where no service callback-visible residue or per-instruction LCD write boundary is exposed. |
@@ -301,7 +302,7 @@ stay under temporary local storage.
 ### UMC versus SWK: current 62-cartridge input comparison
 
 This comparison uses the current SWK firmware image with SHA-256
-`2c225d1a0c8f5af7bf243ce0e86cce93503893846949c83c8b388d5a6984b358` and the same emulator core
+`a88214b0644550c358690880b62d073bb02d145e2a91d5e58ecf04aef74ead36` and the same emulator core
 for both BIOSes. The table was refreshed after the trap and `$F024` space trials; the current
 image retains the pre-trial aggregate video/controller results and has refreshed audio diagnostics.
 Each cartridge independently boots to `$6020`, then runs for
@@ -520,7 +521,7 @@ At 48 kHz, 62 cartridges were compared against UMC for 2,000 post-entry frames e
 both no input and the standard controller-cycle schedule. The latter's scripted inputs end at
 frame 851. Samples are aligned as continuous stereo streams, independent of frame buffer splits.
 The current SWK firmware SHA-256 is
-`2c225d1a0c8f5af7bf243ce0e86cce93503893846949c83c8b388d5a6984b358`.
+`a88214b0644550c358690880b62d073bb02d145e2a91d5e58ecf04aef74ead36`.
 
 | Input | Cases | Stereo samples compared | Different samples | Cases with no differences | Unequal frame buffers |
 | --- | ---: | ---: | ---: | ---: | ---: |

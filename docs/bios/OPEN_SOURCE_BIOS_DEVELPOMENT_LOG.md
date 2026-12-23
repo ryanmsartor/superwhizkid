@@ -169,6 +169,21 @@ raw/controlled VRAM matches, and 40,889 exact audio matches. The space comes fro
 callback-visible instructions inside the final delay: the synthetic matrix covers disabled and
 small record/unrelated-RAM callbacks, but arbitrary callbacks that inspect live X are not proven.
 
+The follow-up secondary-output trial removes the remaining C/Z reconstruction. It loads X with
+four, counts down to zero, then uses `BIT $00` for the final three CPU cycles. The tail remains
+24 CPU cycles and returns the same mandatory output, while three former code bytes are reserved at
+`$F2C0-$F2C2` so all following service addresses remain fixed. The prototype test now checks
+`$F024`'s mandatory record writes, Y, D/I preservation, stack balance and duration rather than
+secondary A/X/flag residue.
+
+This image has SHA-256
+`a88214b0644550c358690880b62d073bb02d145e2a91d5e58ecf04aef74ead36`. The focused prototype and
+`$F024` interrupt matrix passed. A complete 62-cartridge, 1,000-frame UMC comparison produced a
+report byte-identical to the prior compact-delay baseline. `BIT $00` changes returned N/V according
+to caller memory and leaves C as inherited incidental state; those flags are secondary for the
+refined contract. The added `$0000` read is observable to future access diagnostics, so this result
+remains bounded to the exercised services, callbacks, and callers.
+
 ## Space-recovery audit after service-output refinement
 
 Recent caller and perturbation audits classified post-return values as primary or secondary for the
@@ -176,11 +191,9 @@ exercised catalog. The replacement implementation still performs some work solel
 secondary authentic residue. A current audit identified these candidate boundaries:
 
 - `$F024`: the output RAM writes, Y=`$80`, D/I preservation, stack balance and 824-clock duration
-  are primary. A/X and C/N/Z/V are secondary. The retained delay-loop trial saved two bytes, but
-  its current `CPX #$00`, `CLC`, and NOP tail still reconstruct secondary state. A four-count
-  X loop plus a three-cycle zero-page timing operation may save another three bytes while preserving
-  aggregate duration. This remains an untested candidate because it changes callback-visible
-  instruction boundaries and the synthetic callback matrix must be strengthened.
+  are primary. A/X and C/N/Z/V are secondary. The retained trials save two linker-gap bytes and
+  reserve three additional bytes at `$F2C0-$F2C2` by dropping C/Z reconstruction. The follow-up
+  candidate is no longer pending.
 - `$F000`: VRAM, LCD modes, D/I, stack balance and 3,278-clock duration are primary. A/X/Y and
   C/N/Z/V are secondary. A three-byte tail reduction appears possible with five one-byte register
   decrements after a small X load, avoiding stack use and ROM access. It must be checked against

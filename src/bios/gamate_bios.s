@@ -459,16 +459,13 @@ initialize_records:
 	ldy #$80
 	lda #$80
 	bit overflow_flag
-	ldx #$03
+	ldx #$04
 :
 	dex
 	bne :-
-	cpx #$00
-	clc
-	.repeat 2
-	nop
-	.endrepeat
+	bit $00
 	rts
+	.res 3, $FF
 
 clear_display:
 	lda LCD_CONTROL_BASE

@@ -522,8 +522,9 @@ static void testRecords(struct Gamate* g) {
 	call(g, 0xF024, 0x13, 0x49, 0x72, 0x24, 10000);
 	assert(g->masterClocks - clocks == 824);
 	assert(!memcmp(g->ram, expected, sizeof(expected)));
-	assert(g->cpu.a == 0x80 && g->cpu.x == 0 && g->cpu.y == 0x80);
-	assert(g->cpu.p == 0x66);
+	assert(g->cpu.y == 0x80);
+	assert((g->cpu.p & 0x0C) == 0x04);
+	assert(g->cpu.s == 0xFF);
 }
 
 static void testClear(struct Gamate* g) {
