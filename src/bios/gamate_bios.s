@@ -459,8 +459,13 @@ initialize_records:
 	ldy #$80
 	lda #$80
 	bit overflow_flag
+	ldx #$03
+:
+	dex
+	bne :-
+	cpx #$00
 	clc
-	.repeat 11
+	.repeat 2
 	nop
 	.endrepeat
 	rts

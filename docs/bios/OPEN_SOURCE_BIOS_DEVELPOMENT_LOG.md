@@ -150,6 +150,25 @@ This recovers nine contiguous bytes, but not the original distinct diagnostic ad
 `$F039/$F03C/$F03F`. Any later presentation asset must consume the reserved region without moving
 service code, changing its fill until a reader is present, or restoring executable failure paths.
 
+## F024 delay-loop space recovery
+
+A second retained trial replaces `$F024`'s 11-instruction NOP tail with an X-counted delay. The
+sequence loads X with three, counts down to zero, restores Z with `CPX #$00`, clears carry, and
+executes two final NOPs. It preserves the measured 824-master-clock service duration and the return
+contract A/Y=`$80`, X=0, C/N=0, Z/V=1, stack balance, and record output.
+
+The focused prototype and `$F024` synthetic interrupt matrix passed. The 4,096-byte image has
+SHA-256 `2c225d1a0c8f5af7bf243ce0e86cce93503893846949c83c8b388d5a6984b358`. The resulting
+CODE segment shrank from 2,419 to 2,417 bytes. The following bitmap segment moved two addresses
+earlier, leaving a two-byte gap before the page-aligned compositor; all service table vectors and
+post-CODE segment starts remain unchanged.
+
+A 62-cartridge, 1,000-frame UMC comparison produced a report byte-identical to the
+trap-consolidation baseline: 55,438/61,307 raw/controlled LCD matches, 55,361/61,445
+raw/controlled VRAM matches, and 40,889 exact audio matches. The space comes from changing
+callback-visible instructions inside the final delay: the synthetic matrix covers disabled and
+small record/unrelated-RAM callbacks, but arbitrary callbacks that inspect live X are not proven.
+
 ## Box Forum audio and display phase
 
 ### Frame 45 after large-object selector retiming

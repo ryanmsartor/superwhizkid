@@ -165,7 +165,9 @@ vector and `$F845` starts a helper; they are not spare bytes. The linker leaves 
 between the last code segment and the vectors. The interval `$F9F9-$F9FF` contains a timing helper.
 The consolidated `$F036` unsupported/invalid-boot trap leaves nine reserved bytes at `$F039-$F041`;
 invalid boot paths no longer stop at distinct `$F039`, `$F03C`, and `$F03F` addresses. Padding and
-gaps elsewhere may protect timing or placement and are not automatically available.
+gaps elsewhere may protect timing or placement and are not automatically available. `$F024` uses
+an exact-duration X loop in place of its former 11-NOP tail, shrinking CODE by two bytes and leaving
+two bytes immediately before the page-aligned compositor available as linker space.
 
 To regenerate a source-based layout and candidate inventory, run:
 
@@ -276,9 +278,9 @@ stay under temporary local storage.
 ### UMC versus SWK: current 62-cartridge input comparison
 
 This comparison uses the current SWK firmware image with SHA-256
-`de93b4fb46a762e36f7450c069a81d2eb7dd20f0227879002fc101744e139443` and the same emulator core
-for both BIOSes. The table was refreshed after trap consolidation; the current image retains the
-pre-consolidation aggregate video/controller results and has refreshed audio diagnostics.
+`2c225d1a0c8f5af7bf243ce0e86cce93503893846949c83c8b388d5a6984b358` and the same emulator core
+for both BIOSes. The table was refreshed after the trap and `$F024` space trials; the current
+image retains the pre-trial aggregate video/controller results and has refreshed audio diagnostics.
 Each cartridge independently boots to `$6020`, then runs for
 1,000 frame boundaries with the same `controller_cycle` input schedule. Frame 1 is the first
 boundary after entry and can contain part of the boot display. The input masks are active-high:
@@ -495,7 +497,7 @@ At 48 kHz, 62 cartridges were compared against UMC for 2,000 post-entry frames e
 both no input and the standard controller-cycle schedule. The latter's scripted inputs end at
 frame 851. Samples are aligned as continuous stereo streams, independent of frame buffer splits.
 The current SWK firmware SHA-256 is
-`de93b4fb46a762e36f7450c069a81d2eb7dd20f0227879002fc101744e139443`.
+`2c225d1a0c8f5af7bf243ce0e86cce93503893846949c83c8b388d5a6984b358`.
 
 | Input | Cases | Stereo samples compared | Different samples | Cases with no differences | Unequal frame buffers |
 | --- | ---: | ---: | ---: | ---: | ---: |
