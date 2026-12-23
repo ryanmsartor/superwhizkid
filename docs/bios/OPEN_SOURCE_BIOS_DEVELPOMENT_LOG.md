@@ -169,6 +169,44 @@ raw/controlled VRAM matches, and 40,889 exact audio matches. The space comes fro
 callback-visible instructions inside the final delay: the synthetic matrix covers disabled and
 small record/unrelated-RAM callbacks, but arbitrary callbacks that inspect live X are not proven.
 
+## Space-recovery audit after service-output refinement
+
+Recent caller and perturbation audits classified post-return values as primary or secondary for the
+exercised catalog. The replacement implementation still performs some work solely to reproduce
+secondary authentic residue. A current audit identified these candidate boundaries:
+
+- `$F024`: the output RAM writes, Y=`$80`, D/I preservation, stack balance and 824-clock duration
+  are primary. A/X and C/N/Z/V are secondary. The retained delay-loop trial saved two bytes, but
+  its current `CPX #$00`, `CLC`, and NOP tail still reconstruct secondary state. A four-count
+  X loop plus a three-cycle zero-page timing operation may save another three bytes while preserving
+  aggregate duration. This remains an untested candidate because it changes callback-visible
+  instruction boundaries and the synthetic callback matrix must be strengthened.
+- `$F000`: VRAM, LCD modes, D/I, stack balance and 3,278-clock duration are primary. A/X/Y and
+  C/N/Z/V are secondary. A three-byte tail reduction appears possible with five one-byte register
+  decrements after a small X load, avoiding stack use and ROM access. It must be checked against
+  all status inputs and IRQ deadlines.
+- `$F024`, `$F000`, `$F00C`, `$F00F`, `$F030`, `$F033`, and other focused tests currently assert
+  secondary residue in the same assertions as the mandatory contract. Future compaction should
+  split those checks into replacement-contract assertions and explicitly optional authentic-residue
+  characterization.
+- `$F003`, `$F006`, and `$F009`: their shared loop shape is obvious, but the 42-clock ready paths
+  and polling boundaries are already compact. Consolidation is expected to save only a few bytes
+  and remains lower priority than residue removal.
+- `$F01B` and `$F021`: sharing the clear loop was already rejected because the routine added stack
+  use and 24 master clocks, shifting aligned LCD writes.
+- `$F018`: the 19-NOP high-selector delay has a theoretical 13-byte loop/subroutine saving, but
+  retained trials changed callback-visible stack depth, flags, IRQ deadlines, helper addresses and
+  corpus output. A matching total cycle count was not sufficient.
+- `$F015`, `$F012`, `$F027`, rectangle fills, and wait paths already have primary X/Y, pointer,
+  increment-mode, buffer, or timing dependencies that consume much of their apparent residue work.
+  They remain poor candidates for broad tail merging or NOP replacement.
+
+Busy loops are preferred only for long boot-only or post-write delays with explicit preservation
+or replacement-contract bounds. They are not automatically smaller for chains shorter than about
+seven NOPs, and the 6502 loop changes register, flag and interrupt-boundary state. Short active
+service delays should remain inline unless a focused trace shows that those secondary states cannot
+be observed.
+
 ## Box Forum audio and display phase
 
 ### Frame 45 after large-object selector retiming

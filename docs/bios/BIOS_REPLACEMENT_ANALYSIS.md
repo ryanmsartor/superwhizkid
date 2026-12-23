@@ -193,6 +193,29 @@ accessors must preserve that region's currently non-executed status on valid boo
 The [candidate trial results](OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#first-layout-size-candidate-trials)
 record the gains, regressions, and scope.
 
+### Current space-recovery candidates
+
+The service contract now distinguishes primary outputs required by exercised callers from
+secondary authentic residue. Space work may remove code that only reconstructs secondary return
+values, but it must still preserve mandatory output, write order, total timing, IRQ/NMI boundaries,
+callback-visible state already covered by contract, stack balance, and the observed corpus.
+
+| Priority | Candidate | Potential recovery | Current assessment |
+| --- | --- | ---: | --- |
+| Next | `$F024` delay tail | 3 bytes | Keep the required 24 CPU-cycle delay and record output, but replace the current C/Z reconstruction with a compact exact-duration sequence. C and X are secondary; arbitrary callback observations of live state still require care. |
+| Next | `$F000` epilogue | 3 bytes | Replace the explicit A/X/Y and C/Z/N/V residue setup with a cycle-equivalent loop or register sequence. The bitmap, LCD mode, D/I, stack, and 3,278-clock duration remain mandatory; returned register/flag residue does not. |
+| Low | Trap/failure paths | Complete: 9 bytes | Consolidated invalid protection, identity, checksum, and unsupported-service paths at `$F036`, reserving `$F039-$F041`. |
+| Low | Long boot-only delays | Variable | Prefer counted loops where no service callback-visible residue or per-instruction LCD write boundary is exposed. |
+| Rejected | `$F01B/$F021` shared clear loop | None usable | A shared routine cost 16 bytes, added 24 clocks, added stack use, and moved existing clear-write timing. |
+| Rejected | `$F018` 19/11-NOP delay loops and subroutine extraction | Up to 13 bytes theoretically | Matching aggregate cycles is insufficient. IRQ acceptance, stack depth, flags, helper placement, and corpus behavior regressed in trials. |
+| Defer | Wait-service consolidation | At most a few bytes | `$F003/$F006/$F009` are already near-minimal. A shared tail or threshold loader would threaten their measured 42-clock ready paths and polling IRQ boundaries. |
+| Defer | Active drawing/compositor NOP loops | Often 1–13 bytes individually | Short runs save little after state restoration; long runs are phase-sensitive. `$F027` and F018 writer timing have already shown regressions from instruction-boundary changes. |
+
+The current prototype suite still asserts several secondary authentic residues alongside mandatory
+behavior. Before each optimization, separate mandatory replacement-contract checks from optional
+residue characterization so a safe change is not rejected merely for reproducing less authentic
+incidental state. Keep the corpus comparison as the final gate.
+
 Modern and legacy core options use UMC priority as the default. UMC priority tries UMC, Bit, then
 SWK; Bit priority tries Bit, UMC, then SWK; SWK priority tries SWK, UMC, then Bit. Invalid values
 fall back to UMC priority. Reset retains the BIOS loaded with the content. Loading SWK displays an
