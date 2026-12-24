@@ -30,15 +30,12 @@ class RomDataTests(unittest.TestCase):
 		functions = {'wl_fn_' + node['symbol'] for node in generator.tree['body'] if node['kind'] == 'function'}
 		return generator, assembly, local_constant_arrays(generator, assembly, functions)
 
-	def test_literal_index_array_can_follow_single_owner(self):
+	def test_literal_index_array_is_not_embedded_for_sparse_read(self):
 		generator, assembly, groups = self.analyze('const arr u8 values = [7, 42]\n'
 			'func u8 read_value():\n return values[1]\nendfunc\n'
 			'u8 result = read_value()\nasm(\n lda result\n)\n')
-		self.assertEqual(len(groups), 1)
-		owner, items = next(iter(groups.items()))
-		self.assertEqual(items[0][1], 3)
-		result = segment_local_data(assembly, groups)
-		self.assertIn(f'.segment "{owner.upper()}"\n{items[0][0]}:', result)
+		self.assertFalse(groups)
+		self.assertNotIn('wl_constant_', assembly)
 
 	def test_dynamic_indexes_addresses_and_multiple_owners_stay_fixed(self):
 		cases = (
@@ -58,7 +55,7 @@ class RomDataTests(unittest.TestCase):
 			'func u8 identity(u8 value):\n return value\nendfunc\n'
 			'func u8 read_value():\n return identity(values[0])\nendfunc\n'
 			'u8 result = read_value()\nasm(\n lda result\n)\n')
-		self.assertEqual(len(groups), 1)
+		self.assertFalse(groups)
 
 	def test_shared_array_records_both_owners(self):
 		generator, assembly, local = self.analyze('const arr u8 values = [7, 42]\n'
@@ -68,8 +65,7 @@ class RomDataTests(unittest.TestCase):
 		self.assertFalse(local)
 		functions = {'wl_fn_' + node['symbol'] for node in generator.tree['body'] if node['kind'] == 'function'}
 		owners = constant_array_owners(generator, assembly, functions)
-		self.assertEqual(len(owners), 1)
-		self.assertEqual(len(next(iter(owners.values()))[0]), 2)
+		self.assertFalse(owners)
 
 	def test_modulo_bounds_dynamic_index_only_with_binary_arithmetic(self):
 		base = ('const arr u8 values = [7, 42, 13, 5]\n'
@@ -82,12 +78,12 @@ class RomDataTests(unittest.TestCase):
 		_, _, decimal = self.analyze(base.replace('MODULUS', '4') + 'asm(\n sed\n)\n')
 		self.assertFalse(decimal)
 
-	def test_named_constant_index_requires_binary_arithmetic(self):
+	def test_named_constant_index_is_inlined_for_sparse_read(self):
 		base = ('const arr u8 values = [7, 42, 13, 5]\nconst u8 SLOT = 2\n'
 			'func u8 read_value():\n return values[SLOT]\nendfunc\n'
 			'u8 result = read_value()\nasm(\n lda result\n)\n')
 		_, _, bounded = self.analyze(base)
-		self.assertEqual(len(bounded), 1)
+		self.assertFalse(bounded)
 		_, _, decimal = self.analyze(base + 'asm(\n sed\n)\n')
 		self.assertFalse(decimal)
 

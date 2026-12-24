@@ -197,7 +197,11 @@ Address-taken scalar constants, constant graphics, and referenced constant array
 once in ROM, with
 16-bit values in little-endian order; value-only scalar constants are inlined. Positioned glyphs are emitted at their F012 slots even when
 their names are not otherwise referenced. Constant arrays use
-the same one-byte element-count prefix as mutable arrays and require constant element expressions. Named collection initialization allocates the source capacity and copies its live length and elements. Constant collection aliases require constant sources. Whole-collection assignment copies the live length and elements when the compiler can prove the source capacity fits the named destination. Collection parameters have unknown capacity and cannot be used for ordinary whole-collection copies; explicit conversions use the bound described below. A copy uses one byte of compiler scratch; array and string length access is read-only.
+the same one-byte element-count prefix as mutable arrays and require constant element expressions.
+Scalar reads through literal, named-constant, or constant-arithmetic indexes can be inlined as
+immediate values and omit the array storage entirely. Address-taking, dynamic indexes,
+whole-array copies, collection iteration, and collection parameters retain the referenced
+array layout. Named collection initialization allocates the source capacity and copies its live length and elements. Constant collection aliases require constant sources. Whole-collection assignment copies the live length and elements when the compiler can prove the source capacity fits the named destination. Collection parameters have unknown capacity and cannot be used for ordinary whole-collection copies; explicit conversions use the bound described below. A copy uses one byte of compiler scratch; array and string length access is read-only.
 String and 8-bit array conversions copy their length and elements; Boolean elements are normalized.
 Named destinations receive the conversion directly. Other uses reserve a separate temporary. A
 source parameter uses the largest array declaration or string literal in the complete source as its

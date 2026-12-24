@@ -310,12 +310,40 @@ class CodegenTests(unittest.TestCase):
 				tree, _ = analyze_tree(parse(source + 'asm(\n lda result\n)\n'))
 				generate(tree)
 
-	def test_constant_array_literal_index_uses_direct_address(self):
+	def test_constant_array_literal_index_is_inlined(self):
 		tree, _ = analyze_tree(parse('const arr u16 values = [$1234, $BEEF]\nu16 result = values[1]\n'
 			'asm(\n lda result\n)\n'))
 		assembly = generate(tree)
-		self.assertIn('#<(wl_constant_1 + 3)', assembly)
+		self.assertIn('lda #$EF', assembly)
+		self.assertIn('ldx #$BE', assembly)
+		self.assertNotIn('wl_constant_', assembly)
 		self.assertNotIn('\tasl a\n', assembly)
+
+	def test_named_constant_and_constant_expression_array_indexes_are_inlined(self):
+		for source, low, high in (
+			('const u8 SLOT = 1\nconst arr u8 values = [7, 42]\nu8 result = values[SLOT]\n',
+				'$2A', None),
+			('const u8 SLOT = 1\nconst arr u16 values = [$1234, $BEEF]\nu16 result = values[SLOT + 0]\n',
+				'$EF', '$BE'),
+		):
+			with self.subTest(source=source):
+				tree, _ = analyze_tree(parse(source + 'asm(\n lda result\n)\n'))
+				assembly = generate(tree)
+				self.assertIn(f'lda #{low}', assembly)
+				if high is not None: self.assertIn(f'ldx #{high}', assembly)
+				self.assertNotIn('wl_constant_', assembly)
+
+	def test_dynamic_and_addressed_constant_array_indexes_retain_storage(self):
+		for source in (
+			'const arr u8 values = [7, 42]\nu8 idx = 1\nu8 result = values[idx]\n'
+			'asm(\n lda result\n)\n',
+			'const arr u16 values = [$1234, $BEEF]\nu16 address = @values[1]\n'
+			'asm(\n lda address\n)\n',
+		):
+			with self.subTest(source=source):
+				tree, _ = analyze_tree(parse(source))
+				assembly = generate(tree)
+				self.assertIn('wl_constant_', assembly)
 
 	def test_u8_index_into_word_array_builds_pointer_without_word_scratch(self):
 		tree, _ = analyze_tree(parse('arr u16 values = [1000, 2000]\nu8 idx = 1\nu16 result = values[idx]\n'

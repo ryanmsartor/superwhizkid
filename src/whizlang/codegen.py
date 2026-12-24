@@ -774,6 +774,14 @@ class Generator:
 			elif node.get('access') in ('lo', 'mid', 'hi'):
 				base = node['base']
 				offset = self.byte_offset(node)
+				if base['kind'] == 'index' and base['base'].get('inferred_type') == 'arr':
+					static = self.static_collection_element(base)
+					if static is not None:
+						_, value = static
+						size = SIZES[static[0]]
+						if offset < size:
+							self.emit(f'\tlda #${(value >> (8 * offset)) & 255:02X}')
+							return
 				if base['kind'] == 'name' and base.get('inferred_type') == 'bcd24' and self.symbols[base['symbol']].get('constant'):
 					data = self.bcd_bytes(self.symbols[base['symbol']]['value'])
 					self.emit(f'\tlda #${data[offset]:02X}')
@@ -786,6 +794,19 @@ class Generator:
 					self.load_word(base, base['inferred_type'])
 					if offset: self.emit('\ttxa')
 			elif node['base'].get('inferred_type') == 'f8': self.load_bit(node)
+			elif node.get('base', {}).get('kind') == 'name':
+				static = self.static_collection_element(node)
+				if static is not None:
+					element, value = static
+					size = SIZES[element]
+					if byte < size:
+						self.emit(f'\tlda #${(value >> (8 * byte)) & 255:02X}')
+						return
+				else:
+					self.index_pointer(node)
+					known = self.early_bitmap_headers.get(id(node)) if byte == 0 else None
+					self.emit(f'\tldy #${byte:02X}',
+						f'\tlda #${known:02X}' if known is not None else f'\tlda (${self.scratch:02X}),y')
 			else:
 				self.index_pointer(node)
 				known = self.early_bitmap_headers.get(id(node)) if byte == 0 else None
@@ -1596,6 +1617,44 @@ class Generator:
 		else: value = self.constant_number(decl, node, active)
 		return value & (0xFFFF if type_name in ('u16', 's16', 'p16') else 0xFF)
 
+	def static_collection_element(self, node):
+		"""Resolve a scalar constant collection element at a compile-time index."""
+		if node.get('kind') != 'index' or node.get('access') is not None:
+			return None
+		base = node.get('base')
+		if base is None or base.get('kind') != 'name':
+			return None
+		collection = self.symbols.get(base.get('symbol'))
+		if collection is None or not collection.get('constant'):
+			return None
+		collection_type = canonical(collection.get('type'))
+		if collection_type not in ('arr', 'str'):
+			return None
+		index = self.bank_static_index(node.get('index', {}))
+		if index is None:
+			return None
+		if collection_type == 'str':
+			data = self.constant_collection_bytes(collection, node)
+			if not 0 <= index < data[0]:
+				return None
+			return 'c8', data[1 + index]
+		_, items = self.constant_collection_value(collection, node)
+		if not items or items.get('kind') != 'list':
+			return None
+		element_count = len(items.get('items', []))
+		if not 0 <= index < element_count:
+			return None
+		element = canonical(collection.get('element_type'))
+		if element not in SIZES or SIZES[element] not in (1, 2, 3):
+			return None
+		item_decl = {
+			'name': f"{collection['name']}[{index}]",
+			'symbol': f"{collection['symbol']}:element:{index}",
+			'type': element,
+			'value': items['items'][index],
+		}
+		return element, self.scalar_constant(item_decl, node)
+
 	def constant_collection_bytes(self, decl, node, active=None):
 		active = set() if active is None else active
 		if decl['symbol'] in active: self.fail(node, f"circular constant '{decl['name']}'")
@@ -2376,6 +2435,13 @@ class Generator:
 				address = self.address(value)
 				self.emit(f'\tlda ${address:04X}', f'\tldx ${address + 1:04X}')
 				return
+		if value['kind'] == 'index':
+			static = self.static_collection_element(value)
+			if static is not None:
+				element, raw = static
+				if SIZES[element] == 2:
+					self.emit(f'\tlda #${raw & 255:02X}', f'\tldx #${(raw >> 8) & 255:02X}')
+					return
 		if value['kind'] == 'index' and type_name in ('u16', 's16', 'p16'):
 			self.index_pointer(value)
 			self.emit('\tldy #$00', f'\tlda (${self.scratch:02X}),y', '\tpha',

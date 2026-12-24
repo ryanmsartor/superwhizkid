@@ -17,6 +17,11 @@ conversion, not an accessor of the resulting value.
 | `[len]` | `u8` | Read the current element count. Read-only. |
 
 The `arr` type represents a sequence of elements of the same type, stored as `[length][element 0][element 1]...`. The one-byte prefix contains the number of elements, not the number of payload bytes, and supports 0–255 elements. Arrays have fixed storage determined at declaration. `numbers[len]` accesses the prefix as a `u8`; numeric indexing starts at zero and skips the prefix. For multi-byte elements, the payload uses each element's full storage size. `@numbers` addresses the prefix byte. A `const` array of scalar elements uses this same layout in ROM; its elements must be constant expressions and its storage is emitted when referenced.
+For a `const` scalar array, a read through a compile-time numeric index is emitted as an
+immediate element value rather than ROM storage for the whole array. Literal indexes, named
+unsigned constants, and constant arithmetic expressions use this sparse path. Taking an element
+address, using a dynamic index, copying the whole array, or iterating over the array retains
+the full `[length][elements...]` layout in ROM.
 
 Collection literals may separate elements with whitespace, commas, or both. Expressions are
 parsed normally: `[1 - 2]` contains one expression, while `[1, -2]` contains two elements. Use a
