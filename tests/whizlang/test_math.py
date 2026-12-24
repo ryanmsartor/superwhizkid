@@ -65,6 +65,14 @@ reportbcd(distance(unsignedword_max, signedbyte_neg))
 reportbcd(distance(signedbyte_neg, unsignedword_max))
 reportbcd(distance(unsignedword_max, signedword_min))
 reportbcd(distance(signedword_min, unsignedword_max))
+p8 sqrt_sample = sqrt_fixed_point[144]
+p8 sqrt_max = sqrt_fixed_point_max
+report(sqrt_sample)
+report(sqrt_max)
+u8 integer_sqrt_sample = sqrt_integer[144]
+u8 integer_sqrt_max = sqrt_integer_max
+report(integer_sqrt_sample)
+report(integer_sqrt_max)
 ''', encoding='ascii')
 			tree, _ = analyze_tree(parse_file(source))
 			runner = root / 'runner'
@@ -90,6 +98,8 @@ reportbcd(distance(signedword_min, unsignedword_max))
 				99, 86, 6,
 				3, 131, 9,
 				3, 131, 9,
+				192, 255,
+				12, 15,
 			]
 
 			for optimize in (True, False):

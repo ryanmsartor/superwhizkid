@@ -73,6 +73,10 @@ bcd24 audit_distance_unsigned_word_signed_byte = distance(audit_math_word_a, aud
 bcd24 audit_distance_signed_byte_unsigned_word = distance(audit_math_signed_byte_a, audit_math_word_a)
 bcd24 audit_distance_unsigned_word_signed_word = distance(audit_math_word_a, audit_math_signed_word_a)
 bcd24 audit_distance_signed_word_unsigned_word = distance(audit_math_signed_word_a, audit_math_word_a)
+p8 audit_sqrt_fixed_point = sqrt_fixed_point[144]
+p8 audit_sqrt_fixed_point_max = sqrt_fixed_point_max
+u8 audit_sqrt_integer = sqrt_integer[144]
+u8 audit_sqrt_integer_max = sqrt_integer_max
 set_channel_a_pitch(1)
 set_channel_b_pitch(1)
 set_channel_c_pitch(1)
