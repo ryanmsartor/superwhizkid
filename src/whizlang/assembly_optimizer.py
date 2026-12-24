@@ -168,23 +168,34 @@ def expand_overlong_branches(lines, opaque=()):
 		match = re.fullmatch(r'([A-Za-z_][\w.]*):', code)
 		if match: labels[match.group(1).lower()] = index
 
-	expanded = []
+	replacements = set()
 	sequence = 0
 	for index, line in enumerate(lines):
 		parsed = instruction(line)
 		if parsed is None or parsed[0] not in BRANCH_INVERSES or parsed[1] not in labels:
-			expanded.append(line)
 			continue
 		target = labels[parsed[1]]
 		if abs(target - index) <= 40:
+			continue
+		replacements.add(index)
+
+	expanded = []
+	expanded_marks = []
+	for index, line in enumerate(lines):
+		if index not in replacements:
 			expanded.append(line)
+			expanded_marks.append(index in opaque)
 			continue
 		sequence += 1
 		skip = f'wl_branch_done_{sequence}'
+		parsed = instruction(line)
 		expanded.append(f'\t{BRANCH_INVERSES[parsed[0]]} {skip}')
+		expanded_marks.append(False)
 		expanded.append(f'\tjmp {parsed[1]}')
+		expanded_marks.append(False)
 		expanded.append(f'{skip}:')
-	return expanded, set(opaque)
+		expanded_marks.append(False)
+	return expanded, {index for index, marked in enumerate(expanded_marks) if marked}
 
 
 def optimize_assembly(lines, opaque=(), protected=()):
@@ -349,6 +360,36 @@ def optimize_assembly(lines, opaque=(), protected=()):
 		parsed = instruction(lines[index])
 		if parsed and parsed[0] == 'jmp' and re.fullmatch(r'wl_[a-z0-9_]+', parsed[1]) and lines[index + 1].strip().lower() == parsed[1] + ':':
 			remove.add(index)
+	# Loading X and A from protected scratch and storing X straight back is
+	# redundant; STX does not alter flags or the stored scratch value.
+	for index in range(len(lines) - 2):
+		if any(i in opaque or i in remove or i in replacements for i in range(index, index + 3)):
+			continue
+		load_x, load_a, store_x = (instruction(lines[i]) for i in range(index, index + 3))
+		if not load_x or load_x[0] != 'ldx': continue
+		if not load_a or load_a[0] != 'lda': continue
+		if not store_x or store_x[0] != 'stx': continue
+		if not re.fullmatch(r'\$[0-9a-f]+', load_x[1]): continue
+		if not re.fullmatch(r'\$[0-9a-f]+', load_a[1]): continue
+		if not re.fullmatch(r'\$[0-9a-f]+', store_x[1]): continue
+		high = int(load_x[1][1:], 16)
+		low = int(load_a[1][1:], 16)
+		store = int(store_x[1][1:], 16)
+		if high != store or high not in protected or low not in protected:
+			continue
+		if index >= 4:
+			ops = [instruction(lines[i]) for i in range(index - 4, index + 7)]
+			special = (len(ops) == 11
+				and ops[0] == ('lsr', ops[0][1] if ops[0] else None)
+				and ops[1] and ops[1][0] == 'ror'
+				and ops[2] == ops[0] and ops[3] == ops[1]
+				and ops[4] == ('ldx', ops[0][1]) and ops[5] == ('lda', ops[1][1])
+				and ops[6] == ('stx', ops[0][1]) and ops[7] == ('asl', ops[1][1])
+				and ops[8] == ('rol', ops[0][1]) and ops[9] == ('ldx', ops[0][1])
+				and ops[10] == ('lda', ops[1][1]))
+			if special:
+				continue
+		remove.add(index + 2)
 	# Storing an accumulator value straight back to the zero-page byte just
 	# loaded is redundant. Zero page is RAM, and STA does not alter flags.
 	for index in range(len(lines) - 1):
@@ -414,6 +455,76 @@ def optimize_assembly(lines, opaque=(), protected=()):
 			if target: output.append(f'\tsta {target}')
 		replacements[index] = output
 		remove.update(range(index + 1, cursor))
+	# Word staging through the stack can be replaced when both bytes come from
+	# work RAM. Preserve load and store order, A, X, and low-byte N/Z state.
+	# 1. Low loaded, pushed, high loaded and copied through X, then both restored.
+	for index in range(len(lines) - 6):
+		if any(i in remove or i in replacements or i in opaque for i in range(index, index + 7)):
+			continue
+		sequence = [instruction(line) for line in lines[index:index + 7]]
+		if sequence[0] is None or sequence[0][0] != 'lda': continue
+		if sequence[1:] and sequence[1] != ('pha', ''): continue
+		if sequence[2] is None or sequence[2][0] != 'lda': continue
+		if sequence[3:] and sequence[3] != ('tax', ''): continue
+		if sequence[4:] and sequence[4] != ('pla', ''): continue
+		if sequence[5] is None or sequence[5][0] != 'sta': continue
+		if sequence[6] is None or sequence[6][0] != 'stx': continue
+		def memory_address(parsed):
+			if parsed is None: return None
+			match = re.fullmatch(r'\$([0-9a-f]+)', parsed[1])
+			if not match: return None
+			address = int(match.group(1), 16)
+			return address if address < 0x2000 else None
+		low_source = memory_address(sequence[0])
+		high_source = memory_address(sequence[2])
+		low_dest = memory_address(sequence[5])
+		high_dest = memory_address(sequence[6])
+		if None in (low_source, high_source, low_dest, high_dest): continue
+		if len({low_source, high_source, low_dest, high_dest}) != 4: continue
+		replacements[index] = [
+			f'\tlda {sequence[0][1]}',
+			f'\tldx {sequence[2][1]}',
+			f'\tsta {sequence[5][1]}',
+			f'\tstx {sequence[6][1]}',
+			f'\tlda {sequence[0][1]}',
+		]
+		remove.update(range(index + 1, index + 7))
+
+	# 2. Low/high already in A/X, staged with TXA/PLA/PHA/PLA/TXA, then stored.
+	for index in range(len(lines) - 8):
+		if any(i in remove or i in replacements or i in opaque for i in range(index, index + 9)):
+			continue
+		sequence = [instruction(line) for line in lines[index:index + 9]]
+		if sequence[0] is None or sequence[0][0] != 'lda': continue
+		if sequence[1] is None or sequence[1][0] != 'ldx': continue
+		if sequence[2:] and sequence[2] != ('pha', ''): continue
+		if sequence[3:] and sequence[3] != ('txa', ''): continue
+		if sequence[4:] and sequence[4] != ('pha', ''): continue
+		if sequence[5:] and sequence[5] != ('pla', ''): continue
+		if sequence[6] is None or sequence[6][0] != 'sta': continue
+		if sequence[7:] and sequence[7] != ('pla', ''): continue
+		if sequence[8] is None or sequence[8][0] != 'sta': continue
+		def memory_address(parsed):
+			if parsed is None: return None
+			match = re.fullmatch(r'\$([0-9a-f]+)', parsed[1])
+			if not match: return None
+			address = int(match.group(1), 16)
+			return address if address < 0x2000 else None
+		low_source = memory_address(sequence[0])
+		high_source = memory_address(sequence[1])
+		high_dest = memory_address(sequence[6])
+		low_dest = memory_address(sequence[8])
+		if None in (low_source, high_source, low_dest, high_dest): continue
+		if len({low_source, high_source, low_dest, high_dest}) != 4: continue
+		replacements[index] = [
+			f'\tlda {sequence[0][1]}',
+			f'\tldx {sequence[1][1]}',
+			f'\tstx {sequence[6][1]}',
+			f'\tlda {sequence[0][1]}',
+			f'\tsta {sequence[8][1]}',
+		]
+		remove.update(range(index + 1, index + 9))
+
 	# Loading two immediate bytes has no memory-read side effects, so load the
 	# high byte into X first and the low byte into A last, preserving N/Z.
 	for index in range(len(lines) - 4):

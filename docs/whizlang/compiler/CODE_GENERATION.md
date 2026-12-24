@@ -113,6 +113,9 @@ register values and N/Z flags. A narrow inline-assembly rule removes a repeated 
 after one or more `STA`, `STX`, or `STY` instructions in the same block. Stores remain, and all
 three store instructions preserve the registers and N/Z flags, so the repeated load has no
 further effect. The scan stops at every other instruction and never crosses a block boundary.
+It expands overlong generated branches by adding an inverse branch and jump while preserving
+inline-assembly opacity marks, and replaces conservative work-RAM 16-bit stack staging with
+direct loads and stores when source and destination addresses are distinct.
 Labels, branches, calls, unknown instructions, and inline assembly stop the generated-code scans.
 A block that might inspect the stack or cannot be classified safely disables the assembly pass.
 These passes change instruction timing, so disable them for code that depends on exact timing.

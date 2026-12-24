@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.whizlang.assembly_optimizer import inline_may_observe_stack, inline_single_call_functions, optimize_assembly
+from src.whizlang.assembly_optimizer import expand_overlong_branches, inline_may_observe_stack, inline_single_call_functions, optimize_assembly
 from src.whizlang.codegen import generate
 from src.whizlang.parser import parse
 from src.whizlang.typecheck import analyze_tree
@@ -137,6 +137,13 @@ class AssemblyOptimizerTests(unittest.TestCase):
 			['lda $00A9,x', 'sta $00A9,x'],
 		):
 			self.assertEqual(optimize_assembly(candidate), candidate)
+
+	def test_protected_scratch_x_storeback_is_redundant(self):
+		lines = ['ldx $009B', 'lda $009A', 'stx $009B', 'lda $009A', 'jsr target']
+		self.assertEqual(optimize_assembly(lines, protected={0x009A, 0x009B}),
+			['ldx $009B', 'lda $009A', 'lda $009A', 'jsr target'])
+		self.assertEqual(optimize_assembly(lines), lines)
+		self.assertEqual(optimize_assembly(lines, {1}, {0x009A, 0x009B}), lines)
 
 	def test_zero_or_after_accumulator_flag_operation_is_redundant(self):
 		for operation in ('pla', 'lda #$80', 'and #$FE', 'ora #$01', 'eor #$02', 'txa', 'tya'):
@@ -338,6 +345,12 @@ asm(
 			['jmp wl_done_1', 'nop', 'wl_done_1:']):
 			self.assertEqual(optimize_assembly(candidate), candidate)
 
+	def test_overlong_branch_expansion_preserves_opaque_marks(self):
+		lines = ['bne wl_done_50'] + ['nop'] * 49 + ['wl_done_50:', 'lda #$01']
+		expanded, marks = expand_overlong_branches(lines, {50})
+		target = next(index for index, line in enumerate(expanded) if line == 'wl_done_50:')
+		self.assertIn(target, marks)
+
 	def test_single_call_inlining_boundaries(self):
 		body = ['wl_fn_s1:', '\tlda #$2A', 'wl_return_1:', '\trts']
 		call = '\tjsr wl_fn_s1'
@@ -429,6 +442,21 @@ asm(
 		tree, _ = analyze_tree(parse('func void helper(u16 value):\n asm(\n lda value[lo]\n sta $00B\n )\nendfunc\nhelper($1234)\n'))
 		self.assertIn('\tstx ', generate(tree))
 		self.assertIn('\tpha\n\ttxa\n\tpha\n\tpla\n', generate(tree, optimize_assembly_output=False))
+
+	def test_work_ram_word_staging_is_direct(self):
+		lines = ['lda $0016', 'pha', 'lda $0017', 'tax', 'pla',
+			'sta $0004', 'stx $0005']
+		self.assertEqual(optimize_assembly(lines), [
+			'\tlda $0016', '\tldx $0017', '\tsta $0004', '\tstx $0005', '\tlda $0016'])
+		self.assertEqual(optimize_assembly(lines, {2}), lines)
+		stack_alias = ['lda $0016', 'pha', 'lda $0017', 'tax', 'pla',
+			'sta $0016', 'stx $0005']
+		self.assertEqual(optimize_assembly(stack_alias), stack_alias)
+
+		lines = ['lda $0016', 'ldx $0017', 'pha', 'txa', 'pha', 'pla',
+			'sta $0009', 'pla', 'sta $0008']
+		self.assertEqual(optimize_assembly(lines), [
+			'\tlda $0016', '\tldx $0017', '\tstx $0009', '\tlda $0016', '\tsta $0008'])
 
 	def test_direct_multiple_literal_arguments(self):
 		lines = ['lda #$01', 'pha', 'lda #$02', 'pha',
