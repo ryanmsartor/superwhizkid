@@ -79,6 +79,9 @@ All overloads preserve their operand type unless noted.
 - `abs(s8) -> u8`, `abs(s16) -> u16`
 - `min` and `max` for `u8`, `u16`, `s8`, `s16`, and `bcd24`
 - `clamp` for `u8`, `u16`, `s8`, `s16`, and `bcd24`
+- `sign` for `u8`, `u16`, `s8`, `s16`, `p8`, `p16`, and `bcd24`
+- `distance` for `u8`, `u16`, `s8`, `s16`, `p8`, `p16`, and `bcd24`, with signed/unsigned
+  mixed overloads where the result can be represented by `u16` or `bcd24`
 
 ## `random`
 

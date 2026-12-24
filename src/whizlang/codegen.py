@@ -15,7 +15,7 @@ try:
 	from .semantic import SemanticError, canonical
 	from .typecheck import analyze_tree, bcd_literal_bytes
 	from .optimizer import optimize, unknown_assembly
-	from .assembly_optimizer import inline_single_call_functions, optimize_assembly, INLINE_OPS
+	from .assembly_optimizer import expand_overlong_branches, inline_single_call_functions, optimize_assembly, INLINE_OPS
 	from .font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
 	from .graphics_bank import GraphicsBank
 	from .graphics_usage import graphics_layout_uses, assembly_allows_bank_only
@@ -26,7 +26,7 @@ except ImportError:
 	from semantic import SemanticError, canonical
 	from typecheck import analyze_tree, bcd_literal_bytes
 	from optimizer import optimize, unknown_assembly
-	from assembly_optimizer import inline_single_call_functions, optimize_assembly, INLINE_OPS
+	from assembly_optimizer import expand_overlong_branches, inline_single_call_functions, optimize_assembly, INLINE_OPS
 	from font import CHARS, SELECTORS, ENCODING, FONT_START, FONT_END, positioned_glyphs
 	from graphics_bank import GraphicsBank
 	from graphics_usage import graphics_layout_uses, assembly_allows_bank_only
@@ -3200,6 +3200,7 @@ class Generator:
 			lines, opaque = inline_single_call_functions(self.lines, self.opaque_lines, candidates)
 			protected = {address for entry in self.allocator.entries if entry['category'] == 'internal'
 				for address in range(entry['address'], entry['address'] + entry['size'])}
+			lines, opaque = expand_overlong_branches(lines, opaque)
 			lines = optimize_assembly(lines, opaque, protected)
 		else: lines = self.lines
 		return '\n'.join(lines) + '\n'

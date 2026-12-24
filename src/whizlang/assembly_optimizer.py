@@ -148,6 +148,45 @@ def inline_single_call_functions(lines, opaque, candidates):
 	return lines, {i for i, marked in enumerate(marks) if marked}
 
 
+BRANCH_INVERSES = {
+	'bcc': 'bcs',
+	'bcs': 'bcc',
+	'beq': 'bne',
+	'bne': 'beq',
+	'bmi': 'bpl',
+	'bpl': 'bmi',
+	'bvc': 'bvs',
+	'bvs': 'bvc',
+}
+
+
+def expand_overlong_branches(lines, opaque=()):
+	"""Replace distant conditional branches with inverse branches plus jumps."""
+	labels = {}
+	for index, line in enumerate(lines):
+		code = line.split(';', 1)[0].strip()
+		match = re.fullmatch(r'([A-Za-z_][\w.]*):', code)
+		if match: labels[match.group(1).lower()] = index
+
+	expanded = []
+	sequence = 0
+	for index, line in enumerate(lines):
+		parsed = instruction(line)
+		if parsed is None or parsed[0] not in BRANCH_INVERSES or parsed[1] not in labels:
+			expanded.append(line)
+			continue
+		target = labels[parsed[1]]
+		if abs(target - index) <= 40:
+			expanded.append(line)
+			continue
+		sequence += 1
+		skip = f'wl_branch_done_{sequence}'
+		expanded.append(f'\t{BRANCH_INVERSES[parsed[0]]} {skip}')
+		expanded.append(f'\tjmp {parsed[1]}')
+		expanded.append(f'{skip}:')
+	return expanded, set(opaque)
+
+
 def optimize_assembly(lines, opaque=(), protected=()):
 	"""Simplify generated register transfers, stack staging and immediate words.
 

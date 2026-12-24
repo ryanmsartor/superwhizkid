@@ -9,6 +9,7 @@ import graphics
 import controller
 import default_font
 import lcd_control
+import math
 import random
 import time
 import text
@@ -62,6 +63,16 @@ u16 audit_clamp_word = clamp(audit_math_word_a, audit_clamp_word_low, audit_clam
 s8 audit_clamp_signed_byte = clamp(audit_math_signed_byte_a, audit_clamp_signed_byte_low, audit_clamp_signed_byte_high)
 s16 audit_clamp_signed_word = clamp(audit_math_signed_word_a, audit_clamp_signed_word_low, audit_clamp_signed_word_high)
 bcd24 audit_clamp_bcd = clamp(audit_math_bcd_a, audit_clamp_bcd_low, audit_clamp_bcd_high)
+u8 audit_distance_signed_byte = distance(audit_math_signed_byte_a, audit_math_signed_byte_b)
+u16 audit_distance_signed_word = distance(audit_math_signed_word_a, audit_math_signed_word_b)
+u16 audit_distance_mixed_byte = distance(audit_math_signed_byte_a, audit_math_byte_a)
+u16 audit_distance_mixed_word = distance(audit_math_signed_word_a, audit_math_byte_a)
+u16 audit_distance_unsigned_byte_signed_word = distance(audit_math_byte_a, audit_math_signed_word_a)
+u16 audit_distance_signed_word_unsigned_byte = distance(audit_math_signed_word_a, audit_math_byte_a)
+bcd24 audit_distance_unsigned_word_signed_byte = distance(audit_math_word_a, audit_math_signed_byte_a)
+bcd24 audit_distance_signed_byte_unsigned_word = distance(audit_math_signed_byte_a, audit_math_word_a)
+bcd24 audit_distance_unsigned_word_signed_word = distance(audit_math_word_a, audit_math_signed_word_a)
+bcd24 audit_distance_signed_word_unsigned_word = distance(audit_math_signed_word_a, audit_math_word_a)
 set_channel_a_pitch(1)
 set_channel_b_pitch(1)
 set_channel_c_pitch(1)
