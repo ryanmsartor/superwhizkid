@@ -73,6 +73,16 @@ u8 integer_sqrt_sample = sqrt_integer[144]
 u8 integer_sqrt_max = sqrt_integer_max
 report(integer_sqrt_sample)
 report(integer_sqrt_max)
+u16 double_sqrt_sample = sqrt_two_times_int[144]
+u16 double_sqrt_max = sqrt_two_times_int_max
+reportword(double_sqrt_sample)
+reportword(double_sqrt_max)
+p16 fixed_sqrt_sample = sqrt_two_times_fixed[144]
+p16 fixed_sqrt_max = sqrt_two_times_fixed_max
+report(fixed_sqrt_sample[lo])
+report(fixed_sqrt_sample[hi])
+report(fixed_sqrt_max[lo])
+report(fixed_sqrt_max[hi])
 ''', encoding='ascii')
 			tree, _ = analyze_tree(parse_file(source))
 			runner = root / 'runner'
@@ -100,6 +110,10 @@ report(integer_sqrt_max)
 				3, 131, 9,
 				192, 255,
 				12, 15,
+				204, 0,
+				105, 1,
+				166, 203,
+				249, 255,
 			]
 
 			for optimize in (True, False):

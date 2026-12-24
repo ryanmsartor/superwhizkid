@@ -77,6 +77,10 @@ p8 audit_sqrt_fixed_point = sqrt_fixed_point[144]
 p8 audit_sqrt_fixed_point_max = sqrt_fixed_point_max
 u8 audit_sqrt_integer = sqrt_integer[144]
 u8 audit_sqrt_integer_max = sqrt_integer_max
+u16 audit_sqrt_two_times_int = sqrt_two_times_int[144]
+u16 audit_sqrt_two_times_int_max = sqrt_two_times_int_max
+p16 audit_sqrt_two_times_fixed = sqrt_two_times_fixed[144]
+p16 audit_sqrt_two_times_fixed_max = sqrt_two_times_fixed_max
 set_channel_a_pitch(1)
 set_channel_b_pitch(1)
 set_channel_c_pitch(1)
