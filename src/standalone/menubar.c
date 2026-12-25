@@ -7,14 +7,16 @@
 enum { MENU_GAME, MENU_VIDEO, MENU_AUDIO, MENU_CONTROLS, MENU_DEBUG, MENU_COUNT };
 enum { SUBMENU_NONE = -1, SUBMENU_SCALE, SUBMENU_PALETTE, SUBMENU_CONTRAST,
 	SUBMENU_GHOSTING, SUBMENU_FLICKER, SUBMENU_VOLUME, SUBMENU_AUDIO_OUTPUT, SUBMENU_BIOS,
-	SUBMENU_MAX_FF_SPEED, SUBMENU_FONT };
+	SUBMENU_MAX_FF_SPEED, SUBMENU_FONT, SUBMENU_STATE };
 enum { MENU_TILE_HEIGHT = 20, MENU_DROPDOWN_WIDTH = 120, MENU_TILE_GAP = 2,
 	MENU_LEFT_PADDING = 8 };
 enum { CONTRAST_COLUMNS = 4, CONTRAST_ROWS = 4, CONTRAST_CELL_WIDTH = 22,
 	CONTRAST_COLUMN_GAP = 24, CONTRAST_LEFT_PADDING = 8 };
 
 static const char* const menuTitles[MENU_COUNT] = { "GAME", "VIDEO", "AUDIO", "CONTROLS", "DEBUG" };
-static const char* const gameEntries[] = { "PAUSE", "RESET", "LOAD GAME", "BIOS", "MAX FF SPD" };
+static const char* const gameEntries[] = {
+	"PAUSE", "RESET", "LOAD GAME", "STATE", "BIOS", "MAX FF SPD"
+};
 static const char* const videoEntries[] = {
 	"WINDOW SCALE", "PALETTE", "CONTRAST", "LCD GHOSTING", "FLICKER REDUCTION"
 };
@@ -56,6 +58,10 @@ static const char* const audioOutputEntries[] = { "STEREO", "MONO", "BUILT-IN SP
 static const char* const biosEntries[] = { "BUILT-IN", "BROWSE" };
 static const char* const fastForwardSpeedEntries[] = { "2X", "3X", "4X", "6X", "8X", "NO LIMIT" };
 static const char* const fontEntries[] = { "6X12", "8X14", "8X16", "10X18", "10X20" };
+static const char* const stateEntries[] = {
+	"LOAD 1", "LOAD 2", "LOAD 3", "LOAD 4", "LOAD 5",
+	"SAVE 1", "SAVE 2", "SAVE 3", "SAVE 4", "SAVE 5"
+};
 
 struct SubmenuEntries {
 	const char* const* labels;
@@ -86,6 +92,9 @@ static struct SubmenuEntries submenuEntries(int submenu) {
 			sizeof(fastForwardSpeedEntries) / sizeof(*fastForwardSpeedEntries) };
 	case SUBMENU_FONT:
 		return (struct SubmenuEntries) { fontEntries, sizeof(fontEntries) / sizeof(*fontEntries) };
+	case SUBMENU_STATE:
+		return (struct SubmenuEntries) { stateEntries,
+			sizeof(stateEntries) / sizeof(*stateEntries) };
 	default:
 		return (struct SubmenuEntries) { NULL, 0 };
 	}
@@ -125,7 +134,9 @@ static int audioSubmenuForEntry(int entry) {
 }
 
 static int gameSubmenuForEntry(int entry) {
-	return entry == 3 ? SUBMENU_BIOS : entry == 4 ? SUBMENU_MAX_FF_SPEED : SUBMENU_NONE;
+	return entry == 3 ? SUBMENU_STATE :
+		entry == 4 ? SUBMENU_BIOS :
+		entry == 5 ? SUBMENU_MAX_FF_SPEED : SUBMENU_NONE;
 }
 
 static int debugSubmenuForEntry(int entry) {
@@ -306,6 +317,10 @@ int menubarHandleClick(struct Menubar* menu, int x, int y, int windowWidth, bool
 					MENUBAR_ACTION_BIOS_BROWSE; break;
 				case SUBMENU_MAX_FF_SPEED: action = MENUBAR_ACTION_MAX_FF_SPEED_BASE + entry; break;
 				case SUBMENU_FONT: action = MENUBAR_ACTION_FONT_BASE + entry; break;
+				case SUBMENU_STATE:
+					action = entry < 5 ? MENUBAR_ACTION_STATE_LOAD_BASE + entry :
+						MENUBAR_ACTION_STATE_SAVE_BASE + entry - 5;
+					break;
 				default: break;
 				}
 				closeMenu(menu);

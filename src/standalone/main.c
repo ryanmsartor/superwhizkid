@@ -48,6 +48,94 @@ struct FrontendPreferences {
 };
 
 enum { BROWSER_REPEAT_DELAY_MS = 400, BROWSER_REPEAT_INTERVAL_MS = 36 };
+enum { STANDALONE_STATE_SLOT_COUNT = 5 };
+
+struct StandaloneStateSlot {
+	uint8_t* data;
+	size_t size;
+	uint32_t romCrc, biosCrc;
+	size_t romSize, biosSize;
+	bool linked;
+	bool occupied;
+};
+
+static void clearStandaloneStateSlots(struct StandaloneStateSlot slots[STANDALONE_STATE_SLOT_COUNT]) {
+	for (unsigned i = 0; i < STANDALONE_STATE_SLOT_COUNT; ++i) {
+		slots[i].occupied = false;
+		slots[i].romCrc = 0;
+		slots[i].biosCrc = 0;
+		slots[i].romSize = slots[i].biosSize = 0;
+		slots[i].linked = false;
+		if (slots[i].data) memset(slots[i].data, 0, slots[i].size);
+	}
+}
+
+static bool initStandaloneStateSlots(struct StandaloneStateSlot slots[STANDALONE_STATE_SLOT_COUNT],
+	const struct Gamate* gamate, bool linked) {
+	size_t one = gamateStateSize(gamate);
+	size_t size = one * (linked ? 2 : 1);
+	if (!one || (!linked && size != one)) return false;
+	for (unsigned i = 0; i < STANDALONE_STATE_SLOT_COUNT; ++i) {
+		slots[i].data = calloc(1, size);
+		if (!slots[i].data) {
+			clearStandaloneStateSlots(slots);
+			for (unsigned j = 0; j < i; ++j) {
+				free(slots[j].data);
+				slots[j].data = NULL;
+				slots[j].size = 0;
+			}
+			return false;
+		}
+		slots[i].size = size;
+		slots[i].occupied = false;
+	}
+	return true;
+}
+
+static void freeStandaloneStateSlots(struct StandaloneStateSlot slots[STANDALONE_STATE_SLOT_COUNT]) {
+	for (unsigned i = 0; i < STANDALONE_STATE_SLOT_COUNT; ++i) {
+		free(slots[i].data);
+		slots[i].data = NULL;
+		slots[i].size = 0;
+		slots[i].occupied = false;
+	}
+}
+
+static bool saveStandaloneStateSlot(struct StandaloneStateSlot* slot,
+	struct Gamate* gamate, struct Gamate* second, bool linked,
+	uint32_t romCrc, uint32_t biosCrc, size_t romSize, size_t biosSize) {
+	if (!gamate->rom || !slot->data) return false;
+	size_t one = gamateStateSize(gamate);
+	if (slot->size != one * (linked ? 2 : 1)) return false;
+	if (!gamateSaveState(gamate, slot->data, one)) return false;
+	if (linked && !gamateSaveState(second, slot->data + one, one)) return false;
+	slot->romCrc = romCrc;
+	slot->biosCrc = biosCrc;
+	slot->romSize = romSize;
+	slot->biosSize = biosSize;
+	slot->linked = linked;
+	slot->occupied = true;
+	return true;
+}
+
+static bool loadStandaloneStateSlot(const struct StandaloneStateSlot* slot,
+	struct Gamate* gamate, struct Gamate* second, bool linked,
+	uint32_t romCrc, uint32_t biosCrc, size_t romSize, size_t biosSize) {
+	if (!slot->occupied || slot->linked != linked ||
+		slot->romCrc != romCrc || slot->biosCrc != biosCrc ||
+		slot->romSize != romSize || slot->biosSize != biosSize) return false;
+	size_t one = gamateStateSize(gamate);
+	if (slot->size != one * (linked ? 2 : 1)) return false;
+	struct Gamate firstValidation = *gamate;
+	if (!gamateLoadState(&firstValidation, slot->data, one)) return false;
+	if (linked) {
+		struct Gamate secondValidation = *second;
+		if (!gamateLoadState(&secondValidation, slot->data + one, one)) return false;
+	}
+	if (!gamateLoadState(gamate, slot->data, one)) return false;
+	if (linked && !gamateLoadState(second, slot->data + one, one)) return false;
+	return true;
+}
 
 static void setColor(SDL_Renderer* renderer, Uint8 r, Uint8 g, Uint8 b) {
 	SDL_SetRenderDrawColor(renderer, r, g, b, 255);
@@ -1220,6 +1308,15 @@ int main(int argc, char** argv) {
 		gamateFree(&second);
 		return 1;
 	}
+	struct StandaloneStateSlot stateSlots[STANDALONE_STATE_SLOT_COUNT] = { 0 };
+	if (!initStandaloneStateSlots(stateSlots, &g, config.linked)) {
+		fprintf(stderr, "Could not allocate standalone state slots.\n");
+		SDL_Quit();
+		free(biosFile);
+		gamateFree(&g);
+		gamateFree(&second);
+		return 1;
+	}
 	int initialWidth = (int) combinedDisplayWidth(&config) * (int) preferences.windowScale +
 		memoryMapPanelWidth(&memoryMap) + vramMapPanelWidth(&vramMap);
 	int systemPanelHeight = systemStatePanelHeight(systemStateEnabled);
@@ -1243,6 +1340,7 @@ int main(int argc, char** argv) {
 		fprintf(stderr, "Could not create display: %s\n", SDL_GetError());
 		if (renderer) SDL_DestroyRenderer(renderer);
 		if (window) SDL_DestroyWindow(window);
+		freeStandaloneStateSlots(stateSlots);
 		SDL_Quit();
 		free(biosFile);
 		gamateFree(&g);
@@ -1403,6 +1501,7 @@ int main(int argc, char** argv) {
 							} else if (event.button.clicks >= 2 && activateBrowserSelection(&browser,
 								&g, &second, config.linked, bios, biosSize,
 								&config, &crc, palette)) {
+								clearStandaloneStateSlots(stateSlots);
 								swkTapLatchReset(&tapLatchState);
 								loaded = true;
 								browserOpen = false;
@@ -1470,6 +1569,7 @@ int main(int argc, char** argv) {
 						if (activateBrowserSelection(&browser, &g, &second, config.linked,
 							bios, biosSize,
 							&config, &crc, palette)) {
+							clearStandaloneStateSlots(stateSlots);
 							swkTapLatchReset(&tapLatchState);
 							loaded = true;
 							browserOpen = false;
@@ -1577,6 +1677,7 @@ int main(int argc, char** argv) {
 					}
 					if (biosApplied) {
 						biosSelectionPending = false;
+						clearStandaloneStateSlots(stateSlots);
 						refreshVideoOptions(&config, crc, &lcdPresentation, palette);
 						swkAudioPresentationReset(&audioPresentation);
 					}
@@ -1586,6 +1687,24 @@ int main(int argc, char** argv) {
 					paused = false;
 					if (!biosApplied) swkAudioPresentationReset(&audioPresentation);
 					if (audio) SDL_ClearQueuedAudio(audio);
+				} else if (action >= MENUBAR_ACTION_STATE_LOAD_BASE &&
+					action < MENUBAR_ACTION_STATE_LOAD_BASE + STANDALONE_STATE_SLOT_COUNT) {
+					unsigned slot = (unsigned) (action - MENUBAR_ACTION_STATE_LOAD_BASE);
+					if (loadStandaloneStateSlot(&stateSlots[slot], &g, &second, config.linked,
+						crc, swkCartridgeCrc32(g.bios, GAMATE_BIOS_SIZE),
+						g.romSize, biosSize)) {
+						swkTapLatchReset(&tapLatchState);
+						swkLcdPresentationSnap(&lcdPresentation, 0);
+						swkLcdPresentationSnap(&lcdPresentation, 1);
+						swkAudioPresentationReset(&audioPresentation);
+						if (audio) SDL_ClearQueuedAudio(audio);
+					}
+				} else if (action >= MENUBAR_ACTION_STATE_SAVE_BASE &&
+					action < MENUBAR_ACTION_STATE_SAVE_BASE + STANDALONE_STATE_SLOT_COUNT) {
+					unsigned slot = (unsigned) (action - MENUBAR_ACTION_STATE_SAVE_BASE);
+					saveStandaloneStateSlot(&stateSlots[slot], &g, &second, config.linked,
+						crc, swkCartridgeCrc32(g.bios, GAMATE_BIOS_SIZE),
+						g.romSize, biosSize);
 				} else if (action == MENUBAR_ACTION_FULLSCREEN) {
 					setFullscreen(window, &fullscreen, !fullscreen, &windowedWidth, &windowedHeight);
 				} else if (action > MENUBAR_ACTION_SCALE_BASE && action < MENUBAR_ACTION_FULLSCREEN) {
@@ -2035,6 +2154,7 @@ int main(int argc, char** argv) {
 	SDL_DestroyWindow(window);
 	SDL_Quit();
 	browserClearEntries(&browser);
+	freeStandaloneStateSlots(stateSlots);
 	free(biosFile);
 	gamateFree(&g);
 	gamateFree(&second);

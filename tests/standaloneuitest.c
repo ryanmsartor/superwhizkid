@@ -236,14 +236,20 @@ static void testMenubar(void) {
 	menubarHandleClick(&menu, tileX(0), 5, 800, false);
 	assert(menubarHandleClick(&menu, 9, menuRowY(1), 800, false) == MENUBAR_ACTION_RESET);
 	menubarHandleClick(&menu, tileX(0), 5, 800, false);
-	assert(menubarHandleClick(&menu, 9, menuRowY(3), 800, false) == MENUBAR_ACTION_NONE);
+	assert(menubarHandleClick(&menu, 9, menuRowY(4), 800, false) == MENUBAR_ACTION_NONE);
 	assert(menubarIsOpen(&menu));
 	assert(menubarHandleClick(&menu, tileX(0) + 180,
-		MENUBAR_HEIGHT + 2 + 3 * MENUBAR_ENTRY_HEIGHT + 3,
+		MENUBAR_HEIGHT + 2 + 4 * MENUBAR_ENTRY_HEIGHT + 3,
 		800, false) == MENUBAR_ACTION_BIOS_BUILTIN);
-	assert(clickSubentry(&menu, 0, 3, 1, "MAX FF SPD") == MENUBAR_ACTION_BIOS_BROWSE);
-	assert(clickSubentry(&menu, 0, 4, 5, "MAX FF SPD") ==
+	assert(clickSubentry(&menu, 0, 4, 1, "MAX FF SPD") == MENUBAR_ACTION_BIOS_BROWSE);
+	assert(clickSubentry(&menu, 0, 5, 5, "MAX FF SPD") ==
 		MENUBAR_ACTION_MAX_FF_SPEED_BASE + 5);
+	for (unsigned slot = 0; slot < 5; slot++) {
+		assert(clickSubentry(&menu, 0, 3, slot, "MAX FF SPD") ==
+			MENUBAR_ACTION_STATE_LOAD_BASE + (int) slot);
+		assert(clickSubentry(&menu, 0, 3, slot + 5, "MAX FF SPD") ==
+			MENUBAR_ACTION_STATE_SAVE_BASE + (int) slot);
+	}
 	menubarHandleClick(&menu, tileX(0), 5, 800, false);
 	assert(menubarHandleClick(&menu, tileX(0), menuRowY(2), 800, false) == MENUBAR_ACTION_LOAD);
 

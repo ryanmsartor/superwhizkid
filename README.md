@@ -166,6 +166,7 @@ The in-window menus provide game loading and BIOS selection, keyboard controls, 
 settings, window scaling, fullscreen, and a custom palette editor. The game browser loads `.bin`
 and `.gam` cartridges, and can load the first `.bin` or `.gam` cartridge inside a `.zip` archive.
 The BIOS browser shows directories and files with the expected BIOS size.
+The Game menu's State submenu provides five runtime save slots and five load slots for the active cartridge.
 Both pause the current game while open. A selected BIOS takes effect on the next reset. Debug provides
 the full-framebuffer view, a scrollable CPU memory map with an optional condensed view, a scrollable
 VRAM map, and independent system-state and LCD/UART/AY panels above and below the game. Each panel
