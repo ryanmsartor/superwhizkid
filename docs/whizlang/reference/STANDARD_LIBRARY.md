@@ -40,6 +40,10 @@ name can therefore collide. APIs below omit internal helpers whose names begin w
 
 - `glyph get_collision_mask(tile image)` combines both tile planes into one collision mask.
 - `b8 might_collide(x_one, y_one, x_two, y_two)` is a coarse bounding check for 8×8 objects.
+- `u8 are_colliding(...)` has overloads that accept two `glyph` values or two `tile` values,
+  each with an `x, y` position. It returns `0` for no contact, `1` for horizontal or vertical
+  pixel contact, and `2` for overlapping pixels. Overlap takes precedence; diagonal-only contact
+  returns `0`. The graphics parameters are read-only, so constant and mutable graphics are accepted.
 - `shift_glyph_left`, `shift_glyph_right`, `shift_glyph_up`, and `shift_glyph_down` each accept
   a `glyph` and a `u8` shift count and return a shifted `glyph`.
 - `glyph get_shifted_glyph(glyph image, s8 x, s8 y)` shifts in both directions.

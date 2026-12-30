@@ -14,11 +14,23 @@ import random
 import time
 import text
 const tile audit_tile = [00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]
+const tile audit_collision_tile = [10000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]
+const tile audit_touching_tile = [01000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]
+tile audit_mutable_tile = 0[tile]
 const sprite audit_sprite = [0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000 0000000000000000]
 const bitmap audit_bitmap = [8 1 0 0]
 const glyph audit_glyph = [10000000 01000000 00100000 00010000 00001000 00000100 00000010 00000001]
+const glyph audit_collision_glyph = [10000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]
+const glyph audit_touching_glyph = [01000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000]
+glyph audit_mutable_glyph = 0[glyph]
 glyph audit_collision_mask = get_collision_mask(audit_tile)
 b8 audit_might_collide = might_collide(1, 1, 3, 3)
+u8 audit_glyph_overlap = are_colliding(audit_collision_glyph, 1, 1, audit_collision_glyph, 1, 1)
+u8 audit_glyph_touch = are_colliding(audit_collision_glyph, 1, 1, audit_touching_glyph, 1, 1)
+u8 audit_mutable_glyph_collision = are_colliding(audit_mutable_glyph, 1, 1, audit_collision_glyph, 1, 1)
+u8 audit_tile_overlap = are_colliding(audit_collision_tile, 1, 1, audit_collision_tile, 1, 1)
+u8 audit_tile_touch = are_colliding(audit_collision_tile, 1, 1, audit_touching_tile, 1, 1)
+u8 audit_mutable_tile_collision = are_colliding(audit_mutable_tile, 1, 1, audit_collision_tile, 1, 1)
 glyph audit_shift_left = shift_glyph_left(audit_glyph, 1)
 glyph audit_shift_right = shift_glyph_right(audit_glyph, 1)
 glyph audit_shift_up = shift_glyph_up(audit_glyph, 1)
