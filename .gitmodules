@@ -1,0 +1,3 @@
+[submodule "third_party/neo6502-firmware"]
+	path = third_party/neo6502-firmware
+	url = https://github.com/ryanmsartor/neo6502-firmware.git
