@@ -73,6 +73,17 @@ target_include_directories(gamatebrowsertest PRIVATE src src/standalone)
 target_compile_options(gamatebrowsertest PRIVATE -UNDEBUG)
 add_test(NAME gamate-standalone-browser COMMAND gamatebrowsertest)
 
+# Kept out of the default build: the fork uses a separate ARM toolchain and build system.
+find_program(SUPERWHIZKID_NEO6502_MAKE NAMES gmake make)
+if(SUPERWHIZKID_NEO6502_MAKE)
+	add_custom_target(neo6502-firmware
+		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/build-neo6502-firmware.py"
+			--source "${CMAKE_CURRENT_SOURCE_DIR}/third_party/neo6502-firmware"
+			--workspace "${CMAKE_CURRENT_BINARY_DIR}/neo6502-firmware"
+			--make "${SUPERWHIZKID_NEO6502_MAKE}"
+		USES_TERMINAL VERBATIM)
+endif()
+
 option(SUPERWHIZKID_STANDALONE "Build the SDL2 standalone frontend" OFF)
 if(SUPERWHIZKID_STANDALONE)
 	if(SUPERWHIZKID_SDL2_ROOT)

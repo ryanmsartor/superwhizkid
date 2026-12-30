@@ -47,12 +47,28 @@ Gamate memory, LCD, audio, and presentation at that rate simultaneously.
 
 ## Roadmap
 
+### Building the firmware fork
+
+Initialize the submodule with `git submodule update --init`, configure the normal superwhizkid
+build, then run `cmake --build build --target neo6502-firmware`. This opt-in target builds the
+fork's current upstream firmware, not a superwhizkid firmware port. It copies the submodule source
+into `build/neo6502-firmware/source`, runs the fork's `make firmware`, and places the USB and SD
+UF2 files in `build/neo6502-firmware/`. Each invocation recreates that generated source copy;
+make firmware changes in the submodule, not in the copy. The isolated copy has no Git metadata,
+so the upstream firmware's generated version prompt uses its fallback version.
+
+The build requires GNU Make, 64tass, the ARM bare-metal GCC C and C++ toolchains and libraries,
+zip, and Python 3 with Pillow and GitPython. The fork can fetch its third-party sources unless
+configured to use local dependencies; see its README. This target does not run by default or
+flash the board. The complete firmware build has not yet been validated on this development host.
+
 ### 1. Establish feasibility and compatibility
 
 - Record the exact board revision, schematic, firmware interfaces, clock and bus signal routing,
   available IRQ, NMI, and reset control, memory capacity, and programming procedure.
-- Review the Olimex firmware's licenses and dependencies component by component before selecting
-  reusable components. Confirm compatibility with superwhizkid's GPL-2.0-or-later license.
+- Use the initialized `third_party/neo6502-firmware` fork as the firmware starting point. The
+  [licensing review](NEO6502_FIRMWARE_LICENSING.md) records the initial findings; inventory the
+  exact dependencies and assets used by each intended build before distribution.
 - Run purpose-written programs on the physical CPU and the current software CPU. Compare registers,
   status flags, instruction timing, interrupt boundaries, and bus addresses and read/write
   sequences. Include decimal mode, read-modify-write instructions, page crossings, and documented
@@ -132,6 +148,8 @@ frame pacing under worst-case supported workloads.
   Keep diagnostics and transport state out of machine saves.
 - Document UF2 updates, recovery, configuration persistence, and safe failure when BIOS or cartridge
   loading fails.
+- Complete the licensing and asset inventory for each release configuration, and provide the
+  required notices, corresponding source, and build instructions.
 - Run relevant focused tests, physical bus comparisons, and documented cartridge sweeps. Report
   regressions and the exact tested corpus.
 
