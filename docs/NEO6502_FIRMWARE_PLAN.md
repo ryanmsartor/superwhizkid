@@ -1,0 +1,131 @@
+<!-- Copyright (c) 2026 Ry -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+
+# Neo6502 firmware implementation plan
+
+## Goal and feasibility
+
+Build a third superwhizkid frontend as firmware for the Olimex Neo6502. The board should boot to a
+menu based on the standalone frontend, where the user can configure the system and launch a game.
+The board's physical W65C02S should execute the game CPU instructions; the RP2040 should provide
+the remaining Gamate hardware, menu, input, output, and storage services.
+
+The first milestone is a hardware feasibility prototype. The Neo6502 uses its RP2040 to supply
+memory and peripherals to the W65C02S and control its clock. Superwhizkid models the Gamate's NCR
+65CX02 as NMOS-6502-like, so instruction behavior, interrupt timing, and bus cycles may differ from
+the physical W65C02S. The RP2040 may not be able to correct every difference externally. Measure
+those differences before promising compatibility or committing to a full frontend.
+
+## Proposed architecture
+
+```text
+                 RP2040 firmware
+ +---------------------------------------------+
+ | Menu, game browser, settings, USB input      |
+ | Display output and audio                    |
+ +---------------------------------------------+
+ | Gamate hardware: memory, mapper, protection |
+ | LCD, AY, UART, interrupts and timing         |
+ +---------------------------------------------+
+ | Bus service and physical CPU clock control  |
+ +--------------------+------------------------+
+                      | address, data, control
+                  W65C02S CPU
+```
+
+Keep the desktop software CPU as the reference. Connect the physical CPU's bus reads and writes
+to the existing machine behavior through a narrow bus and timing interface, refactoring portable
+core code where needed. Reuse portable standalone menu and presentation logic where practical;
+replace SDL-specific windowing, rendering, audio, filesystem, and input with board services.
+Determine the division between RP2040 cores, PIO, DMA, and interrupt handlers from measurements
+of the board's bus circuitry and available resources.
+
+The target CPU clock is approximately 2.2165 MHz, derived from the project's 4.433 MHz Gamate
+master clock. Each physical CPU bus cycle must advance the corresponding Gamate hardware events
+in the correct order. The board's nominal CPU speed does not establish that the RP2040 can service
+Gamate memory, LCD, audio, and presentation at that rate simultaneously.
+
+## Roadmap
+
+### 1. Establish feasibility and compatibility
+
+- Record the exact board revision, schematic, firmware interfaces, clock and bus signal routing,
+  available IRQ, NMI, and reset control, memory capacity, and programming procedure.
+- Review the Olimex firmware's licenses and dependencies component by component before selecting
+  reusable components. Confirm compatibility with superwhizkid's GPL-2.0-or-later license.
+- Run purpose-written programs on the physical CPU and the current software CPU. Compare registers,
+  status flags, instruction timing, interrupt boundaries, and bus addresses and read/write
+  sequences. Include decimal mode, read-modify-write instructions, page crossings, and documented
+  instruction differences.
+- Measure whether the RP2040 can service the bus continuously at the target clock while maintaining
+  a basic display and input.
+
+**Gate:** Document measured CPU differences, their visibility to Gamate software, and whether
+real-time bus service is sustainable. If required behavior cannot be reproduced, define a clearly
+described compatibility target or revise the hardware approach.
+
+### 2. Build the physical CPU backend
+
+- Implement board-specific address capture, data direction, reads, writes, clock generation, reset,
+  IRQ, and NMI. Connect these to the existing memory map, mapper, and protection logic.
+- Preserve observable bus accesses and timing. Advance LCD, AY, UART, IRQ, and frame events from
+  the emulated master clock. Define and report deadline misses without silently skipping events.
+- Create a minimal synthetic cartridge that boots, reads input, writes display memory, and produces
+  audio.
+
+**Gate:** Compare physical bus traces and hardware state against the software CPU for representative
+synthetic workloads. Measure clock jitter, service latency, missed deadlines, and sustained load on
+the board.
+
+### 3. Boot games and measure compatibility
+
+- Load user-provided BIOS and cartridge files. Choose supported storage devices after confirming
+  USB host capabilities and the board's memory constraints.
+- Test all three BIOSes for the loading path, then representative cartridges across mapper and ROM
+  sizes, including 4-in-1.
+- Compare boot, video, audio, PCs where observable, and activity counters against the desktop
+  implementation. Classify failures as CPU differences, bus or timing issues, resource limits, or
+  presentation issues.
+- Determine how to handle cartridges larger than available RAM. A cache or external storage strategy
+  must meet bus deadlines; otherwise define a supported size limit or required additional hardware.
+
+**Gate:** Record the exact compatibility scope and known divergences. Reaching a game's menu does
+not establish accurate gameplay.
+
+### 4. Port presentation and the standalone experience
+
+- Boot to a menu with game selection, BIOS selection, controller configuration, audio and video
+  settings, and a return-to-menu action.
+- Map the 160×150 display to the board's video output. Measure scaling, frame pacing, audio
+  buffering, and input latency.
+- Reinitialize transient presentation state on reset, game changes, and option changes, consistent
+  with the existing frontend lifecycle.
+
+**Gate:** Demonstrate sustained gameplay with responsive menus, no audible underruns, and measured
+frame pacing under worst-case supported workloads.
+
+### 5. State, debugging, and release readiness
+
+- Investigate physical CPU state capture and restoration early. PC, registers, flags, interrupt
+  state, and an in-flight bus cycle cannot be assumed readable or restorable like the software CPU.
+  Implement save states only if the board can restore them faithfully; otherwise describe the
+  limitation in the firmware.
+- Add observational diagnostics for bus timing, CPU differences, clock overruns, and machine state.
+  Keep diagnostics and transport state out of machine saves.
+- Document UF2 updates, recovery, configuration persistence, and safe failure when BIOS or cartridge
+  loading fails.
+- Run relevant focused tests, physical bus comparisons, and documented cartridge sweeps. Report
+  regressions and the exact tested corpus.
+
+The first deliverable should be a small RP2040 firmware that runs a synthetic 6502 program, records
+its bus cycles, and compares them against superwhizkid.
+
+## Planning sources
+
+- [Olimex Neo6502 project](https://github.com/OLIMEX/Neo6502): manufacturer project and hardware
+  description. Establishes the stated W65C02S/RP2040 arrangement and provides board and firmware
+  references. The exact revision, implementation details, licenses, and performance remain to be
+  checked for the selected board; source code has not been copied into this project.
+- [Olimex Neo6502 product page](https://www.olimex.com/Products/Retro-Computers/Neo6502/open-source-hardware):
+  manufacturer product and schematic links, used to identify board interfaces for the initial plan.
+- [Gamate implementation sources](SOURCES.md): project record for Gamate timing and CPU behavior.
