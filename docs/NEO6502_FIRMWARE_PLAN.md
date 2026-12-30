@@ -77,6 +77,24 @@ described compatibility target or revise the hardware approach.
 synthetic workloads. Measure clock jitter, service latency, missed deadlines, and sustained load on
 the board.
 
+#### Host-side bus boundary
+
+`src/neo6502/bus.h` and `bus.c` provide an experimental adapter to the existing machine bus.
+The caller supplies every observed read and write in order and advances two master clocks per
+physical CPU cycle. Interrupt acknowledgement is explicit: the driver must identify the relevant
+entry before clearing a pending IRQ or NMI; a vector address alone is insufficient. BRK uses the
+IRQ vector and also resets the modeled IRQ timer, so the eventual driver must account for that
+separately. This API is a starting point for host integration, not a proven physical timing model.
+
+The board driver still needs an approach for identifying interrupt entry, preserving distinct NMI
+edges, sequencing access relative to clock phases, resetting machine state without accidentally
+executing the software CPU reset sequence, and controlling the physical CPU. The existing machine
+load path copies a cartridge into RAM; feasible cartridge storage and memory use on the RP2040
+remain unverified. Physical CPU state is not synchronized with `struct GamateCpu`; save states,
+debugger CPU state, and CPU diagnostics are therefore unavailable through this boundary.
+
+Build `neo6502bustest` and run `ctest --test-dir build -R '^neo6502-bus$'` for the host smoke test.
+
 ### 3. Boot games and measure compatibility
 
 - Load user-provided BIOS and cartridge files. Choose supported storage devices after confirming

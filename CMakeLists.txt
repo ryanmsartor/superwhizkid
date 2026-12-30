@@ -172,6 +172,14 @@ target_link_libraries(gamatetest superwhizkid_diagnostics)
 target_compile_options(gamatetest PRIVATE -UNDEBUG)
 add_test(NAME gamate-unit COMMAND gamatetest)
 
+add_library(superwhizkid_neo6502_bus STATIC src/neo6502/bus.c)
+target_include_directories(superwhizkid_neo6502_bus PUBLIC src)
+target_link_libraries(superwhizkid_neo6502_bus PUBLIC superwhizkid)
+add_executable(neo6502bustest tests/neo6502bustest.c)
+target_link_libraries(neo6502bustest superwhizkid_neo6502_bus)
+target_compile_options(neo6502bustest PRIVATE -UNDEBUG)
+add_test(NAME neo6502-bus COMMAND neo6502bustest)
+
 add_executable(neo6502-cpu-reference tools/neo6502-cpu-reference.c src/core/cpu.c)
 target_include_directories(neo6502-cpu-reference PRIVATE src)
 
