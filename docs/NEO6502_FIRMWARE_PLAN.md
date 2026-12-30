@@ -110,6 +110,28 @@ remain unverified. Physical CPU state is not synchronized with `struct GamateCpu
 debugger CPU state, and CPU diagnostics are therefore unavailable through this boundary.
 
 Build `neo6502bustest` and run `ctest --test-dir build -R '^neo6502-bus$'` for the host smoke test.
+It sends synthetic transactions through the adapter to exercise BIOS mirroring, the protection
+handshake, bank switching, LCD and AY writes, clock advancement, and interrupt acknowledgements.
+
+#### Firmware bus study
+
+At submodule revision `a0bc7c959244145f87283a7665767d4d215406a9`, the fork's
+`core/firmware/sources/system/sm0_memory_emulation_with_clock.pio` multiplexes address and data
+through GPIO 0–7, drives three selects on GPIO 8–10, samples read/write on GPIO 11, and drives the
+CPU clock on GPIO 21. Its read and write paths use the PIO FIFOs differently: writes produce a
+separate data word. The RP2040 service loop in `processor_pio.cpp` reads and writes a flat
+`cpuMemory` array, with special handling for its control port. That design must be adapted for
+Gamate memory-mapped side effects; directly replacing the array with the host adapter has not been
+shown to meet the PIO deadlines.
+
+`core/firmware/include/system/wdc65C02cpu.h` defines reset, IRQ, and NMI GPIOs and initializes
+them as outputs for the Neo6502 configuration. The PIO program shown above samples address and
+read/write but does not report an instruction boundary or an interrupt acknowledgement. Determine
+from the board schematic and physical captures which additional signals are available and how to
+identify BRK and interrupt entry without mistaking a software vector read for one. Do not assume
+the existing FIFO synchronization or a pulse sent to NMI establishes exact Gamate interrupt
+semantics. Measure clock rate, duty cycle, FIFO stalls, read response timing, and bus direction
+changes under display, audio, and storage load.
 
 ### 3. Boot games and measure compatibility
 

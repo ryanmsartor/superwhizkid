@@ -12,6 +12,21 @@ The emulator is an original C implementation for this project. Emulator source i
 cross-check observations and identify test cases, not as source text to translate. Primary hardware
 measurements take precedence where they conflict with an emulator.
 
+## Neo6502 frontend research
+
+### Neo6502 firmware, Paul Robson and contributors
+
+- URL: <https://github.com/paulscottrobson/neo6502-firmware>; reviewed fork revision
+  `a0bc7c959244145f87283a7665767d4d215406a9` in `third_party/neo6502-firmware`.
+- Status: independent board firmware implementation, not a physical measurement.
+- Used for: identifying the PIO bus signal mapping, FIFO protocol, clock generation, CPU service
+  loop, and reset/interrupt GPIO definitions for the Neo6502 frontend feasibility plan.
+- Impact and limitations: informed the bus study in `docs/NEO6502_FIRMWARE_PLAN.md` and its host
+  adapter validation scope. Actual board wiring, interrupt recognition, timing, and deadline
+  behavior remain unverified on hardware. Source was consulted for comparison and planning;
+  implementation code was not copied into superwhizkid. See `docs/NEO6502_FIRMWARE_LICENSING.md`
+  for the separate licensing review.
+
 ## Primary hardware research
 
 ### Kevtris, “Gamate Inside”, version 1.00 (2016-06-29)
