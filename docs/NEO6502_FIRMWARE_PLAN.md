@@ -120,6 +120,26 @@ frame pacing under worst-case supported workloads.
 The first deliverable should be a small RP2040 firmware that runs a synthetic 6502 program, records
 its bus cycles, and compares them against superwhizkid.
 
+### Host reference probes
+
+Build and run `neo6502-cpu-reference` to capture the production software CPU's behavior on a flat,
+synthetic bus:
+
+```sh
+cmake --build build --target neo6502-cpu-reference
+./build/neo6502-cpu-reference
+```
+
+The runner resets its memory for each case and prints initial registers, ordered reads and writes,
+final registers, and the CPU's reported cycle count. The cases cover decimal ADC and SBC, indexed
+page crossing, a read-modify-write operation, a page-crossing branch, and indirect JMP at a page
+boundary. The instruction bytes and initial data are defined in the runner. Access indices describe
+the order observed by the software core; they are not independently measured clock timestamps.
+The flat bus has no Gamate peripheral side effects. A future board capture must use equivalent
+initial memory and register state and distinguish reset and setup cycles from the measured instruction.
+Interrupt timing, reset sequencing, further instruction cases, hardware capture, and actual CPU
+compatibility comparisons remain outstanding.
+
 ## Planning sources
 
 - [Olimex Neo6502 project](https://github.com/OLIMEX/Neo6502): manufacturer project and hardware

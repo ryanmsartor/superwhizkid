@@ -172,6 +172,9 @@ target_link_libraries(gamatetest superwhizkid_diagnostics)
 target_compile_options(gamatetest PRIVATE -UNDEBUG)
 add_test(NAME gamate-unit COMMAND gamatetest)
 
+add_executable(neo6502-cpu-reference tools/neo6502-cpu-reference.c src/core/cpu.c)
+target_include_directories(neo6502-cpu-reference PRIVATE src)
+
 add_executable(gamate-6502test tests/6502test.c src/core/cpu.c)
 target_include_directories(gamate-6502test PRIVATE src)
 
