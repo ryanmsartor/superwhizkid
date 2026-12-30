@@ -33,6 +33,7 @@ int main(void) {
 		{"rmw_zero_page", 0x2000, 0xE6, 0x40, 0, 0, 0, 0x20, 0x0040, 0x7F},
 		{"branch_page_cross", 0x20FD, 0xD0, 0x01, 0, 0, 0, 0x20, 0, 0},
 		{"indirect_jmp_wrap", 0x2000, 0x6C, 0xFF, 0x30, 0, 0, 0x20, 0x30FF, 0x34},
+		{"brk_decimal", 0x2000, 0x00, 0xEA, 0, 0, 0, 0x28, 0xFFFE, 0x34},
 	};
 	for (size_t i = 0; i < sizeof(probes) / sizeof(probes[0]); i++) {
 		const struct Probe* p = &probes[i];
@@ -42,12 +43,36 @@ int main(void) {
 		memory[(uint16_t)(p->pc + 2)] = p->hi;
 		if (p->dataAddress) memory[p->dataAddress] = p->data;
 		if (strcmp(p->name, "indirect_jmp_wrap") == 0) { memory[0x3000] = 0x12; memory[0x3100] = 0x56; }
+		if (strcmp(p->name, "brk_decimal") == 0) memory[0xFFFF] = 0x12;
 		g.cpu.pc = p->pc; g.cpu.a = p->a; g.cpu.x = p->x; g.cpu.s = 0xFD; g.cpu.p = p->p;
 		accesses = 0;
 		printf("case %s pc=%04X a=%02X x=%02X y=00 s=FD p=%02X\n", p->name, p->pc, p->a, p->x, p->p);
 		unsigned cycles = gamateCpuStep(&g);
 		printf("  result pc=%04X a=%02X x=%02X y=%02X s=%02X p=%02X cycles=%u accesses=%u\n",
 			g.cpu.pc, g.cpu.a, g.cpu.x, g.cpu.y, g.cpu.s, g.cpu.p, cycles, accesses);
+	}
+	for (unsigned kind = 0; kind < 3; kind++) {
+		struct Gamate g;
+		memset(&g, 0, sizeof(g));
+		memset(memory, 0, sizeof(memory));
+		accesses = 0;
+		if (kind == 0) {
+			memory[0xFFFC] = 0x34; memory[0xFFFD] = 0x12;
+			printf("case reset zeroed_cpu vector=1234\n");
+			gamateCpuReset(&g);
+		} else {
+			uint16_t vector = kind == 1 ? 0xFFFE : 0xFFFA;
+			memory[vector] = 0x34; memory[vector + 1] = 0x12;
+			memory[0x2000] = 0xEA;
+			g.cpu.pc = 0x2000; g.cpu.s = 0xFD; g.cpu.p = 0x28;
+			g.irq = kind == 1; g.nmi = kind == 2;
+			printf("case %s pc=2000 a=00 x=00 y=00 s=FD p=28 irqMask=0 vector=1234\n",
+				kind == 1 ? "irq_decimal" : "nmi_decimal");
+			gamateCpuStep(&g);
+		}
+		printf("  result pc=%04X a=%02X x=%02X y=%02X s=%02X p=%02X cycles=%llu accesses=%u\n",
+			g.cpu.pc, g.cpu.a, g.cpu.x, g.cpu.y, g.cpu.s, g.cpu.p,
+			(unsigned long long)g.cpu.cycles, accesses);
 	}
 	return 0;
 }

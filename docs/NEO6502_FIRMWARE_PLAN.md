@@ -133,12 +133,16 @@ cmake --build build --target neo6502-cpu-reference
 The runner resets its memory for each case and prints initial registers, ordered reads and writes,
 final registers, and the CPU's reported cycle count. The cases cover decimal ADC and SBC, indexed
 page crossing, a read-modify-write operation, a page-crossing branch, and indirect JMP at a page
-boundary. The instruction bytes and initial data are defined in the runner. Access indices describe
+boundary. It also records BRK, IRQ, and NMI entry with decimal mode set, plus the software CPU's
+modeled power-on reset sequence. The reset case starts from a zeroed internal CPU state; the core
+does not expose a warm external-reset sequence. The instruction bytes and initial data are defined
+in the runner. Access indices describe
 the order observed by the software core; they are not independently measured clock timestamps.
 The flat bus has no Gamate peripheral side effects. A future board capture must use equivalent
 initial memory and register state and distinguish reset and setup cycles from the measured instruction.
-Interrupt timing, reset sequencing, further instruction cases, hardware capture, and actual CPU
-compatibility comparisons remain outstanding.
+Interrupt sampling and mask-delay cases, physical reset sequencing, further instruction cases,
+hardware capture, and actual CPU compatibility comparisons remain outstanding. Physical power-on
+register and stack values must not be assumed to match the software model's initial conditions.
 
 ## Planning sources
 
