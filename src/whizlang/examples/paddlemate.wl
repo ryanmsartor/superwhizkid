@@ -633,6 +633,8 @@ endfunc
 
 func init():
     game_active = true
+    player_score = 0
+    opponent_score = 0
     clear_scrollable_area()
     init_window_area()
     init_compositor()
