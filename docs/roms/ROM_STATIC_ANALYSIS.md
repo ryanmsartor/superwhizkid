@@ -140,6 +140,12 @@ The Gamate has only 1 KiB of general-purpose RAM. Per-game memory maps could doc
 
 Common layouts would provide additional evidence for shared engines and development libraries.
 
+A first-pass scan of the current linear disassemblies for accesses to the seven RAM mirrors is in
+[`ROM_RAM_MIRROR_ACCESS_ANALYSIS.md`](ROM_RAM_MIRROR_ACCESS_ANALYSIS.md). Its operand counts are
+over-approximations because embedded data is still decoded as instructions. The follow-up control-
+flow scan is in [`ROM_RAM_MIRROR_REACHABILITY_ANALYSIS.md`](ROM_RAM_MIRROR_REACHABILITY_ANALYSIS.md);
+runtime confirmation is still needed before assigning any mirror address a special use.
+
 ## 8. Interrupt architecture
 
 Validated disassembly could document:
