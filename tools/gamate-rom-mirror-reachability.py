@@ -33,6 +33,8 @@ TERMINATORS = {"RTS", "RTI", "BRK"}
 BIOS_SERVICE_SLOTS = {0xF000 + index * 3 for index in range(18)}
 BIOS_GRAPHICS_SLOTS = {0xF012, 0xF015, 0xF018, 0xF01B, 0xF01E, 0xF021, 0xF027}
 BIOS_POINTER_SLOTS = {0xF012, 0xF015, 0xF018, 0xF01B, 0xF01E, 0xF021}
+BIOS_PRESERVES_POINTER_00_01 = {0xF033}
+BIOS_PRESERVES_REGISTERS = {0xF033: {"X"}}
 ZERO_PAGE = re.compile(r"\$([0-9A-F]{2})(?:,([XY]))?$")
 
 
@@ -57,6 +59,41 @@ def load_banks(path):
 	return banks, data_offsets
 
 
+def parse_instruction(text):
+	match = re.match(r"([A-Z]{2,3})\s*(.*)$", text)
+	return match.groups() if match else (None, None)
+
+
+def decode_at(banks, bank, pc):
+	local = pc - (0x6000 if pc <= 0x9FFF else 0xA000)
+	return DISASSEMBLER.instruction(banks[bank], local, pc)
+
+
+def find_loop_initializer(banks, bank, target, register):
+	"""Find a nearby immediate index initializer without intervening index writes."""
+	for start in range(target - 8, target):
+		if start < (0x6000 if target <= 0x9FFF else 0xA000):
+			continue
+		_, text = decode_at(banks, bank, start)
+		match = re.fullmatch(rf"LD{register}\s+#\$([0-9A-F]{{2}})", text)
+		if not match:
+			continue
+		cursor = start + 2
+		valid = True
+		while cursor < target:
+			step_size, body_text = decode_at(banks, bank, cursor)
+			mnemonic, _ = parse_instruction(body_text)
+			if (mnemonic in {f"LD{register}", f"ST{register}", f"IN{register}", f"DE{register}",
+					"TAX" if register == "X" else "TAY", "JSR", "JMP"} or
+				body_text.startswith(".byte")):
+				valid = False
+				break
+			cursor += max(1, step_size)
+		if valid and cursor == target:
+			return int(match.group(1), 16)
+	return None
+
+
 def scan_game(path):
 	banks, data_offsets = load_banks(path)
 	bank_count = max(banks, default=-1) + 1
@@ -72,6 +109,8 @@ def scan_game(path):
 		"indirect_jumps": set(), "bank_forks": set(),
 		"bios_calls": {}, "bios_ram_pointer_reads": [], "bios_pointer_args": [],
 		"f012_descriptors": [], "reachable_code": set(),
+		"indexed_index_values": {}, "bounded_index_loops": [],
+		"indexed_details": [], "indexed_bounds": [], "reachable_call_sites": {},
 	}
 
 	def map_target(address, lower_bank, upper_bank, preferred=None):
@@ -101,6 +140,159 @@ def scan_game(path):
 				next_upper = mapped_bank
 			states.append((mapped_bank, address, next_lower, next_upper))
 		return states
+
+	preserve_cache = {}
+	preserve_positions = {}
+	function_returns_cache = {}
+	def function_preserves(start_bank, start_pc, register, active=frozenset()):
+		key = start_bank, start_pc, register
+		if key in preserve_cache:
+			return preserve_cache[key]
+		if key in active:
+			return False
+		pending = [(start_bank, start_pc, "X", "Y", "unknown", ())]
+		seen = set()
+		returns = 0
+		preserves = True
+		while pending:
+			current_bank, current_pc, x_origin, y_origin, a_origin, stack = pending.pop()
+			state = current_bank, current_pc, x_origin, y_origin, a_origin, stack
+			if state in seen:
+				continue
+			seen.add(state)
+			if len(seen) > 4096 or not (0x6000 <= current_pc <= 0x9FFF or
+				0xA000 <= current_pc <= 0xDFFF):
+				preserve_cache[key] = False
+				return False
+			local_pc = current_pc - (0x6000 if current_pc <= 0x9FFF else 0xA000)
+			step_size, decoded = DISASSEMBLER.instruction(banks[current_bank], local_pc, current_pc)
+			mnemonic, operand = parse_instruction(decoded)
+			if mnemonic is None or decoded.startswith(".byte"):
+				preserve_cache[key] = False
+				return False
+			if mnemonic == "TXA":
+				a_origin = x_origin
+			elif mnemonic == "TYA":
+				a_origin = y_origin
+			elif mnemonic in {"LDA", "PLA", "ADC", "SBC", "AND", "ORA", "EOR"} or (
+				mnemonic in {"ASL", "LSR", "ROL", "ROR"} and operand == "A"):
+				a_origin = "unknown"
+			elif mnemonic in {"INX", "DEX", "TSX", "PLX"}:
+				x_origin = "changed"
+			elif mnemonic in {"INY", "DEY", "PLY"}:
+				y_origin = "changed"
+			elif mnemonic == "TAX":
+				x_origin = a_origin
+			elif mnemonic == "TAY":
+				y_origin = a_origin
+			elif mnemonic == "LDX":
+				x_origin = "changed"
+			elif mnemonic == "LDY":
+				y_origin = "changed"
+			if mnemonic == "PHA":
+				stack = stack + (a_origin,)
+			elif mnemonic == "PHP":
+				stack = stack + ("other",)
+			elif mnemonic in {"PLA", "PLP"}:
+				if not stack:
+					preserve_cache[key] = False
+					return False
+				a_origin = stack[-1] if mnemonic == "PLA" else "other"
+				stack = stack[:-1]
+			if mnemonic in TERMINATORS:
+				if mnemonic != "RTS" or stack:
+					preserve_cache[key] = False
+					function_returns_cache[key] = False
+					return False
+				returns += 1
+				if (x_origin if register == "X" else y_origin) != register:
+					preserves = False
+				continue
+			if mnemonic in {"STA", "STX", "STY"} and ABSOLUTE.fullmatch(operand):
+				base = int(ABSOLUTE.fullmatch(operand).group(1), 16)
+				if (is_four_in_one and 0x8000 <= base <= 0xBFFF) or (
+					(bank_count >= 4 or is_four_in_one) and 0xC000 <= base <= 0xFFFF):
+					preserve_cache[key] = False
+					return False
+			if mnemonic in {"STA", "STX", "STY"} and operand.startswith("("):
+				preserve_cache[key] = False
+				return False
+			if mnemonic == "JMP" and ABSOLUTE.fullmatch(operand):
+				target_pc = int(ABSOLUTE.fullmatch(operand).group(1), 16)
+				preferred = current_bank if (current_pc <= 0x9FFF) == (target_pc <= 0x9FFF) else None
+				pending.extend((mapped[0], target_pc, x_origin, y_origin, a_origin, stack) for mapped in
+					map_target(target_pc, 0, 0, preferred))
+				continue
+			if mnemonic == "JMP":
+				preserve_cache[key] = False
+				return False
+			if mnemonic == "JSR" and ABSOLUTE.fullmatch(operand):
+				target_pc = int(ABSOLUTE.fullmatch(operand).group(1), 16)
+				callee_banks = []
+				if register in BIOS_PRESERVES_REGISTERS.get(target_pc, set()):
+					if "X" not in BIOS_PRESERVES_REGISTERS.get(target_pc, set()):
+						x_origin = "changed"
+					if "Y" not in BIOS_PRESERVES_REGISTERS.get(target_pc, set()):
+						y_origin = "changed"
+				elif target_pc in BIOS_SERVICE_SLOTS:
+					preserve_cache[key] = False
+					return False
+				else:
+					preferred = current_bank if (current_pc <= 0x9FFF) == (target_pc <= 0x9FFF) else None
+					callee_banks = map_target(target_pc, 0, 0, preferred)
+					if not callee_banks:
+						preserve_cache[key] = False
+						function_returns_cache[key] = False
+						return False
+					callee_x_preserves = all(function_preserves(mapped[0], target_pc, "X",
+						active | {key}) for mapped in callee_banks)
+					callee_y_preserves = all(function_preserves(mapped[0], target_pc, "Y",
+						active | {key}) for mapped in callee_banks)
+					if any(not function_returns_cache.get((mapped[0], target_pc, register), False)
+						for mapped in callee_banks):
+						preserve_cache[key] = False
+						function_returns_cache[key] = False
+						return False
+					if not callee_x_preserves:
+						x_origin = "changed"
+					if not callee_y_preserves:
+						y_origin = "changed"
+				for mapped in callee_banks:
+					seen.update(preserve_positions.get((mapped[0], target_pc, register), set()))
+				pending.append((current_bank, (current_pc + step_size) & 0xFFFF,
+					x_origin, y_origin, "unknown", stack))
+				continue
+			if mnemonic == "JSR":
+				preserve_cache[key] = False
+				return False
+			if mnemonic in BRANCHES:
+				target_pc = int(operand[1:], 16) if operand.startswith("$") else None
+				if target_pc is None:
+					preserve_cache[key] = False
+					return False
+				preferred = current_bank if (current_pc <= 0x9FFF) == (target_pc <= 0x9FFF) else None
+				pending.extend((mapped[0], target_pc, x_origin, y_origin, a_origin, stack) for mapped in
+					map_target(target_pc, 0, 0, preferred))
+			pending.append((current_bank, (current_pc + step_size) & 0xFFFF,
+				x_origin, y_origin, a_origin, stack))
+		function_returns_cache[key] = returns > 0
+		preserve_cache[key] = returns > 0 and preserves
+		preserve_positions[key] = {(item[0], item[1]) for item in seen}
+		return preserve_cache[key]
+
+	def call_preserves_register(current_bank, current_pc, text, register):
+		mnemonic, operand = parse_instruction(text)
+		if mnemonic != "JSR" or not ABSOLUTE.fullmatch(operand):
+			return False
+		target_pc = int(ABSOLUTE.fullmatch(operand).group(1), 16)
+		if register in BIOS_PRESERVES_REGISTERS.get(target_pc, set()):
+			return True
+		if target_pc in BIOS_SERVICE_SLOTS:
+			return False
+		preferred = current_bank if (current_pc <= 0x9FFF) == (target_pc <= 0x9FFF) else None
+		mapped = map_target(target_pc, 0, 0, preferred)
+		return bool(mapped) and all(function_preserves(item[0], target_pc, register)
+			for item in mapped)
 
 	queue = deque()
 	parents = {}
@@ -156,16 +348,13 @@ def scan_game(path):
 				index = absolute.group(2)
 				if index:
 					index_value = x_value if index == "X" else y_value
-					if index_value is None:
-						candidates = indexed_candidates(base)
-					else:
-						effective = (base + index_value) & 0xFFFF
-						candidates = {effective} if RAM_SIZE <= effective <= RAM_END else set()
 					for kind, enabled in (("read", reads), ("write", writes)):
 						if enabled:
-							result[f"indexed_{kind}"].update(candidates)
 							result[f"indexed_{kind}_sites"].add(
 								(bank, bank * 0x4000 + local, pc, code[local]))
+							key = (kind, bank, bank * 0x4000 + local, pc, code[local],
+								text, base, index)
+							result["indexed_index_values"].setdefault(key, set()).add(index_value)
 				elif RAM_SIZE <= base <= RAM_END:
 					for kind, enabled in (("read", reads), ("write", writes)):
 						if enabled:
@@ -227,6 +416,9 @@ def scan_game(path):
 			continue
 		if mnemonic == "JSR" and absolute:
 			target = int(absolute.group(1), 16)
+			target_preferred = bank if (pc <= 0x9FFF) == (target <= 0x9FFF) else None
+			for mapped in map_target(target, lower_bank, upper_bank, target_preferred):
+				result["reachable_call_sites"].setdefault((mapped[0], target), set()).add((bank, pc))
 			if target in BIOS_SERVICE_SLOTS:
 				result["bios_calls"].setdefault(target, set()).add(
 					(bank, bank * 0x4000 + local, pc))
@@ -248,18 +440,19 @@ def scan_game(path):
 					if RAM_SIZE <= pointer <= RAM_END:
 						result["bios_ram_pointer_reads"].append(
 							(target, pointer, bank, bank * 0x4000 + local, pc))
-			preferred = bank if (pc <= 0x9FFF) == (target <= 0x9FFF) else None
+			target_preferred = bank if (pc <= 0x9FFF) == (target <= 0x9FFF) else None
 			enqueue([(*mapped, next_a, next_x, next_y, next_pointer_low, next_pointer_high) for mapped in
-				map_target(target, lower_bank, upper_bank, preferred)], state, "JSR target")
+				map_target(target, lower_bank, upper_bank, target_preferred)], state, "JSR target")
 			# JSR returns to the instruction after the call.
 		elif mnemonic in BRANCHES:
 			target = int(operand[1:], 16) if operand.startswith("$") else None
 			if target is not None:
-				preferred = bank if (pc <= 0x9FFF) == (target <= 0x9FFF) else None
+				target_preferred = bank if (pc <= 0x9FFF) == (target <= 0x9FFF) else None
 				enqueue([(*mapped, next_a, next_x, next_y, next_pointer_low, next_pointer_high) for mapped in
-					map_target(target, lower_bank, upper_bank, preferred)], state, "conditional branch")
+					map_target(target, lower_bank, upper_bank, target_preferred)], state, "conditional branch")
 
 		next_pc = (pc + size) & 0xFFFF
+		fallthrough_preferred = bank if (pc <= 0x9FFF) == (next_pc <= 0x9FFF) else None
 		# Writes that may select a cartridge bank invalidate the current mapping for
 		# following instructions. Explore every physical bank in that window.
 		bank_targets = set()
@@ -284,18 +477,161 @@ def scan_game(path):
 			if bank_select_upper:
 				upper_bank = selected
 			result["bank_forks"].add((bank, bank * 0x4000 + local, pc, code[local]))
-			preferred = None if (bank_select_lower or bank_select_upper) else (
-				bank if (pc <= 0x9FFF) == (next_pc <= 0x9FFF) else None)
-		mapped_next = map_target(next_pc, lower_bank, upper_bank, preferred)
+			fallthrough_preferred = None
+		mapped_next = map_target(next_pc, lower_bank, upper_bank, fallthrough_preferred)
 		if mnemonic == "JSR":
 			next_a = next_x = next_y = None
-			next_pointer_low = next_pointer_high = None
+			if not absolute or int(absolute.group(1), 16) not in BIOS_PRESERVES_POINTER_00_01:
+				next_pointer_low = next_pointer_high = None
 		enqueue([(*mapped, next_a, next_x, next_y, next_pointer_low, next_pointer_high)
 			for mapped in mapped_next], state,
 			"bank-select write" if (bank_select_lower or bank_select_upper) else
 			"JSR return" if mnemonic == "JSR" else "fall-through")
 
 	descriptor_results = []
+	loop_ranges = {}
+	helper_contexts = []
+	for bank, branch_pc, *_ in visited:
+		if not (0x6000 <= branch_pc <= 0x9FFF or 0xA000 <= branch_pc <= 0xDFFF):
+			continue
+		branch_local = branch_pc - (0x6000 if branch_pc <= 0x9FFF else 0xA000)
+		size, branch_text = DISASSEMBLER.instruction(banks[bank], branch_local, branch_pc)
+		branch_match = re.fullmatch(r"(BPL|BNE)\s+\$([0-9A-F]{4})", branch_text)
+		if not branch_match:
+			continue
+		branch_kind, target_text = branch_match.groups()
+		target = int(target_text, 16)
+		if target >= branch_pc or (target <= 0x9FFF) != (branch_pc <= 0x9FFF):
+			continue
+		previous_pc = branch_pc - 1
+		previous_local = previous_pc - (0x6000 if previous_pc <= 0x9FFF else 0xA000)
+		_, previous_text = DISASSEMBLER.instruction(banks[bank], previous_local, previous_pc)
+		previous_mnemonic, _ = parse_instruction(previous_text)
+		if branch_kind == "BPL" and previous_mnemonic == "DEX":
+			cursor = target
+			initial = find_loop_initializer(banks, bank, target, "X")
+			valid = True
+			while cursor <= previous_pc:
+				local_cursor = cursor - (0x6000 if cursor <= 0x9FFF else 0xA000)
+				step_size, text = DISASSEMBLER.instruction(banks[bank], local_cursor, cursor)
+				if text.startswith("JSR ") and call_preserves_register(bank, cursor, text, "X"):
+					pass
+				elif text.startswith("JSR ") or text.startswith("JMP ") or text.startswith(".byte"):
+					valid = False
+				elif cursor < previous_pc and parse_instruction(text)[0] in {"LDX", "TAX", "INX", "DEX"}:
+					valid = False
+				if cursor == previous_pc and parse_instruction(text)[0] != "DEX":
+					valid = False
+				cursor += max(1, step_size)
+			if valid and initial is not None and initial <= 0x7F:
+				cursor = target
+				while cursor <= previous_pc:
+					step_size, call_text = decode_at(banks, bank, cursor)
+					call_mnemonic, call_operand = parse_instruction(call_text)
+					if call_mnemonic == "JSR" and ABSOLUTE.fullmatch(call_operand):
+						call_target = int(ABSOLUTE.fullmatch(call_operand).group(1), 16)
+						preferred = bank if (cursor <= 0x9FFF) == (call_target <= 0x9FFF) else None
+						for mapped in map_target(call_target, 0, 0, preferred):
+							if function_preserves(mapped[0], call_target, "X"):
+								helper_contexts.append(((mapped[0], call_target, "X"),
+									(bank, cursor), set(range(initial + 1))))
+					cursor += max(1, step_size)
+				for site_key in result["indexed_index_values"]:
+					kind, site_bank, _, site_pc, _, _, _, index = site_key
+					if site_bank == bank and index == "X" and target <= site_pc <= previous_pc:
+						loop_ranges.setdefault((bank, site_pc, index), set()).update(range(initial + 1))
+						result["bounded_index_loops"].append((bank, target, branch_pc, "X", 0, initial))
+		if branch_kind == "BNE":
+			# A simple INX/INY followed by CPX/CPY #limit and BNE back-edge bounds
+			# the index to the immediate initialization through limit - 1.
+			compare_pc = branch_pc - 2
+			_, compare_text = decode_at(banks, bank, compare_pc)
+			compare_mnemonic, compare_operand = parse_instruction(compare_text)
+			for register, increment, compare in (("X", "INX", "CPX"), ("Y", "INY", "CPY")):
+				if compare_mnemonic != compare or not re.fullmatch(r"#\$[0-9A-F]{2}", compare_operand):
+					continue
+				limit = int(compare_operand[2:], 16)
+				increment_pc = compare_pc - 1
+				_, increment_text = decode_at(banks, bank, increment_pc)
+				if parse_instruction(increment_text)[0] != increment:
+					continue
+				initial = find_loop_initializer(banks, bank, target, register)
+				if initial is None or initial >= limit:
+					continue
+				valid = True
+				cursor = target
+				while cursor <= increment_pc:
+					step_size, body_text = decode_at(banks, bank, cursor)
+					mnemonic, _ = parse_instruction(body_text)
+					if body_text.startswith("JSR ") and call_preserves_register(
+						bank, cursor, body_text, register):
+						pass
+					elif body_text.startswith("JSR "):
+						valid = False
+					elif body_text.startswith("JMP "):
+						match = ABSOLUTE.fullmatch(parse_instruction(body_text)[1])
+						jump_target = int(match.group(1), 16) if match else None
+						if jump_target is None or not cursor < jump_target <= increment_pc:
+							valid = False
+					elif body_text.startswith(".byte") or cursor < increment_pc and mnemonic in {
+						f"LD{register}", f"ST{register}", increment, "DEX" if register == "X" else "DEY",
+						"TAX" if register == "X" else "TAY", "JSR", "JMP"}:
+						valid = False
+						break
+					cursor += max(1, step_size)
+				if valid and cursor == increment_pc + 1:
+					cursor = target
+					while cursor <= increment_pc:
+						step_size, call_text = decode_at(banks, bank, cursor)
+						call_mnemonic, call_operand = parse_instruction(call_text)
+						if call_mnemonic == "JSR" and ABSOLUTE.fullmatch(call_operand):
+							call_target = int(ABSOLUTE.fullmatch(call_operand).group(1), 16)
+							preferred = bank if (cursor <= 0x9FFF) == (call_target <= 0x9FFF) else None
+							for mapped in map_target(call_target, 0, 0, preferred):
+								if function_preserves(mapped[0], call_target, register):
+									helper_contexts.append(((mapped[0], call_target, register),
+										(bank, cursor), set(range(initial, limit))))
+						cursor += max(1, step_size)
+					for site_key in result["indexed_index_values"]:
+						_, site_bank, _, site_pc, _, _, _, index = site_key
+						if site_bank == bank and index == register and target <= site_pc <= increment_pc:
+							loop_ranges.setdefault((bank, site_pc, index), set()).update(range(initial, limit))
+					result["bounded_index_loops"].append(
+						(bank, target, branch_pc, register, initial, limit - 1))
+	covered_helper_calls = {}
+	for helper_key, call_site, values in helper_contexts:
+		covered_helper_calls.setdefault(helper_key, set()).add(call_site)
+	for helper_key, call_sites in covered_helper_calls.items():
+		bank, target_pc, register = helper_key
+		if not result["reachable_call_sites"].get((bank, target_pc), set()) <= call_sites:
+			continue
+		for site_bank, site_pc in preserve_positions.get(helper_key, set()):
+			values = set().union(*(values for key, caller, values in helper_contexts
+				if key == helper_key and caller in call_sites))
+			if values:
+				loop_ranges.setdefault((site_bank, site_pc, register), set()).update(values)
+	for key, index_values in result["indexed_index_values"].items():
+		kind, bank, _, pc, _, _, base, index = key
+		bounded = loop_ranges.get((bank, pc, index))
+		possible = bounded if bounded is not None else index_values
+		if possible and None not in possible:
+			result["indexed_bounds"].append((kind, bank, pc, key[5], base, index,
+				min(possible), max(possible), "loop" if bounded is not None else "flow"))
+		candidates_for_site = set()
+		for value in possible:
+			if value is None:
+				candidates = indexed_candidates(base)
+			else:
+				effective = (base + value) & 0xFFFF
+				candidates = {effective} if RAM_SIZE <= effective <= RAM_END else set()
+			candidates_for_site.update(candidates)
+		result[f"indexed_{kind}"].update(candidates_for_site)
+		if candidates_for_site:
+			result["indexed_details"].append((kind, bank, key[2], pc, key[5], base, index,
+				(None, min(bounded), max(bounded)) if bounded is not None else
+				(None, None, None) if None in possible else (tuple(sorted(possible)), None, None),
+				tuple(sorted(candidates_for_site))))
+	result["bounded_index_loops"] = sorted(set(result["bounded_index_loops"]))
 	for bank, pc, source_bank, pointer, width in result["f012_descriptors"]:
 		page = pointer & 0xFF00
 		selector_count = width if width else 256
@@ -335,6 +671,9 @@ def main():
 	print("Only instructions reached by this control-flow walk are counted. Indirect jumps terminate that")
 	print("path; runtime indirect data targets are counted separately. Embedded data reached by a bad or")
 	print("computed control-flow edge can still be decoded as code.\n")
+	print("Indexed candidates use recognized counted loops and exact register values. Small helper")
+	print("summaries follow register values through stack saves/restores and propagate a loop bound only")
+	print("when every reachable call site to that helper is covered by a recognized bounded context.\n")
 	print("The BIOS pointer summary follows exact immediate-byte values stored in `$00-$01` at reached")
 	print("calls to pointer-taking graphics services. It does not model secondary pointers such as the")
 	print("second `$F015` source at `$02-$03`. A resolved pointer identifies only an input start;")
