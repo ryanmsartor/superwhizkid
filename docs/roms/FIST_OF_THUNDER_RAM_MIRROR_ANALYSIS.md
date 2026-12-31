@@ -12,11 +12,11 @@ normal play session.
 | --- | ---: | ---: | --- |
 | Direct absolute read | 0 | 0 | No reached instruction directly names `$0400-$1FFF`. |
 | Direct absolute write | 0 | 0 | No reached instruction directly names `$0400-$1FFF`. |
-| Indexed read | 327 | 209 | Several high-frequency object and bitfield loops are proven to stay below `$0400`; other indexed sites remain unresolved. |
-| Indexed write | 220 | 193 | Recognized writes stay in canonical RAM, while unresolved sites still cover mirror addresses. |
+| Indexed read | 327 | 121 | Object, geometry, and bitfield loops are bounded; four table-driven reads still include mirror aliases. |
+| Indexed write | 220 | 0 | All reached indexed writes are bounded below `$0400` or otherwise outside the mirror range. |
 | Indirect read / write | 44 / 2 | Unresolved | Reachable pointer-based operations do not yet have resolved runtime targets. |
 
-The scan reaches 53,092 abstract states across cartridge banks. These are static over-approximation
+The scan reaches 66,054 abstract states across cartridge banks. These are static over-approximation
 counts, not execution frequencies. The indexed alias counts are unions of possible addresses, so a
 successful refinement at one instruction can leave the union unchanged when another instruction
 still contributes the same aliases.
@@ -40,11 +40,26 @@ recognized bounded context.
 | `$7295` | `LDA $0361,X` | X=0..15 | `$0361-$0370` | Canonical RAM only; X survives the loop’s calls. |
 | `$729C` | `LDA $0341,X` | X=0..15 | `$0341-$0350` | Canonical RAM only. |
 | `$7355`, `$735A` | `LDA` / `DEC $03D1,X` | X=0..15 | `$03D1-$03E0` | Canonical RAM only. |
+| `$74AD`, `$74BF` | `STA $0341,X` | X=0..2 / 1..3 | `$0341-$0343` / `$0342-$0344` | A straight counted loop saves its temporary X value in `$1B`. |
+| `$74B3` | `LDX $0306,Y` | Y=0..1 | `$0306-$0307` | Y advances alongside the finite X counter. |
+| `$74F3`, `$74FA`, `$74FD`, `$7504` | Geometry reads and writes with Y | Y=0..1 | `$0311-$0312`, `$0341-$0342` | Canonical RAM only. |
+| `$7528` | `LDA $0341,X` | X=0..3 | `$0341-$0344` | Internal parity branch and Y counter are followed to the loop exit. |
+| `$752B`, `$7530`, `$7539` | `CMP` / `STA` with Y index | Y=0,2 | `$0311-$0313`, `$0312-$0314`, `$0315/$0317` | Both Y values stay in canonical RAM. |
 | `$7578` | `STA $0371,X` | X=0..15 | `$0371-$0380` | Canonical RAM only. |
+| `$75C0` | `STA $0371,X` | X=0..15 | `$0371-$0380` | `$1C` is stored at the loop head, preserved by callees, then reloaded before `INX`/`CPX #$10`. |
 | `$762C` | `LDA $03D1,X` | X=0..15 | `$03D1-$03E0` | Helper is reached from two calls inside the bounded X loop; both call sites preserve X. |
 | `$7745-$7778`, `$7796-$77C9`, `$7B6C-$7BA8` | Bitfield shifts and rotates | X=0..7 | `$0311-$03D0` | Canonical RAM only. |
 | `$793E` | `STA $03D1,X` | X=0..15 | `$03D1-$03E0` | Canonical RAM only. |
 | `$7BD1`, `$7BD4` | `LDA $03A1,X` / `STA $0341,X` | X=0..15 | `$03A1-$03B0` / `$0341-$0350` | Canonical RAM only. |
+| `$769A`, `$76CE` | `STA $03B1,X` / `STA $03C1,X` | X=0..15 | `$03B1-$03C0` / `$03C1-$03D0` | The loop counter is stored in `$1C`; its callees preserve it. |
+| `$781D`, `$7823` | `STA $0371,X` / `STA $03A1,X` | X=0..47 | `$0371-$03A0` / `$03A1-$03D0` | The forward jump inside the counted loop does not change X. |
+| `$77F0`, `$7800` | `AND $0311,X` / `STA $0311,X` | X=0..215 | `$0311-$03E6` | The maximum selected table byte is `$D7`; both operations remain canonical. |
+
+At `$77E5`, Y indexes the byte table at `$77D7`. Every reachable direct writer to `$0306` is
+bounded: the high-nibble paths produce 0..15, the bank-2 path stores 5, and a reachable entry at
+`$7A93` stores `$14` into `$0306` at `$7A95`. This gives Y=0..20. The analysis reads all 21 bytes
+from `$77D7-$77EB`, including bytes that also decode as code, and takes the largest resulting X
+value, `$D7` (215). It does not assume the six visually obvious table bytes are the whole table.
 
 Additional small loops and constant index values resolve to addresses outside the mirror range. The
 analyzer does not treat a BIOS-readable span as an exclusive data block. For example, Fist of
@@ -59,28 +74,12 @@ Many candidate ranges overlap, which is why the site count is larger than the al
 
 | Access | PC | Instruction | Possible mirror aliases |
 | --- | ---: | --- | ---: |
-| Read | `$72C9` | `LDA $0351,X` | `$0400-$0450` |
-| Read | `$72D0`, `$72DC`, `$72E5`, `$7528` | `LDA $0341,X` | `$0400-$0440` |
-| Read | `$74B3` | `LDX $0306,Y` | `$0400-$0405` |
-| Read | `$752B` | `CMP $0311,Y` | `$0400-$0410` |
-| Read | `$7530` | `CMP $0312,Y` | `$0400-$0411` |
-| Read | `$7311` | `LDA $03D1,X` | `$0400-$04D0` |
-| Read | `$77E8`, `$77F7` | `LDA` / `ORA $0371,X` | `$0400-$0470` |
-| Read | `$77EB`, `$77FD` | `ORA $03A1,X` | `$0400-$04A0` |
-| Read | `$77F0` | `AND $0311,X` | `$0400-$0410` |
-| Write | `$74AD`, `$74BF` | `STA $0341,X` | `$0400-$0440` |
-| Write | `$7539` | `STA $0315,Y` | `$0400-$0414` |
-| Write | `$75C0` | `STA $0371,X` | `$0400-$0470` |
-| Write | `$769A` | `STA $03B1,X` | `$0400-$04B0` |
-| Write | `$76CE` | `STA $03C1,X` | `$0400-$04C0` |
-| Write | `$7800` | `STA $0311,X` | `$0400-$0410` |
-| Write | `$781D` | `STA $0371,X` | `$0400-$0470` |
-| Write | `$7823` | `STA $03A1,X` | `$0400-$04A0` |
+| Read | `$77E8`, `$77F7` | `LDA` / `ORA $0371,X` | `$0400-$0448` |
+| Read | `$77EB`, `$77FD` | `ORA $03A1,X` | `$0400-$0478` |
 
-The remaining rows are not proof of actual mirror access. Indexes can be set by caller data,
-indirect structures, or paths that the current loop recognizer does not establish. The next useful
-refinement is to resolve those individual caller/index relationships, especially around `$72C9`,
-`$74AD-$7539`, and `$769A-$7823`.
+The four remaining rows are still possible aliases, not proof of actual reads in ordinary play. The
+table index is data-dependent and reaches code bytes as well as the six leading table bytes; the
+analysis retains those values because a reachable path can produce them.
 
 ## BIOS pointer and code/data evidence
 
