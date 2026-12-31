@@ -34,7 +34,7 @@ indexed_candidates = ACCESS_REPORT.indexed_candidates
 
 BRANCHES = {"BPL", "BMI", "BVC", "BVS", "BCC", "BCS", "BNE", "BEQ"}
 TERMINATORS = {"RTS", "RTI", "BRK"}
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 
 
 def cache_encode(value):
@@ -952,14 +952,20 @@ def scan_game(path, track_scratch=True):
 						table_values = banks[bank][local_table + table_index_range[0]:
 							local_table + table_index_range[1] + 1]
 						if len(table_values) == table_index_range[1] - table_index_range[0] + 1:
-							maximum_index = max(table_values)
+							possible_indices = set()
+							for initial_index in table_values:
+								if initial_index <= 0x80:
+									possible_indices.update(range(initial_index + 1))
+								else:
+									possible_indices.add(initial_index)
 							for site_key in result["indexed_index_values"]:
 								_, site_bank, _, site_pc, _, _, _, index = site_key
 								if site_bank == bank and index == "X" and target <= site_pc <= previous_pc:
 									loop_ranges.setdefault((bank, site_pc, index), set()).update(
-										range(maximum_index + 1))
+										possible_indices)
 							result["bounded_index_loops"].append(
-								(bank, target, branch_pc, "X", 0, maximum_index))
+								(bank, target, branch_pc, "X", min(possible_indices),
+									max(possible_indices)))
 		if branch_kind == "BNE":
 			# A simple INX/INY followed by CPX/CPY #limit and BNE back-edge bounds
 			# the index to the immediate initialization through limit - 1.
