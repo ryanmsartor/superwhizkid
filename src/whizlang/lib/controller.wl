@@ -99,3 +99,6 @@ func b8 is_select_pressed():
     fi
 endfunc
 
+func void invalidate_controller_state():
+    controller_state = $FF
+endfunc

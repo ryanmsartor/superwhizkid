@@ -262,3 +262,15 @@ func u8 are_colliding(tile t_one, u8 x_one, u8 y_one,
     t glyph g_two = get_collision_mask(t_two)
     return _are_colliding_glyphs(g_one, x_one, y_one, g_two, x_two, y_two)
 endfunc
+
+
+func b8 rectangles_overlap(u8 x_one, u8 y_one, u8 width_one, u8 height_one,
+                           u8 x_two, u8 y_two, u8 width_two, u8 height_two):
+    if x_one + width_one <= x_two || x_two + width_two <= x_one:
+        return 0
+    endif
+    if y_one + height_one <= y_two || y_two + height_two <= y_one:
+        return 0
+    endif
+    return 1
+endfunc

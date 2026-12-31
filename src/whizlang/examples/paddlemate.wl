@@ -192,7 +192,8 @@ f8 flags = [
 ]
 
 b8 title_screen_active = true
-
+b8 game_active = true
+b8 you_won = false
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Drawing Functions
@@ -631,6 +632,7 @@ func init_compositor():
 endfunc
 
 func init():
+    game_active = true
     clear_scrollable_area()
     init_window_area()
     init_compositor()
@@ -638,25 +640,76 @@ func init():
 endfunc
 
 
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Scoring and Game Over
+
+const bcd24 SCORE_LIMIT = 50
+
+func b8 is_score_limit_reached():
+    if player_score >= SCORE_LIMIT:
+        you_won = true
+        return true
+    elif opponent_score >= SCORE_LIMIT:
+        you_won = false
+        return true
+    else:
+        return false
+    fi
+endfunc
+
+
+
+const str win_string = "YOU WIN!"
+const str lose_string = "YOU LOSE!"
+const str continue_string = "PRESS START"
+
+func show_game_over_screen():
+    while game_active == false:
+        if you_won:
+            display_text(win_string, (SCREEN_WIDTH - (win_string[len])*8) / 2, SCREEN_HEIGHT / 2 - 16)
+        else:
+            display_text(lose_string, (SCREEN_WIDTH - (lose_string[len])*8) / 2, SCREEN_HEIGHT / 2 - 16)
+        fi
+        display_text(continue_string, (SCREEN_WIDTH - (continue_string[len])*8) / 2, SCREEN_HEIGHT / 2 + 16)
+
+        read_controller()
+        if is_start_pressed():
+            title_screen_active = true
+            game_active = true
+            invalidate_controller_state()
+        fi
+        wait_n_irqs(4)
+    endwhile
+endfunc
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Main Game Loop
 
 func void main():
 
-    show_title_screen()
-    init()
-
     while true:
-        control_player()
-        automate_opponent()
-        handle_collision()
-        move_ball()
 
-        draw_scores()
-        draw_paddles_and_ball()
+        show_title_screen()
+        init()
 
-        wait_n_irqs(5)
+        while game_active:
+            control_player()
+            automate_opponent()
+            handle_collision()
+            move_ball()
+
+            draw_scores()
+            draw_paddles_and_ball()
+
+            wait_n_irqs(5)
+            game_active = ! is_score_limit_reached()
+        endwhile
+
+        show_game_over_screen()
+
     endwhile
+
 endfunc
 
 
