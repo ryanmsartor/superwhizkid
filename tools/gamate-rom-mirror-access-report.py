@@ -162,6 +162,8 @@ def main():
 		print("\nThese counts are useful for prioritizing trace checks, not for declaring addresses safe to")
 		print("reclaim. Data bytes can decode as instructions in a linear sweep, indirect targets are unknown,")
 		print("and unexecuted or dynamically constructed accesses remain possible.")
+		print("\nA reachable-code follow-up, including caller-specific BIOS pointer and `$F012` descriptor")
+		print("analysis, is in [ROM_RAM_MIRROR_REACHABILITY_ANALYSIS.md](ROM_RAM_MIRROR_REACHABILITY_ANALYSIS.md).")
 		return 0
 	except OSError as error:
 		print(error, file=sys.stderr)

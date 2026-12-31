@@ -1,10 +1,5 @@
 # Possible cartridge accesses to mirrored RAM
 
-This is a first-pass static report from all 62 cartridge disassemblies. It scans the entire linear listings, including bytes that may be data, so counts are candidate operands rather than confirmed executed accesses.
-
-## Reproduction
-
-
 Static linear-sweep scan of the generated cartridge disassemblies. A row records operand-level
 candidates; it does not establish code reachability, actual index values, or indirect pointer
 targets. RAM is physically `$0000-$03FF`, mirrored through `$1FFF`; these are the seven
@@ -16,7 +11,7 @@ indexed site. `Indirect` reports indexed-indirect/indirect-indexed accesses with
 
 | Game | Direct read sites / aliases | Direct write sites / aliases | Indexed read sites / candidate aliases | Indexed write sites / candidate aliases | Indirect reads / writes |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 4-in-1 (Mini Golf, Cube-Up, Brick Blaster, and Vindicators) (Bit Corp) (1991) | 60 / 39 | 33 / 25 | 1038 / 4581 | 834 / 3266 | 4317 / 145 |
+| 4-in-1 (Mini Golf, Cube-Up, Brick Blaster, and Vindicators) (Bit Corp) (1991) | 60 / 39 | 33 / 25 | 1036 / 4581 | 834 / 3266 | 4312 / 145 |
 | Bao Qing Tian (Bit Corp) (1994) | 1514 / 447 | 1121 / 321 | 14054 / 7168 | 9063 / 7168 | 16543 / 1168 |
 | Baseball (Bit Corp) (1991) | 77 / 51 | 39 / 26 | 1175 / 7168 | 624 / 7168 | 1572 / 95 |
 | Basketball (Bit Corp) (199X) | 781 / 270 | 353 / 165 | 7578 / 7168 | 3794 / 7168 | 8985 / 468 |
@@ -91,4 +86,5 @@ These counts are useful for prioritizing trace checks, not for declaring address
 reclaim. Data bytes can decode as instructions in a linear sweep, indirect targets are unknown,
 and unexecuted or dynamically constructed accesses remain possible.
 
-A control-flow-filtered follow-up is in [ROM_RAM_MIRROR_REACHABILITY_ANALYSIS.md](ROM_RAM_MIRROR_REACHABILITY_ANALYSIS.md).
+A reachable-code follow-up, including caller-specific BIOS pointer and `$F012` descriptor
+analysis, is in [ROM_RAM_MIRROR_REACHABILITY_ANALYSIS.md](ROM_RAM_MIRROR_REACHABILITY_ANALYSIS.md).

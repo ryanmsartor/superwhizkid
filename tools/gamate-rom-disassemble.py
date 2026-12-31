@@ -19,7 +19,9 @@ import sys
 
 BANK_SIZE = 0x4000
 HEADER = b"COPYRIGHT BIT CORPORATION"
-KNOWN_DATA_BLOCKS = [(0x0000, 0x001F, "cartridge header")]
+KNOWN_DATA_BLOCKS = [
+	(0x0000, 0x001F, "cartridge header"),
+]
 
 # mnemonic, addressing mode; None denotes an unsupported/undefined opcode.
 OPS = [None] * 256
@@ -157,11 +159,6 @@ def main():
 		metavar="START:END[:LABEL]",
 		help="render an inclusive ROM offset range as bytes; may be repeated")
 	args = parser.parse_args()
-	blocks = [DataBlock(*block) for block in KNOWN_DATA_BLOCKS] + args.data_block
-	blocks.sort(key=lambda block: block.start)
-	for previous, current in zip(blocks, blocks[1:]):
-		if current.start <= previous.end:
-			parser.error(f"overlapping data blocks: {previous.label} and {current.label}")
 	paths = sorted((p for p in (args.input.iterdir() if args.input.is_dir() else [args.input])
 			if p.is_file() and p.suffix.lower() == ".bin"), key=lambda p: p.name.casefold())
 	args.output.mkdir(parents=True, exist_ok=True)
@@ -171,6 +168,17 @@ def main():
 			data = path.read_bytes()
 			if len(data) < 0x1000 or data[5:30] != HEADER:
 				continue
+			blocks = [DataBlock(*block) for block in KNOWN_DATA_BLOCKS] + args.data_block
+			component_bases = [base for base in (0, 0x8000, 0x10000, 0x18000)
+				if data[base + 5:base + 30] == HEADER and base + 0x20 < len(data)]
+			if len(component_bases) == 4:
+				for base in component_bases[1:]:
+					blocks.append(DataBlock(base, base + 0x1F, "4-in-1 component header"))
+			blocks.sort(key=lambda block: block.start)
+			for previous, current in zip(blocks, blocks[1:]):
+				if current.start <= previous.end:
+					parser.error(f"overlapping data blocks in {path.name}: "
+						f"{previous.label} and {current.label}")
 			output = args.output / f"{safe_name(path.name)}.asm"
 			with output.open("w", encoding="utf-8", newline="\n") as stream:
 				stream.write(f"; {path.name}\n; Size: {len(data)} bytes\n")
