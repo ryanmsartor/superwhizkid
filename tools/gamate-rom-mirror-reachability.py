@@ -58,6 +58,7 @@ def scan_game(path):
 		"instructions": 0, "direct_read": set(), "direct_write": set(),
 		"indexed_read": set(), "indexed_write": set(),
 		"direct_read_sites": 0, "direct_write_sites": 0,
+		"direct_read_refs": [], "direct_write_refs": [],
 		"indexed_read_sites": 0, "indexed_write_sites": 0,
 		"indirect_read_sites": 0, "indirect_write_sites": 0,
 		"indirect_jumps": 0, "bank_forks": 0,
@@ -86,7 +87,18 @@ def scan_game(path):
 			mapped_banks = range(bank_count)
 		return [(bank, address) for bank in mapped_banks if bank in banks]
 
-	queue = deque((0, address) for address in (0x6020, 0x6023, 0x6026))
+	queue = deque()
+	parents = {}
+	for address in (0x6020, 0x6023, 0x6026):
+		state = (0, address)
+		queue.append(state)
+		parents[state] = (None, "header stub seed")
+
+	def enqueue(targets, source, edge):
+		for state in targets:
+			parents.setdefault(state, (source, edge))
+			queue.append(state)
+
 	visited = set()
 	while queue:
 		bank, pc = queue.popleft()
@@ -97,6 +109,11 @@ def scan_game(path):
 		if not (0x6000 <= pc <= 0x9FFF or 0xA000 <= pc <= 0xDFFF):
 			continue
 		local = pc - (0x6000 if pc <= 0x9FFF else 0xA000)
+		# Bank zero contains the cartridge header and three aligned JMP stubs.
+		# Do not accept paths into header bytes or into another stub's operands.
+		if bank == 0 and (local < 0x20 or
+			(0x20 <= local <= 0x28 and local not in (0x20, 0x23, 0x26))):
+			continue
 		code = banks[bank]
 		size, text = DISASSEMBLER.instruction(code, local, pc)
 		match = re.match(r"([A-Z]{2,3})\s*(.*)$", text)
@@ -125,6 +142,9 @@ def scan_game(path):
 						if enabled:
 							result[f"direct_{kind}"].add(base)
 							result[f"direct_{kind}_sites"] += 1
+							result[f"direct_{kind}_refs"].append(
+								(bank, bank * 0x4000 + local, pc, code[local], text, base,
+								 parents.get(state)))
 
 		if mnemonic in TERMINATORS:
 			continue
@@ -134,18 +154,18 @@ def scan_game(path):
 		if mnemonic == "JMP" and absolute:
 			target = int(absolute.group(1), 16)
 			preferred = bank if (pc <= 0x9FFF) == (target <= 0x9FFF) else None
-			queue.extend(map_target(target, preferred))
+			enqueue(map_target(target, preferred), state, "JMP target")
 			continue
 		if mnemonic == "JSR" and absolute:
 			target = int(absolute.group(1), 16)
 			preferred = bank if (pc <= 0x9FFF) == (target <= 0x9FFF) else None
-			queue.extend(map_target(target, preferred))
+			enqueue(map_target(target, preferred), state, "JSR target")
 			# JSR returns to the instruction after the call.
 		elif mnemonic in BRANCHES:
 			target = int(operand[1:], 16) if operand.startswith("$") else None
 			if target is not None:
 				preferred = bank if (pc <= 0x9FFF) == (target <= 0x9FFF) else None
-				queue.extend(map_target(target, preferred))
+				enqueue(map_target(target, preferred), state, "conditional branch")
 
 		next_pc = (pc + size) & 0xFFFF
 		# Writes that may select a cartridge bank invalidate the current mapping for
@@ -160,10 +180,11 @@ def scan_game(path):
 			writes and 0xC000 in bank_targets)
 		if bank_select:
 			result["bank_forks"] += 1
-			queue.extend(map_target(next_pc))
+			enqueue(map_target(next_pc), state, "bank-select write")
 		else:
 			preferred = bank if (pc <= 0x9FFF) == (next_pc <= 0x9FFF) else None
-			queue.extend(map_target(next_pc, preferred))
+			enqueue(map_target(next_pc, preferred), state,
+				"JSR return" if mnemonic == "JSR" else "fall-through")
 
 	result["states"] = len(visited)
 	return result
@@ -211,6 +232,18 @@ def main():
 	print("expanded across possible bank contents; this does not mean every game accesses every address.")
 	print("These results still need runtime trace confirmation before any mirror can be considered")
 	print("available for special use.")
+	print("\n## Direct absolute reference sites\n")
+	print("The rows below record every reached instruction that directly names a mirror address.")
+	print("ROM offsets are physical offsets in the dump; CPU PCs are the address used by the walked path.\n")
+	print("| Game | Access | Mirror address | ROM bank | ROM offset | CPU PC | Opcode | Decoded instruction | First incoming edge |")
+	print("| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |")
+	for result in results:
+		for access, key in (("read", "direct_read_refs"), ("write", "direct_write_refs")):
+			for bank, offset, pc, opcode, text, address, parent in result[key]:
+				parent_state, edge = parent
+				origin = "entry seed" if parent_state is None else f"${parent_state[1]:04X} ({edge})"
+				print(f"| {result['title']} | {access} | ${address:04X} | {bank} | "
+					f"${offset:06X} | ${pc:04X} | ${opcode:02X} | `{text}` | {origin} |")
 	return 0
 
 
