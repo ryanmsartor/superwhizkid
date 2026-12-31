@@ -57,40 +57,45 @@ def scan_game(path):
 		"title": path.read_text(encoding="utf-8").splitlines()[0][2:].removesuffix(".bin"),
 		"instructions": 0, "direct_read": set(), "direct_write": set(),
 		"indexed_read": set(), "indexed_write": set(),
-		"direct_read_sites": 0, "direct_write_sites": 0,
+		"direct_read_sites": set(), "direct_write_sites": set(),
 		"direct_read_refs": [], "direct_write_refs": [],
-		"indexed_read_sites": 0, "indexed_write_sites": 0,
-		"indirect_read_sites": 0, "indirect_write_sites": 0,
-		"indirect_jumps": 0, "bank_forks": 0,
+		"indexed_read_sites": set(), "indexed_write_sites": set(),
+		"indirect_read_sites": set(), "indirect_write_sites": set(),
+		"indirect_jumps": set(), "bank_forks": set(),
 	}
 
-	def map_target(address, preferred=None):
+	def map_target(address, lower_bank, upper_bank, preferred=None):
 		if 0x6000 <= address <= 0x9FFF:
 			window = 0x6000
 		elif 0xA000 <= address <= 0xDFFF:
 			window = 0xA000
 		else:
 			return []
-		if preferred is not None:
-			mapped_banks = (preferred,)
-		elif not is_four_in_one and bank_count <= 2:
+		if not is_four_in_one and bank_count <= 2:
 			mapped_banks = (((address - 0x6000) // 0x4000) % bank_count,)
-		elif is_four_in_one:
-			mapped_banks = range(bank_count)
-		elif bank_count == 1:
+		elif window == 0x6000 and not is_four_in_one:
 			mapped_banks = (0,)
-		elif window == 0x6000:
-			mapped_banks = (0,)
-		elif preferred is not None:
-			mapped_banks = (preferred,)
 		else:
-			mapped_banks = range(bank_count)
-		return [(bank, address) for bank in mapped_banks if bank in banks]
+			selected = lower_bank if window == 0x6000 else upper_bank
+			if preferred is not None:
+				selected = preferred
+			mapped_banks = (selected,) if selected is not None else range(bank_count)
+		states = []
+		for mapped_bank in mapped_banks:
+			if mapped_bank not in banks:
+				continue
+			next_lower, next_upper = lower_bank, upper_bank
+			if is_four_in_one and window == 0x6000:
+				next_lower = mapped_bank
+			elif (is_four_in_one or bank_count >= 4) and window == 0xA000:
+				next_upper = mapped_bank
+			states.append((mapped_bank, address, next_lower, next_upper))
+		return states
 
 	queue = deque()
 	parents = {}
 	for address in (0x6020, 0x6023, 0x6026):
-		state = (0, address)
+		state = (0, address, 0, 0, None, None, None)
 		queue.append(state)
 		parents[state] = (None, "header stub seed")
 
@@ -101,8 +106,8 @@ def scan_game(path):
 
 	visited = set()
 	while queue:
-		bank, pc = queue.popleft()
-		state = bank, pc
+		bank, pc, lower_bank, upper_bank, accumulator, x_value, y_value = queue.popleft()
+		state = bank, pc, lower_bank, upper_bank, accumulator, x_value, y_value
 		if state in visited:
 			continue
 		visited.add(state)
@@ -126,46 +131,87 @@ def scan_game(path):
 		absolute = ABSOLUTE.fullmatch(operand)
 		if reads or writes:
 			if operand.startswith("("):
-				result["indirect_read_sites"] += int(reads)
-				result["indirect_write_sites"] += int(writes)
+				site = (bank, bank * 0x4000 + local, pc, code[local])
+				if reads:
+					result["indirect_read_sites"].add(site)
+				if writes:
+					result["indirect_write_sites"].add(site)
 			elif absolute:
 				base = int(absolute.group(1), 16)
 				index = absolute.group(2)
 				if index:
-					candidates = indexed_candidates(base)
+					index_value = x_value if index == "X" else y_value
+					if index_value is None:
+						candidates = indexed_candidates(base)
+					else:
+						effective = (base + index_value) & 0xFFFF
+						candidates = {effective} if RAM_SIZE <= effective <= RAM_END else set()
 					for kind, enabled in (("read", reads), ("write", writes)):
 						if enabled:
 							result[f"indexed_{kind}"].update(candidates)
-							result[f"indexed_{kind}_sites"] += 1
+							result[f"indexed_{kind}_sites"].add(
+								(bank, bank * 0x4000 + local, pc, code[local]))
 				elif RAM_SIZE <= base <= RAM_END:
 					for kind, enabled in (("read", reads), ("write", writes)):
 						if enabled:
 							result[f"direct_{kind}"].add(base)
-							result[f"direct_{kind}_sites"] += 1
+							result[f"direct_{kind}_sites"].add(
+								(bank, bank * 0x4000 + local, pc, code[local]))
 							result[f"direct_{kind}_refs"].append(
 								(bank, bank * 0x4000 + local, pc, code[local], text, base,
 								 parents.get(state)))
 
 		if mnemonic in TERMINATORS:
 			continue
+		# Track only constants that can flow directly into mapper-register stores.
+		next_a, next_x, next_y = accumulator, x_value, y_value
+		if mnemonic == "LDA":
+			next_a = int(operand[2:], 16) if operand.startswith("#$") else None
+		elif mnemonic == "LDX":
+			next_x = int(operand[2:], 16) if operand.startswith("#$") else None
+		elif mnemonic == "LDY":
+			next_y = int(operand[2:], 16) if operand.startswith("#$") else None
+		elif mnemonic == "TAX":
+			next_x = accumulator
+		elif mnemonic == "TAY":
+			next_y = accumulator
+		elif mnemonic == "TXA":
+			next_a = x_value
+		elif mnemonic == "TYA":
+			next_a = y_value
+		elif mnemonic in {"PLA", "ADC", "SBC", "AND", "ORA", "EOR"} or (
+			mnemonic in {"ASL", "LSR", "ROL", "ROR"} and operand == "A"):
+			next_a = None
+		if mnemonic in {"INX", "DEX"}:
+			# Loop counters create many path-specific values but rarely establish a
+			# useful bank constant; treating them as unknown keeps the analysis finite.
+			next_x = None
+		elif mnemonic == "TSX":
+			next_x = None
+		if mnemonic in {"INY", "DEY"}:
+			next_y = None
+
 		if mnemonic == "JMP" and operand.startswith("("):
-			result["indirect_jumps"] += 1
+			result["indirect_jumps"].add((bank, bank * 0x4000 + local, pc, code[local]))
 			continue
 		if mnemonic == "JMP" and absolute:
 			target = int(absolute.group(1), 16)
 			preferred = bank if (pc <= 0x9FFF) == (target <= 0x9FFF) else None
-			enqueue(map_target(target, preferred), state, "JMP target")
+			enqueue([(*mapped, next_a, next_x, next_y) for mapped in
+				map_target(target, lower_bank, upper_bank, preferred)], state, "JMP target")
 			continue
 		if mnemonic == "JSR" and absolute:
 			target = int(absolute.group(1), 16)
 			preferred = bank if (pc <= 0x9FFF) == (target <= 0x9FFF) else None
-			enqueue(map_target(target, preferred), state, "JSR target")
+			enqueue([(*mapped, next_a, next_x, next_y) for mapped in
+				map_target(target, lower_bank, upper_bank, preferred)], state, "JSR target")
 			# JSR returns to the instruction after the call.
 		elif mnemonic in BRANCHES:
 			target = int(operand[1:], 16) if operand.startswith("$") else None
 			if target is not None:
 				preferred = bank if (pc <= 0x9FFF) == (target <= 0x9FFF) else None
-				enqueue(map_target(target, preferred), state, "conditional branch")
+				enqueue([(*mapped, next_a, next_x, next_y) for mapped in
+					map_target(target, lower_bank, upper_bank, preferred)], state, "conditional branch")
 
 		next_pc = (pc + size) & 0xFFFF
 		# Writes that may select a cartridge bank invalidate the current mapping for
@@ -173,18 +219,33 @@ def scan_game(path):
 		bank_targets = set()
 		if writes and absolute:
 			base = int(absolute.group(1), 16)
-			bank_targets = ({(base + offset) & 0xFFFF for offset in range(256)}
-				if absolute.group(2) else {base})
-		bank_select = bool(is_four_in_one and writes and 0x8000 in bank_targets)
-		bank_select |= bool(not is_four_in_one and bank_count >= 4 and
+			index = absolute.group(2)
+			index_value = x_value if index == "X" else y_value if index == "Y" else None
+			bank_targets = ({(base + index_value) & 0xFFFF} if index_value is not None else
+				{(base + offset) & 0xFFFF for offset in range(256)} if index else {base})
+		bank_select_lower = bool(is_four_in_one and writes and 0x8000 in bank_targets)
+		bank_select_upper = bool((is_four_in_one or bank_count >= 4) and
 			writes and 0xC000 in bank_targets)
-		if bank_select:
-			result["bank_forks"] += 1
-			enqueue(map_target(next_pc), state, "bank-select write")
-		else:
-			preferred = bank if (pc <= 0x9FFF) == (next_pc <= 0x9FFF) else None
-			enqueue(map_target(next_pc, preferred), state,
-				"JSR return" if mnemonic == "JSR" else "fall-through")
+		if writes and operand.startswith("("):
+			bank_select_lower |= is_four_in_one
+			bank_select_upper |= is_four_in_one or bank_count >= 4
+		if bank_select_lower or bank_select_upper:
+			register_value = (next_a if mnemonic == "STA" else
+				next_x if mnemonic == "STX" else next_y if mnemonic == "STY" else None)
+			selected = None if register_value is None else register_value % bank_count
+			if bank_select_lower:
+				lower_bank = selected
+			if bank_select_upper:
+				upper_bank = selected
+			result["bank_forks"].add((bank, bank * 0x4000 + local, pc, code[local]))
+			preferred = None if (bank_select_lower or bank_select_upper) else (
+				bank if (pc <= 0x9FFF) == (next_pc <= 0x9FFF) else None)
+		mapped_next = map_target(next_pc, lower_bank, upper_bank, preferred)
+		if mnemonic == "JSR":
+			next_a = next_x = next_y = None
+		enqueue([(*mapped, next_a, next_x, next_y) for mapped in mapped_next], state,
+			"bank-select write" if (bank_select_lower or bank_select_upper) else
+			"JSR return" if mnemonic == "JSR" else "fall-through")
 
 	result["states"] = len(visited)
 	return result
@@ -211,16 +272,16 @@ def main():
 	print("Only instructions reached by this control-flow walk are counted. Indirect jumps terminate that")
 	print("path; runtime indirect data targets are counted separately. Embedded data reached by a bad or")
 	print("computed control-flow edge can still be decoded as code.\n")
-	print("| Game | Decoded instructions / visited bank-PC states | Direct read sites / aliases | Direct write sites / aliases | Indexed read sites / candidates | Indexed write sites / candidates | Indirect reads / writes | Indirect JMPs | Bank-select sites |")
+	print("| Game | Decoded instruction states / visited abstract states | Direct read sites / aliases | Direct write sites / aliases | Indexed read sites / candidates | Indexed write sites / candidates | Indirect reads / writes | Indirect JMPs | Bank-select sites |")
 	print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
 	for result in results:
 		print(f"| {result['title']} | {result['instructions']} / {result['states']} | "
-			f"{result['direct_read_sites']} / {ACCESS_REPORT.format_ranges(result['direct_read'])} | "
-			f"{result['direct_write_sites']} / {ACCESS_REPORT.format_ranges(result['direct_write'])} | "
-			f"{result['indexed_read_sites']} / {len(result['indexed_read'])} | "
-			f"{result['indexed_write_sites']} / {len(result['indexed_write'])} | "
-			f"{result['indirect_read_sites']} / {result['indirect_write_sites']} | "
-			f"{result['indirect_jumps']} | {result['bank_forks']} |")
+			f"{len(result['direct_read_sites'])} / {ACCESS_REPORT.format_ranges(result['direct_read'])} | "
+			f"{len(result['direct_write_sites'])} / {ACCESS_REPORT.format_ranges(result['direct_write'])} | "
+			f"{len(result['indexed_read_sites'])} / {len(result['indexed_read'])} | "
+			f"{len(result['indexed_write_sites'])} / {len(result['indexed_write'])} | "
+			f"{len(result['indirect_read_sites'])} / {len(result['indirect_write_sites'])} | "
+			f"{len(result['indirect_jumps'])} | {len(result['bank_forks'])} |")
 	print("\n## Corpus union\n")
 	print(f"- Direct read aliases observed: {len(all_direct_read)} / 7168: "
 		f"{ACCESS_REPORT.format_ranges(all_direct_read)}")
@@ -228,8 +289,9 @@ def main():
 		f"{ACCESS_REPORT.format_ranges(all_direct_write)}")
 	print(f"- Indexed read candidate aliases: {len(all_indexed_read)} / 7168.")
 	print(f"- Indexed write candidate aliases: {len(all_indexed_write)} / 7168.")
-	print("\nThe indexed union still covers all aliases because edges entering selectable upper banks are")
-	print("expanded across possible bank contents; this does not mean every game accesses every address.")
+	print(f"\nIndexed candidates cover {len(all_indexed_read)} read and "
+		f"{len(all_indexed_write)} write aliases. Remaining uncertainty comes from unknown index")
+	print("values, computed indirect targets, and mapper values that cannot be resolved statically.")
 	print("These results still need runtime trace confirmation before any mirror can be considered")
 	print("available for special use.")
 	print("\n## Direct absolute reference sites\n")
@@ -239,7 +301,10 @@ def main():
 	print("| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |")
 	for result in results:
 		for access, key in (("read", "direct_read_refs"), ("write", "direct_write_refs")):
+			unique_refs = {}
 			for bank, offset, pc, opcode, text, address, parent in result[key]:
+				unique_refs.setdefault((bank, offset, pc, opcode, text, address), parent)
+			for (bank, offset, pc, opcode, text, address), parent in unique_refs.items():
 				parent_state, edge = parent
 				origin = "entry seed" if parent_state is None else f"${parent_state[1]:04X} ({edge})"
 				print(f"| {result['title']} | {access} | ${address:04X} | {bank} | "
