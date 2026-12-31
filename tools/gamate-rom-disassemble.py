@@ -11,6 +11,7 @@ and the corresponding lower ($6000) or upper ($A000) bank window address.
 """
 
 import argparse
+from dataclasses import dataclass
 from pathlib import Path
 import re
 import sys
@@ -18,6 +19,7 @@ import sys
 
 BANK_SIZE = 0x4000
 HEADER = b"COPYRIGHT BIT CORPORATION"
+KNOWN_DATA_BLOCKS = [(0x0000, 0x001F, "cartridge header")]
 
 # mnemonic, addressing mode; None denotes an unsupported/undefined opcode.
 OPS = [None] * 256
@@ -121,11 +123,45 @@ def safe_name(name):
 	return re.sub(r"[^A-Za-z0-9._-]+", "_", Path(name).stem).strip("._") or "cartridge"
 
 
+@dataclass(frozen=True)
+class DataBlock:
+	start: int
+	end: int
+	label: str
+
+
+def parse_data_block(value):
+	"""Parse an inclusive ROM range as START:END[:LABEL]."""
+	parts = value.split(":", 2)
+	if len(parts) < 2:
+		raise argparse.ArgumentTypeError("expected START:END[:LABEL]")
+	try:
+		start, end = (int(part, 0) for part in parts[:2])
+	except ValueError as error:
+		raise argparse.ArgumentTypeError("START and END must be integers (use 0x for hex)") from error
+	if start < 0 or end < start:
+		raise argparse.ArgumentTypeError("data block must have a nonnegative START <= END")
+	label = parts[2] if len(parts) == 3 and parts[2] else "known data"
+	return DataBlock(start, end, label)
+
+
+def data_block_at(blocks, offset):
+	return next((block for block in blocks if block.start <= offset <= block.end), None)
+
+
 def main():
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("input", type=Path, help="cartridge file or directory")
 	parser.add_argument("output", type=Path, help="shared output directory")
+	parser.add_argument("--data-block", action="append", type=parse_data_block, default=[],
+		metavar="START:END[:LABEL]",
+		help="render an inclusive ROM offset range as bytes; may be repeated")
 	args = parser.parse_args()
+	blocks = [DataBlock(*block) for block in KNOWN_DATA_BLOCKS] + args.data_block
+	blocks.sort(key=lambda block: block.start)
+	for previous, current in zip(blocks, blocks[1:]):
+		if current.start <= previous.end:
+			parser.error(f"overlapping data blocks: {previous.label} and {current.label}")
 	paths = sorted((p for p in (args.input.iterdir() if args.input.is_dir() else [args.input])
 			if p.is_file() and p.suffix.lower() == ".bin"), key=lambda p: p.name.casefold())
 	args.output.mkdir(parents=True, exist_ok=True)
@@ -146,6 +182,18 @@ def main():
 					stream.write(f"; ROM bank {bank_start // BANK_SIZE}, offset ${bank_start:06X}-${bank_start + len(bank) - 1:06X}\n")
 					i = 0
 					while i < len(bank):
+						absolute_offset = bank_start + i
+						block = data_block_at(blocks, absolute_offset)
+						if block:
+							stream.write(f"; DATA: {block.label}\n")
+							while i < len(bank) and bank_start + i <= block.end:
+								line_start = i
+								line_end = min(i + 8, len(bank), block.end - bank_start + 1)
+								values = bank[line_start:line_end]
+								byte_list = ", ".join(f"${value:02X}" for value in values)
+								stream.write(f"{bank_start + line_start:06X}  {window + line_start:04X}  {' '.join(f'{x:02X}' for x in values):<23}  .byte {byte_list}\n")
+								i = line_end
+							continue
 						addr = window + i
 						size, text = instruction(data, bank_start + i, addr)
 						size = min(size, len(bank) - i)
