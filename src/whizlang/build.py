@@ -86,7 +86,7 @@ def build(source, output, optimize_assembly_output=True, reserve_full_font_space
 		link = subprocess.run(['ld65', '-C', str(RUNTIME / 'cartridge.cfg'),
 			*[str(path) for path in objects], '-o', str(image)], capture_output=True, text=True)
 		if link.returncode:
-			if "overflows memory area 'CONTENT_ROM'" not in link.stderr:
+			if 'overflows memory area' not in link.stderr or 'CONTENT_ROM' not in link.stderr:
 				raise ValueError(link.stderr.strip())
 			try:
 				from .bank_build import build_banked

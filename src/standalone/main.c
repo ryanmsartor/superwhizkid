@@ -435,9 +435,20 @@ static void updateMenubarSelection(struct Menubar* menubar, const struct Config*
 }
 
 static bool createDefaultConfigFile(const char* path, const char* defaults) {
+#ifdef _WIN32
+	FILE* existing = fopen(path, "rb");
+	if (existing) {
+		fclose(existing);
+		return true;
+	}
+	FILE* file = fopen(path, "wb");
+#else
 	FILE* file = fopen(path, "wx");
+#endif
 	if (!file) {
+#ifndef _WIN32
 		if (errno == EEXIST) return true;
+#endif
 		perror(path);
 		return false;
 	}

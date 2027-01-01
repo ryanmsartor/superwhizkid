@@ -128,8 +128,10 @@ const bmp TITLE = [ 88, 24,
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Constants and Variables
 
-const u8 bs = blank[sel]
 
+; Set up the background map for use with compositor calls, which we use
+; to repeatedly draw the ball without leaving trails on the screen
+const u8 bs = blank[sel]
 const arr u8 background_map = [
      0, bs, 32, $FF,    1, bs, 32, $FF,
      2, bs, 32, $FF,    3, bs, 32, $FF,
@@ -147,21 +149,26 @@ const arr u8 background_map = [
     $FE
 ]
 
+; Screen dimensions as constants help with positioning text and graphics throughout the game
 const u8 SCREEN_WIDTH = 160
 const u8 SCREEN_HEIGHT = 150
 
+
+; Ball and paddle dimensions as constants help with collision detection
 const u8 ball_width = 6
 const u8 ball_height = 6
 const u8 paddle_width = 6
 const u8 paddle_height = 20
 
 
+; Paddle X values never change during the game, so we mark them as constants.
+; Y values and speed, on the other hand, are changed very frequently,
+; so we explicitly place them in zero page for faster access during the game loop.
 const u8 player_x = 8
 const u8 player_base_speed = 8
-u8 player_y = (SCREEN_HEIGHT / 2) - 8
-u8 player_speed = player_base_speed
+zp u8 player_y = (SCREEN_HEIGHT / 2) - 8
+zp u8 player_speed = player_base_speed
 bcd24 player_score = 0000FF
-
 
 const u8 opponent_x = SCREEN_WIDTH - 16
 const u8 opponent_base_speed = 4
@@ -170,6 +177,8 @@ u8 opponent_speed = opponent_base_speed
 bcd24 opponent_score = 0000FF
 
 
+; Same idea for the ball: its position and speed are updated frequently, so we place
+; them in zero page. But it always has a fixed spawn point, which we keep as constants.
 const u8 ball_origin_x = SCREEN_WIDTH / 2
 const u8 ball_origin_y = SCREEN_HEIGHT / 2
 const u8 ball_base_speed = 2
@@ -179,7 +188,10 @@ u8 ball_x = ball_origin_x
 u8 ball_y = ball_origin_y
 
 
-f8 flags = [
+
+; I like to use the f8 type to reduce the amount of memory used for flags. They are 8x
+; more memory efficient than using the b8 type for each flag.
+f8 movement_flags = [
     ball_moving_right = 1
     ball_moving_down = 1
 
@@ -192,9 +204,13 @@ f8 flags = [
     opponent_has_moved = 0
 ]
 
-b8 title_screen_active = true
-b8 game_active = true
-b8 you_won = false
+f8 game_state = [
+    title_screen_active = 1
+    game_active = 0
+    you_won = 0
+    two_player_mode = 0
+    you_are_player_two = 0
+]
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Drawing Functions
@@ -211,7 +227,7 @@ endfunc
 
     However, updating an asset through the compositor
     can lead to flickering very easily. We don't need
-    smooth snapping for the paddles, so we update them
+    smooth X-axis movement for the paddles, so we update them
     using the draw_tile function instead, which updates
     much quicker and avoids flickering across frames.
 
@@ -230,12 +246,12 @@ func draw_player():
     draw_tile(player_paddle_middle, player_x, player_y + 8)
     draw_tile(player_paddle_bottom, player_x, player_y + 16)
 
-    if flags[player_has_moved]:
+    if movement_flags[player_has_moved]:
         draw_tile(blank, player_x, player_y - 16)
         draw_tile(blank, player_x, player_y - 8)
         draw_tile(blank, player_x, player_y + 24)
         draw_tile(blank, player_x, player_y + 32)
-        flags[player_has_moved] = 0
+        movement_flags[player_has_moved] = 0
     fi
 endfunc
 
@@ -244,12 +260,12 @@ func draw_opponent():
     draw_tile(opponent_paddle_middle, opponent_x, opponent_y + 8)
     draw_tile(opponent_paddle_bottom, opponent_x, opponent_y + 16)
 
-    if flags[opponent_has_moved]:
+    if movement_flags[opponent_has_moved]:
         draw_tile(blank, opponent_x, opponent_y - 16)
         draw_tile(blank, opponent_x, opponent_y - 8)
         draw_tile(blank, opponent_x, opponent_y + 24)
         draw_tile(blank, opponent_x, opponent_y + 32)
-        flags[opponent_has_moved] = 0
+        movement_flags[opponent_has_moved] = 0
     fi
 endfunc
 
@@ -264,6 +280,11 @@ endfunc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; In-game audio
+
+
+; Pan the audio to the left or right channel depending on the collision side.
+; Collision with the wall plays a noise, centered.
+; Score events play a different chord depending on who scored.
 
 func play_audio_left_collision():
     play_only_note_left(NOTE_E[3], ENV_FALL_LO, 300)
@@ -293,47 +314,50 @@ endfunc
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Player and opponent movement
 
+; We let the paddles clip the top and bottom edges of the screen a little.
+; The movement flags have implications for rendering and ball trajectory.
+
 func move_player_up():
     if player_y > 12:
         player_y -= player_speed
-        flags[player_has_moved] = 1
-        flags[player_moving_up] = 1
+        movement_flags[player_has_moved] = 1
+        movement_flags[player_moving_up] = 1
     else:
         player_y = 12
-        flags[player_moving_up] = 0
+        movement_flags[player_moving_up] = 0
     fi
 endfunc
 
 func move_player_down():
     if player_y < SCREEN_HEIGHT - 20:
         player_y += player_speed
-        flags[player_has_moved] = 1
-        flags[player_moving_down] = 1
+        movement_flags[player_has_moved] = 1
+        movement_flags[player_moving_down] = 1
     else:
         player_y = SCREEN_HEIGHT - 20
-        flags[player_moving_down] = 0
+        movement_flags[player_moving_down] = 0
     fi
 endfunc
 
 func move_opponent_up():
     if opponent_y > 12:
         opponent_y -= opponent_speed
-        flags[opponent_has_moved] = 1
-        flags[opponent_moving_up] = 1
+        movement_flags[opponent_has_moved] = 1
+        movement_flags[opponent_moving_up] = 1
     else:
         opponent_y = 12
-        flags[opponent_moving_up] = 0
+        movement_flags[opponent_moving_up] = 0
     fi
 endfunc
 
 func move_opponent_down():
     if opponent_y < SCREEN_HEIGHT - 20:
         opponent_y += opponent_speed
-        flags[opponent_has_moved] = 1
-        flags[opponent_moving_down] = 1
+        movement_flags[opponent_has_moved] = 1
+        movement_flags[opponent_moving_down] = 1
     else:
         opponent_y = SCREEN_HEIGHT - 20
-        flags[opponent_moving_down] = 0
+        movement_flags[opponent_moving_down] = 0
     fi
 endfunc
 
@@ -362,13 +386,13 @@ func control_player():
 
     if is_up_pressed():
         move_player_up()
-        flags[player_moving_down] = 0
+        movement_flags[player_moving_down] = 0
     elif is_down_pressed():
         move_player_down()
-        flags[player_moving_up] = 0
+        movement_flags[player_moving_up] = 0
     else
-        flags[player_moving_up] = 0
-        flags[player_moving_down] = 0
+        movement_flags[player_moving_up] = 0
+        movement_flags[player_moving_down] = 0
     fi
 
 endfunc
@@ -384,8 +408,8 @@ func automate_opponent():
     elif ball_y > opponent_y + 24:
         move_opponent_down()
     else
-        flags[opponent_moving_up] = 0
-        flags[opponent_moving_down] = 0
+        movement_flags[opponent_moving_up] = 0
+        movement_flags[opponent_moving_down] = 0
     fi
 endfunc
 
@@ -430,12 +454,12 @@ func randomize_ball_direction():
     seed_pseudorandom_state()
     t u8 random = get_pseudorandom_byte()
     if random % 2 == 0:
-        flags[ball_moving_right] = 1
+        movement_flags[ball_moving_right] = 1
     else:
-        flags[ball_moving_right] = 0
+        movement_flags[ball_moving_right] = 0
     fi
     if random % 3 == 0:
-        flags[ball_moving_down] = ! flags[ball_moving_down]
+        movement_flags[ball_moving_down] = ! movement_flags[ball_moving_down]
     fi
 endfunc
 
@@ -452,23 +476,22 @@ func handle_collision():
     ; check collision with top and bottom boundaries
     if ball_y <= 16:
         ball_y = 16
-        flags[ball_moving_down] = 1
+        movement_flags[ball_moving_down] = 1
         play_audio_wall_collision()
     fi
     if ball_y >= SCREEN_HEIGHT - 8:
         ball_y = SCREEN_HEIGHT - 8
-        flags[ball_moving_down] = 0
+        movement_flags[ball_moving_down] = 0
         play_audio_wall_collision()
     fi
 
-    ; Ignore the paddles' blank end rows and the ball's rounded edges.
-    ; Only bounce while the ball is travelling toward the paddle.
-    if ! flags[ball_moving_right]:
+    ; check collision with the paddles. Don't bother checking if it's not moving toward them.
+    if ! movement_flags[ball_moving_right]:
         if rectangles_overlap(ball_x+1, ball_y+1, ball_width, ball_height,
                               player_x+2, player_y+2, paddle_width, paddle_height):
             ball_x = player_x + 7
-            flags[ball_moving_right] = 1
-            if flags[player_moving_up] || flags[player_moving_down]:
+            movement_flags[ball_moving_right] = 1
+            if movement_flags[player_moving_up] || movement_flags[player_moving_down]:
                 ball_speed_x = get_ball_speed()
                 ball_speed_y = get_ball_speed() * 2
             else
@@ -479,12 +502,12 @@ func handle_collision():
         fi
     fi
 
-    if flags[ball_moving_right]:
+    if movement_flags[ball_moving_right]:
         if rectangles_overlap(ball_x+1, ball_y+1, ball_width, ball_height,
                               opponent_x, opponent_y+2, paddle_width, paddle_height):
             ball_x = opponent_x - 7
-            flags[ball_moving_right] = 0
-            if flags[opponent_moving_up] || flags[opponent_moving_down]:
+            movement_flags[ball_moving_right] = 0
+            if movement_flags[opponent_moving_up] || movement_flags[opponent_moving_down]:
                 ball_speed_x = get_ball_speed()
                 ball_speed_y = get_ball_speed() * 2
             else
@@ -497,13 +520,13 @@ func handle_collision():
 
     ; check collision with left and right boundaries
     if ball_x <= 0:
-        flags[ball_moving_right] = 1
+        movement_flags[ball_moving_right] = 1
         opponent_score += 1
         play_audio_opponent_score()
         respawn_ball()
     fi
     if ball_x >= SCREEN_WIDTH -8:
-        flags[ball_moving_right] = 0
+        movement_flags[ball_moving_right] = 0
         player_score += 1
         play_audio_player_score()
         respawn_ball()
@@ -511,9 +534,9 @@ func handle_collision():
 
 endfunc
 
-
+; this handles _logical_ movement of the ball, separate from rendering.
 func move_ball():
-    if flags[ball_moving_right]:
+    if movement_flags[ball_moving_right]:
         ball_x += ball_speed_x
     else:
         if ball_x <= ball_speed_x:
@@ -523,7 +546,7 @@ func move_ball():
         fi
     fi
 
-    if flags[ball_moving_down]:
+    if movement_flags[ball_moving_down]:
         ball_y += ball_speed_y
     else:
         ball_y -= ball_speed_y
@@ -537,6 +560,9 @@ endfunc
 const str copyright = "COPYRIGHT RY 2026"
 u8 title_music_wait = 0
 u8 title_music_counter = 0
+
+; Title screen music was implemented as a simple three-channel sequence, with
+; 16 notes per channel.
 
 arr u16 title_music_channel_a = [
     NOTE_C[4], NOTE_C[4], NOTE_E[4], NOTE_C[4],
@@ -578,12 +604,12 @@ func run_title_music():
 endfunc
 
 
-
+; Blink the PRESS START text on or off every 48 IRQs ~= 21.58 frames
 func show_title_screen():
     t u8 blink_counter = 0
     t b8 blink_visible = 1
 
-    while title_screen_active:
+    while game_state[title_screen_active]: 
         run_title_music()
         draw_bitmap(TITLE, 40, 20)
         display_text(copyright, 8, SCREEN_HEIGHT - 16)
@@ -602,7 +628,7 @@ func show_title_screen():
 
         read_controller()
         if is_start_pressed():
-            title_screen_active = 0
+            game_state[title_screen_active] = 0
         fi
 
         wait_n_irqs(3)
@@ -629,7 +655,7 @@ func init_compositor():
 endfunc
 
 func init():
-    game_active = true
+    game_state[game_active] = 1
     player_score = 0
     opponent_score = 0
     clear_scrollable_area()
@@ -647,10 +673,10 @@ const bcd24 SCORE_LIMIT = 50
 
 func b8 is_score_limit_reached():
     if player_score >= SCORE_LIMIT:
-        you_won = true
+        game_state[you_won] = true
         return true
     elif opponent_score >= SCORE_LIMIT:
-        you_won = false
+        game_state[you_won] = false
         return true
     else:
         return false
@@ -664,8 +690,8 @@ const str lose_string = "YOU LOSE!"
 const str continue_string = "PRESS START"
 
 func show_game_over_screen():
-    while game_active == false:
-        if you_won:
+    while game_state[game_active] == 0:
+        if game_state[you_won]:
             display_text(win_string, (SCREEN_WIDTH - (win_string[len])*8) / 2, SCREEN_HEIGHT / 2 - 16)
         else:
             display_text(lose_string, (SCREEN_WIDTH - (lose_string[len])*8) / 2, SCREEN_HEIGHT / 2 - 16)
@@ -674,8 +700,8 @@ func show_game_over_screen():
 
         read_controller()
         if is_start_pressed():
-            title_screen_active = true
-            game_active = true
+            game_state[title_screen_active] = 1
+            game_state[game_active] = 1
             invalidate_controller_state()
         fi
         wait_n_irqs(4)
@@ -692,7 +718,7 @@ func void main():
         show_title_screen()
         init()
 
-        while game_active:
+        while game_state[game_active]:
             control_player()
             automate_opponent()
             handle_collision()
@@ -702,7 +728,7 @@ func void main():
             draw_paddles_and_ball()
 
             wait_n_irqs(5)
-            game_active = ! is_score_limit_reached()
+            game_state[game_active] = ! is_score_limit_reached()
         endwhile
 
         show_game_over_screen()
