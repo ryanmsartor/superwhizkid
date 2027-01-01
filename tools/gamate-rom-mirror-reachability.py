@@ -35,7 +35,7 @@ indexed_candidates = ACCESS_REPORT.indexed_candidates
 
 BRANCHES = {"BPL", "BMI", "BVC", "BVS", "BCC", "BCS", "BNE", "BEQ"}
 TERMINATORS = {"RTS", "RTI", "BRK"}
-CACHE_VERSION = 13
+CACHE_VERSION = 14
 
 
 def cache_encode(value):
@@ -241,14 +241,14 @@ def check_abstract_path(path):
 	return None
 
 
-def check_indirect_store_loop(pointer, count, target, state_limit=200000):
-	"""Explore arbitrary store bytes and initial Y for STA ($00),Y / INY loops.
+def check_indirect_store_loop(pointer, count, target, state_limit=200000, initial_y_values=None):
+	"""Explore arbitrary store bytes and selected initial Y values for a copy loop.
 
 	Only the pointer bytes are modeled as mutable RAM. Return a possible
 	(iteration, pointer, Y), False if excluded, or None on state exhaustion.
 	The caller must establish the loop structure and uninterrupted entry state.
 	"""
-	states = {(pointer, y) for y in range(256)}
+	states = {(pointer, y) for y in (range(256) if initial_y_values is None else initial_y_values)}
 	for iteration in range(1, count + 1):
 		next_states = set()
 		for current, y in states:
@@ -267,6 +267,43 @@ def check_indirect_store_loop(pointer, count, target, state_limit=200000):
 				return None
 		states = next_states
 	return False
+
+
+def find_indirect_copy_loops(banks):
+	"""Recognize a strict counted copy loop in either cartridge window."""
+	loops = []
+	for bank, code in banks.items():
+		data = bytes(code)
+		local = data.find(b"\xa2\x00")
+		while local >= 0:
+			for window in (0x6000, 0xa000):
+				pc = window + local
+				items = []
+				for _ in range(8):
+					if not window <= pc < window + 0x4000:
+						break
+					size, text = decode_at(banks, bank, pc)
+					mnemonic, operand = parse_instruction(text)
+					items.append((pc, mnemonic, operand or ""))
+					pc += size
+				if len(items) != 8:
+					continue
+				ops = [(m, o) for _, m, o in items]
+				load_y = ZERO_PAGE.fullmatch(ops[1][1]) or ABSOLUTE.fullmatch(ops[1][1])
+				load_a = ABSOLUTE.fullmatch(ops[2][1])
+				compare = re.fullmatch(r"#\$([0-9A-F]{2})", ops[6][1])
+				if (ops[0] != ("LDX", "#$00") or ops[1][0] != "LDY" or
+					not (re.fullmatch(r"#\$[0-9A-F]{2}", ops[1][1]) or
+						(load_y and not load_y.group(2))) or
+					ops[2][0] != "LDA" or not load_a or load_a.group(2) != "X" or
+					ops[3:6] != [("STA", "($00),Y"), ("INY", ""), ("INX", "")] or
+					ops[6][0] != "CPX" or not compare or
+					ops[7] != ("BNE", f"${items[2][0]:04X}")):
+					continue
+				count = int(compare.group(1), 16) or 256
+				loops.append((bank, tuple(item[0] for item in items), count))
+			local = data.find(b"\xa2\x00", local + 1)
+	return loops
 
 
 def load_banks(path):
@@ -738,10 +775,14 @@ class ScratchStateLimit(Exception):
 	pass
 
 
-def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSES, explain_site=None):
+def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSES, explain_site=None,
+		mapper_loop_exclusions=None):
 	banks, data_offsets = load_banks(path)
 	bank_count = max(banks, default=-1) + 1
 	is_four_in_one = "4-in-1" in path.name.casefold()
+	copy_loops = find_indirect_copy_loops(banks) if mapper_loop_exclusions is None and (is_four_in_one or bank_count >= 4) else []
+	loop_positions = {(bank, pc) for bank, pcs, _ in copy_loops for pc in pcs[1:]}
+	incoming_loop_edges = {}
 	result = {
 		"title": path.read_text(encoding="utf-8").splitlines()[0][2:].removesuffix(".bin"),
 		"instructions": 0, "direct_read": set(), "direct_write": set(),
@@ -995,6 +1036,9 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 
 	def enqueue(targets, source, edge):
 		for state in targets:
+			position = state[:2]
+			if position in loop_positions:
+				incoming_loop_edges.setdefault(position, set()).add((source[0], source[1], edge))
 			if state not in visited and state not in queued:
 				parents[state] = (source, edge)
 				queued.add(state)
@@ -1228,6 +1272,8 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 			bank_select_lower |= is_four_in_one and (indirect_targets is None or 0x8000 in indirect_targets)
 			bank_select_upper |= ((is_four_in_one or bank_count >= 4) and
 				(indirect_targets is None or 0xC000 in indirect_targets))
+			if mapper_loop_exclusions and (bank, pc) in mapper_loop_exclusions:
+				bank_select_lower = bank_select_upper = False
 		if bank_select_lower or bank_select_upper:
 			register_value = (next_a if mnemonic == "STA" else
 				next_x if mnemonic == "STX" else next_y if mnemonic == "STY" else None)
@@ -1255,6 +1301,39 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 			"bank-select write" if (bank_select_lower or bank_select_upper) else
 			"JSR return" if mnemonic == "JSR" else "fall-through")
 
+	if mapper_loop_exclusions is None:
+		certified = []
+		for loop_bank, pcs, count in copy_loops:
+			entries = [state for state in visited if state[:2] == (loop_bank, pcs[0])]
+			if not entries or any(state[7] is None or state[8] is None for state in entries):
+				continue
+			expected = {pcs[i]: {(loop_bank, pcs[i - 1], "fall-through")}
+				for i in range(1, len(pcs))}
+			expected[pcs[2]].add((loop_bank, pcs[7], "conditional branch"))
+			# The first pass may fork back into the same bank at the store.
+			expected[pcs[4]].add((loop_bank, pcs[3], "bank-select write"))
+			if any(incoming_loop_edges.get((loop_bank, pc), set()) - edges
+				for pc, edges in expected.items()):
+				continue
+			pointers = {state[7] | state[8] << 8 for state in entries}
+			mapper_targets = (0x8000, 0xc000) if is_four_in_one else (0xc000,)
+			if all(check_indirect_store_loop(pointer, count, target) is False
+				for pointer in pointers for target in mapper_targets):
+				certified.append((loop_bank, pcs[0], pcs[3], count, tuple(sorted(pointers))))
+		if certified:
+			excluded = {(bank, store) for bank, _, store, _, _ in certified}
+			# Do not retain the first graph while the refined walk allocates another.
+			visited.clear()
+			parents.clear()
+			queued.clear()
+			incoming_loop_edges.clear()
+			result.clear()
+			banks.clear()
+			refined = scan_game(path, track_scratch=track_scratch, addresses=addresses,
+				explain_site=explain_site, mapper_loop_exclusions=excluded)
+			refined["proven_mapper_loops"] = certified
+			return refined
+	result["proven_mapper_loops"] = []
 	descriptor_results = []
 	loop_ranges = {}
 	helper_contexts = []
@@ -1633,19 +1712,24 @@ def main():
 		help="write copies of listings annotated with modeled BIOS descriptor data uses")
 	parser.add_argument("--explain-site", metavar="BANK:PC",
 		help="show one static path to a physical bank (decimal) and CPU PC (hex); requires one listing")
-	parser.add_argument("--check-store-loop", action="append", default=[], metavar="POINTER:COUNT:TARGET",
-		help="check a hypothesized consecutive indirect-store/INY loop (hex pointer and target; decimal count)")
+	parser.add_argument("--check-store-loop", action="append", default=[], metavar="POINTER:COUNT:TARGET[:Y]",
+		help="check an indirect-store/INY loop (hex pointer, target and optional Y; decimal count)")
 	args = parser.parse_args()
 	store_loops = []
 	for item in args.check_store_loop:
 		try:
-			pointer, count, target = item.split(":")
-			pointer, count, target = int(pointer.removeprefix("$"), 16), int(count, 10), int(target.removeprefix("$"), 16)
-			if not (0 <= pointer <= 0xffff and 1 <= count <= 256 and 0 <= target <= 0xffff):
+			parts = item.split(":")
+			if len(parts) not in (3, 4):
 				raise ValueError
-			store_loops.append((pointer, count, target))
+			pointer, count, target = parts[:3]
+			pointer, count, target = int(pointer.removeprefix("$"), 16), int(count, 10), int(target.removeprefix("$"), 16)
+			initial_y = int(parts[3].removeprefix("$"), 16) if len(parts) == 4 else None
+			if not (0 <= pointer <= 0xffff and 1 <= count <= 256 and 0 <= target <= 0xffff and
+				(initial_y is None or 0 <= initial_y <= 0xff)):
+				raise ValueError
+			store_loops.append((pointer, count, target, initial_y))
 		except ValueError:
-			parser.error("--check-store-loop requires POINTER:COUNT:TARGET, with a count from 1 to 256")
+			parser.error("--check-store-loop requires POINTER:COUNT:TARGET[:Y], with a count from 1 to 256")
 	if args.bios_annotations and args.bios_annotations.resolve() == args.listings.resolve():
 		parser.error("BIOS annotations require an output directory distinct from the input listings")
 	addresses = ACCESS_REPORT.selected_addresses(args.ranges) if args.ranges else ACCESS_REPORT.DEFAULT_ADDRESSES
@@ -1754,6 +1838,18 @@ def main():
 			f"{len(result['indexed_write_sites'])} / {len(result['indexed_write'])} | "
 			f"{len(result['indirect_read_sites'])} / {len(result['indirect_write_sites'])} | "
 			f"{len(result['indirect_jumps'])} | {len(result['bank_forks'])} |")
+	loop_proofs = [(result["title"], *loop) for result in results for loop in result["proven_mapper_loops"]]
+	if loop_proofs:
+		print("\n## Conditional mapper-loop exclusions\n")
+		print("These recognized loops cannot write a mapper register under their reached entry states,")
+		print("even if the stores modify the pointer through RAM mirrors. The walk is repeated without")
+		print("those forks. This assumes the modeled loop entries and uninterrupted execution; missed")
+		print("indirect control flow, interrupts, and other unmodeled effects remain limitations.\n")
+		print("| Game | Bank | Entry | Store | Iterations | Entry pointers |")
+		print("| --- | ---: | ---: | ---: | ---: | --- |")
+		for title, bank, entry, store, count, pointers in loop_proofs:
+			values = ", ".join(f"${pointer:04X}" for pointer in pointers)
+			print(f"| {titles[title]} | {bank} | ${entry:04X} | ${store:04X} | {count} | {values} |")
 	if explain_site is not None:
 		print("\n## One abstract path to the requested site\n")
 		print("This is a control-flow witness, not proof of execution: branch conditions, call returns,")
@@ -1780,11 +1876,12 @@ def main():
 				print("No contradiction was found by this partial check; the path is not proven executable.")
 	if store_loops:
 		print("\n## Conditional indirect-store loop checks\n")
-		print("These checks assume the supplied pointer at loop entry, an unknown initial Y, arbitrary")
-		print("stored bytes, exactly the supplied count of `STA ($00),Y` / `INY` iterations, and no")
+		print("These checks assume the supplied pointer at loop entry, the specified or arbitrary initial Y,")
+		print("arbitrary stored bytes, exactly the supplied count of `STA ($00),Y` / `INY` iterations, and no")
 		print("other pointer writes or interrupts. They do not establish those assumptions or loop entry.\n")
-		for pointer, count, target in store_loops:
-			outcome = check_indirect_store_loop(pointer, count, target)
+		for pointer, count, target, initial_y in store_loops:
+			outcome = check_indirect_store_loop(pointer, count, target,
+				initial_y_values=None if initial_y is None else (initial_y,))
 			if outcome is False:
 				status = "excluded under these assumptions"
 			elif outcome is None:
@@ -1792,7 +1889,8 @@ def main():
 			else:
 				iteration, current, y = outcome
 				status = f"possible at iteration {iteration} with pointer ${current:04X} and Y=${y:02X}"
-			print(f"- Pointer ${pointer:04X}, {count} stores, target ${target:04X}: {status}.")
+			y_text = "" if initial_y is None else f", initial Y=${initial_y:02X}"
+			print(f"- Pointer ${pointer:04X}, {count} stores, target ${target:04X}{y_text}: {status}.")
 	print("\n## Corpus union\n")
 	print(f"- Direct read addresses observed: {len(all_direct_read)} / {len(addresses)}: "
 		f"{ACCESS_REPORT.format_ranges(all_direct_read)}")

@@ -36,6 +36,14 @@ TraceEntry trace[traceCapacity];
 size_t traceCount;
 bool traceOverflow;
 bool captureComplete;
+constexpr uint32_t stressDurationUs = 30000000;
+constexpr unsigned stressBlockSize = 4096;
+SwkProbeStress stress;
+bool stressRan;
+bool stressIoTimeout;
+uint32_t stressElapsedUs, stressSystemHz, stressDivisor256;
+uint32_t stressTxStallBlocks, stressRxStallBlocks;
+uint16_t stressDviFrames;
 
 void initialisePio() {
 	const uint offset = pio_add_program(pio1, &memory_emulation_with_clock_program);
@@ -52,6 +60,94 @@ void recordAccess(uint16_t address, uint8_t value, bool isWrite) {
 		return;
 	}
 	trace[traceCount++] = {address, value, static_cast<uint8_t>(isWrite ? 1 : 0)};
+}
+
+inline bool receiveStressWord(uint32_t *word, uint32_t startUs) {
+	unsigned waits = 0;
+	while (pio_sm_is_rx_fifo_empty(pio1, 0)) {
+		if (!(++waits & 255) && time_us_32() - startUs >= stressDurationUs + 100000)
+			return false;
+		tight_loop_contents();
+	}
+	*word = pio_sm_get(pio1, 0);
+	return true;
+}
+
+void __time_critical_func(runStress)() {
+	const uint32_t txStall = 1u << PIO_FDEBUG_TXSTALL_LSB;
+	const uint32_t rxStall = 1u << PIO_FDEBUG_RXSTALL_LSB;
+	stressSystemHz = clock_get_hz(clk_sys);
+	stressDivisor256 = pio1->sm[0].clkdiv >> 8;
+	const uint16_t startFrame = RNDGetFrameCount();
+	pio1->fdebug = txStall | rxStall;
+	stressRan = true;
+	const uint32_t startUs = time_us_32();
+	pio_sm_set_enabled(pio1, 0, true);
+	do {
+		for (unsigned i = 0; i < stressBlockSize; i++) {
+			uint32_t transaction;
+			if (!receiveStressWord(&transaction, startUs)) {
+				stressIoTimeout = true;
+				break;
+			}
+			const uint16_t address = transaction;
+			if (transaction & (0x08u << 16)) {
+				pio_sm_put_blocking(pio1, 0, cpuMemory[address]);
+				stress.reads++;
+			} else {
+				uint32_t data;
+				if (!receiveStressWord(&data, startUs)) {
+					stressIoTimeout = true;
+					break;
+				}
+				const uint8_t value = data;
+				cpuMemory[address] = value;
+				swkProbeStressWrite(&stress, address, value);
+			}
+		}
+		const uint32_t debug = pio1->fdebug;
+		stressTxStallBlocks += (debug & txStall) != 0;
+		stressRxStallBlocks += (debug & rxStall) != 0;
+		pio1->fdebug = txStall | rxStall;
+		stressElapsedUs = time_us_32() - startUs;
+	} while (!stressIoTimeout && stressElapsedUs < stressDurationUs);
+	pio_sm_set_enabled(pio1, 0, false);
+	stressDviFrames = static_cast<uint16_t>(RNDGetFrameCount() - startFrame);
+}
+
+void formatStressLine(char *line, size_t size, unsigned index) {
+	const uint32_t accesses = stress.reads + stress.writes;
+	switch (index) {
+	case 0:
+		snprintf(line, size, "STRESS ran=%u elapsed_us=%u accesses=%u reads=%u writes=%u errors=%u io_timeout=%u\r\n",
+			stressRan ? 1U : 0U, static_cast<unsigned>(stressElapsedUs),
+			static_cast<unsigned>(accesses), static_cast<unsigned>(stress.reads),
+			static_cast<unsigned>(stress.writes), static_cast<unsigned>(stress.errors),
+			stressIoTimeout ? 1U : 0U);
+		break;
+	case 1:
+		snprintf(line, size, "STRESS rate_hz=%u target_hz=%u target_met=%u nominal_us=%llu dvi_frames=%u\r\n",
+			stressElapsedUs ? static_cast<unsigned>((uint64_t)accesses * 1000000 / stressElapsedUs) : 0U,
+			static_cast<unsigned>(targetCpuClock),
+			stressRan && swkProbeStressTargetMet(accesses, stressElapsedUs, targetCpuClock) ? 1U : 0U,
+			static_cast<unsigned long long>(stressRan
+				? swkProbeStressNominalUs(&stress, stressSystemHz, stressDivisor256) : 0),
+			static_cast<unsigned>(stressDviFrames));
+		break;
+	case 2:
+		snprintf(line, size, "STRESS clk_sys=%u divider256=%u tx_stall_blocks=%u rx_stall_blocks=%u\r\n",
+			static_cast<unsigned>(stressSystemHz), static_cast<unsigned>(stressDivisor256),
+			static_cast<unsigned>(stressTxStallBlocks), static_cast<unsigned>(stressRxStallBlocks));
+		break;
+	case 3:
+		snprintf(line, size, "STRESS checked_writes=%u verified=%u first_error=%04X actual=%02X expected=%02X\r\n",
+			static_cast<unsigned>(stress.checkedWrites),
+			stressRan && !stressIoTimeout && stress.writes
+				&& stress.checkedWrites == stress.writes && !stress.errors ? 1U : 0U,
+			static_cast<unsigned>(stress.firstErrorAddress), static_cast<unsigned>(stress.firstErrorValue),
+			static_cast<unsigned>(stress.firstErrorExpected));
+		break;
+	}
 }
 
 #ifdef USBKEY_STORAGE
@@ -83,7 +179,7 @@ bool writeTrace() {
 	snprintf(line, sizeof(line), "TRACE entries=%u overflow=%u\r\n",
 		static_cast<unsigned>(traceCount), traceOverflow ? 1U : 0U);
 	uart_puts(uart0, line);
-	snprintf(line, sizeof(line), "probe=2 complete=%u\r\n", captureComplete ? 1U : 0U);
+	snprintf(line, sizeof(line), "probe=3 complete=%u\r\n", captureComplete ? 1U : 0U);
 	uart_puts(uart0, line);
 	for (size_t i = 0; i < traceCount; i++) {
 		snprintf(line, sizeof(line), "%04X %c %02X\r\n",
@@ -94,6 +190,10 @@ bool writeTrace() {
 	}
 	for (size_t i = 0; i < sizeof(swkProbeResults) / sizeof(swkProbeResults[0]); i++) {
 		swkProbeFormatResult(line, sizeof(line), cpuMemory, i);
+		uart_puts(uart0, line);
+	}
+	for (unsigned i = 0; i < 4; i++) {
+		formatStressLine(line, sizeof(line), i);
 		uart_puts(uart0, line);
 	}
 	uart_puts(uart0, captureComplete ? "TRACE complete\r\n" : "TRACE incomplete\r\n");
@@ -130,7 +230,7 @@ bool writeTrace() {
 	snprintf(line, sizeof(line), "entries=%u overflow=%u\r\n",
 		static_cast<unsigned>(traceCount), traceOverflow ? 1U : 0U);
 	bool saved = writeLine(&file, line);
-	snprintf(line, sizeof(line), "probe=2 complete=%u\r\n", captureComplete ? 1U : 0U);
+	snprintf(line, sizeof(line), "probe=3 complete=%u\r\n", captureComplete ? 1U : 0U);
 	if (saved)
 		saved = writeLine(&file, line);
 
@@ -143,6 +243,10 @@ bool writeTrace() {
 	}
 	for (size_t i = 0; saved && i < sizeof(swkProbeResults) / sizeof(swkProbeResults[0]); i++) {
 		swkProbeFormatResult(line, sizeof(line), cpuMemory, i);
+		saved = writeLine(&file, line);
+	}
+	for (unsigned i = 0; saved && i < 4; i++) {
+		formatStressLine(line, sizeof(line), i);
 		saved = writeLine(&file, line);
 	}
 
@@ -243,6 +347,13 @@ void __time_critical_func(CPUExecute)(void) {
 	gpio_put(_IRQ_PIN, true);
 	gpio_put(_NMI_PIN, true);
 	traceOverflow = !captureComplete && traceCount == traceCapacity;
+	if (captureComplete) {
+		CONWriteString("\r\nRunning 30s checked bus/DVI test...\r");
+		runStress();
+		CONWriteString("\r\nBUS/DVI TEST FINISHED\r\nrate=%u Hz errors=%u frames=%u\r",
+			static_cast<unsigned>((uint64_t)(stress.reads + stress.writes) * 1000000 / stressElapsedUs),
+			static_cast<unsigned>(stress.errors), static_cast<unsigned>(stressDviFrames));
+	}
 	const bool saved = writeTrace();
 	signalCompletion(saved);
 }

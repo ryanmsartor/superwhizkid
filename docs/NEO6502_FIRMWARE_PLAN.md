@@ -104,8 +104,9 @@ collide when the parent CMake jobserver supplies a parallel job count. The wrapp
 `make -j1` only to the isolated fork build. The resulting `build/neo6502-firmware/firmware_usb.uf2`
 and `firmware_sd.uf2` files are upstream baselines, not superwhizkid ports.
 
-The first superwhizkid firmware overlay is a separate `neo6502-probe-firmware` target. It
-substitutes only the fork's main entry point and PIO service loop, leaving the submodule unchanged.
+The superwhizkid firmware overlay is a separate `neo6502-probe-firmware` target. It substitutes
+the fork's main entry point and PIO service loop and adds the shared synthetic payload header,
+leaving the submodule unchanged.
 Build it with:
 
 ```sh
@@ -117,15 +118,19 @@ the normal RP2040 BOOT procedure. Use the USB image for trace capture: insert a 
 drive before power-up, because the SD variant remains only a build-compatibility output. The probe
 initializes PicoDVI, the USB host stack, and the USB mass-storage layer. It then resets the physical
 W65C02S into a purpose-written synthetic flat-memory
-program, records up to 1,024 ordered address/value/read-write slots, and stops the PIO state machine
-after the completion write or capture limit. It derives the PIO divider at runtime from the
-DVI-selected RP2040 clock so
-the 24-cycle PIO loop targets the Gamate-derived 2.2165 MHz CPU rate.
+program and records up to 1,024 ordered address/value/read-write slots. It stops the PIO state
+machine at the capture limit or briefly at the completion write before resuming the version-3
+sustained test described below. The runtime divider uses the DVI-selected RP2040 clock and the
+24-clock PIO read path to target the Gamate-derived 2.2165 MHz CPU rate. The existing write path
+takes 25 PIO clocks without stalls; mixed traffic is therefore nominally slower. No clock or
+PIO-sequence compensation has been introduced.
 
 The probe prints the trace at 115200 baud on UART0 through GPIO 28/29 (the revision-B UEXT UART).
 Connect a 3.3 V UART adapter to those pins and capture an 8-N-1 terminal before powering the board.
 The output begins with `SWK Neo6502 revision-B probe`, followed by `XXXX R VV` or `XXXX W VV`
-lines, five `RESULT` lines, and `TRACE complete` (or `TRACE incomplete`). The workload includes decimal ADC/SBC, indexed page crossing,
+lines, five `RESULT` lines, four `STRESS` lines, and `TRACE complete` (or `TRACE incomplete`).
+The completion label refers to the initial instruction probe, not a performance pass.
+The workload includes decimal ADC/SBC, indexed page crossing,
 zero-page read-modify-write, branch page crossing, and `JMP (indirect)` crossing a page boundary.
 The final indirect JMP deliberately accepts either the NMOS-like destination `$3430` or W65C02S
 destination `$4030`, making the page-wrap difference visible without causing either CPU to miss
@@ -170,9 +175,10 @@ delays. FIFO latency and the CPU's interrupt sampling can move the actual entry 
 registers, flags, and return PCs must be interpreted with the bus trace, not assumed to match the
 software reference. This test does not establish exact pin-edge phase or IRQ-mask-delay behavior.
 
-The USB file keeps its `entries=N overflow=N` first line. The second line is
-`probe=2 complete=N`, followed by bus entries and five `RESULT` lines. All five `done` values
-must be `A5` and `complete` must be `1` for a finished workload. Result `p` is the PHP value for
+The USB file keeps its `entries=N overflow=N` first line. The current second line is
+`probe=3 complete=N`, followed by bus entries, five `RESULT` lines, and four `STRESS` lines.
+Earlier physical captures use `probe=2` and omit stress metrics. All five `done` values
+must be `A5` and `complete` must be `1` for a finished initial workload. Result `p` is the PHP value for
 arithmetic or the interrupt's stacked status for handlers; PHP sets the reported B bit.
 `handler_p` is a separate PHP snapshot taken at handler entry. Return PCs are meaningful only
 for interrupt results.
@@ -182,10 +188,8 @@ The firmware stops the CPU, releases both interrupt lines, and saves a partial t
 `overflow=1 complete=0`. HDMI reports `PROBE INCOMPLETE`. Successful USB saving still produces the
 safe-to-power-off indication and three-beep pattern; it does not imply that the CPU test completed.
 
-For the next physical check, flash the rebuilt USB probe, perform three separate power-up captures,
-and preserve each file externally before the next run overwrites it. Compare completion,
-register/flag results, interrupt stack accesses, handler returns, and save success across runs.
-One extended physical capture is recorded below; repeated-boot validation remains outstanding.
+All three planned version-2 power-up captures completed; results and limits are recorded below.
+The next physical check is the version-3 sustained test, not another repetition of the short probe.
 
 The shared software workload completes with 505 accesses, no overflow, and these results:
 
@@ -236,8 +240,35 @@ before reset-vector setup; startup and dummy accesses contribute to the count di
 the software reference. Total access counts are not measured instruction timing or clock rate.
 The RP2040's line assertion occurs after FIFO observation of the trigger write; without pin-edge
 timestamps or `SYNC`, the one-instruction delay cannot be attributed solely to the W65C02.
-The original trace remains external. One version-2 capture does not establish repeated USB
-reliability; sustained bus service and broader CPU cases remain to be tested.
+The original trace remains external. Limited repeated-boot observations follow; sustained bus
+service, broader CPU cases, and general USB-drive reliability remain to be tested.
+
+#### Repeated power-up captures
+
+Boot 2 completes with 540 valid transactions, `overflow=0 complete=1`, the final completion write,
+and all five result records identical to boot 1, including handler status and return PCs. It has
+13 leading `$FFFF R 60` accesses rather than boot 1's 14. That startup-count difference accounts
+for the one-access difference in totals; the first raw trace was not retained for a byte-for-byte
+whole-workload comparison.
+
+Boots 2 and 3 each have 521 transactions from the first `$2000 R F8` through completion.
+SHA-256 of those lines as ASCII, each terminated by one LF, is identical on both boots:
+`71391e18313004a6fd2fbbe965b1a1fe74ed46afe48e76640f28c65c607a0f6c`.
+This digest excludes startup accesses, file headers, and result records. Boot 3 completes with
+540 valid transactions, 13 leading startup reads, `overflow=0 complete=1`, the completion write,
+and all five result records identical to both previous boots.
+
+| Power-up | Accesses | Leading `$FFFF` reads | Overflow | Workload complete | Results |
+| --- | ---: | ---: | ---: | --- | --- |
+| 1 | 541 | 14 | 0 | Yes | All five complete |
+| 2 | 540 | 13 | 0 | Yes | Identical to boot 1 |
+| 3 | 540 | 13 | 0 | Yes | Identical to boots 1 and 2 |
+
+The planned three-boot check passes for this board, drive, and workload. Boots 2 and 3 also match
+the full normalized workload trace, not just result blocks. This is limited repeatability
+evidence, not general USB compatibility or sustained real-time feasibility. The next engineering
+gates are an RP2040 resident-memory budget and sustained bus-service measurements with DVI active,
+before connecting the physical CPU to the Gamate machine hardware.
 
 ### First physical USB capture (2027-01-01)
 
@@ -291,6 +322,85 @@ only these derived observations are retained.
 real-time bus service is sustainable. If required behavior cannot be reproduced, define a clearly
 described compatibility target or revise the hardware approach. The static routing review does
 not satisfy this gate.
+
+### RP2040 resident-memory budget
+
+`tools/neo6502-memory-report.sh` compiles layout symbols with the ARM Cortex-M0+ ABI and reads the
+actual firmware ELF's allocation and linker symbols. Run it after building the probe:
+
+```sh
+bash tools/neo6502-memory-report.sh \
+  build/neo6502-probe-firmware/source/core/firmware/build/usb/sources/firmware.elf
+```
+
+The version-3 builds on 2027-01-01 have these link-time bounds, in bytes:
+
+| Allocation or bound | USB | SD compatibility |
+| --- | ---: | ---: |
+| Main SRAM static span, including RAM code/vector table | 180,324 | 178,492 |
+| Main SRAM unallocated span to heap limit | 81,820 | 83,652 |
+| Reserved core 0/core 1 stacks, in scratch SRAM | 2,048 / 2,048 | 2,048 / 2,048 |
+| Existing flat CPU buffer | 65,536 | 65,536 |
+| Existing trace buffer | 4,096 | 4,096 |
+| Existing DVI graphics buffer | 76,800 | 76,800 |
+| Normal `struct Gamate`, ARM ABI | 110,384 | 110,384 |
+| Add machine + 32 KiB ROM without removing existing buffers | -61,332 | -59,500 |
+| Replace flat CPU/trace buffers with machine + 32 KiB ROM | 8,300 | 10,132 |
+
+The machine already contains 48,000 bytes of frame buffer, 24,000 of LCD accumulation,
+21,504 of RAM/VRAM/BIOS storage, 16,408 of debugger state, and 256 of diagnostics. These are
+components of the 110,384-byte total, not additional allocations. No commercial bytes were used
+in this measurement.
+
+The main-SRAM limit is 256 KiB; the RP2040's remaining 8 KiB is scratch SRAM used by stacks and
+some code. Unallocated span is not measured free heap: it precedes runtime DVI/USB allocations,
+allocator overhead, working buffers, and any extra stack requirements. Removing the flat buffer
+and trace is only a prospective budget scenario, not an implemented change. Even a 32 KiB ROM
+leaves inadequate proven margin; a 64 KiB ROM makes that nominal balance negative.
+
+Do not simply add the current machine to the fork. A firmware-specific ownership/layout design
+must avoid redundant buffers and decide how debugger/presentation storage is supported before
+commercial-content boot. Larger cartridges need a separately validated residency/cache strategy;
+flash capacity alone does not solve bus-latency constraints. No machine/save-state or presentation
+behavior has been changed to improve these figures.
+
+### Sustained bus/DVI measurement
+
+The version-3 USB image runs the initial CPU/interrupt probe, then continues into a purpose-written
+loop at `$7000` for approximately 30 seconds with PicoDVI active. It repeatedly writes four
+256-byte patterns at `$3000-$33FF`, including two read-back/transformation paths, and verifies every
+data write against its address-derived expected value. The measurement keeps counters rather
+than retaining millions of trace entries; the initial trace and result blocks remain available.
+The software stress reference verifies 4,096 writes over repeated passes with zero pattern errors.
+
+Clock reads and FIFO-stall snapshots are batched every 4,096 transactions. The file reports:
+
+- `ran`, `elapsed_us`, `accesses`, `reads`, `writes`, `errors`, and `io_timeout`.
+- `rate_hz` and an exact `target_met` comparison against 2,216,500 serviced accesses per second.
+- `clk_sys`, the actual fixed-point `divider256`, and `nominal_us` computed from 24 PIO clocks
+  per read and 25 per write, without stalls.
+- `tx_stall_blocks` and `rx_stall_blocks`: blocks in which the corresponding sticky PIO FIFO
+  stall bit was observed, not counts or durations of individual stalls.
+- DVI frame-counter progress, checked-write count, a `verified` flag, and the first incorrect
+  address/value if a data mismatch occurs.
+
+`verified=1` requires nonzero writes, every write checked, no pattern errors, and no I/O timeout.
+A stalled FIFO wait is abandoned after the measurement deadline plus 100 ms; the partial metrics
+are still saved. `complete=1` describes only the initial probe. Three beeps and `SAFE TO POWER OFF`
+describe successful file saving, not a passing rate or data check.
+
+For the next board run, flash the rebuilt USB image, keep switches 2-4 on, insert the same FAT32
+drive, and leave power connected through the 30-second test and subsequent save. Supply the
+resulting trace with its four `STRESS` lines. This version's physical sustained results remain
+outstanding.
+
+The timer-derived rate measures serviced transactions under this instrumented flat-bus load,
+not independently measured PHI2 frequency, duty cycle, or worst-case response latency. Checked
+data and timing instrumentation themselves consume service time. A mixed read/write stream can
+miss the target solely because of the existing 25-clock write path; compare `nominal_us` with
+`elapsed_us` before attributing all loss to host servicing. DVI frame progress is not proof of
+correct HDMI pixels. USB polling/writing and Gamate hardware events are not serviced during the
+hot loop. This is a bring-up measurement, not evidence of sustained Gamate gameplay.
 
 ### 2. Build the physical CPU backend
 
@@ -410,13 +520,17 @@ For the current board workload and its focused synthetic regression:
 
 ```sh
 ./build/neo6502-cpu-reference --firmware
-ctest --test-dir build -R '^neo6502-probe$' --output-on-failure
+./build/neo6502-cpu-reference --stress
+ctest --test-dir build -R '^neo6502-(probe|stress)$' --output-on-failure
 ```
 
 `--firmware` prints the shared-workload trace and result records in the probe's version-2 format.
 It models IRQ as a held level and NMI as an edge triggered by the same control writes as the board.
 The software model's instruction-boundary interrupt sampling does not reproduce the board's
 unmeasured physical pin timing. The no-argument mode retains the isolated reference cases below.
+`--stress` executes the sustained payload for repeated passes and prints software read/write
+counts; its execution speed is not a physical-board timing reference. The stress CTest also
+checks write-error detection and the exact target-rate boundary.
 
 The runner resets its memory for each case and prints initial registers, ordered reads and writes,
 final registers, and the CPU's reported cycle count. The cases cover decimal ADC and SBC, indexed

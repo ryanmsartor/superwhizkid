@@ -1,55 +1,43 @@
 # One Million Whys RAM mirror candidate
 
-The reachability report identifies one direct read site and one direct write site at `$1004`.
-Both describe the same decoded instruction, `ASL $1004`, at CPU `$A444` in physical cartridge
-bank 26 (ROM offset `$068444`). This is an abstract reachability candidate, not an observed access.
-The surrounding bank contains question text, and the linear disassembly does not begin an
-instruction at this offset. Neither observation rules out an overlapping execution path.
+The former direct read and write candidate at `$1004` was the same decoded `ASL $1004`, at
+CPU `$A444` in physical cartridge bank 26. The reachability walk reached it through a supposed
+bank switch at bank 7 `$A442`, an indirect store in a copy loop. The bytes around the candidate
+also contain question text, but that alone does not rule out overlapping code.
 
-An abstract path to the candidate enters the upper window in bank 7, sets `$00-$01` to `$0368`,
-and reaches `STA ($00),Y` at `$A442`. Even with unknown Y, that first store targets only
-`$0368-$0467`, so it cannot write the upper-bank selector at `$C000`. The analysis previously
-forked the mapper at this instruction anyway. It now rules out that first fork using the tracked
-pointer and the possible Y values.
+The analyzer now recognizes the counted copy loop, verifies all its reached entry states and
+incoming control-flow edges, and checks its possible writes before repeating the walk. Its reached
+entries set X to zero and `$00-$01` to `$0368` or `$03A0`; the loop makes eight stores and
+increments Y after each. For both pointers, the finite-state check excludes a write to the bank
+selector `$C000` for every starting Y and every sequence of stored bytes, even when stores change
+the pointer through RAM mirrors. The bank-26 instruction is no longer reached in the refined walk.
+This result assumes uninterrupted execution and the modeled entries. Unresolved indirect jumps,
+interrupts, BIOS effects, and other paths the walk misses prevent a global safety conclusion.
 
-The path still reaches the candidate on a later loop iteration. The first store's range includes
-`$0400` and `$0401`, which mirror `$0000` and `$0001`; therefore the store may alter the pointer
-used by a subsequent iteration. With that pointer unknown, the analyzer must allow a mapper write
-and a switch to bank 26. The walked path does not establish that the necessary Y, pointer value,
-written byte and branch outcomes can occur together. In particular, the loop count and buffer
-index depend on cartridge state. The normal walk does not preserve the relationships needed to
-resolve this path. There may be other paths too.
+## Remaining indirect access risk
 
-The reached control-flow graph provides a stronger conditional result for that particular mapper
-edge. Its only reached entries to the copy loop set X to zero and have `$00-$01` equal to either
-`$0368` or `$03A0`. The loop makes eight `STA ($00),Y` stores, increments Y once after each, and
-does not otherwise write the pointer. A finite-state check of all 256 starting Y values and all
-possible stored bytes excludes `$C000` for both entry pointers, including pointer overwrites through
-RAM mirrors. The check is independent of the actual buffer contents. It assumes the loop starts
-with those pointer values, executes without an interrupt or another writer changing the pointer,
-and completes the modeled eight iterations. It does not resolve an indirect jump or another entry
-that the reachability walk missed. The normal corpus walker does not yet propagate this conditional
-loop result into its bank forks, so the `$1004` row remains a candidate.
+Removing that decoded instruction does **not** establish that `$1004` is safe. The refined walk
+has no direct or indexed candidate for `$1004`, but it retains 98 unresolved indirect-read sites,
+six unresolved indirect-write sites, and one indirect jump. The bank 7 copy itself is one of the
+unresolved writes. Its finite-state model admits this conditional sequence, without assuming the
+actual cartridge supplies the required values:
 
-For example, after putting the single game listing in a separate directory, the checks can be
-reproduced with `--explain-site 26:A444 --check-store-loop 0368:8:C000 --check-store-loop
-03A0:8:C000`. The loop checks require independently established entry and instruction assumptions;
-they are not an automatic proof that a specific cartridge follows them.
+1. Enter the eight-store loop with pointer `$03A0` and Y=`$60`. A first store of `$A0` goes to
+   `$0400`, a mirror of `$00`, leaving the pointer low byte at `$A0`.
+2. A second store of `$0F` goes to `$0401`, a mirror of `$01`, changing the pointer to `$0FA0`.
+3. After two more stores, the fifth store uses Y=`$64` and targets `$1004`.
 
-The displayed witness itself enters the helper immediately after the caller sets `$03DE` to zero.
-With no intervening interrupt or unmodeled effect changing that byte, the helper loads Y as zero
-and copies eight bytes before returning; its destination does not reach either pointer mirror on
-that invocation. The current walker forgets the RAM value and does not enforce the loop count, so
-its displayed route is not evidence of an actual bank switch. Later invocations use an updated
-`$03DE`, and ruling those out requires analysis beyond this one witness.
+The caller normally starts its buffer index at zero and advances it by eight per outer iteration;
+reaching `$60` therefore requires a sufficiently long run of that outer loop. The reached caller
+initializes the descriptor selector to zero, whose initial descriptor has a high nibble of two.
+Other calls and iterations must still be accounted for before that observation can prove the
+longer run impossible. The required copied bytes and complete path have not been established.
 
-The witness replay now finds an earlier contradiction: at bank 7 `$A272`, the path exits a loop
-after `LDX #$00`, one `INX`, and `CPX #$08`, even though `BNE` must branch back. This replay
-assumes uninterrupted execution and rejects only the displayed witness. A separate emulator run
-exercised the bank 7 copy helper without observing the candidate; its input schedule, address
-coverage, and limitations are recorded in
-[ROM_RAM_MIRROR_RUNTIME_OBSERVATIONS.md](ROM_RAM_MIRROR_RUNTIME_OBSERVATIONS.md#one-million-whys-copy-helper).
+Use `--check-store-loop 03A0:8:1004:60` to reproduce the conditional possibility. The option checks
+the supplied loop state rather than proving it is reachable. It supports an optional initial Y;
+without one it checks all 256 values. Instructions and assumptions are described in
+[ROM_ADDRESS_ACCESS_ANALYSIS.md](ROM_ADDRESS_ACCESS_ANALYSIS.md).
 
-The current reachability report and its limitations are in
-[ROM_RAM_MIRROR_REACHABILITY_ANALYSIS.md](ROM_RAM_MIRROR_REACHABILITY_ANALYSIS.md); instructions
-for reproducing an abstract path are in [ROM_ADDRESS_ACCESS_ANALYSIS.md](ROM_ADDRESS_ACCESS_ANALYSIS.md).
+The 1,000-frame runs documented in
+[ROM_RAM_MIRROR_RUNTIME_OBSERVATIONS.md](ROM_RAM_MIRROR_RUNTIME_OBSERVATIONS.md#one-million-whys-copy-helper)
+exercised the copy helper but did not observe `$1004`. They do not rule out other game states.

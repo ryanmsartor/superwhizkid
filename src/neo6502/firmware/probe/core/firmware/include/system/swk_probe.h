@@ -4,6 +4,7 @@
 #define SWK_NEO6502_PROBE_H
 
 #include <stdint.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -15,8 +16,45 @@ enum {
 	SWK_PROBE_IRQ_TRIGGER = 0x02F0,
 	SWK_PROBE_IRQ_ACK = 0x02F1,
 	SWK_PROBE_NMI_TRIGGER = 0x02F2,
-	SWK_PROBE_NMI_ACK = 0x02F3
+	SWK_PROBE_NMI_ACK = 0x02F3,
+	SWK_PROBE_STRESS_ADDRESS = 0x7000
 };
+
+struct SwkProbeStress {
+	uint32_t reads, writes, checkedWrites, errors;
+	uint16_t firstErrorAddress;
+	uint8_t firstErrorValue, firstErrorExpected;
+};
+
+static inline void swkProbeStressWrite(struct SwkProbeStress *stress,
+		uint16_t address, uint8_t value) {
+	stress->writes++;
+	if (address < 0x3000 || address >= 0x3400)
+		return;
+	static const uint8_t masks[] = {0x00, 0x5A, 0xA5, 0x66};
+	const uint8_t expected = (uint8_t)address ^ masks[(address >> 8) - 0x30];
+	stress->checkedWrites++;
+	if (value != expected) {
+		if (!stress->errors) {
+			stress->firstErrorAddress = address;
+			stress->firstErrorValue = value;
+			stress->firstErrorExpected = expected;
+		}
+		stress->errors++;
+	}
+}
+
+static inline bool swkProbeStressTargetMet(uint32_t accesses, uint32_t elapsedUs,
+		uint32_t targetHz) {
+	return (uint64_t)accesses * 1000000 >= (uint64_t)targetHz * elapsedUs;
+}
+
+static inline uint64_t swkProbeStressNominalUs(const struct SwkProbeStress *stress,
+		uint32_t systemHz, uint32_t divisor256) {
+	/* The existing PIO program has 24 clocks per read and 25 per write, without stalls. */
+	return ((uint64_t)stress->reads * 24 + (uint64_t)stress->writes * 25)
+		* divisor256 * 1000000 / ((uint64_t)systemHz * 256);
+}
 
 struct SwkProbeResult {
 	const char *name;
@@ -92,7 +130,14 @@ static inline void swkProbeInitialise(uint8_t *memory) {
 	static const uint8_t nmiHandler[] = {SWK_PROBE_HANDLER(0x0220, SWK_PROBE_NMI_ACK)};
 	static const uint8_t completeProgram[] = {
 		0xA9, SWK_PROBE_COMPLETE_VALUE,
-		SWK_PROBE_ABS(0x8D, SWK_PROBE_COMPLETE_ADDRESS), 0x4C, 0x00, 0x55
+		SWK_PROBE_ABS(0x8D, SWK_PROBE_COMPLETE_ADDRESS), 0x4C, 0x00, 0x70
+	};
+	static const uint8_t stressProgram[] = {
+		0x78, 0xD8, 0xA2, 0x00,
+		0x8A, 0x9D, 0x00, 0x30, 0x49, 0x5A, 0x9D, 0x00, 0x31,
+		0xBD, 0x00, 0x30, 0x49, 0xA5, 0x9D, 0x00, 0x32,
+		0xBD, 0x00, 0x31, 0x49, 0x3C, 0x9D, 0x00, 0x33,
+		0xE8, 0xD0, 0xE4, 0x4C, 0x04, 0x70
 	};
 
 	memset(memory, 0, 65536);
@@ -117,6 +162,7 @@ static inline void swkProbeInitialise(uint8_t *memory) {
 	memcpy(memory + 0x6000, brkHandler, sizeof(brkHandler));
 	memcpy(memory + 0x6100, irqHandler, sizeof(irqHandler));
 	memcpy(memory + 0x6200, nmiHandler, sizeof(nmiHandler));
+	memcpy(memory + SWK_PROBE_STRESS_ADDRESS, stressProgram, sizeof(stressProgram));
 	memory[0xFFFA] = 0x00;
 	memory[0xFFFB] = 0x62;
 	memory[0xFFFC] = SWK_PROBE_RESET & 0xFF;

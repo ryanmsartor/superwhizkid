@@ -12,6 +12,8 @@ static unsigned accesses;
 static bool firmwareMode, irqAsserted, nmiAsserted;
 static bool handlersRestored[3];
 static unsigned disconnectedInterrupts;
+static bool stressMode;
+static struct SwkProbeStress stress;
 static struct {
 	uint16_t address;
 	uint8_t value;
@@ -19,7 +21,10 @@ static struct {
 } firmwareTrace[SWK_PROBE_CAPACITY];
 
 static void recordAccess(uint16_t address, uint8_t value, bool write) {
-	if (firmwareMode) {
+	if (stressMode) {
+		if (write) swkProbeStressWrite(&stress, address, value);
+		else stress.reads++;
+	} else if (firmwareMode) {
 		if (accesses < SWK_PROBE_CAPACITY) {
 			firmwareTrace[accesses].address = address;
 			firmwareTrace[accesses].value = value;
@@ -133,6 +138,49 @@ static void testFirmware(void) {
 	puts("Shared probe payload: CPU results, interrupt handlers, and disconnected-line bounds pass");
 }
 
+static void runStress(bool print) {
+	struct Gamate g;
+	memset(&g, 0, sizeof(g));
+	memset(&stress, 0, sizeof(stress));
+	swkProbeInitialise(memory);
+	stressMode = true;
+	firmwareMode = false;
+	accesses = 0;
+	g.cpu.pc = SWK_PROBE_STRESS_ADDRESS;
+	g.cpu.s = 0xFD;
+	g.cpu.p = 0x24;
+	g.cpu.irqMask = true;
+	while (stress.writes < 4096 && accesses < 100000)
+		gamateCpuStep(&g);
+	stressMode = false;
+	assert(stress.writes == 4096 && stress.checkedWrites == stress.writes && !stress.errors);
+	assert(stress.reads > stress.writes);
+	static const uint8_t masks[] = {0x00, 0x5A, 0xA5, 0x66};
+	for (unsigned page = 0; page < 4; page++)
+		for (unsigned i = 0; i < 256; i++)
+			assert(memory[0x3000 + page * 256 + i] == (i ^ masks[page]));
+	if (print)
+		printf("STRESS software accesses=%u reads=%u writes=%u checked_writes=%u errors=%u\n",
+			accesses, stress.reads, stress.writes, stress.checkedWrites, stress.errors);
+}
+
+static void testStress(void) {
+	runStress(false);
+	struct SwkProbeStress faulty = {0};
+	swkProbeStressWrite(&faulty, 0x30FF, 0xFF);
+	swkProbeStressWrite(&faulty, 0x3100, 0x00);
+	swkProbeStressWrite(&faulty, 0x3200, 0x00);
+	assert(faulty.checkedWrites == 3 && faulty.errors == 2);
+	assert(faulty.firstErrorAddress == 0x3100 && faulty.firstErrorValue == 0
+		&& faulty.firstErrorExpected == 0x5A);
+	assert(swkProbeStressTargetMet(2216500, 1000000, 2216500));
+	assert(!swkProbeStressTargetMet(2216499, 1000000, 2216500));
+	assert(!swkProbeStressTargetMet(2216500, 1000001, 2216500));
+	struct SwkProbeStress sample = {.reads = 1, .writes = 1};
+	assert(swkProbeStressNominalUs(&sample, 24500000, 256) == 2);
+	puts("Stress payload: repeated read/write patterns, error detection, and exact rate threshold pass");
+}
+
 int main(int argc, char **argv) {
 	if (argc == 2 && strcmp(argv[1], "--firmware") == 0) {
 		if (runFirmware(0, true)) return 0;
@@ -143,8 +191,16 @@ int main(int argc, char **argv) {
 		testFirmware();
 		return 0;
 	}
+	if (argc == 2 && strcmp(argv[1], "--stress") == 0) {
+		runStress(true);
+		return 0;
+	}
+	if (argc == 2 && strcmp(argv[1], "--stress-test") == 0) {
+		testStress();
+		return 0;
+	}
 	if (argc != 1) {
-		fprintf(stderr, "usage: neo6502-cpu-reference [--firmware | --firmware-test]\n");
+		fprintf(stderr, "usage: neo6502-cpu-reference [--firmware | --firmware-test | --stress | --stress-test]\n");
 		return 1;
 	}
 	static const struct Probe probes[] = {

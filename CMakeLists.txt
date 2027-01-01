@@ -213,6 +213,7 @@ target_include_directories(neo6502-cpu-reference PRIVATE src
 	src/neo6502/firmware/probe/core/firmware/include)
 target_compile_options(neo6502-cpu-reference PRIVATE -UNDEBUG)
 add_test(NAME neo6502-probe COMMAND neo6502-cpu-reference --firmware-test)
+add_test(NAME neo6502-stress COMMAND neo6502-cpu-reference --stress-test)
 
 add_executable(gamate-6502test tests/6502test.c src/core/cpu.c)
 target_include_directories(gamate-6502test PRIVATE src)

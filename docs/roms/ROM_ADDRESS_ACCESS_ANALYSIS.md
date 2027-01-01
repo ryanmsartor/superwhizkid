@@ -43,14 +43,23 @@ edge. Unknown values and unmodeled effects are widened, and call returns discard
 The check assumes uninterrupted execution; it does not prove a path with no contradiction can
 execute, and rejecting one witness does not rule out another path to the site.
 
-`--check-store-loop POINTER:COUNT:TARGET` checks a separately established indirect-store loop.
-The pointer and target are hexadecimal; the iteration count is decimal. For every initial Y and
-every possible stored byte, it explores `STA ($00),Y` followed by `INY`, including writes that
+`--check-store-loop POINTER:COUNT:TARGET[:Y]` checks a separately established indirect-store loop.
+The pointer, target and optional initial Y are hexadecimal; the iteration count is decimal. For
+the supplied Y, or all initial Y values when omitted, and every possible stored byte, it explores
+`STA ($00),Y` followed by `INY`, including writes that
 change `$00-$01` through any RAM mirror. It reports whether the target can be reached under those
 assumptions, or unknown if its state budget is exceeded. It assumes no other pointer writer or
 interrupt and does not infer loop entry, iteration count, or exclusive control flow. Repeat the
 option to check multiple possible entry pointers. The conditional result does not change the
 normal reachability report or prove the assumptions for a particular cartridge.
+
+Separately, the corpus walk recognizes a strict counted-copy loop shape and checks its reached
+entry pointers and all incoming edges. If the finite-state check excludes each mapper register,
+the walk repeats without the loop's mapper forks and lists the conditional exclusions in the
+report. Unknown entry pointers, other reached loop entries, or a state-budget limit retain the
+forks. This refinement assumes uninterrupted execution and inherits the walk's limitations for
+indirect jumps, BIOS effects, and other unmodeled control flow; it does not eliminate the loop's
+potential indirect data accesses.
 
 The walk tracks exact values of the `$00-$01` pointer where possible. For indirect writes using
 that pointer, it limits possible mapper writes to the computed addresses; an unknown Y includes

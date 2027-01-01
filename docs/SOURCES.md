@@ -102,14 +102,48 @@ measurements take precedence where they conflict with an emulator.
 - Status: physical-board observations through RP2040 PIO, not independent pin-edge measurements.
 - Used for: checking extended capture integrity, arithmetic snapshots, interrupt stack frames,
   trigger/acknowledgement ordering, and handler returns.
-- Impact: all five result blocks finish in 541 accesses with no overflow. Decimal ADC differs
+- Impact: all five result blocks finish in 541 accesses on boot 1 and 540 on boots 2 and 3, with
+  no overflow and identical result records. Boots 2 and 3 have one fewer leading startup read;
+  their normalized 521-access workload traces also have identical SHA-256 digests. Decimal ADC differs
   from the NMOS-like software reference in N/Z; the tested SBC agrees. Physical BRK/IRQ/NMI clear
   D on entry. IRQ/NMI enter after one intervening LDA, explaining their changed A/status and
   return PCs; both return successfully, and NMI is delivered with I set.
-- Limitations: one capture does not establish repeated USB reliability, wider arithmetic
-  compatibility, clock rate, or exact interrupt timing. FIFO observation precedes line assertion,
+- Limitations: the planned three-boot check passes for this board, drive, and workload, not general
+  USB reliability, wider arithmetic compatibility, clock rate, or exact interrupt timing.
+  FIFO observation precedes line assertion,
   so the entry delay is not attributed solely to the CPU. No emulator compatibility policy or
   hardware compensation was changed. Details are in `docs/NEO6502_FIRMWARE_PLAN.md`.
+
+### RP2040 linked-memory and sustained-probe preparation (2027-01-01)
+
+- Origin: the built USB/SD probe ELFs, normal core headers compiled for Cortex-M0+, the local
+  `neo6502-memory-report.sh` tool, and the shared synthetic stress payload.
+- Status: compiler/linker measurements and software validation, not physical sustained timing.
+- Used for: checking the resident-memory budget before linking Gamate hardware and defining a
+  repeated read/write test with data verification and timer-derived throughput.
+- Impact: the current USB image has an 180,324-byte static main-SRAM span and an 81,820-byte
+  unallocated span. Normal ARM machine state is 110,384 bytes; replacing the existing flat CPU
+  buffer/trace and adding a 32 KiB ROM leaves only 8,300 nominal bytes before runtime allocations.
+  This rules out a naive additive port and requires a deliberate storage/layout design.
+  The software stress workload completes 4,096 verified writes without errors.
+- Limitations: link-time headroom is not measured free heap, and the prospective replacement
+  layout has not been implemented. The new 30-second physical stress test remains outstanding;
+  it excludes Gamate hardware work and active USB polling/writing. No commercial bytes were used.
+
+### Neo6502 PIO and Pico SDK timing/linker APIs
+
+- Origins: the fork's `core/firmware/sources/system/sm0_memory_emulation_with_clock.pio`;
+  Pico SDK revision `079c6f39023649b154152db30f1d781e884879bc`,
+  <https://github.com/raspberrypi/pico-sdk/tree/079c6f39023649b154152db30f1d781e884879bc/src>.
+- Status: independent firmware implementation and SDK source, not measured electrical timing.
+- Used for: counting the existing PIO read/write paths, reading the actual divider and FIFO-stall
+  flags, and interpreting RP2040 main-SRAM/scratch-stack linker bounds.
+- Impact: nominal timing uses 24 PIO clocks per read and 25 per write. Runtime stall snapshots
+  report affected 4,096-transaction blocks, not individual stall counts or durations. Main-SRAM
+  headroom excludes the scratch-stack region and is not treated as available runtime heap.
+- Limitations: timer-derived throughput includes service/instrumentation stalls; it does not
+  measure PHI2 duty cycle or exact pin-edge latency. Source was consulted for API behavior and
+  timing comparison; implementation code was not copied.
 
 ## Primary hardware research
 

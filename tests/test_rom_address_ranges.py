@@ -22,11 +22,52 @@ ACCESS = REACHABILITY.ACCESS_REPORT
 
 
 class AddressRangeTests(unittest.TestCase):
+	def test_counted_indirect_copy_excludes_only_proven_mapper_forks(self):
+		def scan(low, high, alternate_entry=False):
+			stub = "4C 40 A0  JMP $A040" if alternate_entry else "60        RTS"
+			listing = f"""; Synthetic counted copy.bin
+000020  6020  4C 30 A0  JMP $A030
+000023  6023  {stub}
+000026  6026  60        RTS
+000030  A030  A9 {low:02X}     LDA #${low:02X}
+000032  A032  85 00     STA $00
+000034  A034  A9 {high:02X}     LDA #${high:02X}
+000036  A036  85 01     STA $01
+000038  A038  A2 00     LDX #$00
+00003A  A03A  AC 00 02  LDY $0200
+00003D  A03D  BD 0C 02  LDA $020C,X
+000040  A040  91 00     STA ($00),Y
+000042  A042  C8        INY
+000043  A043  E8        INX
+000044  A044  E0 08     CPX #$08
+000046  A046  D0 F5     BNE $A03D
+000048  A048  60        RTS
+008042  A042  0E 04 10  ASL $1004
+00C000  A000  60        RTS
+"""
+			with tempfile.TemporaryDirectory() as directory:
+				path = Path(directory) / "synthetic.asm"
+				path.write_text(listing, encoding="utf-8")
+				return REACHABILITY.scan_game(path)
+		refined = scan(0x68, 0x03)
+		self.assertNotIn(0x1004, refined["direct_read"])
+		self.assertEqual(refined["proven_mapper_loops"], [(0, 0xa038, 0xa040, 8, (0x0368,))])
+		alternate = scan(0x68, 0x03, alternate_entry=True)
+		self.assertIn(0x1004, alternate["direct_read"])
+		self.assertEqual(alternate["proven_mapper_loops"], [])
+		possible = scan(0xff, 0xbf)
+		self.assertIn(0x1004, possible["direct_read"])
+		self.assertEqual(possible["proven_mapper_loops"], [])
+
 	def test_conditional_indirect_store_loop_tracks_pointer_aliases(self):
 		for pointer in (0x0368, 0x03a0):
 			self.assertIs(REACHABILITY.check_indirect_store_loop(pointer, 8, 0xc000), False)
 		# An arbitrary first store can overwrite the pointer's high byte.
 		self.assertIsInstance(REACHABILITY.check_indirect_store_loop(0x0000, 2, 0xc002), tuple)
+		self.assertEqual(REACHABILITY.check_indirect_store_loop(0x03a0, 8, 0x1004,
+			initial_y_values=(0x60,)), (5, 0x0fa0, 0x64))
+		self.assertIs(REACHABILITY.check_indirect_store_loop(0x03a0, 8, 0x1004,
+			initial_y_values=(0,)), False)
 		self.assertIsNone(REACHABILITY.check_indirect_store_loop(0x03a0, 8, 0xc000, state_limit=1))
 
 	def test_witness_branch_check_uses_known_registers_conservatively(self):
@@ -85,11 +126,13 @@ class AddressRangeTests(unittest.TestCase):
 				if (high, low, y, alias, indirect_alias) == (0xbf, 0xff, 1, False, False):
 					command = [sys.executable, str(ROOT / "tools/gamate-rom-mirror-reachability.py"),
 						directory, "--explain-site", f"2:{pc + 0x4002:04X}",
-						"--check-store-loop", "03A0:8:C000"]
+						"--check-store-loop", "03A0:8:C000",
+						"--check-store-loop", "03A0:8:1004:60"]
 					output = subprocess.run(command, check=True, capture_output=True, text=True).stdout
 					self.assertIn("One abstract path to the requested site", output)
 					self.assertIn("Witness branch check", output)
 					self.assertIn("target $C000: excluded under these assumptions", output)
+					self.assertIn("target $1004, initial Y=$60: possible at iteration 5", output)
 					self.assertIn("bank-select write", output)
 					self.assertIn("$00 / $01", output)
 				return REACHABILITY.scan_game(path, explain_site=(2, pc + 0x4002))

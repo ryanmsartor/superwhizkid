@@ -46,7 +46,7 @@ listings label modeled `$F012` descriptors and `$F015` first-plane source starts
 | Dino Bibo | 13599 / 13599 | 0 / — | 0 / — | 374 / 41 | 229 / 113 | 31 / 2 | 0 | 0 |
 | Dinosaur Park | 6740 / 6755 | 0 / — | 0 / — | 156 / 81 | 47 / 81 | 71 / 8 | 0 | 29 |
 | Enchanted Bricks | 6133 / 6133 | 0 / — | 0 / — | 68 / 65 | 70 / 65 | 15 / 0 | 0 | 0 |
-| Famous 7 | 27823 / 27836 | 2 / $0700, $12AC | 1 / $0700 | 255 / 56 | 214 / 56 | 98 / 2 | 0 | 58 |
+| Famous 7 | 27818 / 27829 | 2 / $0700, $12AC | 1 / $0700 | 255 / 56 | 214 / 56 | 98 / 2 | 0 | 57 |
 | Fantasy Travel | 27885 / 27885 | 0 / — | 0 / — | 461 / 209 | 425 / 243 | 97 / 2 | 2 | 150 |
 | Fist of Thunder | 64475 / 64475 | 0 / — | 0 / — | 329 / 35 | 223 / 0 | 44 / 2 | 0 | 19 |
 | Flipuzzle | 40220 / 40220 | 0 / — | 0 / — | 84 / 0 | 46 / 113 | 42 / 7 | 0 | 0 |
@@ -55,7 +55,7 @@ listings label modeled `$F012` descriptors and `$F015` first-plane source starts
 | Fortune 'n Luck | 16515 / 16515 | 0 / — | 0 / — | 33 / 219 | 23 / 219 | 59 / 0 | 0 | 39 |
 | Further Adventures of Hannibal The Cat | 15757 / 15757 | 0 / — | 0 / — | 322 / 216 | 237 / 216 | 153 / 0 | 8 | 65 |
 | Galaxy Invaders | 15467 / 15467 | 0 / — | 0 / — | 8 / 0 | 34 / 0 | 31 / 1 | 0 | 0 |
-| GP Race | 21837 / 21844 | 0 / — | 0 / — | 205 / 168 | 100 / 168 | 73 / 2 | 0 | 73 |
+| GP Race | 21840 / 21847 | 0 / — | 0 / — | 205 / 168 | 100 / 168 | 73 / 2 | 0 | 72 |
 | Hot Hero | 25996 / 26207 | 2 / $070E, $1E8B | 1 / $1E8B | 610 / 617 | 286 / 617 | 445 / 14 | 1 | 94 |
 | Incantational Couple | 14853 / 14853 | 0 / — | 0 / — | 32 / 0 | 44 / 0 | 35 / 0 | 0 | 0 |
 | Insect War | 13978 / 13978 | 0 / — | 0 / — | 304 / 216 | 233 / 216 | 153 / 0 | 8 | 57 |
@@ -74,11 +74,11 @@ listings label modeled `$F012` descriptors and `$F015` first-plane source starts
 | Monster Pitfall | 5816 / 5816 | 0 / — | 0 / — | 170 / 0 | 129 / 0 | 32 / 0 | 0 | 0 |
 | Myth of Asamia | 9721 / 9721 | 0 / — | 0 / — | 90 / 0 | 53 / 0 | 41 / 0 | 6 | 0 |
 | Nightmare of Santa Claus | 7746 / 7746 | 0 / — | 0 / — | 282 / 0 | 258 / 0 | 44 / 0 | 0 | 0 |
-| One Million Whys | 26085 / 26112 | 1 / $1004 | 1 / $1004 | 140 / 424 | 68 / 168 | 119 / 6 | 1 | 45 |
+| One Million Whys | 23087 / 23087 | 0 / — | 0 / — | 130 / 168 | 63 / 168 | 98 / 6 | 1 | 39 |
 | Pharaoh Revenger | 8339 / 8340 | 0 / — | 0 / — | 120 / 225 | 169 / 217 | 86 / 1 | 0 | 0 |
 | Pipemania | 9541 / 9541 | 0 / — | 0 / — | 78 / 0 | 50 / 0 | 42 / 0 | 0 | 0 |
 | Punk Boy | 12594 / 12594 | 0 / — | 0 / — | 318 / 98 | 205 / 98 | 64 / 0 | 3 | 34 |
-| QuizFighter | 16002 / 16014 | 0 / — | 0 / — | 290 / 440 | 107 / 184 | 134 / 1 | 2 | 35 |
+| QuizFighter | 15973 / 15973 | 0 / — | 0 / — | 285 / 184 | 104 / 184 | 132 / 1 | 2 | 34 |
 | Riddle of the Ancient Tomb | 19849 / 19849 | 0 / — | 0 / — | 231 / 91 | 97 / 91 | 134 / 0 | 4 | 55 |
 | Robin Hood | 18005 / 18013 | 0 / — | 0 / — | 222 / 113 | 98 / 113 | 120 / 8 | 0 | 38 |
 | Snowman Legend | 14140 / 14140 | 0 / — | 0 / — | 315 / 232 | 194 / 232 | 54 / 2 | 0 | 0 |
@@ -93,15 +93,29 @@ listings label modeled `$F012` descriptors and `$F015` first-plane source starts
 | Witty Apee | 9812 / 9812 | 0 / — | 0 / — | 190 / 0 | 118 / 0 | 45 / 5 | 0 | 0 |
 | World Cup Soccer | 30531 / 30552 | 0 / — | 0 / — | 823 / 0 | 368 / 113 | 59 / 13 | 0 | 49 |
 
+## Conditional mapper-loop exclusions
+
+These recognized loops cannot write a mapper register under their reached entry states,
+even if the stores modify the pointer through RAM mirrors. The walk is repeated without
+those forks. This assumes the modeled loop entries and uninterrupted execution; missed
+indirect control flow, interrupts, and other unmodeled effects remain limitations.
+
+| Game | Bank | Entry | Store | Iterations | Entry pointers |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Famous 7 | 2 | $D506 | $D50E | 8 | $0308, $0330 |
+| GP Race | 0 | $963A | $9642 | 8 | $0368, $03A8 |
+| One Million Whys | 7 | $A43A | $A442 | 8 | $0368, $03A0 |
+| QuizFighter | 11 | $A431 | $A439 | 8 | $0378, $03B0 |
+
 ## Corpus union
 
-- Direct read addresses observed: 5 / 7168: $0700, $070E, $1004, $12AC, $1E8B
-- Direct write addresses observed: 4 / 7168: $0600, $0700, $1004, $1E8B
-- Indexed read candidate addresses: 1144 / 7168.
+- Direct read addresses observed: 4 / 7168: $0700, $070E, $12AC, $1E8B
+- Direct write addresses observed: 3 / 7168: $0600, $0700, $1E8B
+- Indexed read candidate addresses: 632 / 7168.
 - Indexed write candidate addresses: 632 / 7168.
-- Addresses without a reached direct or indexed candidate: 6020 / 7168: $04F7-$0503, $0604-$06FF, $0701-$070D, $070F-$0F1D, $101E-$12AB, $12AD-$1C3E, $1D3F-$1E8A, $1E8C-$1F7E
+- Addresses without a reached direct or indexed candidate: 6531 / 7168: $04F7-$05FF, $0601-$06FF, $0701-$070D, $070F-$0F1D, $101E-$12AB, $12AD-$1E8A, $1E8C-$1F7E
   This excludes indirect targets, BIOS effects and paths the walk does not reach; it is not a safety result.
-- Indirect data sites with a finite target set for every walked state: 256 / 4328. Resolution currently covers `($00),Y`
+- Indirect data sites with a finite target set for every walked state: 256 / 4305. Resolution currently covers `($00),Y`
   with both pointer bytes known; unknown Y expands to all 256 offsets. Other targets remain unknown.
 - Fully resolved indirect sites whose target sets include selected addresses: 0.
 
@@ -136,7 +150,7 @@ Observed write addresses: 0: —.
 Observed addresses absent from the direct/indexed candidate union: 28: $0C01-$0C1C.
 These addresses have observed bus activity and should not be reclaimed without handling it.
 Observed non-dummy reads also found by a structural chain at the same PC: 28: $0C01-$0C1C.
-Addresses without a direct/indexed candidate or supplied observation: 5992 / 7168: $04F7-$0503, $0604-$06FF, $0701-$070D, $070F-$0C00, $0C1D-$0F1D, $101E-$12AB, $12AD-$1C3E, $1D3F-$1E8A, $1E8C-$1F7E.
+Addresses without a direct/indexed candidate or supplied observation: 6503 / 7168: $04F7-$05FF, $0601-$06FF, $0701-$070D, $070F-$0C00, $0C1D-$0F1D, $101E-$12AB, $12AD-$1E8A, $1E8C-$1F7E.
 Structural candidates, unresolved indirect accesses, BIOS effects, and unvisited paths still apply.
 
 | Game | BIOS label | Post-entry frames | Inputs | First frame | CPU PC | Address | Access | Dummy | Count |
@@ -249,11 +263,11 @@ still access selected addresses. These counts are per instruction site, not exec
 | Monster Pitfall | 1 / 32 | 0 / 0 | 0 |
 | Myth of Asamia | 1 / 41 | 0 / 0 | 0 |
 | Nightmare of Santa Claus | 0 / 44 | 0 / 0 | 0 |
-| One Million Whys | 0 / 119 | 0 / 6 | 0 |
+| One Million Whys | 0 / 98 | 0 / 6 | 0 |
 | Pharaoh Revenger | 3 / 86 | 0 / 1 | 0 |
 | Pipemania | 10 / 42 | 0 / 0 | 0 |
 | Punk Boy | 0 / 64 | 0 / 0 | 0 |
-| QuizFighter | 1 / 134 | 0 / 1 | 0 |
+| QuizFighter | 1 / 132 | 0 / 1 | 0 |
 | Riddle of the Ancient Tomb | 11 / 134 | 0 / 0 | 0 |
 | Robin Hood | 7 / 120 | 0 / 8 | 0 |
 | Snowman Legend | 8 / 54 | 0 / 2 | 0 |
@@ -277,7 +291,7 @@ still access selected addresses. These counts are per instruction site, not exec
 - `$F012` ROM descriptors resolved from their width byte: 642 call-site/pointer pairs
 - Resolved `$F012` descriptor spans intersecting reachable code: 2
 
-Indexed candidates cover 1144 read and 632 write addresses. Remaining uncertainty comes from unknown index
+Indexed candidates cover 632 read and 632 write addresses. Remaining uncertainty comes from unknown index
 values, computed indirect targets, and mapper values that cannot be resolved statically.
 These results still need runtime trace confirmation before any address can be considered
 available for special use.
@@ -310,5 +324,3 @@ ROM offsets are physical offsets in the dump; CPU PCs are the address used by th
 | Hot Hero | read | $070E | 2 | $00833C | $A33C | $0D | `ORA $070E` | $A33A (bank-select write) |
 | Hot Hero | read | $1E8B | 14 | $03B52A | $D52A | $CE | `DEC $1E8B` | $D528 (fall-through) |
 | Hot Hero | write | $1E8B | 14 | $03B52A | $D52A | $CE | `DEC $1E8B` | $D528 (fall-through) |
-| One Million Whys | read | $1004 | 26 | $068444 | $A444 | $0E | `ASL $1004` | $A442 (bank-select write) |
-| One Million Whys | write | $1004 | 26 | $068444 | $A444 | $0E | `ASL $1004` | $A442 (bank-select write) |
