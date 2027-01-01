@@ -22,6 +22,32 @@ ACCESS = REACHABILITY.ACCESS_REPORT
 
 
 class AddressRangeTests(unittest.TestCase):
+	def test_conditional_indirect_store_loop_tracks_pointer_aliases(self):
+		for pointer in (0x0368, 0x03a0):
+			self.assertIs(REACHABILITY.check_indirect_store_loop(pointer, 8, 0xc000), False)
+		# An arbitrary first store can overwrite the pointer's high byte.
+		self.assertIsInstance(REACHABILITY.check_indirect_store_loop(0x0000, 2, 0xc002), tuple)
+		self.assertIsNone(REACHABILITY.check_indirect_store_loop(0x03a0, 8, 0xc000, state_limit=1))
+
+	def test_witness_branch_check_uses_known_registers_conservatively(self):
+		def step(pc, text, edge="fall-through"):
+			return (0, pc, 0, 0, None, None, None, None, None, edge, text)
+		prefix = [step(0x6000, "LDX #$00"), step(0x6002, "INX"),
+			step(0x6003, "CPX #$08"), step(0x6005, "BNE $6002")]
+		self.assertEqual(REACHABILITY.check_abstract_path(prefix + [step(0x6007, "RTS")]),
+			(0, 0x6005, "BNE must be taken"))
+		self.assertIsNone(REACHABILITY.check_abstract_path(prefix +
+			[step(0x6002, "INX", "conditional branch")]))
+		# An unknown call result prevents a false contradiction.
+		unknown = [step(0x6000, "LDX #$00"), step(0x6002, "JSR $6100"),
+			step(0x6005, "CPX #$08", "JSR return"), step(0x6007, "BNE $6000"),
+			step(0x6009, "RTS")]
+		self.assertIsNone(REACHABILITY.check_abstract_path(unknown))
+		# Taken and fall-through may name the same instruction.
+		same_target = [step(0x6000, "LDX #$00"), step(0x6002, "CPX #$08"),
+			step(0x6004, "BNE $6006"), step(0x6006, "RTS")]
+		self.assertIsNone(REACHABILITY.check_abstract_path(same_target))
+
 	def test_indirect_mapper_targets_and_mirrored_pointer_overwrite(self):
 		# Purpose-built banked program: the store may switch to bank 2, where
 		# the same next PC contains a read/modify/write of $1004.
@@ -58,9 +84,12 @@ class AddressRangeTests(unittest.TestCase):
 				path.write_text(listing, encoding="utf-8")
 				if (high, low, y, alias, indirect_alias) == (0xbf, 0xff, 1, False, False):
 					command = [sys.executable, str(ROOT / "tools/gamate-rom-mirror-reachability.py"),
-						directory, "--explain-site", f"2:{pc + 0x4002:04X}"]
+						directory, "--explain-site", f"2:{pc + 0x4002:04X}",
+						"--check-store-loop", "03A0:8:C000"]
 					output = subprocess.run(command, check=True, capture_output=True, text=True).stdout
 					self.assertIn("One abstract path to the requested site", output)
+					self.assertIn("Witness branch check", output)
+					self.assertIn("target $C000: excluded under these assumptions", output)
 					self.assertIn("bank-select write", output)
 					self.assertIn("$00 / $01", output)
 				return REACHABILITY.scan_game(path, explain_site=(2, pc + 0x4002))

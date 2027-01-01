@@ -177,6 +177,98 @@ def indirect_write_targets(operand, pointer_low, pointer_high, x_value, y_value)
 	return None
 
 
+def check_abstract_path(path):
+	"""Find a definite register/branch contradiction in one uninterrupted path.
+
+	Unknown values and effects are widened, so a path without a contradiction is
+	neither a proof of execution nor a complete feasibility check.
+	"""
+	registers = {"A": None, "X": None, "Y": None}
+	z = carry = None
+	for index, item in enumerate(path):
+		bank, pc, *_, incoming, text = item
+		if incoming == "JSR return":
+			registers = dict.fromkeys(registers)
+			z = carry = None
+		match = re.fullmatch(r"([A-Z]{2,3})(?:\s+(.*))?", text)
+		if not match:
+			registers = dict.fromkeys(registers)
+			z = carry = None
+			continue
+		mnemonic, operand = match.group(1), match.group(2) or ""
+		immediate = int(operand[2:], 16) if re.fullmatch(r"#\$[0-9A-F]{2}", operand) else None
+		if mnemonic in {"LDA", "LDX", "LDY"}:
+			registers[mnemonic[-1]] = immediate
+			z = immediate == 0 if immediate is not None else None
+		elif mnemonic in {"TAX", "TAY", "TXA", "TYA"}:
+			registers[mnemonic[-1]] = registers[mnemonic[1]]
+			value = registers[mnemonic[-1]]
+			z = value == 0 if value is not None else None
+		elif mnemonic in {"INX", "INY", "DEX", "DEY"}:
+			reg = mnemonic[-1]
+			value = registers[reg]
+			value = (value + (1 if mnemonic.startswith("IN") else -1)) & 0xff if value is not None else None
+			registers[reg] = value
+			z = value == 0 if value is not None else None
+		elif mnemonic in {"CMP", "CPX", "CPY"}:
+			value = registers[{"CMP": "A", "CPX": "X", "CPY": "Y"}[mnemonic]]
+			z = value == immediate if value is not None and immediate is not None else None
+			carry = value >= immediate if value is not None and immediate is not None else None
+		elif mnemonic in {"BEQ", "BNE", "BCC", "BCS"} and index + 1 < len(path):
+			condition = z if mnemonic in {"BEQ", "BNE"} else carry
+			if condition is not None:
+				taken = condition if mnemonic in {"BEQ", "BCS"} else not condition
+				next_pc, next_edge = path[index + 1][1], path[index + 1][-2]
+				# A zero-displacement branch has identical taken/fall-through destinations.
+				if next_pc != ((pc + 2) & 0xffff) or int(operand.removeprefix("$"), 16) != next_pc:
+					if (next_edge == "conditional branch" and not taken or
+						next_edge == "fall-through" and taken):
+						return bank, pc, f"{mnemonic} must be {'taken' if taken else 'not taken'}"
+		elif mnemonic == "CLC":
+			carry = False
+		elif mnemonic == "SEC":
+			carry = True
+		elif mnemonic in {"STA", "STX", "STY", "JMP", "JSR", "RTS", "PHA", "PHP", "NOP", "TXS"} | BRANCHES:
+			pass
+		elif mnemonic in {"INC", "DEC", "BIT"}:
+			z = None
+		elif mnemonic == "TSX":
+			registers["X"] = z = None
+		else:
+			# Covers arithmetic, shifts, stack pulls and any unmodeled opcode.
+			registers = dict.fromkeys(registers)
+			z = carry = None
+	return None
+
+
+def check_indirect_store_loop(pointer, count, target, state_limit=200000):
+	"""Explore arbitrary store bytes and initial Y for STA ($00),Y / INY loops.
+
+	Only the pointer bytes are modeled as mutable RAM. Return a possible
+	(iteration, pointer, Y), False if excluded, or None on state exhaustion.
+	The caller must establish the loop structure and uninterrupted entry state.
+	"""
+	states = {(pointer, y) for y in range(256)}
+	for iteration in range(1, count + 1):
+		next_states = set()
+		for current, y in states:
+			address = (current + y) & 0xffff
+			if address == target:
+				return iteration, current, y
+			next_y = (y + 1) & 0xff
+			physical = (address & 0x3ff) if address < 0x2000 else None
+			if physical == 0:
+				next_states.update(((current & 0xff00) | value, next_y) for value in range(256))
+			elif physical == 1:
+				next_states.update(((current & 0x00ff) | value << 8, next_y) for value in range(256))
+			else:
+				next_states.add((current, next_y))
+			if len(next_states) > state_limit:
+				return None
+		states = next_states
+	return False
+
+
 def load_banks(path):
 	banks = {}
 	data_offsets = {}
@@ -1541,7 +1633,19 @@ def main():
 		help="write copies of listings annotated with modeled BIOS descriptor data uses")
 	parser.add_argument("--explain-site", metavar="BANK:PC",
 		help="show one static path to a physical bank (decimal) and CPU PC (hex); requires one listing")
+	parser.add_argument("--check-store-loop", action="append", default=[], metavar="POINTER:COUNT:TARGET",
+		help="check a hypothesized consecutive indirect-store/INY loop (hex pointer and target; decimal count)")
 	args = parser.parse_args()
+	store_loops = []
+	for item in args.check_store_loop:
+		try:
+			pointer, count, target = item.split(":")
+			pointer, count, target = int(pointer.removeprefix("$"), 16), int(count, 10), int(target.removeprefix("$"), 16)
+			if not (0 <= pointer <= 0xffff and 1 <= count <= 256 and 0 <= target <= 0xffff):
+				raise ValueError
+			store_loops.append((pointer, count, target))
+		except ValueError:
+			parser.error("--check-store-loop requires POINTER:COUNT:TARGET, with a count from 1 to 256")
 	if args.bios_annotations and args.bios_annotations.resolve() == args.listings.resolve():
 		parser.error("BIOS annotations require an output directory distinct from the input listings")
 	addresses = ACCESS_REPORT.selected_addresses(args.ranges) if args.ranges else ACCESS_REPORT.DEFAULT_ADDRESSES
@@ -1664,6 +1768,31 @@ def main():
 				f"{edge} | `{decoded}` |")
 		if not results[0]["explanation"]:
 			print("\nThe requested bank and PC were not reached by this walk.")
+		else:
+			contradiction = check_abstract_path(results[0]["explanation"])
+			print("\n### Witness branch check\n")
+			print("This lightweight register replay assumes uninterrupted execution and widens unknown effects.")
+			if contradiction:
+				bank, pc, reason = contradiction
+				print(f"The displayed path is inconsistent at bank {bank} ${pc:04X}: {reason}.")
+				print("This rejects only this witness under those assumptions, not every path to the site.")
+			else:
+				print("No contradiction was found by this partial check; the path is not proven executable.")
+	if store_loops:
+		print("\n## Conditional indirect-store loop checks\n")
+		print("These checks assume the supplied pointer at loop entry, an unknown initial Y, arbitrary")
+		print("stored bytes, exactly the supplied count of `STA ($00),Y` / `INY` iterations, and no")
+		print("other pointer writes or interrupts. They do not establish those assumptions or loop entry.\n")
+		for pointer, count, target in store_loops:
+			outcome = check_indirect_store_loop(pointer, count, target)
+			if outcome is False:
+				status = "excluded under these assumptions"
+			elif outcome is None:
+				status = "unknown: state limit reached"
+			else:
+				iteration, current, y = outcome
+				status = f"possible at iteration {iteration} with pointer ${current:04X} and Y=${y:02X}"
+			print(f"- Pointer ${pointer:04X}, {count} stores, target ${target:04X}: {status}.")
 	print("\n## Corpus union\n")
 	print(f"- Direct read addresses observed: {len(all_direct_read)} / {len(addresses)}: "
 		f"{ACCESS_REPORT.format_ranges(all_direct_read)}")

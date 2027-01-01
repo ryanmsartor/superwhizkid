@@ -30,6 +30,19 @@ Up and Down together for 120 frames starting at frame 600. The main corpus pass 
 Start. These short unattended runs do not establish game-state coverage or rule out accesses during
 other inputs, modes, later gameplay, or before cartridge entry.
 
+## One Million Whys copy helper
+
+With each of the UMC and Bit BIOSes, One Million Whys was run for 1,000 post-entry frames with A
+pressed for ten frames starting at frames 120, 300, and 500. Watchpoints covered `$0368-$0467`,
+`$1004`, and the bank selector at `$C000`. A temporary diagnostic also recorded the physical
+cartridge bank for the copy helper's writes in the watched RAM range.
+
+Each run observed 2,944 non-dummy writes by bank 7 instruction `$A442`: 92 writes to each address
+in `$0368-$0377` and `$03A0-$03AF`. No write by PC `$A442` to `$C000`, and no access to `$1004`
+from any PC, was observed. No events were dropped. These runs establish that the helper executes
+in the emulator under this schedule and that its observed destinations were within those ranges;
+they do not rule out other destinations or execution of the bank 26 candidate in other game states.
+
 The trace tool is `tools/gamate-mirror-trace.c`. It takes BIOS, cartridge, and post-entry frame
 count arguments; `GAMATEBOOT_PRESS` uses the same active-high `frame:mask:duration` input schedule as
 `gamateboot`. The tool was built against the diagnostic core. A separate injected watchpoint check
