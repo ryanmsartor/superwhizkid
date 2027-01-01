@@ -1,5 +1,9 @@
 # Reachable-code candidates for mirrored RAM accesses
 
+Selected CPU addresses: $0400-$1FFF.
+
+Range selection and limitations are described in [ROM_ADDRESS_ACCESS_ANALYSIS.md](ROM_ADDRESS_ACCESS_ANALYSIS.md).
+
 The scan starts at the three cartridge header stubs and follows ordinary fall-through,
 conditional branches, JSR/RTS, and direct JMP. Upper-window targets conservatively explore
 available cartridge banks; writes to bank-select registers fork subsequent execution across
@@ -23,88 +27,90 @@ calls to pointer-taking graphics services. It does not model secondary pointers 
 second `$F015` source at `$02-$03`. A resolved pointer identifies only an input start;
 service-readable envelopes are never treated as exclusive data blocks.
 
-| Game | Decoded instruction states / visited abstract states | Direct read sites / aliases | Direct write sites / aliases | Indexed read sites / candidates | Indexed write sites / candidates | Indirect reads / writes | Graphics BIOS call sites | Indirect JMPs | Bank-select sites |
+| Game | Decoded instruction states / visited abstract states | Direct read sites / addresses | Direct write sites / addresses | Indexed read sites / candidates | Indexed write sites / candidates | Indirect reads / writes | Graphics BIOS call sites | Indirect JMPs | Bank-select sites |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |
-| 4-in-1 (Mini Golf, Cube-Up, Brick Blaster, and Vindicators) (Bit Corp) (1991) | 28076 / 28076 | 0 / — | 0 / — | 80 / 0 | 48 / 17 | 23 / 0 | $F012×35, $F018×3, $F01B×2, $F01E×1, $F027×5 | 0 | 0 |
-| Bao Qing Tian (Bit Corp) (1994) | 101070 / 101070 | 0 / — | 0 / — | 154 / 4 | 101 / 4 | 215 / 0 | $F015×1 | 2 | 59 |
-| Baseball (Bit Corp) (1991) | 25799 / 25799 | 0 / — | 0 / — | 10 / 0 | 10 / 212 | 29 / 0 | $F012×30, $F015×10, $F018×4, $F01B×4, $F01E×2, $F021×2, $F027×8 | 0 | 33 |
+| 4-in-1 (Mini Golf, Cube-Up, Brick Blaster, and Vindicators) (Bit Corp) (1991) | 28076 / 28076 | 0 / — | 0 / — | 83 / 0 | 59 / 17 | 23 / 0 | $F012×35, $F018×3, $F01B×2, $F01E×1, $F027×5 | 0 | 0 |
+| Bao Qing Tian (Bit Corp) (1994) | 101070 / 101070 | 0 / — | 0 / — | 154 / 4 | 102 / 4 | 215 / 0 | $F015×1 | 2 | 59 |
+| Baseball (Bit Corp) (1991) | 25799 / 25799 | 0 / — | 0 / — | 109 / 0 | 159 / 212 | 29 / 0 | $F012×30, $F015×10, $F018×4, $F01B×4, $F01E×2, $F021×2, $F027×8 | 0 | 33 |
 | Basketball (Bit Corp) (199X) | 15775 / 15775 | 0 / — | 1 / $0600 | 352 / 81 | 135 / 81 | 142 / 8 | $F015×2, $F018×1, $F01B×1 | 11 | 72 |
-| Bomb Blaster (Alt) (Bit Corp) (1990) | 8742 / 8742 | 0 / — | 0 / — | 143 / 161 | 88 / 193 | 37 / 2 | $F012×18, $F015×5, $F01E×1, $F021×1 | 0 | 0 |
-| Bomb Blaster (Bit Corp) (1990) | 8742 / 8742 | 0 / — | 0 / — | 143 / 161 | 88 / 193 | 37 / 2 | $F012×18, $F015×5, $F01E×1, $F021×1 | 0 | 0 |
+| Bomb Blaster (Alt) (Bit Corp) (1990) | 8742 / 8742 | 0 / — | 0 / — | 168 / 161 | 105 / 193 | 37 / 2 | $F012×18, $F015×5, $F01E×1, $F021×1 | 0 | 0 |
+| Bomb Blaster (Bit Corp) (1990) | 8742 / 8742 | 0 / — | 0 / — | 168 / 161 | 105 / 193 | 37 / 2 | $F012×18, $F015×5, $F01E×1, $F021×1 | 0 | 0 |
 | Boom (Bit Corp) (1991) | 7334 / 7334 | 0 / — | 0 / — | 210 / 12 | 234 / 12 | 36 / 0 | $F012×28 | 3 | 0 |
-| Box Forum (Bit Corp) (1991) | 6256 / 6256 | 0 / — | 0 / — | 60 / 0 | 34 / 0 | 47 / 0 | $F012×23, $F015×3, $F018×1, $F01B×1, $F027×24 | 0 | 0 |
-| Brick Blaster (Bit Corp) (1990) | 6276 / 6276 | 0 / — | 0 / — | 72 / 65 | 71 / 65 | 15 / 0 | $F012×9, $F015×5, $F018×1, $F01B×1, $F021×1, $F027×12 | 0 | 0 |
-| Cosmic Fighter (Bit Corp) (1990) | 17418 / 17418 | 0 / — | 0 / — | 8 / 0 | 14 / 0 | 17 / 0 | $F012×12, $F015×3, $F018×3, $F01B×8, $F027×3 | 0 | 0 |
-| Cube Up (Bit Corp) (1990) | 27739 / 27739 | 0 / — | 0 / — | 79 / 0 | 45 / 0 | 23 / 0 | $F012×31, $F018×2, $F01B×2, $F01E×1, $F027×5 | 0 | 0 |
-| Devil Castle (Bit Corp) (1991) | 11628 / 11628 | 0 / — | 0 / — | 71 / 200 | 57 / 200 | 62 / 0 | $F012×19, $F015×6, $F018×4, $F01B×4, $F01E×3, $F021×3, $F027×29 | 0 | 0 |
+| Box Forum (Bit Corp) (1991) | 6256 / 6256 | 0 / — | 0 / — | 156 / 0 | 102 / 0 | 47 / 0 | $F012×23, $F015×3, $F018×1, $F01B×1, $F027×24 | 0 | 0 |
+| Brick Blaster (Bit Corp) (1990) | 6276 / 6276 | 0 / — | 0 / — | 72 / 65 | 73 / 65 | 15 / 0 | $F012×9, $F015×5, $F018×1, $F01B×1, $F021×1, $F027×12 | 0 | 0 |
+| Cosmic Fighter (Bit Corp) (1990) | 17418 / 17418 | 0 / — | 0 / — | 11 / 0 | 18 / 0 | 17 / 0 | $F012×12, $F015×3, $F018×3, $F01B×8, $F027×3 | 0 | 0 |
+| Cube Up (Bit Corp) (1990) | 27739 / 27739 | 0 / — | 0 / — | 82 / 0 | 56 / 0 | 23 / 0 | $F012×31, $F018×2, $F01B×2, $F01E×1, $F027×5 | 0 | 0 |
+| Devil Castle (Bit Corp) (1991) | 11628 / 11628 | 0 / — | 0 / — | 211 / 200 | 162 / 200 | 62 / 0 | $F012×19, $F015×6, $F018×4, $F01B×4, $F01E×3, $F021×3, $F027×29 | 0 | 0 |
 | Dino Ball (Bit Corp) (1991) | 20882 / 20882 | 0 / — | 0 / — | 26 / 0 | 21 / 0 | 35 / 0 | $F012×30, $F015×21, $F018×1, $F01B×1, $F027×2 | 0 | 0 |
-| Dino Bibo (Bit Corp) (1991) | 13599 / 13599 | 0 / — | 0 / — | 355 / 41 | 206 / 113 | 31 / 2 | $F012×42, $F015×14, $F027×1 | 0 | 0 |
-| Dinosaur Park (Phinnex) (1993) | 6740 / 6755 | 0 / — | 0 / — | 153 / 81 | 45 / 81 | 71 / 8 | $F015×10 | 0 | 29 |
-| Enchanted Bricks (Bit Corp) (1990) | 6133 / 6133 | 0 / — | 0 / — | 68 / 65 | 68 / 65 | 15 / 0 | $F012×7, $F015×3, $F018×1, $F01B×1, $F027×16 | 0 | 0 |
-| Famous 7 (UMC) (1993) | 27828 / 27843 | 2 / $0700, $12AC | 1 / $0700 | 133 / 56 | 126 / 56 | 98 / 2 | $F012×33, $F015×47, $F01E×1, $F021×1 | 0 | 58 |
-| Fantasy Travel (UMC) (1993) | 27717 / 27717 | 0 / — | 0 / — | 189 / 209 | 154 / 243 | 97 / 2 | $F012×10, $F015×2, $F018×1, $F01B×4, $F021×2 | 2 | 150 |
-| Fist of Thunder (Bit Corp) (1991) | 65951 / 65951 | 0 / — | 0 / — | 327 / 35 | 220 / 0 | 44 / 2 | $F012×17, $F015×8 | 0 | 19 |
+| Dino Bibo (Bit Corp) (1991) | 13599 / 13599 | 0 / — | 0 / — | 374 / 41 | 229 / 113 | 31 / 2 | $F012×42, $F015×14, $F027×1 | 0 | 0 |
+| Dinosaur Park (Phinnex) (1993) | 6740 / 6755 | 0 / — | 0 / — | 156 / 81 | 47 / 81 | 71 / 8 | $F015×10 | 0 | 29 |
+| Enchanted Bricks (Bit Corp) (1990) | 6133 / 6133 | 0 / — | 0 / — | 68 / 65 | 70 / 65 | 15 / 0 | $F012×7, $F015×3, $F018×1, $F01B×1, $F027×16 | 0 | 0 |
+| Famous 7 (UMC) (1993) | 27828 / 27843 | 2 / $0700, $12AC | 1 / $0700 | 255 / 56 | 214 / 56 | 98 / 2 | $F012×33, $F015×47, $F01E×1, $F021×1 | 0 | 58 |
+| Fantasy Travel (UMC) (1993) | 27717 / 27717 | 0 / — | 0 / — | 461 / 209 | 425 / 243 | 97 / 2 | $F012×10, $F015×2, $F018×1, $F01B×4, $F021×2 | 2 | 150 |
+| Fist of Thunder (Bit Corp) (1991) | 65951 / 65951 | 0 / — | 0 / — | 329 / 35 | 223 / 0 | 44 / 2 | $F012×17, $F015×8 | 0 | 19 |
 | Flipuzzle (Bit Corp) (1991) | 40220 / 40220 | 0 / — | 0 / — | 84 / 0 | 46 / 113 | 42 / 7 | $F012×32, $F015×3, $F027×4 | 0 | 0 |
 | Flying Goblin (Bit Corp) (1991) | 19993 / 19999 | 0 / — | 0 / — | 428 / 58 | 305 / 58 | 50 / 1 | $F012×34, $F015×50, $F018×5, $F01B×5 | 0 | 31 |
 | Fortress of Fierceness (World) | 5929 / 5929 | 0 / — | 0 / — | 201 / 124 | 90 / 124 | 73 / 0 | $F012×6, $F015×2 | 2 | 0 |
-| Fortune 'n Luck (Bit Corp) (1992) | 16515 / 16515 | 0 / — | 0 / — | 28 / 219 | 13 / 219 | 59 / 0 | $F012×36, $F015×27, $F01E×3, $F021×3, $F027×3 | 0 | 39 |
-| Further Adventures of Hannibal The Cat (Bit Corp) (1993) | 15789 / 15789 | 0 / — | 0 / — | 310 / 216 | 224 / 216 | 153 / 0 | $F012×5, $F01E×4, $F021×1 | 8 | 65 |
+| Fortune 'n Luck (Bit Corp) (1992) | 16515 / 16515 | 0 / — | 0 / — | 33 / 219 | 23 / 219 | 59 / 0 | $F012×36, $F015×27, $F01E×3, $F021×3, $F027×3 | 0 | 39 |
+| Further Adventures of Hannibal The Cat (Bit Corp) (1993) | 15789 / 15789 | 0 / — | 0 / — | 322 / 216 | 237 / 216 | 153 / 0 | $F012×5, $F01E×4, $F021×1 | 8 | 65 |
 | Galaxy Invaders (Bit Corp) (1990) | 15467 / 15467 | 0 / — | 0 / — | 8 / 0 | 34 / 0 | 31 / 1 | $F012×21, $F015×5, $F018×3, $F01B×3, $F01E×1, $F021×1, $F027×13 | 0 | 0 |
 | GP Race (Bit Corp) (1992) | 21804 / 21811 | 0 / — | 0 / — | 205 / 168 | 100 / 168 | 73 / 2 | $F015×3, $F018×5, $F01E×6, $F021×1, $F027×1 | 0 | 73 |
-| Hot Hero (Bit Corp) (199X) | 25947 / 26188 | 2 / $070E, $1E8B | 1 / $1E8B | 607 / 617 | 283 / 617 | 445 / 14 | $F015×2, $F01E×4 | 1 | 95 |
-| Incantational Couple (World) | 14853 / 14853 | 0 / — | 0 / — | 10 / 0 | 11 / 0 | 35 / 0 | $F012×14, $F015×13, $F01B×2, $F021×4, $F027×5 | 0 | 0 |
-| Insect War (UMC) (1995) | 14010 / 14010 | 0 / — | 0 / — | 292 / 216 | 220 / 216 | 153 / 0 | $F012×5, $F01E×4, $F021×1 | 8 | 57 |
+| Hot Hero (Bit Corp) (199X) | 25947 / 26188 | 2 / $070E, $1E8B | 1 / $1E8B | 610 / 617 | 286 / 617 | 445 / 14 | $F015×2, $F01E×4 | 1 | 95 |
+| Incantational Couple (World) | 14853 / 14853 | 0 / — | 0 / — | 32 / 0 | 44 / 0 | 35 / 0 | $F012×14, $F015×13, $F01B×2, $F021×4, $F027×5 | 0 | 0 |
+| Insect War (UMC) (1995) | 14010 / 14010 | 0 / — | 0 / — | 304 / 216 | 233 / 216 | 153 / 0 | $F012×5, $F01E×4, $F021×1 | 8 | 57 |
 | Jewelriss (Bit Corp) (1990) | 36107 / 36107 | 0 / — | 0 / — | 81 / 0 | 45 / 113 | 31 / 2 | $F012×15, $F015×22, $F018×2, $F01B×2, $F027×1 | 0 | 0 |
 | Kiki Inland (World) | 6796 / 6796 | 0 / — | 0 / — | 182 / 179 | 94 / 179 | 65 / 0 | $F012×6, $F015×4 | 3 | 36 |
-| Kill Shot (Bit Corp) (1991) | 11932 / 11932 | 0 / — | 0 / — | 135 / 161 | 131 / 193 | 62 / 3 | $F012×19, $F015×11, $F018×3, $F01B×3, $F027×45 | 2 | 0 |
-| Kung-Fu Fighter (Bit Corp) (1990) | 13139 / 13139 | 0 / — | 0 / — | 8 / 0 | 10 / 0 | 24 / 0 | $F012×9, $F015×1, $F018×4, $F01B×4, $F027×5 | 0 | 0 |
-| Legend of Dragon Knight (Bit Corp) (1991) | 18411 / 18411 | 0 / — | 0 / — | 234 / 247 | 78 / 247 | 113 / 2 | $F012×8, $F015×9, $F018×3, $F01B×3, $F01E×2, $F021×2, $F027×4 | 8 | 46 |
-| Magic Jigsaw (Bit Corp) (1991) | 8189 / 8189 | 0 / — | 0 / — | 223 / 0 | 184 / 0 | 57 / 0 | $F012×44, $F015×8, $F018×1, $F01B×1, $F027×7 | 0 | 0 |
-| Marauder (Bit Corp) (1991) | 6482 / 6482 | 0 / — | 0 / — | 122 / 161 | 95 / 193 | 54 / 3 | $F012×18, $F015×8, $F027×9 | 0 | 0 |
+| Kill Shot (Bit Corp) (1991) | 11932 / 11932 | 0 / — | 0 / — | 138 / 161 | 149 / 193 | 62 / 3 | $F012×19, $F015×11, $F018×3, $F01B×3, $F027×45 | 2 | 0 |
+| Kung-Fu Fighter (Bit Corp) (1990) | 13139 / 13139 | 0 / — | 0 / — | 14 / 0 | 14 / 0 | 24 / 0 | $F012×9, $F015×1, $F018×4, $F01B×4, $F027×5 | 0 | 0 |
+| Legend of Dragon Knight (Bit Corp) (1991) | 18411 / 18411 | 0 / — | 0 / — | 312 / 247 | 163 / 247 | 113 / 2 | $F012×8, $F015×9, $F018×3, $F01B×3, $F01E×2, $F021×2, $F027×4 | 8 | 46 |
+| Magic Jigsaw (Bit Corp) (1991) | 8189 / 8189 | 0 / — | 0 / — | 415 / 0 | 314 / 0 | 57 / 0 | $F012×44, $F015×8, $F018×1, $F01B×1, $F027×7 | 0 | 0 |
+| Marauder (Bit Corp) (1991) | 6482 / 6482 | 0 / — | 0 / — | 159 / 161 | 126 / 193 | 54 / 3 | $F012×18, $F015×8, $F027×9 | 0 | 0 |
 | Mars Voyage (Bit Corp) (1991) | 18931 / 18937 | 0 / — | 0 / — | 525 / 231 | 434 / 231 | 59 / 1 | $F012×12, $F015×14, $F018×1, $F01B×1, $F01E×2, $F021×2, $F027×12 | 0 | 62 |
-| Mighty Boxer (World) | 13605 / 13615 | 0 / — | 0 / — | 139 / 207 | 59 / 207 | 51 / 1 | $F012×42, $F015×30, $F018×47, $F01B×1, $F01E×11, $F027×1 | 0 | 70 |
+| Mighty Boxer (World) | 13605 / 13615 | 0 / — | 0 / — | 139 / 207 | 68 / 207 | 51 / 1 | $F012×42, $F015×30, $F018×47, $F01B×1, $F01E×11, $F027×1 | 0 | 70 |
 | Mighty Tank (Bit Corp) (1990) | 12166 / 12167 | 0 / — | 0 / — | 32 / 0 | 18 / 0 | 19 / 2 | $F012×7, $F018×6, $F01B×5, $F027×16 | 0 | 0 |
 | Mini Golf (Bit Corp) (1990) | 15073 / 15073 | 0 / — | 0 / — | 8 / 0 | 20 / 0 | 24 / 0 | $F012×14, $F015×6, $F018×20, $F01B×20, $F01E×1, $F021×1, $F027×8 | 0 | 0 |
-| Money Maze (Bit Corp) (1990) | 90182 / 90182 | 0 / — | 0 / — | 198 / 0 | 153 / 0 | 33 / 0 | $F012×4, $F015×2, $F01E×1, $F021×1, $F027×16 | 0 | 0 |
-| Monster Pitfall (Bit Corp) (1990) | 5816 / 5816 | 0 / — | 0 / — | 67 / 0 | 21 / 0 | 32 / 0 | $F012×9, $F015×2, $F018×1, $F01B×1, $F027×5 | 0 | 0 |
-| Myth of Asamia (Bit Corp) (1990) | 9721 / 9721 | 0 / — | 0 / — | 50 / 0 | 17 / 0 | 41 / 0 | $F012×39, $F015×3, $F027×3 | 6 | 0 |
-| Nightmare of Santa Claus (Bit Corp) (1991) | 7746 / 7746 | 0 / — | 0 / — | 218 / 0 | 178 / 0 | 44 / 0 | $F012×14, $F015×2, $F018×1, $F027×18 | 0 | 0 |
-| One Million Whys (UMC) (1993) | 26114 / 26163 | 1 / $1004 | 1 / $1004 | 139 / 424 | 67 / 168 | 119 / 6 | $F015×11, $F018×15, $F01E×21, $F021×2 | 1 | 45 |
-| Pharaoh Revenger (Bit Corp) (1991) | 8489 / 8490 | 0 / — | 0 / — | 98 / 225 | 144 / 217 | 86 / 1 | $F012×8, $F015×5, $F027×3 | 0 | 0 |
-| Pipemania (Bit Corp) (1991) | 9541 / 9541 | 0 / — | 0 / — | 71 / 0 | 45 / 0 | 42 / 0 | $F012×25, $F015×2, $F018×1, $F01B×1, $F01E×3, $F021×3, $F027×16 | 0 | 0 |
-| Punk Boy (Bit Corp) (1992) | 12594 / 12594 | 0 / — | 0 / — | 317 / 98 | 201 / 98 | 64 / 0 | — | 3 | 34 |
-| QuizFighter (UMC) (1993) | 15968 / 15992 | 0 / — | 0 / — | 268 / 440 | 100 / 184 | 134 / 1 | $F015×8, $F018×6, $F01B×7, $F01E×6, $F021×3 | 2 | 35 |
-| Riddle of the Ancient Tomb (Bit Corp) (1994) | 19849 / 19849 | 0 / — | 0 / — | 231 / 91 | 96 / 91 | 134 / 0 | $F015×24, $F018×2, $F01E×11 | 4 | 55 |
-| Robin Hood (Phinnex) (1994) | 18005 / 18013 | 0 / — | 0 / — | 220 / 113 | 97 / 113 | 120 / 8 | $F015×15, $F01E×1 | 0 | 38 |
-| Snowman Legend (Bit Corp) (1991) | 14140 / 14140 | 0 / — | 0 / — | 210 / 232 | 106 / 232 | 54 / 2 | $F012×7, $F015×6, $F027×24 | 0 | 0 |
-| Tennis (Bit Corp) (1991) | 18660 / 18661 | 0 / — | 0 / — | 188 / 122 | 64 / 122 | 49 / 3 | $F012×2, $F018×1, $F01B×1 | 1 | 0 |
-| The Golden Pyramid (Bit Corp) (199X) | 7497 / 7516 | 0 / — | 0 / — | 267 / 217 | 92 / 111 | 146 / 0 | — | 2 | 28 |
-| Time Warrior (Bit Corp) (1990) | 12976 / 12976 | 0 / — | 0 / — | 8 / 0 | 8 / 0 | 23 / 0 | $F012×11, $F015×13, $F018×8, $F01B×1, $F01E×3, $F021×2, $F027×23 | 0 | 0 |
-| Tornado (Bit Corp) (1991) | 10866 / 10866 | 0 / — | 0 / — | 352 / 212 | 297 / 212 | 29 / 3 | $F012×14, $F015×8, $F018×2, $F01B×1 | 0 | 0 |
-| Tough Guy (UMC) (1993) | 25013 / 25013 | 0 / — | 0 / — | 104 / 228 | 79 / 228 | 95 / 2 | $F012×17, $F015×2, $F018×1, $F01B×1, $F01E×2, $F021×2, $F027×1 | 2 | 84 |
-| Treasure Hunter (Bit Corp) (1990) | 8012 / 8012 | 0 / — | 0 / — | 204 / 0 | 106 / 0 | 42 / 0 | $F012×10, $F015×2, $F018×1, $F01B×1, $F027×7 | 0 | 0 |
+| Money Maze (Bit Corp) (1990) | 90182 / 90182 | 0 / — | 0 / — | 263 / 0 | 199 / 0 | 33 / 0 | $F012×4, $F015×2, $F01E×1, $F021×1, $F027×16 | 0 | 0 |
+| Monster Pitfall (Bit Corp) (1990) | 5816 / 5816 | 0 / — | 0 / — | 170 / 0 | 129 / 0 | 32 / 0 | $F012×9, $F015×2, $F018×1, $F01B×1, $F027×5 | 0 | 0 |
+| Myth of Asamia (Bit Corp) (1990) | 9721 / 9721 | 0 / — | 0 / — | 90 / 0 | 53 / 0 | 41 / 0 | $F012×39, $F015×3, $F027×3 | 6 | 0 |
+| Nightmare of Santa Claus (Bit Corp) (1991) | 7746 / 7746 | 0 / — | 0 / — | 282 / 0 | 258 / 0 | 44 / 0 | $F012×14, $F015×2, $F018×1, $F027×18 | 0 | 0 |
+| One Million Whys (UMC) (1993) | 26114 / 26163 | 1 / $1004 | 1 / $1004 | 140 / 424 | 68 / 168 | 119 / 6 | $F015×11, $F018×15, $F01E×21, $F021×2 | 1 | 45 |
+| Pharaoh Revenger (Bit Corp) (1991) | 8489 / 8490 | 0 / — | 0 / — | 120 / 225 | 169 / 217 | 86 / 1 | $F012×8, $F015×5, $F027×3 | 0 | 0 |
+| Pipemania (Bit Corp) (1991) | 9541 / 9541 | 0 / — | 0 / — | 78 / 0 | 50 / 0 | 42 / 0 | $F012×25, $F015×2, $F018×1, $F01B×1, $F01E×3, $F021×3, $F027×16 | 0 | 0 |
+| Punk Boy (Bit Corp) (1992) | 12594 / 12594 | 0 / — | 0 / — | 318 / 98 | 205 / 98 | 64 / 0 | — | 3 | 34 |
+| QuizFighter (UMC) (1993) | 15968 / 15992 | 0 / — | 0 / — | 290 / 440 | 107 / 184 | 134 / 1 | $F015×8, $F018×6, $F01B×7, $F01E×6, $F021×3 | 2 | 35 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | 19849 / 19849 | 0 / — | 0 / — | 231 / 91 | 97 / 91 | 134 / 0 | $F015×24, $F018×2, $F01E×11 | 4 | 55 |
+| Robin Hood (Phinnex) (1994) | 18005 / 18013 | 0 / — | 0 / — | 222 / 113 | 98 / 113 | 120 / 8 | $F015×15, $F01E×1 | 0 | 38 |
+| Snowman Legend (Bit Corp) (1991) | 14140 / 14140 | 0 / — | 0 / — | 315 / 232 | 194 / 232 | 54 / 2 | $F012×7, $F015×6, $F027×24 | 0 | 0 |
+| Tennis (Bit Corp) (1991) | 18660 / 18661 | 0 / — | 0 / — | 194 / 122 | 78 / 122 | 49 / 3 | $F012×2, $F018×1, $F01B×1 | 1 | 0 |
+| The Golden Pyramid (Bit Corp) (199X) | 7497 / 7516 | 0 / — | 0 / — | 272 / 217 | 94 / 111 | 146 / 0 | — | 2 | 28 |
+| Time Warrior (Bit Corp) (1990) | 12976 / 12976 | 0 / — | 0 / — | 28 / 0 | 35 / 0 | 23 / 0 | $F012×11, $F015×13, $F018×8, $F01B×1, $F01E×3, $F021×2, $F027×23 | 0 | 0 |
+| Tornado (Bit Corp) (1991) | 10866 / 10866 | 0 / — | 0 / — | 357 / 212 | 306 / 212 | 29 / 3 | $F012×14, $F015×8, $F018×2, $F01B×1 | 0 | 0 |
+| Tough Guy (UMC) (1993) | 25013 / 25013 | 0 / — | 0 / — | 212 / 228 | 222 / 228 | 95 / 2 | $F012×17, $F015×2, $F018×1, $F01B×1, $F01E×2, $F021×2, $F027×1 | 2 | 84 |
+| Treasure Hunter (Bit Corp) (1990) | 8012 / 8012 | 0 / — | 0 / — | 238 / 0 | 124 / 0 | 42 / 0 | $F012×10, $F015×2, $F018×1, $F01B×1, $F027×7 | 0 | 0 |
 | Vindicators (Bit Corp) (1990) | 12548 / 12549 | 0 / — | 0 / — | 32 / 0 | 18 / 0 | 19 / 2 | $F012×7, $F015×1, $F018×6, $F01B×5, $F027×16 | 0 | 0 |
-| Volcano Panic (Bit Corp) (1991) | 42440 / 42440 | 0 / — | 0 / — | 14 / 0 | 20 / 0 | 58 / 0 | $F012×10, $F015×8, $F01E×16, $F021×58, $F027×32 | 0 | 124 |
-| Witty Apee (Bit Corp) (1990) | 9812 / 9812 | 0 / — | 0 / — | 162 / 0 | 102 / 0 | 45 / 5 | $F012×6, $F015×2, $F018×1, $F01B×1, $F027×12 | 0 | 0 |
-| World Cup Soccer (Bit Corp) (199X) | 30531 / 30552 | 0 / — | 0 / — | 798 / 0 | 337 / 113 | 59 / 13 | $F012×13, $F015×9, $F027×11 | 0 | 49 |
+| Volcano Panic (Bit Corp) (1991) | 42440 / 42440 | 0 / — | 0 / — | 155 / 0 | 225 / 0 | 58 / 0 | $F012×10, $F015×8, $F01E×16, $F021×58, $F027×32 | 0 | 124 |
+| Witty Apee (Bit Corp) (1990) | 9812 / 9812 | 0 / — | 0 / — | 190 / 0 | 118 / 0 | 45 / 5 | $F012×6, $F015×2, $F018×1, $F01B×1, $F027×12 | 0 | 0 |
+| World Cup Soccer (Bit Corp) (199X) | 30531 / 30552 | 0 / — | 0 / — | 823 / 0 | 368 / 113 | 59 / 13 | $F012×13, $F015×9, $F027×11 | 0 | 49 |
 
 ## Corpus union
 
-- Direct read aliases observed: 5 / 7168: $0700, $070E, $1004, $12AC, $1E8B
-- Direct write aliases observed: 4 / 7168: $0600, $0700, $1004, $1E8B
-- Indexed read candidate aliases: 1144 / 7168.
-- Indexed write candidate aliases: 632 / 7168.
+- Direct read addresses observed: 5 / 7168: $0700, $070E, $1004, $12AC, $1E8B
+- Direct write addresses observed: 4 / 7168: $0600, $0700, $1004, $1E8B
+- Indexed read candidate addresses: 1144 / 7168.
+- Indexed write candidate addresses: 632 / 7168.
+- Addresses without a reached direct or indexed candidate: 6020 / 7168: $04F7-$0503, $0604-$06FF, $0701-$070D, $070F-$0F1D, $101E-$12AB, $12AD-$1C3E, $1D3F-$1E8A, $1E8C-$1F7E
+  This excludes indirect targets, BIOS effects and paths the walk does not reach; it is not a safety result.
 - Reachable graphics-service call sites: $F012=905, $F015=488, $F018=168, $F01B=99, $F01E=112, $F021=98, $F027=426
 - Indirect data sites with a finite target set for every walked state: 263 / 4328. Resolution currently covers `($00),Y`
   with both pointer bytes known; unknown Y expands to all 256 offsets. Other targets remain unknown.
-- Fully resolved indirect sites whose target sets include mirrored RAM: 0.
+- Fully resolved indirect sites whose target sets include selected addresses: 0.
 
 ## Indirect data target coverage
 
 A resolved site has a finite target set for every visited state. An unresolved site may
-still access mirrored RAM. These counts are per instruction site, not execution counts.
+still access selected addresses. These counts are per instruction site, not execution counts.
 
-| Game | Read sites resolved / total | Write sites resolved / total | Resolved sites with mirror targets |
+| Game | Read sites resolved / total | Write sites resolved / total | Resolved sites with selected targets |
 | --- | ---: | ---: | ---: |
 | 4-in-1 (Mini Golf, Cube-Up, Brick Blaster, and Vindicators) (Bit Corp) (1991) | 1 / 23 | 0 / 0 | 0 |
 | Bao Qing Tian (Bit Corp) (1994) | 108 / 215 | 0 / 0 | 0 |
@@ -172,15 +178,15 @@ still access mirrored RAM. These counts are per instruction site, not execution 
 ## Graphics service pointers
 
 - Exact `$00-$01` graphics-service pointers resolved: 1587 call-site/pointer pairs
-- Resolved `$00-$01` pointers targeting mirrored RAM: 0 pairs
+- Resolved `$00-$01` pointers targeting selected addresses: 0 pairs
   (requires exact immediate-byte flow into both `$00` and `$01`; unknown pointers are not counted).
 - Resolved pointer targets by region: cartridge ROM=1421, mirrored RAM=0, canonical RAM=166, other=0
 - `$F012` ROM descriptors resolved from their width byte: 642 call-site/pointer pairs
 - Resolved `$F012` descriptor spans intersecting reachable code: 10
 
-Indexed candidates cover 1144 read and 632 write aliases. Remaining uncertainty comes from unknown index
+Indexed candidates cover 1144 read and 632 write addresses. Remaining uncertainty comes from unknown index
 values, computed indirect targets, and mapper values that cannot be resolved statically.
-These results still need runtime trace confirmation before any mirror can be considered
+These results still need runtime trace confirmation before any address can be considered
 available for special use.
 
 ## `$F012` descriptor spans that also contain reachable code
@@ -204,12 +210,12 @@ out as data. It does not prove runtime execution order or exclude other kinds of
 | Vindicators (Bit Corp) (1990) | 1 | $A461 | 1 | $A6FE | 5 | 1 |
 | Volcano Panic (Bit Corp) (1991) | 5 | $A1ED | 5 | $A1FF | 1 | 1 |
 
-## Direct absolute reference sites
+## Direct reference sites
 
-The rows below record every reached instruction that directly names a mirror address.
+The rows below record every reached instruction that directly names a selected address.
 ROM offsets are physical offsets in the dump; CPU PCs are the address used by the walked path.
 
-| Game | Access | Mirror address | ROM bank | ROM offset | CPU PC | Opcode | Decoded instruction | First incoming edge |
+| Game | Access | Address | ROM bank | ROM offset | CPU PC | Opcode | Decoded instruction | First incoming edge |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | Basketball (Bit Corp) (199X) | write | $0600 | 7 | $01C1EE | $A1EE | $8D | `STA $0600` | $A1EB (fall-through) |
 | Famous 7 (UMC) (1993) | read | $12AC | 3 | $00C046 | $A046 | $2D | `AND $12AC` | $A043 (fall-through) |

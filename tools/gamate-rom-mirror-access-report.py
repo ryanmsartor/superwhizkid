@@ -22,6 +22,27 @@ READS = {"ORA", "AND", "EOR", "ADC", "LDA", "CMP", "SBC", "LDY", "LDX", "CPY", "
 WRITES = {"STA", "STX", "STY"}
 READ_WRITES = {"ASL", "ROL", "LSR", "ROR", "INC", "DEC"}
 ABSOLUTE = re.compile(r"\$([0-9A-F]{4})(?:,([XY]))?$")
+ZERO_PAGE = re.compile(r"\$([0-9A-F]{2})(?:,([XY]))?$")
+DEFAULT_ADDRESSES = frozenset(range(RAM_SIZE, RAM_END + 1))
+
+
+def parse_address_range(text):
+	"""Parse a hexadecimal address or inclusive START-END range."""
+	try:
+		parts = text.split("-")
+		if len(parts) not in (1, 2):
+			raise ValueError
+		values = [int(part.removeprefix("$").removeprefix("0x"), 16) for part in parts]
+		start, end = values[0], values[-1]
+		if not 0 <= start <= end <= 0xffff:
+			raise ValueError
+		return start, end
+	except ValueError:
+		raise argparse.ArgumentTypeError("expected hex address or inclusive START-END within 0000-FFFF")
+
+
+def selected_addresses(ranges):
+	return frozenset(address for start, end in ranges for address in range(start, end + 1))
 
 
 def access_kinds(mnemonic):
@@ -33,19 +54,12 @@ def mirrored(address):
 	return RAM_SIZE <= address <= RAM_END
 
 
-def indexed_candidates(base):
-	if base <= RAM_END:
-		start = max(RAM_SIZE, base)
-		end = min(RAM_END, base + 0xFF)
-	elif base >= 0xFF00:
-		start = RAM_SIZE
-		end = min(RAM_END, (base + 0xFF) & 0xFFFF)
-	else:
-		return set()
-	return set(range(start, end + 1)) if start <= end else set()
+def indexed_candidates(base, addresses=DEFAULT_ADDRESSES, zero_page=False):
+	mask = 0xff if zero_page else 0xffff
+	return {(base + offset) & mask for offset in range(256)} & addresses
 
 
-def parse_listing(path):
+def parse_listing(path, addresses=DEFAULT_ADDRESSES):
 	lines = path.read_text(encoding="utf-8").splitlines()
 	title = lines[0][2:] if lines and lines[0].startswith("; ") else path.stem
 	result = {
@@ -79,18 +93,18 @@ def parse_listing(path):
 			if writes:
 				result["indirect_write_sites"] += 1
 			continue
-		address = ABSOLUTE.fullmatch(operand)
+		address = ABSOLUTE.fullmatch(operand) or ZERO_PAGE.fullmatch(operand)
 		if not address:
 			continue
 		base = int(address.group(1), 16)
 		index = address.group(2)
 		if index:
-			candidates = indexed_candidates(base)
+			candidates = indexed_candidates(base, addresses, bool(ZERO_PAGE.fullmatch(operand)))
 			for kind, enabled in (("read", reads), ("write", writes)):
 				if enabled:
 					result[f"indexed_{kind}"].update(candidates)
 					result[f"indexed_{kind}_sites"] += 1
-		elif mirrored(base):
+		elif base in addresses:
 			for kind, enabled in (("read", reads), ("write", writes)):
 				if enabled:
 					result[f"direct_{kind}"].add(base)
@@ -124,27 +138,32 @@ def format_ranges(addresses):
 def main():
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("listings", type=Path, help="directory of .asm listings")
+	parser.add_argument("--range", action="append", type=parse_address_range, dest="ranges",
+		help="inclusive hexadecimal address or START-END; repeat for multiple ranges (default 0400-1FFF)")
 	args = parser.parse_args()
+	addresses = selected_addresses(args.ranges) if args.ranges else DEFAULT_ADDRESSES
 	try:
 		paths = sorted(args.listings.glob("*.asm"), key=lambda path: path.name.casefold())
 		if not paths:
 			parser.error(f"no .asm listings in {args.listings}")
-		results = [parse_listing(path) for path in paths]
+		results = [parse_listing(path, addresses) for path in paths]
 		all_direct_read = set().union(*(result["direct_read"] for result in results))
 		all_direct_write = set().union(*(result["direct_write"] for result in results))
 		all_indexed_read = set().union(*(result["indexed_read"] for result in results))
 		all_indexed_write = set().union(*(result["indexed_write"] for result in results))
 		all_candidate = all_direct_read | all_direct_write | all_indexed_read | all_indexed_write
-		unseen = set(range(RAM_SIZE, RAM_END + 1)) - all_candidate
+		unseen = addresses - all_candidate
 
-		print("# Possible cartridge accesses to mirrored RAM")
+		print("# Possible cartridge accesses to mirrored RAM" if addresses == DEFAULT_ADDRESSES
+			else "# Possible cartridge accesses to selected addresses")
+		print("\nRange selection and limitations are described in [ROM_ADDRESS_ACCESS_ANALYSIS.md]"
+			"(ROM_ADDRESS_ACCESS_ANALYSIS.md).")
 		print("\nStatic linear-sweep scan of the generated cartridge disassemblies. A row records operand-level")
 		print("candidates; it does not establish code reachability, actual index values, or indirect pointer")
-		print("targets. RAM is physically `$0000-$03FF`, mirrored through `$1FFF`; these are the seven")
-		print("higher aliases `$0400-$1FFF`. Addresses in each row are CPU-visible alias addresses.\n")
-		print("`Direct` reports memory-access instruction sites and distinct absolute alias addresses. `Indexed")
-		print("candidate aliases` is the union of possible effective addresses for 8-bit X/Y over every absolute")
-		print("indexed site. `Indirect` reports indexed-indirect/indirect-indexed accesses with runtime targets.\n")
+		print(f"targets. Selected CPU addresses: {format_ranges(addresses)}.\n")
+		print("`Direct` reports memory-access instruction sites and distinct selected addresses. `Indexed")
+		print("candidates` is the union of possible effective addresses for 8-bit X/Y over absolute and")
+		print("zero-page indexed sites. `Indirect` reports pointer accesses whose targets are not resolved.\n")
 		print("| Game | Direct read sites / aliases | Direct write sites / aliases | Indexed read sites / candidate aliases | Indexed write sites / candidate aliases | Indirect reads / writes |")
 		print("| --- | ---: | ---: | ---: | ---: | ---: |")
 		for result in results:
@@ -154,11 +173,11 @@ def main():
 				f"{result['indexed_write_sites']} / {len(result['indexed_write'])} | "
 				f"{result['indirect_read_sites']} / {result['indirect_write_sites']} |")
 		print("\n## Corpus union\n")
-		print(f"- Direct absolute read aliases: {len(all_direct_read)} of {RAM_END + 1 - RAM_SIZE}.")
-		print(f"- Direct absolute write aliases: {len(all_direct_write)} of {RAM_END + 1 - RAM_SIZE}.")
-		print(f"- Indexed read candidate aliases: {len(all_indexed_read)} of {RAM_END + 1 - RAM_SIZE}.")
-		print(f"- Indexed write candidate aliases: {len(all_indexed_write)} of {RAM_END + 1 - RAM_SIZE}.")
-		print(f"- Aliases with no direct or indexed operand candidate in these listings: {len(unseen)}.")
+		print(f"- Direct read addresses: {len(all_direct_read)} of {len(addresses)}.")
+		print(f"- Direct write addresses: {len(all_direct_write)} of {len(addresses)}.")
+		print(f"- Indexed read candidate addresses: {len(all_indexed_read)} of {len(addresses)}.")
+		print(f"- Indexed write candidate addresses: {len(all_indexed_write)} of {len(addresses)}.")
+		print(f"- Addresses with no direct or indexed operand candidate in these listings: {len(unseen)}.")
 		print("\nThese counts are useful for prioritizing trace checks, not for declaring addresses safe to")
 		print("reclaim. Data bytes can decode as instructions in a linear sweep, indirect targets are unknown,")
 		print("and unexecuted or dynamically constructed accesses remain possible.")

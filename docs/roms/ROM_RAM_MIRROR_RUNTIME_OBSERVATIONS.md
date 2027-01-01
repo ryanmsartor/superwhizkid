@@ -32,3 +32,4 @@ The trace tool is `tools/gamate-mirror-trace.c`. It takes BIOS, cartridge, and p
 count arguments; `GAMATEBOOT_PRESS` uses the same active-high `frame:mask:duration` input schedule as
 `gamateboot`. The tool was built against the diagnostic core. A separate injected watchpoint check
 observed one read at `$0400` and one write at `$0401`; those synthetic checks are not game events.
+For selecting other CPU address ranges, see [ROM_ADDRESS_ACCESS_ANALYSIS.md](ROM_ADDRESS_ACCESS_ANALYSIS.md).

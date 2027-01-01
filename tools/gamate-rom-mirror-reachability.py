@@ -6,6 +6,7 @@
 """Conservatively follow cartridge control flow and report mirrored-RAM uses."""
 
 from collections import deque
+import argparse
 import hashlib
 import importlib.util
 import json
@@ -34,7 +35,7 @@ indexed_candidates = ACCESS_REPORT.indexed_candidates
 
 BRANCHES = {"BPL", "BMI", "BVC", "BVS", "BCC", "BCS", "BNE", "BEQ"}
 TERMINATORS = {"RTS", "RTI", "BRK"}
-CACHE_VERSION = 7
+CACHE_VERSION = 8
 
 
 def cache_encode(value):
@@ -382,7 +383,7 @@ class ScratchStateLimit(Exception):
 	pass
 
 
-def scan_game(path, track_scratch=True):
+def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSES):
 	banks, data_offsets = load_banks(path)
 	bank_count = max(banks, default=-1) + 1
 	is_four_in_one = "4-in-1" in path.name.casefold()
@@ -691,9 +692,10 @@ def scan_game(path, track_scratch=True):
 				pointer = (pointer_low | pointer_high << 8) if (
 					match_indirect and pointer_low is not None and pointer_high is not None) else None
 				result["indirect_pointer_states"].setdefault(site, set()).add((pointer, y_value))
-			elif absolute:
-				base = int(absolute.group(1), 16)
-				index = absolute.group(2)
+			elif absolute or ZERO_PAGE.fullmatch(operand):
+				access_address = absolute or ZERO_PAGE.fullmatch(operand)
+				base = int(access_address.group(1), 16)
+				index = access_address.group(2)
 				if index:
 					index_value = x_value if index == "X" else y_value
 					for kind, enabled in (("read", reads), ("write", writes)):
@@ -703,7 +705,7 @@ def scan_game(path, track_scratch=True):
 							key = (kind, bank, bank * 0x4000 + local, pc, code[local],
 								text, base, index)
 							result["indexed_index_values"].setdefault(key, set()).add(index_value)
-				elif RAM_SIZE <= base <= RAM_END:
+				elif base in addresses:
 					for kind, enabled in (("read", reads), ("write", writes)):
 						if enabled:
 							result[f"direct_{kind}"].add(base)
@@ -818,7 +820,7 @@ def scan_game(path, track_scratch=True):
 								for index in range(selector_count))
 							result["f012_descriptors"].append(
 								(bank, pc, source_bank, pointer, width))
-					if RAM_SIZE <= pointer <= RAM_END:
+					if pointer in addresses:
 						result["bios_ram_pointer_reads"].append(
 							(target, pointer, bank, bank * 0x4000 + local, pc))
 			target_preferred = bank if (pc <= 0x9FFF) == (target <= 0x9FFF) else None
@@ -1192,11 +1194,12 @@ def scan_game(path, track_scratch=True):
 				min(possible), max(possible), "loop" if bounded is not None else "flow"))
 		candidates_for_site = set()
 		for value in possible:
+			zero_page = bool(ZERO_PAGE.fullmatch(parse_instruction(key[5])[1] or ""))
 			if value is None:
-				candidates = indexed_candidates(base)
+				candidates = indexed_candidates(base, addresses, zero_page)
 			else:
-				effective = (base + value) & 0xFFFF
-				candidates = {effective} if RAM_SIZE <= effective <= RAM_END else set()
+				effective = (base + value) & (0xff if zero_page else 0xffff)
+				candidates = {effective} if effective in addresses else set()
 			candidates_for_site.update(candidates)
 		result[f"indexed_{kind}"].update(candidates_for_site)
 		if candidates_for_site:
@@ -1224,15 +1227,19 @@ def scan_game(path, track_scratch=True):
 
 
 def main():
-	if len(sys.argv) != 2:
-		print(f"usage: {Path(sys.argv[0]).name} DISASSEMBLY_DIRECTORY", file=sys.stderr)
-		return 2
-	paths = sorted(Path(sys.argv[1]).glob("*.asm"), key=lambda path: path.name.casefold())
+	parser = argparse.ArgumentParser(description=__doc__)
+	parser.add_argument("listings", type=Path, help="directory of .asm listings")
+	parser.add_argument("--range", action="append", type=ACCESS_REPORT.parse_address_range, dest="ranges",
+		help="inclusive hexadecimal address or START-END; repeat for multiple ranges (default 0400-1FFF)")
+	args = parser.parse_args()
+	addresses = ACCESS_REPORT.selected_addresses(args.ranges) if args.ranges else ACCESS_REPORT.DEFAULT_ADDRESSES
+	paths = sorted(args.listings.glob("*.asm"), key=lambda path: path.name.casefold())
 	if not paths:
 		print("no .asm listings found", file=sys.stderr)
 		return 1
+	range_digest = hashlib.sha256(bytes(address in addresses for address in range(0x10000))).hexdigest()[:16]
 	cache_dir = (Path(tempfile.gettempdir()) / "gamate-rom-mirror-reachability" /
-		f"v{CACHE_VERSION}")
+		f"v{CACHE_VERSION}-{range_digest}")
 	cache_dir.mkdir(parents=True, exist_ok=True)
 	results = []
 	for index, path in enumerate(paths, start=1):
@@ -1251,11 +1258,11 @@ def main():
 		if result is None:
 			print(f"scanning {index}/{len(paths)}: {path.name}", file=sys.stderr, flush=True)
 			try:
-				result = scan_game(path)
+				result = scan_game(path, addresses=addresses)
 			except ScratchStateLimit:
 				print(f"  scratch-state budget reached; widening scratch values and retrying {path.name}",
 					file=sys.stderr, flush=True)
-				result = scan_game(path, track_scratch=False)
+				result = scan_game(path, track_scratch=False, addresses=addresses)
 			temporary_path = cache_path.with_suffix(f".tmp-{os.getpid()}")
 			with temporary_path.open("w", encoding="utf-8") as cache_file:
 				json.dump(cache_encode((input_digest, result)), cache_file, separators=(",", ":"))
@@ -1269,7 +1276,11 @@ def main():
 	all_direct_write = set().union(*(result["direct_write"] for result in results))
 	all_indexed_read = set().union(*(result["indexed_read"] for result in results))
 	all_indexed_write = set().union(*(result["indexed_write"] for result in results))
-	print("# Reachable-code candidates for mirrored RAM accesses\n")
+	print("# Reachable-code candidates for mirrored RAM accesses\n" if addresses == ACCESS_REPORT.DEFAULT_ADDRESSES
+		else "# Reachable-code candidates for selected address accesses\n")
+	print(f"Selected CPU addresses: {ACCESS_REPORT.format_ranges(addresses)}.\n")
+	print("Range selection and limitations are described in [ROM_ADDRESS_ACCESS_ANALYSIS.md]"
+		"(ROM_ADDRESS_ACCESS_ANALYSIS.md).\n")
 	print("The scan starts at the three cartridge header stubs and follows ordinary fall-through,")
 	print("conditional branches, JSR/RTS, and direct JMP. Upper-window targets conservatively explore")
 	print("available cartridge banks; writes to bank-select registers fork subsequent execution across")
@@ -1290,7 +1301,7 @@ def main():
 	print("calls to pointer-taking graphics services. It does not model secondary pointers such as the")
 	print("second `$F015` source at `$02-$03`. A resolved pointer identifies only an input start;")
 	print("service-readable envelopes are never treated as exclusive data blocks.\n")
-	print("| Game | Decoded instruction states / visited abstract states | Direct read sites / aliases | Direct write sites / aliases | Indexed read sites / candidates | Indexed write sites / candidates | Indirect reads / writes | Graphics BIOS call sites | Indirect JMPs | Bank-select sites |")
+	print("| Game | Decoded instruction states / visited abstract states | Direct read sites / addresses | Direct write sites / addresses | Indexed read sites / candidates | Indexed write sites / candidates | Indirect reads / writes | Graphics BIOS call sites | Indirect JMPs | Bank-select sites |")
 	print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |")
 	for result in results:
 		graphics_calls = ", ".join(f"${slot:04X}×{len(result['bios_calls'][slot])}"
@@ -1303,12 +1314,16 @@ def main():
 			f"{len(result['indirect_read_sites'])} / {len(result['indirect_write_sites'])} | "
 			f"{graphics_calls} | {len(result['indirect_jumps'])} | {len(result['bank_forks'])} |")
 	print("\n## Corpus union\n")
-	print(f"- Direct read aliases observed: {len(all_direct_read)} / 7168: "
+	print(f"- Direct read addresses observed: {len(all_direct_read)} / {len(addresses)}: "
 		f"{ACCESS_REPORT.format_ranges(all_direct_read)}")
-	print(f"- Direct write aliases observed: {len(all_direct_write)} / 7168: "
+	print(f"- Direct write addresses observed: {len(all_direct_write)} / {len(addresses)}: "
 		f"{ACCESS_REPORT.format_ranges(all_direct_write)}")
-	print(f"- Indexed read candidate aliases: {len(all_indexed_read)} / 7168.")
-	print(f"- Indexed write candidate aliases: {len(all_indexed_write)} / 7168.")
+	print(f"- Indexed read candidate addresses: {len(all_indexed_read)} / {len(addresses)}.")
+	print(f"- Indexed write candidate addresses: {len(all_indexed_write)} / {len(addresses)}.")
+	unreferenced = addresses - all_direct_read - all_direct_write - all_indexed_read - all_indexed_write
+	print(f"- Addresses without a reached direct or indexed candidate: {len(unreferenced)} / {len(addresses)}: "
+		f"{ACCESS_REPORT.format_ranges(unreferenced)}")
+	print("  This excludes indirect targets, BIOS effects and paths the walk does not reach; it is not a safety result.")
 	graphics_call_counts = {slot: sum(len(result["bios_calls"].get(slot, ())) for result in results)
 		for slot in sorted(BIOS_GRAPHICS_SLOTS)}
 	print("- Reachable graphics-service call sites: " + ", ".join(
@@ -1320,17 +1335,17 @@ def main():
 	print(f"- Indirect data sites with a finite target set for every walked state: "
 		f"{len(fully_resolved)} / {len(indirect_sites)}. Resolution currently covers `($00),Y`")
 	print("  with both pointer bytes known; unknown Y expands to all 256 offsets. Other targets remain unknown.")
-	print(f"- Fully resolved indirect sites whose target sets include mirrored RAM: "
-		f"{sum(any(RAM_SIZE <= target <= RAM_END for target in targets) for _, _, targets in fully_resolved)}.")
+	print(f"- Fully resolved indirect sites whose target sets include selected addresses: "
+		f"{sum(any(target in addresses for target in targets) for _, _, targets in fully_resolved)}.")
 	print("\n## Indirect data target coverage\n")
 	print("A resolved site has a finite target set for every visited state. An unresolved site may")
-	print("still access mirrored RAM. These counts are per instruction site, not execution counts.\n")
-	print("| Game | Read sites resolved / total | Write sites resolved / total | Resolved sites with mirror targets |")
+	print("still access selected addresses. These counts are per instruction site, not execution counts.\n")
+	print("| Game | Read sites resolved / total | Write sites resolved / total | Resolved sites with selected targets |")
 	print("| --- | ---: | ---: | ---: |")
 	for result in results:
 		resolved_sites = {site for site, targets in result["indirect_targets"].items()
 			if targets and None not in targets}
-		mirror_sites = sum(any(RAM_SIZE <= target <= RAM_END for target in targets)
+		mirror_sites = sum(any(target in addresses for target in targets)
 			for site, targets in result["indirect_targets"].items() if site in resolved_sites)
 		reads = result["indirect_read_sites"]
 		writes = result["indirect_write_sites"]
@@ -1347,7 +1362,7 @@ def main():
 		(result["title"], *entry) for result in results for entry in result["f012_descriptors"]]
 	f012_overlaps = [entry for entry in f012_descriptors if entry[-1] > 0]
 	print(f"- Exact `$00-$01` graphics-service pointers resolved: {len(all_pointer_args)} call-site/pointer pairs")
-	print(f"- Resolved `$00-$01` pointers targeting mirrored RAM: {len(pointer_refs)} pairs")
+	print(f"- Resolved `$00-$01` pointers targeting selected addresses: {len(pointer_refs)} pairs")
 	print("  (requires exact immediate-byte flow into both `$00` and `$01`; unknown pointers are not counted).")
 	print("- Resolved pointer targets by region: " + ", ".join((
 		f"cartridge ROM={sum(0x6000 <= p <= 0xDFFF for _, p in all_pointer_args)}",
@@ -1357,9 +1372,9 @@ def main():
 	print(f"- `$F012` ROM descriptors resolved from their width byte: {len(f012_descriptors)} call-site/pointer pairs")
 	print(f"- Resolved `$F012` descriptor spans intersecting reachable code: {len(f012_overlaps)}")
 	print(f"\nIndexed candidates cover {len(all_indexed_read)} read and "
-		f"{len(all_indexed_write)} write aliases. Remaining uncertainty comes from unknown index")
+		f"{len(all_indexed_write)} write addresses. Remaining uncertainty comes from unknown index")
 	print("values, computed indirect targets, and mapper values that cannot be resolved statically.")
-	print("These results still need runtime trace confirmation before any mirror can be considered")
+	print("These results still need runtime trace confirmation before any address can be considered")
 	print("available for special use.")
 	if f012_overlaps:
 		print("\n## `$F012` descriptor spans that also contain reachable code\n")
@@ -1374,7 +1389,7 @@ def main():
 			print(f"| {title} | {call_bank} | ${pc:04X} | {source_bank} | ${pointer:04X} | "
 				f"{width} | {overlap} |")
 	if pointer_refs:
-		print("\n## Resolved graphics-service pointer arguments in mirrored RAM\n")
+		print("\n## Resolved graphics-service pointer arguments in selected addresses\n")
 		print("These rows identify a service pointer, not the complete read extent. The source formats and")
 		print("length controls differ by service; callers may also use the same span for code or other data.")
 		print("A resolved pointer therefore establishes a possible read at that address, while an unresolved")
@@ -1383,10 +1398,10 @@ def main():
 		print("| --- | ---: | ---: | ---: | ---: | ---: |")
 		for title, slot, pointer, bank, offset, pc in sorted(pointer_refs):
 			print(f"| {title} | ${slot:04X} | ${pointer:04X} | {bank} | ${offset:06X} | ${pc:04X} |")
-	print("\n## Direct absolute reference sites\n")
-	print("The rows below record every reached instruction that directly names a mirror address.")
+	print("\n## Direct reference sites\n")
+	print("The rows below record every reached instruction that directly names a selected address.")
 	print("ROM offsets are physical offsets in the dump; CPU PCs are the address used by the walked path.\n")
-	print("| Game | Access | Mirror address | ROM bank | ROM offset | CPU PC | Opcode | Decoded instruction | First incoming edge |")
+	print("| Game | Access | Address | ROM bank | ROM offset | CPU PC | Opcode | Decoded instruction | First incoming edge |")
 	print("| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |")
 	for result in results:
 		for access, key in (("read", "direct_read_refs"), ("write", "direct_write_refs")):

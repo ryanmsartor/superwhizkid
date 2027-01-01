@@ -186,6 +186,8 @@ add_executable(gamate-mirror-trace tools/gamate-mirror-trace.c)
 target_link_libraries(gamate-mirror-trace superwhizkid_diagnostics)
 add_test(NAME gamate-input-replay COMMAND ${Python3_EXECUTABLE}
 	${CMAKE_CURRENT_SOURCE_DIR}/tests/test_input_replay.py $<TARGET_FILE:gamate-replay-trace>)
+add_test(NAME gamate-rom-address-ranges COMMAND ${Python3_EXECUTABLE}
+	${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rom_address_ranges.py)
 
 add_executable(gamatetest tests/gamatetest.c)
 target_link_libraries(gamatetest superwhizkid_diagnostics)
