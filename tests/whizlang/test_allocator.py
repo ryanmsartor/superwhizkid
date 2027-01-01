@@ -178,7 +178,7 @@ class AllocatorTests(unittest.TestCase):
 	def test_fixed_small_compositor_slot_releases_unused_records(self):
 		source = (
 			'func void init_small_object(u8 index):\n'
-			' asm(\n nop\n)\n'
+			' asm(\n lda index\n asl\n asl\n asl\n tax\n sta $0061,x\n)\n'
 			'endfunc\n'
 			'init_small_object(0)\n'
 			'asm(\n jsr $F027\n)\n'
@@ -198,6 +198,16 @@ class AllocatorTests(unittest.TestCase):
 			'endfunc\n'
 			'init_small_object(index)\n'
 			'asm(\n jsr $F027\n)\n'
+			'zp u8 value = 1\n'
+			'asm(\n lda value\n)\n')
+		entries, _ = allocate(source)
+		value = next(entry for entry in entries if entry['name'] == 'value')
+		self.assertNotIn(value['address'], set(range(0x061, 0x0A1)) | set(range(0x300, 0x3C8)))
+
+	def test_direct_indexed_compositor_record_is_conservatively_reserved(self):
+		source = (
+			'u8 index = 0\n'
+			'asm(\n lda index\n asl\n asl\n asl\n tax\n sta $0061,x\n jsr $F027\n)\n'
 			'zp u8 value = 1\n'
 			'asm(\n lda value\n)\n')
 		entries, _ = allocate(source)

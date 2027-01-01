@@ -191,7 +191,7 @@ def bios_allocation_ranges(tree):
 	record_compositor_calls(tree)
 
 	def scan(value):
-		nonlocal unknown, f027_reachable
+		nonlocal unknown, f027_reachable, unknown_small_slots, unknown_large_slots
 		if isinstance(value, dict):
 			kind = value.get('kind')
 			if kind == 'function':
@@ -216,8 +216,33 @@ def bios_allocation_ranges(tree):
 							if address >= 0x2000: continue
 							physical = address & 0x3FF
 							if indexed and not indirect:
-								reserved.update((address + offset) & 0x3FF
-									for offset in range(256))
+								small_record = any(
+									base <= address < base + 8
+									for base in (0x061 + 8 * record for record in range(8)))
+								large_record = any(
+									base <= address < base + 8
+									for base in (0x021 + 8 * record for record in range(8)))
+								if small_record:
+									if unknown_small_slots or not small_slots:
+										reserved.update((address + offset) & 0x3FF
+											for offset in range(256))
+									else:
+										for record in small_slots:
+											base = 0x061 + 8 * record
+											reserved.update(address for address in range(base, base + 8)
+												if address - base not in (3, 4))
+								elif large_record:
+									if unknown_large_slots or not large_slots:
+										reserved.update((address + offset) & 0x3FF
+											for offset in range(256))
+									else:
+										for record in large_slots:
+											base = 0x021 + 8 * record
+											reserved.update(address for address in range(base, base + 8)
+												if address - base not in (3, 4))
+								else:
+									reserved.update((address + offset) & 0x3FF
+										for offset in range(256))
 							else:
 								reserved.add(physical)
 								if indirect and int(indirect.group(1), 16) == address:
