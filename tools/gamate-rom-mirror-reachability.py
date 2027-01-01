@@ -35,7 +35,8 @@ indexed_candidates = ACCESS_REPORT.indexed_candidates
 
 BRANCHES = {"BPL", "BMI", "BVC", "BVS", "BCC", "BCS", "BNE", "BEQ"}
 TERMINATORS = {"RTS", "RTI", "BRK"}
-CACHE_VERSION = 14
+CACHE_VERSION = 15
+SCRATCH_STATE_LIMIT = 240000
 
 
 def cache_encode(value):
@@ -244,16 +245,20 @@ def check_abstract_path(path):
 def check_indirect_store_loop(pointer, count, target, state_limit=200000, initial_y_values=None):
 	"""Explore arbitrary store bytes and selected initial Y values for a copy loop.
 
-	Only the pointer bytes are modeled as mutable RAM. Return a possible
-	(iteration, pointer, Y), False if excluded, or None on state exhaustion.
+	Only the pointer bytes are modeled as mutable RAM. For a target, return a possible
+	(iteration, pointer, Y), False if excluded, or None on state exhaustion. If target
+	is None, return the complete set of possible target addresses instead.
 	The caller must establish the loop structure and uninterrupted entry state.
 	"""
 	states = {(pointer, y) for y in (range(256) if initial_y_values is None else initial_y_values)}
+	targets = set()
 	for iteration in range(1, count + 1):
 		next_states = set()
 		for current, y in states:
 			address = (current + y) & 0xffff
-			if address == target:
+			if target is None:
+				targets.add(address)
+			elif address == target:
 				return iteration, current, y
 			next_y = (y + 1) & 0xff
 			physical = (address & 0x3ff) if address < 0x2000 else None
@@ -266,7 +271,38 @@ def check_indirect_store_loop(pointer, count, target, state_limit=200000, initia
 			if len(next_states) > state_limit:
 				return None
 		states = next_states
-	return False
+	return targets if target is None else False
+
+
+def format_indirect_targets(addresses):
+	"""Compact repeated byte-offset patterns without changing the selected set."""
+	remaining = set(addresses)
+	pages = {}
+	for address in addresses:
+		pages.setdefault(address >> 8, set()).add(address & 0xff)
+	patterns = []
+	for page in sorted(pages):
+		if page - 1 in pages and pages[page - 1] == pages[page]:
+			continue
+		last = page
+		while last + 1 in pages and pages[last + 1] == pages[page]:
+			last += 1
+		if last - page < 3:
+			continue
+		offsets = sorted(pages[page])
+		offset_ranges = []
+		first = previous = offsets[0]
+		for offset in offsets[1:] + [None]:
+			if offset is not None and offset == previous + 1:
+				previous = offset
+				continue
+			offset_ranges.append(f"${first:02X}" if first == previous else f"${first:02X}-${previous:02X}")
+			first = previous = offset
+		patterns.append(f"pages ${page:02X}-${last:02X}: offsets {', '.join(offset_ranges)}")
+		remaining.difference_update((current << 8) | offset
+			for current in range(page, last + 1) for offset in offsets)
+	parts = ([ACCESS_REPORT.format_ranges(remaining)] if remaining else []) + patterns
+	return "; ".join(parts) if parts else "—"
 
 
 def find_indirect_copy_loops(banks):
@@ -1057,7 +1093,7 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 		visited.add(state)
 		if explain_site == (bank, pc) and explanation_state is None:
 			explanation_state = state
-		if len(visited) > 120000 and track_scratch:
+		if len(visited) > SCRATCH_STATE_LIMIT and track_scratch:
 			raise ScratchStateLimit
 		if not (0x6000 <= pc <= 0x9FFF or 0xA000 <= pc <= 0xDFFF):
 			continue
@@ -1303,6 +1339,7 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 
 	if mapper_loop_exclusions is None:
 		certified = []
+		certified_targets = {}
 		for loop_bank, pcs, count in copy_loops:
 			entries = [state for state in visited if state[:2] == (loop_bank, pcs[0])]
 			if not entries or any(state[7] is None or state[8] is None for state in entries):
@@ -1317,9 +1354,11 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 				continue
 			pointers = {state[7] | state[8] << 8 for state in entries}
 			mapper_targets = (0x8000, 0xc000) if is_four_in_one else (0xc000,)
-			if all(check_indirect_store_loop(pointer, count, target) is False
-				for pointer in pointers for target in mapper_targets):
+			loop_targets = [check_indirect_store_loop(pointer, count, None) for pointer in pointers]
+			if all(targets is not None and not any(target in targets for target in mapper_targets)
+				for targets in loop_targets):
 				certified.append((loop_bank, pcs[0], pcs[3], count, tuple(sorted(pointers))))
+				certified_targets[(loop_bank, pcs[3])] = set().union(*loop_targets)
 		if certified:
 			excluded = {(bank, store) for bank, _, store, _, _ in certified}
 			# Do not retain the first graph while the refined walk allocates another.
@@ -1332,6 +1371,10 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 			refined = scan_game(path, track_scratch=track_scratch, addresses=addresses,
 				explain_site=explain_site, mapper_loop_exclusions=excluded)
 			refined["proven_mapper_loops"] = certified
+			for site in refined["indirect_targets"]:
+				position = (site[0], site[2])
+				if position in certified_targets:
+					refined["indirect_targets"][site] = certified_targets[position]
 			return refined
 	result["proven_mapper_loops"] = []
 	descriptor_results = []
@@ -1907,8 +1950,8 @@ def main():
 	fully_resolved = [(result, site, targets) for result, site, targets in indirect_sites
 		if targets and None not in targets]
 	print(f"- Indirect data sites with a finite target set for every walked state: "
-		f"{len(fully_resolved)} / {len(indirect_sites)}. Resolution currently covers `($00),Y`")
-	print("  with both pointer bytes known; unknown Y expands to all 256 offsets. Other targets remain unknown.")
+		f"{len(fully_resolved)} / {len(indirect_sites)}. Resolution covers known `($00),Y` pointers")
+	print("  and certified copy loops, including pointer changes through mirrors. Other targets remain unknown.")
 	print(f"- Fully resolved indirect sites whose target sets include selected addresses: "
 		f"{sum(any(target in addresses for target in targets) for _, _, targets in fully_resolved)}.")
 	nested_chains = [(result["title"], *chain) for result in results
@@ -1986,6 +2029,18 @@ def main():
 		writes = result["indirect_write_sites"]
 		print(f"| {titles[result['title']]} | {len(reads & resolved_sites)} / {len(reads)} | "
 			f"{len(writes & resolved_sites)} / {len(writes)} | {mirror_sites} |")
+	selected_indirect = [(result, site, targets & addresses) for result, site, targets in fully_resolved
+		if targets & addresses]
+	if selected_indirect:
+		print("\n### Resolved indirect sites with selected possible targets\n")
+		print("These are conservative possible targets, not confirmed executions. Loop-derived ranges")
+		print("include arbitrary starting Y and written bytes and assume the modeled uninterrupted entry.\n")
+		print("| Game | Bank | CPU PC | Access | Possible selected addresses |")
+		print("| --- | ---: | ---: | --- | --- |")
+		for result, site, selected in sorted(selected_indirect, key=lambda row: (row[0]["title"], row[1])):
+			access = "/".join(kind for kind in ("read", "write") if site in result[f"indirect_{kind}_sites"])
+			print(f"| {titles[result['title']]} | {site[0]} | ${site[2]:04X} | {access} | "
+				f"{format_indirect_targets(selected)} |")
 	print("\n## Graphics service pointers\n")
 	pointer_refs = [
 		(result["title"], slot, pointer, bank, offset, pc)

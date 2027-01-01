@@ -28,6 +28,11 @@ addresses as structural candidates. It permits any final Y offset and does not p
 selector, table entry, intervening calls, or complete path can occur. Other patterns and unknown
 pointer targets remain unresolved; this pass does not establish a complete set of indirect targets.
 
+The reachability walk tracks selected scratch values up to 240,000 visited abstract states per
+game. If it exceeds that budget, it retries the game with those values widened to unknown; the
+report notes how many games required that fallback. This preserves broader candidates rather than
+assuming the interrupted pass was complete.
+
 To investigate why a particular physical bank and CPU address are reached, place one listing in
 a separate directory and pass `--explain-site BANK:PC`. The bank is decimal and the PC is
 hexadecimal; for example, `--explain-site 26:A444`. The report adds one path through the walk,
@@ -59,7 +64,10 @@ the walk repeats without the loop's mapper forks and lists the conditional exclu
 report. Unknown entry pointers, other reached loop entries, or a state-budget limit retain the
 forks. This refinement assumes uninterrupted execution and inherits the walk's limitations for
 indirect jumps, BIOS effects, and other unmodeled control flow; it does not eliminate the loop's
-potential indirect data accesses.
+potential indirect data accesses. For each recognized loop, the same finite-state exploration
+enumerates possible store addresses across every initial Y and possible written byte, including
+pointer changes through mirrors. The report identifies selected addresses in those sets as
+conditional indirect-write candidates; it does not claim they occurred in a game.
 
 The walk tracks exact values of the `$00-$01` pointer where possible. For indirect writes using
 that pointer, it limits possible mapper writes to the computed addresses; an unknown Y includes

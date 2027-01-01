@@ -19,7 +19,7 @@ when every reachable call site to that helper is covered by a recognized bounded
 Selected scratch counters and finite byte-table indexes are also followed when all reachable
 writers establish a bounded source range.
 
-Scratch values were conservatively widened to unknown for 17 game(s) after the
+Scratch values were conservatively widened to unknown for 16 game(s) after the
 per-game abstract-state budget was reached; these games retain broader index candidates.
 
 The BIOS pointer summary follows exact values stored in `$00-$01` at reached
@@ -79,7 +79,7 @@ listings label modeled `$F012` descriptors and `$F015` first-plane source starts
 | Pipemania | 9541 / 9541 | 0 / — | 0 / — | 78 / 0 | 50 / 0 | 42 / 0 | 0 | 0 |
 | Punk Boy | 12594 / 12594 | 0 / — | 0 / — | 318 / 98 | 205 / 98 | 64 / 0 | 3 | 34 |
 | QuizFighter | 15973 / 15973 | 0 / — | 0 / — | 285 / 184 | 104 / 184 | 132 / 1 | 2 | 34 |
-| Riddle of the Ancient Tomb | 19849 / 19849 | 0 / — | 0 / — | 231 / 91 | 97 / 91 | 134 / 0 | 4 | 55 |
+| Riddle of the Ancient Tomb | 126526 / 126526 | 0 / — | 0 / — | 231 / 91 | 97 / 91 | 134 / 0 | 4 | 55 |
 | Robin Hood | 18005 / 18013 | 0 / — | 0 / — | 222 / 113 | 98 / 113 | 120 / 8 | 0 | 38 |
 | Snowman Legend | 14140 / 14140 | 0 / — | 0 / — | 315 / 232 | 194 / 232 | 54 / 2 | 0 | 0 |
 | Tennis | 18686 / 18687 | 0 / — | 0 / — | 194 / 122 | 78 / 122 | 49 / 3 | 1 | 0 |
@@ -115,9 +115,9 @@ indirect control flow, interrupts, and other unmodeled effects remain limitation
 - Indexed write candidate addresses: 632 / 7168.
 - Addresses without a reached direct or indexed candidate: 6531 / 7168: $04F7-$05FF, $0601-$06FF, $0701-$070D, $070F-$0F1D, $101E-$12AB, $12AD-$1E8A, $1E8C-$1F7E
   This excludes indirect targets, BIOS effects and paths the walk does not reach; it is not a safety result.
-- Indirect data sites with a finite target set for every walked state: 256 / 4305. Resolution currently covers `($00),Y`
-  with both pointer bytes known; unknown Y expands to all 256 offsets. Other targets remain unknown.
-- Fully resolved indirect sites whose target sets include selected addresses: 0.
+- Indirect data sites with a finite target set for every walked state: 260 / 4305. Resolution covers known `($00),Y` pointers
+  and certified copy loops, including pointer changes through mirrors. Other targets remain unknown.
+- Fully resolved indirect sites whose target sets include selected addresses: 4.
 
 ## Structural candidates from banked nested pointer tables
 
@@ -235,7 +235,7 @@ still access selected addresses. These counts are per instruction site, not exec
 | Dino Bibo | 5 / 31 | 0 / 2 | 0 |
 | Dinosaur Park | 0 / 71 | 0 / 8 | 0 |
 | Enchanted Bricks | 0 / 15 | 0 / 0 | 0 |
-| Famous 7 | 1 / 98 | 0 / 2 | 0 |
+| Famous 7 | 1 / 98 | 1 / 2 | 1 |
 | Fantasy Travel | 0 / 97 | 0 / 2 | 0 |
 | Fist of Thunder | 12 / 44 | 0 / 2 | 0 |
 | Flipuzzle | 1 / 42 | 0 / 7 | 0 |
@@ -244,7 +244,7 @@ still access selected addresses. These counts are per instruction site, not exec
 | Fortune 'n Luck | 0 / 59 | 0 / 0 | 0 |
 | Further Adventures of Hannibal The Cat | 2 / 153 | 0 / 0 | 0 |
 | Galaxy Invaders | 0 / 31 | 0 / 1 | 0 |
-| GP Race | 1 / 73 | 0 / 2 | 0 |
+| GP Race | 1 / 73 | 1 / 2 | 1 |
 | Hot Hero | 6 / 445 | 1 / 14 | 0 |
 | Incantational Couple | 0 / 35 | 0 / 0 | 0 |
 | Insect War | 2 / 153 | 0 / 0 | 0 |
@@ -263,11 +263,11 @@ still access selected addresses. These counts are per instruction site, not exec
 | Monster Pitfall | 1 / 32 | 0 / 0 | 0 |
 | Myth of Asamia | 1 / 41 | 0 / 0 | 0 |
 | Nightmare of Santa Claus | 0 / 44 | 0 / 0 | 0 |
-| One Million Whys | 0 / 98 | 0 / 6 | 0 |
+| One Million Whys | 0 / 98 | 1 / 6 | 1 |
 | Pharaoh Revenger | 3 / 86 | 0 / 1 | 0 |
 | Pipemania | 10 / 42 | 0 / 0 | 0 |
 | Punk Boy | 0 / 64 | 0 / 0 | 0 |
-| QuizFighter | 1 / 132 | 0 / 1 | 0 |
+| QuizFighter | 1 / 132 | 1 / 1 | 1 |
 | Riddle of the Ancient Tomb | 11 / 134 | 0 / 0 | 0 |
 | Robin Hood | 7 / 120 | 0 / 8 | 0 |
 | Snowman Legend | 8 / 54 | 0 / 2 | 0 |
@@ -281,6 +281,18 @@ still access selected addresses. These counts are per instruction site, not exec
 | Volcano Panic | 0 / 58 | 0 / 0 | 0 |
 | Witty Apee | 1 / 45 | 0 / 5 | 0 |
 | World Cup Soccer | 9 / 59 | 0 / 13 | 0 |
+
+### Resolved indirect sites with selected possible targets
+
+These are conservative possible targets, not confirmed executions. Loop-derived ranges
+include arbitrary starting Y and written bytes and assume the modeled uninterrupted entry.
+
+| Game | Bank | CPU PC | Access | Possible selected addresses |
+| --- | ---: | ---: | --- | --- |
+| Famous 7 | 2 | $D50E | write | $0400-$04FE; pages $05-$1F: offsets $02-$08 |
+| GP Race | 0 | $9642 | write | $0400-$04A7; pages $05-$1F: offsets $02-$08 |
+| One Million Whys | 7 | $A442 | write | $0400-$049F; pages $05-$1F: offsets $02-$08 |
+| QuizFighter | 11 | $A439 | write | $0400-$04AF; pages $05-$1F: offsets $02-$08 |
 
 ## Graphics service pointers
 

@@ -43,6 +43,25 @@ from any PC, was observed. No events were dropped. These runs establish that the
 in the emulator under this schedule and that its observed destinations were within those ranges;
 they do not rule out other destinations or execution of the bank 26 candidate in other game states.
 
+A second diagnostic run with the same BIOSes, frame count, and input schedule watched the
+bank 7 caller's descriptor counter and the copy helper's buffer-index loads. In each run, all
+92 observed counter initializations had selector `$00` and counter `$02`; the helper loaded
+index `$00` 184 times and `$08` 184 times. No other values were seen and no events were dropped.
+This supports the initial two-iteration case for the exercised states; it does not establish that
+other selectors or counter values cannot occur later or under other inputs.
+
+With the same schedule and a watch on `$0023` and its seven RAM mirrors, each BIOS run observed
+two writes: one at PC `$F620` in frame 1 and one at PC `$A93E` in frame 258, both to canonical
+`$0023`. No writes to the seven mirrors were observed, and no events were dropped. These
+observations cover only the recorded runs.
+
+Both BIOSes were also run for 4,000 post-entry frames with a ten-frame button press every
+120 frames, cycling A, Start, Down, A, Up, B, Right, and Left. The selector and index results
+were identical to the 1,000-frame runs, including the same 92 counter initializations and no
+additional monitored helper index loads. Neither run accessed `$1004`,
+and no events were dropped. This longer schedule therefore does not establish coverage of
+additional copy-helper states.
+
 The trace tool is `tools/gamate-mirror-trace.c`. It takes BIOS, cartridge, and post-entry frame
 count arguments; `GAMATEBOOT_PRESS` uses the same active-high `frame:mask:duration` input schedule as
 `gamateboot`. The tool was built against the diagnostic core. A separate injected watchpoint check

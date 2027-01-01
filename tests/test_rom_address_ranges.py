@@ -22,6 +22,13 @@ ACCESS = REACHABILITY.ACCESS_REPORT
 
 
 class AddressRangeTests(unittest.TestCase):
+	def test_indirect_target_page_pattern_is_exact(self):
+		selected = set(range(0x0400, 0x040b)) | {
+			page * 256 + offset for page in range(5, 32) for offset in range(2, 9)}
+		self.assertEqual(REACHABILITY.format_indirect_targets(selected),
+			"$0400-$040A; pages $05-$1F: offsets $02-$08")
+		self.assertEqual(REACHABILITY.format_indirect_targets({0x1004}), "$1004")
+
 	def test_counted_indirect_copy_excludes_only_proven_mapper_forks(self):
 		def scan(low, high, alternate_entry=False):
 			stub = "4C 40 A0  JMP $A040" if alternate_entry else "60        RTS"
@@ -52,6 +59,10 @@ class AddressRangeTests(unittest.TestCase):
 		refined = scan(0x68, 0x03)
 		self.assertNotIn(0x1004, refined["direct_read"])
 		self.assertEqual(refined["proven_mapper_loops"], [(0, 0xa038, 0xa040, 8, (0x0368,))])
+		store = next(site for site in refined["indirect_write_sites"] if site[2] == 0xa040)
+		self.assertNotIn(None, refined["indirect_targets"][store])
+		self.assertIn(0x1004, refined["indirect_targets"][store])
+		self.assertNotIn(0xc000, refined["indirect_targets"][store])
 		alternate = scan(0x68, 0x03, alternate_entry=True)
 		self.assertIn(0x1004, alternate["direct_read"])
 		self.assertEqual(alternate["proven_mapper_loops"], [])
