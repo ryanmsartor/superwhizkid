@@ -7,6 +7,15 @@
 
 #include <assert.h>
 
+#ifdef _WIN32
+#include <stdlib.h>
+static int setTestEnvironment(const char* name, const char* value, int overwrite) {
+	(void) overwrite;
+	return _putenv_s(name, value);
+}
+#define setenv setTestEnvironment
+#endif
+
 int main(void) {
 	assert(!experimentalBiosTrap(0xF000));
 	assert(!strcmp(experimentalBiosTrap(0xF036), "unsupported BIOS service or link NMI"));

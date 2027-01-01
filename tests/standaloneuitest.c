@@ -447,7 +447,9 @@ static void testDrawing(void) {
 	SDL_FreeSurface(surface);
 }
 
-int main(void) {
+int main(int argc, char** argv) {
+	(void) argc;
+	(void) argv;
 	assert(SDL_Init(0) == 0);
 	testControls();
 	testLinkMode();

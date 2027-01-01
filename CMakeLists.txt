@@ -365,7 +365,11 @@ target_link_options(superwhizkid_libretro PRIVATE
 
 add_executable(gamatecoretest tests/gamatecoretest.c)
 target_include_directories(gamatecoretest PRIVATE src/libretro)
-target_link_libraries(gamatecoretest dl ZLIB::ZLIB)
+if(WIN32)
+	target_link_libraries(gamatecoretest ZLIB::ZLIB)
+else()
+	target_link_libraries(gamatecoretest dl ZLIB::ZLIB)
+endif()
 target_compile_options(gamatecoretest PRIVATE -UNDEBUG)
 add_test(NAME gamate-libretro
 	COMMAND gamatecoretest $<TARGET_FILE:superwhizkid_libretro>)

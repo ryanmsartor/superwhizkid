@@ -4,7 +4,12 @@
 #include "libretro.h"
 
 #include <assert.h>
+#ifndef _WIN32
 #include <dlfcn.h>
+#else
+#include <direct.h>
+#include <windows.h>
+#endif
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -13,7 +18,15 @@
 #include <unistd.h>
 #include <zlib.h>
 
-static char systemDirectory[] = "/tmp/superwhizkid-coretest-XXXXXX";
+#ifdef _WIN32
+#define removeFile _unlink
+#define removeDirectory _rmdir
+#else
+#define removeFile unlink
+#define removeDirectory rmdir
+#endif
+
+static char systemDirectory[PATH_MAX];
 static unsigned activeButton = ~0u, polls, videoFrames, audioBatches;
 static int16_t activeAnalogX, activeAnalogY;
 static int16_t activeRightAnalogX, activeRightAnalogY;
@@ -746,15 +759,51 @@ static void writeIntroFirmware(const char* name, uint8_t marker) {
 	writeFirmwareFile(name, firmware);
 }
 
-#define LOAD_SYMBOL(name) do { *(void**) (&p_##name) = dlsym(core, #name); assert(p_##name); } while (0)
+#ifdef _WIN32
+static void* coreOpen(const char* path) {
+	return (void*) LoadLibraryA(path);
+}
+static void* coreSymbol(void* core, const char* name) {
+	return (void*) GetProcAddress((HMODULE) core, name);
+}
+static void coreClose(void* core) {
+	FreeLibrary((HMODULE) core);
+}
+#else
+static void* coreOpen(const char* path) {
+	return dlopen(path, RTLD_NOW);
+}
+static void* coreSymbol(void* core, const char* name) {
+	return dlsym(core, name);
+}
+static void coreClose(void* core) {
+	dlclose(core);
+}
+#endif
+
+#define LOAD_SYMBOL(name) do { *(void**) (&p_##name) = coreSymbol(core, #name); assert(p_##name); } while (0)
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+	char tempDirectory[PATH_MAX];
+	DWORD tempLength = GetTempPathA(sizeof(tempDirectory), tempDirectory);
+	assert(tempLength > 0 && tempLength < sizeof(tempDirectory));
+	unsigned suffix = GetTickCount();
+	do {
+		snprintf(systemDirectory, sizeof(systemDirectory),
+			"%ssuperwhizkid-coretest-%u", tempDirectory, suffix++);
+	} while (CreateDirectoryA(systemDirectory, NULL) == FALSE);
+	assert(argc == 2);
+#else
+	snprintf(systemDirectory, sizeof(systemDirectory),
+		"/tmp/superwhizkid-coretest-XXXXXX");
 	assert(argc == 2 && mkdtemp(systemDirectory));
+#endif
 	reportVideoHash = getenv("GAMATECORETEST_VIDEO_HASH") != NULL;
 	writeTestFirmware("gamate_bios_umc.bin", 0x55);
 	writeTestFirmware("gamate_bios_bit.bin", 0xAA);
 	writeTestFirmware("gamate_bios_swk.bin", 0xCC);
-	void* core = dlopen(argv[1], RTLD_NOW);
+	void* core = coreOpen(argv[1]);
 	assert(core);
 
 	typeof(&retro_set_environment) p_retro_set_environment;
@@ -1433,7 +1482,7 @@ int main(int argc, char** argv) {
 	biosOption = "bit";
 	char bitFirmwarePath[sizeof(systemDirectory) + 24];
 	snprintf(bitFirmwarePath, sizeof(bitFirmwarePath), "%s/gamate_bios_bit.bin", systemDirectory);
-	assert(unlink(bitFirmwarePath) == 0);
+	assert(removeFile(bitFirmwarePath) == 0);
 	assert(p_retro_load_game(&game));
 	p_retro_run();
 	ram = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
@@ -1467,7 +1516,7 @@ int main(int argc, char** argv) {
 	assert(p_retro_load_game(&game));
 	assert(messageCount == messagesBeforeEmbedded + 1 && strstr(lastMessage, "embedded SWK"));
 	p_retro_unload_game();
-	assert(unlink(umcFirmwarePath) == 0);
+	assert(removeFile(umcFirmwarePath) == 0);
 	messagesBeforeEmbedded = messageCount;
 	assert(p_retro_load_game(&game));
 	assert(messageCount == messagesBeforeEmbedded + 1 && strstr(lastMessage, "embedded SWK"));
@@ -1479,7 +1528,7 @@ int main(int argc, char** argv) {
 	ram = p_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
 	assert(ram && ram[3] == 0xAA);
 	p_retro_unload_game();
-	assert(unlink(bitFirmwarePath) == 0);
+	assert(removeFile(bitFirmwarePath) == 0);
 	const char* fallbackPreferences[] = { "umc", "bit", "swk", "invalid" };
 	for (unsigned i = 0; i < sizeof(fallbackPreferences) / sizeof(*fallbackPreferences); i++) {
 		biosOption = fallbackPreferences[i];
@@ -1488,7 +1537,7 @@ int main(int argc, char** argv) {
 		assert(messageCount == messagesBeforeSwk + 1 && strstr(lastMessage, "embedded SWK"));
 		p_retro_unload_game();
 	}
-	assert(unlink(swkFirmwarePath) == 0);
+	assert(removeFile(swkFirmwarePath) == 0);
 	biosOption = "umc";
 	messagesBeforeEmbedded = messageCount;
 	assert(p_retro_load_game(&game));
@@ -1875,10 +1924,10 @@ int main(int argc, char** argv) {
 	p_retro_init();
 	assert(dualModeReads == 4 && controllerPortCount == 1 && netpacketRegistered);
 	p_retro_deinit();
-	dlclose(core);
+	coreClose(core);
 
-	assert(unlink(umcFirmwarePath) == 0 && unlink(bitFirmwarePath) == 0 &&
-		rmdir(systemDirectory) == 0);
+	assert(removeFile(umcFirmwarePath) == 0 && removeFile(bitFirmwarePath) == 0 &&
+		removeDirectory(systemDirectory) == 0);
 	if (reportVideoHash) printf("presentation video hash: %08X (%u frames)\n", videoHash, videoFrames);
 	puts("Gamate libretro integration test passed");
 	return 0;

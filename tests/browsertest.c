@@ -10,6 +10,10 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <direct.h>
+#include <windows.h>
+#endif
 
 static void writeFile(const char* path, size_t size) {
 	FILE* file = fopen(path, "wb");
@@ -19,7 +23,13 @@ static void writeFile(const char* path, size_t size) {
 }
 
 static void pathJoin(char* out, size_t capacity, const char* directory, const char* name) {
-	int length = snprintf(out, capacity, "%s/%s", directory, name);
+	int length = snprintf(out, capacity, "%s%s%s", directory,
+#ifdef _WIN32
+		directory[strlen(directory) - 1] == '\\' || directory[strlen(directory) - 1] == '/' ? "" : "\\",
+#else
+		directory[strlen(directory) - 1] == '/' ? "" : "/",
+#endif
+		name);
 	assert(length >= 0 && (size_t) length < capacity);
 }
 
@@ -30,11 +40,28 @@ static struct BrowserEntry* findEntry(struct Browser* browser, const char* name)
 }
 
 int main(void) {
-	char root[] = "/tmp/swk-browser-test-XXXXXX";
+	char root[PATH_MAX];
+#ifdef _WIN32
+	char tempDirectory[PATH_MAX];
+	DWORD tempLength = GetTempPathA(sizeof(tempDirectory), tempDirectory);
+	assert(tempLength > 0 && tempLength < sizeof(tempDirectory));
+	unsigned suffix = GetTickCount();
+	do {
+		snprintf(root, sizeof(root), "%sSWK-browser-test-%u", tempDirectory, suffix++);
+	} while (CreateDirectoryA(root, NULL) == FALSE);
+#else
+	snprintf(root, sizeof(root), "/tmp/swk-browser-test-XXXXXX");
 	assert(mkdtemp(root));
+#endif
 	char games[PATH_MAX], path[PATH_MAX];
 	pathJoin(games, sizeof(games), root, "Games");
-	assert(mkdir(games, 0700) == 0);
+	assert(
+#ifdef _WIN32
+		_mkdir(games)
+#else
+		mkdir(games, 0700)
+#endif
+		== 0);
 	pathJoin(path, sizeof(path), root, "alpha.GAM"); writeFile(path, 16);
 	pathJoin(path, sizeof(path), root, "second.bin"); writeFile(path, 16);
 	pathJoin(path, sizeof(path), root, "archived.zip"); writeFile(path, GAMATE_BIOS_SIZE);
@@ -50,6 +77,10 @@ int main(void) {
 	assert(getcwd(cwd, sizeof(cwd)));
 	snprintf(parent, sizeof(parent), "%s", cwd);
 	char* slash = strrchr(parent, '/');
+#ifdef _WIN32
+	char* backslash = strrchr(parent, '\\');
+	if (backslash && (!slash || backslash > slash)) slash = backslash;
+#endif
 	assert(slash);
 	if (slash == parent) parent[1] = '\0';
 	else *slash = '\0';
@@ -80,7 +111,12 @@ int main(void) {
 	browser.selected = (size_t) (gamesEntry - browser.entries);
 	char selected[PATH_MAX];
 	assert(!browserSelectedFilePath(&browser, selected, sizeof(selected)));
-	assert(strstr(browser.directory, "/Games") != NULL);
+	assert(strstr(browser.directory,
+#ifdef _WIN32
+		"\\Games") != NULL);
+#else
+		"/Games") != NULL);
+#endif
 
 	assert(browser.count == 1 && findEntry(&browser, "inside.gam") == NULL);
 	browserGoParent(&browser);
@@ -97,11 +133,26 @@ int main(void) {
 	char tooSmall[2];
 	assert(!browserSelectedFilePath(&browser, tooSmall, sizeof(tooSmall)));
 	assert(!strcmp(browser.message, "FILE PATH TOO LONG"));
-	assert(!browserSetDirectory(&browser, "/path/that/does/not/exist"));
+	assert(!browserSetDirectory(&browser,
+#ifdef _WIN32
+		"C:\\path\\that\\does\\not\\exist"));
+#else
+		"/path/that/does/not/exist"));
+#endif
 	assert(!strcmp(browser.directory, root));
 
 	browserClearEntries(&browser);
 	pathJoin(path, sizeof(path), games, "inside.gam"); unlink(path);
+#ifdef _WIN32
+	_rmdir(games);
+	pathJoin(path, sizeof(path), root, "alpha.GAM"); _unlink(path);
+	pathJoin(path, sizeof(path), root, "second.bin"); _unlink(path);
+	pathJoin(path, sizeof(path), root, "archived.zip"); _unlink(path);
+	pathJoin(path, sizeof(path), root, "notes.txt"); _unlink(path);
+	pathJoin(path, sizeof(path), root, ".hidden.bin"); _unlink(path);
+	pathJoin(path, sizeof(path), root, "fixture-bios.bin"); _unlink(path);
+	_rmdir(root);
+#else
 	rmdir(games);
 	pathJoin(path, sizeof(path), root, "alpha.GAM"); unlink(path);
 	pathJoin(path, sizeof(path), root, "second.bin"); unlink(path);
@@ -110,5 +161,6 @@ int main(void) {
 	pathJoin(path, sizeof(path), root, ".hidden.bin"); unlink(path);
 	pathJoin(path, sizeof(path), root, "fixture-bios.bin"); unlink(path);
 	rmdir(root);
+#endif
 	return 0;
 }
