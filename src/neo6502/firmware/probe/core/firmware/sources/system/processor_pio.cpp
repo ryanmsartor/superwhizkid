@@ -1,6 +1,9 @@
 /* Copyright (c) 2026 Ry
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "common.h"
+#include "ff.h"
+#include "hardware/clocks.h"
+#include "hardware/pwm.h"
 
 #define PICO_NEO6502
 #define CHIPS_IMPL
@@ -8,13 +11,21 @@
 #include "system/wdc65C02cpu.h"
 #include "sm0_memory_emulation_with_clock.pio.h"
 
+#ifdef USBKEY_STORAGE
+extern bool msc_inquiry_complete;
+#endif
+
 namespace {
 constexpr uint16_t resetAddress = 0x2000;
 constexpr uint16_t traceCompleteAddress = 0x02FF;
 constexpr uint8_t traceCompleteValue = 0xA5;
 constexpr size_t traceCapacity = 512;
-constexpr float pioClockDivisor = 2.25F;
+constexpr uint32_t targetCpuClock = 2216500;
+constexpr uint32_t pioCyclesPerCpuCycle = 24;
 constexpr unsigned traceTxBaud = 115200;
+constexpr unsigned usbMountWaitMs = 30000;
+constexpr uint speakerPin = 20;
+constexpr char traceFilename[] = "0:/SWK-NEO6502-TRACE.TXT";
 constexpr uint8_t completionProgram[] = {
 	0xA9, traceCompleteValue,
 	0x8D, traceCompleteAddress & 0xFF, traceCompleteAddress >> 8,
@@ -63,6 +74,8 @@ void initialiseMemory() {
 void initialisePio() {
 	const uint offset = pio_add_program(pio1, &memory_emulation_with_clock_program);
 	memory_emulation_with_clock_program_init(pio1, 0, offset);
+	const float pioClockDivisor = static_cast<float>(clock_get_hz(clk_sys))
+		/ static_cast<float>(pioCyclesPerCpuCycle * targetCpuClock);
 	pio_sm_set_clkdiv(pio1, 0, pioClockDivisor);
 	pio_sm_set_enabled(pio1, 0, true);
 }
@@ -75,7 +88,7 @@ void recordAccess(uint16_t address, uint8_t value, bool isWrite) {
 	trace[traceCount++] = {address, value, static_cast<uint8_t>(isWrite ? 1 : 0)};
 }
 
-void writeTrace() {
+bool writeTrace() {
 	char line[32];
 	uart_set_baudrate(uart0, traceTxBaud);
 	snprintf(line, sizeof(line), "TRACE entries=%u overflow=%u\r\n",
@@ -89,6 +102,86 @@ void writeTrace() {
 		uart_puts(uart0, line);
 	}
 	uart_puts(uart0, "TRACE complete\r\n");
+
+#ifndef USBKEY_STORAGE
+	return false;
+#else
+	CONWriteString("\r\nWaiting for USB flash drive...\r");
+	for (unsigned elapsed = 0; !msc_inquiry_complete && elapsed < usbMountWaitMs; elapsed++) {
+		KBDSync();
+		sleep_ms(1);
+	}
+	if (!msc_inquiry_complete)
+		return false;
+
+	FIL file;
+	FRESULT result = f_open(&file, traceFilename, FA_WRITE | FA_CREATE_ALWAYS);
+	if (result != FR_OK)
+		return false;
+
+	bool saved = true;
+	UINT written = 0;
+	snprintf(line, sizeof(line), "entries=%u overflow=%u\r\n",
+		static_cast<unsigned>(traceCount), traceOverflow ? 1U : 0U);
+	if (f_write(&file, line, strlen(line), &written) != FR_OK
+			|| written != strlen(line))
+		saved = false;
+
+	for (size_t i = 0; saved && i < traceCount; i++) {
+		snprintf(line, sizeof(line), "%04X %c %02X\r\n",
+			static_cast<unsigned>(trace[i].address),
+			trace[i].flags ? 'W' : 'R',
+			static_cast<unsigned>(trace[i].value));
+		const size_t length = strlen(line);
+		if (f_write(&file, line, length, &written) != FR_OK || written != length)
+			saved = false;
+	}
+
+	if (f_sync(&file) != FR_OK)
+		saved = false;
+	if (f_close(&file) != FR_OK)
+		saved = false;
+	return saved;
+#endif
+}
+
+void setSpeaker(bool on) {
+	gpio_put(speakerPin, on);
+}
+
+void beep(unsigned durationMs, unsigned count, unsigned gapMs) {
+	for (unsigned i = 0; i < count; i++) {
+		for (unsigned t = 0; t < durationMs; t++) {
+			setSpeaker(true);
+			sleep_us(500);
+			setSpeaker(false);
+			sleep_us(500);
+		}
+		sleep_ms(gapMs);
+	}
+}
+
+void signalCompletion(bool saved) {
+	const uint slice = pwm_gpio_to_slice_num(speakerPin);
+	pwm_set_irq_enabled(slice, false);
+	pwm_set_enabled(slice, false);
+	gpio_set_function(speakerPin, GPIO_FUNC_SIO);
+	gpio_set_dir(speakerPin, GPIO_OUT);
+	setSpeaker(false);
+
+	if (saved) {
+		CONWriteString("\r\nTRACE SAVED TO USB\r\n%s\r\nSAFE TO POWER OFF\r\n", traceFilename);
+		while (true) {
+			beep(350, 3, 250);
+			sleep_ms(4000);
+		}
+	}
+
+	CONWriteString("\r\nTRACE SAVE FAILED\r\nDO NOT POWER OFF: CHECK USB DRIVE\r\n");
+	while (true) {
+		beep(100, 5, 100);
+		sleep_ms(1000);
+	}
 }
 }
 
@@ -123,5 +216,6 @@ void __time_critical_func(CPUExecute)(void) {
 	}
 
 	pio_sm_set_enabled(pio1, 0, false);
-	writeTrace();
+	const bool saved = writeTrace();
+	signalCompletion(saved);
 }

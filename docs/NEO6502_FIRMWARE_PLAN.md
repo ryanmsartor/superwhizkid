@@ -113,10 +113,13 @@ cmake --build build --target neo6502-probe-firmware
 ```
 
 The resulting USB and SD UF2 files are in `build/neo6502-probe-firmware/`. Flash either image using
-the normal RP2040 BOOT procedure; the probe does not use storage, so the storage variant is not
-material to this test. It resets the physical W65C02S into a purpose-written synthetic flat-memory
+the normal RP2040 BOOT procedure. Use the USB image for trace capture: insert a FAT32 USB flash
+drive before power-up, because the SD variant remains only a build-compatibility output. The probe
+initializes PicoDVI, the USB host stack, and the USB mass-storage layer. It then resets the physical
+W65C02S into a purpose-written synthetic flat-memory
 program, records 512 ordered address/value/read-write slots, and stops the PIO state machine after
-the completion write.
+the completion write. It derives the PIO divider at runtime from the DVI-selected RP2040 clock so
+the 24-cycle PIO loop targets the Gamate-derived 2.2165 MHz CPU rate.
 
 The probe prints the trace at 115200 baud on UART0 through GPIO 28/29 (the revision-B UEXT UART).
 Connect a 3.3 V UART adapter to those pins and capture an 8-N-1 terminal before powering the board.
@@ -126,6 +129,14 @@ zero-page read-modify-write, branch page crossing, and `JMP (indirect)` crossing
 The final indirect JMP deliberately accepts either the NMOS-like destination `$3430` or W65C02S
 destination `$4030`, making the page-wrap difference visible without causing either CPU to miss
 the completion sentinel.
+
+The USB image waits up to 30 seconds for the flash drive to finish mounting, then writes
+`0:/SWK-NEO6502-TRACE.TXT`, calls FatFs sync, closes the file, and declares completion on HDMI. A
+successful write produces three 350 ms speaker beeps followed by a four-second pause, repeating
+until power is removed. Only `SAFE TO POWER OFF` plus that success pattern indicate that all
+capture writes have completed and the board can be unplugged. A failed or missing flash drive
+produces `TRACE SAVE FAILED` and a repeating rapid five-beep warning; do not power off under that
+indication unless the trace is being deliberately abandoned.
 
 ### 1. Establish feasibility and compatibility
 

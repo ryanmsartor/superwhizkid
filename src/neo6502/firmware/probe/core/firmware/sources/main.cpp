@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "common.h"
 #include "system/processor.h"
+#include "system/tick.h"
 #include "hardware/watchdog.h"
 
 namespace {
@@ -26,6 +27,9 @@ int main() {
 	gpio_set_function(uartRxPin, GPIO_FUNC_UART);
 	uart_puts(uart0, "\r\nSWK Neo6502 revision-B probe\r\n");
 
+	DSPReset();
+	THWStart();
+	CONWriteString("\r\nRunning revision-B bus probe...\r");
 	CPUExecute();
 	while (true) tight_loop_contents();
 }
