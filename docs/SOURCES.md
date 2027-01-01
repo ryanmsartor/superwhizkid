@@ -50,6 +50,36 @@ measurements take precedence where they conflict with an emulator.
   implementation code was not copied into superwhizkid. See `docs/NEO6502_FIRMWARE_LICENSING.md`
   for the separate licensing review.
 
+### TinyUSB 0.21.0 USB host and mass-storage implementation
+
+- URL: <https://github.com/hathach/tinyusb/tree/dae3f9a366bfcddbf9dcf1b48d7500286a849539/src>;
+  Ha Thach and TinyUSB contributors, pinned by the Neo6502 firmware fork.
+- Status: USB stack implementation, not a physical board measurement.
+- Used for: checking host initialization, event polling, and mass-storage detection while
+  investigating the revision-B probe's five-beep trace-save failure.
+- Impact and limitations: the probe reports host initialization and whether an MSC device is
+  mounted when FAT mounting times out. Its device scan is bounded by `CFG_TUH_DEVICE_MAX`, matching
+  the MSC driver's per-device array; hub-only addresses are excluded. Inspection confirms that
+  event-ready polling includes expired enumeration delays, so no polling change was justified.
+  This does not establish physical drive compatibility or identify the user's underlying failure.
+  Source was consulted for API behavior and comparison; implementation code was not copied.
+
+### Local revision-B Neo6502 probe capture (2027-01-01)
+
+- Origin: the user-supplied `SWK-NEO6502-TRACE.TXT` from the physical board's USB flash drive,
+  compared with the cached `neo6502-cpu-reference` executable and the purpose-written probe program.
+- Status: physical-board bus observations through the RP2040 PIO capture path, plus an independent
+  software CPU reference; no external timing instrument.
+- Used for: validating successful USB trace output, entry/count/completion integrity, and selected
+  physical-versus-software instruction bus differences.
+- Impact: records 57 accesses with no overflow and the completion write, two reads rather than an
+  old-value write during zero-page INC, differing page-crossing dummy addresses, and non-wrapping
+  indirect JMP pointer fetches. Details are in `docs/NEO6502_FIRMWARE_PLAN.md`.
+- Limitations: one successful run does not explain the preceding save failure or establish drive
+  compatibility, clock rate, register/flag results, interrupts, or sustained service margin.
+  Reference cases have separate initial conditions; no whole-trace equivalence is claimed.
+  The external trace was not copied into the repository; only derived observations are retained.
+
 ## Primary hardware research
 
 ### Kevtris, “Gamate Inside”, version 1.00 (2016-06-29)

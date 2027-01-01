@@ -117,7 +117,7 @@ the normal RP2040 BOOT procedure. Use the USB image for trace capture: insert a 
 drive before power-up, because the SD variant remains only a build-compatibility output. The probe
 initializes PicoDVI, the USB host stack, and the USB mass-storage layer. It then resets the physical
 W65C02S into a purpose-written synthetic flat-memory
-program, records 512 ordered address/value/read-write slots, and stops the PIO state machine after
+program, records up to 512 ordered address/value/read-write slots, and stops the PIO state machine after
 the completion write. It derives the PIO divider at runtime from the DVI-selected RP2040 clock so
 the 24-cycle PIO loop targets the Gamate-derived 2.2165 MHz CPU rate.
 
@@ -138,6 +138,44 @@ capture writes have completed and the board can be unplugged. A failed or missin
 produces `TRACE SAVE FAILED` and a repeating rapid five-beep warning; do not power off under that
 indication unless the trace is being deliberately abandoned.
 
+The five-beep pattern covers all save failures, not just a missing drive. The display identifies
+the probe build (`USB TRACE OUTPUT` or `SD COMPATIBILITY BUILD`) and reports whether the USB host
+is uninitialized, no mass-storage drive is detected after the wait, or mass storage is detected
+but FAT mounting has not completed. Once mounted, it prints `USB FAT MOUNT READY`; file
+open/write/sync/close failures include the numeric FatFs result, and a short write is reported
+separately. The upstream mount callback does not expose its specific mount error to the probe.
+FAT32 support and the mount/write callbacks have been verified in the built USB image, and one
+successful physical USB capture is recorded below. Formatting a drive does not by itself establish
+USB enumeration or successful file creation; the original five-beep failure remains unexplained.
+
+### First physical USB capture (2027-01-01)
+
+A user-supplied revision-B capture from `SWK-NEO6502-TRACE.TXT` contains exactly 57 transactions,
+matching its `entries=57 overflow=0` header. Reset-vector reads select `$2000`, the synthetic
+workload runs to completion, and the final transaction is `$02FF W A5`. This establishes successful
+USB mounting and file creation for this run, not repeatability across drives or power cycles.
+The diagnostic update did not change USB enumeration or FAT mounting, so its successful run
+does not establish the cause of the earlier failure.
+
+The cached `neo6502-cpu-reference` runner supplies the following software bus comparisons.
+Its cases run separately and use different program addresses or data in some cases; these are
+selected instruction-level observations, not a whole-trace equivalence comparison.
+
+| Operation | Physical probe | Software CPU reference |
+| --- | --- | --- |
+| Indexed page-crossing load | Dummy read at `$2010` (instruction operand), then `$3100 R 40` | Dummy read at `$3000` (uncorrected effective address), then `$3100 R 42` |
+| `INC $40` | `$0040 R 7F`, `$0040 R 7F`, `$0040 W 80` | `$0040 R 7F`, `$0040 W 7F`, `$0040 W 80` |
+| Taken page-crossing branch | Two reads at `$20FF`, then execution at `$2100` | Reads at `$20FF` and `$2000`, then execution at `$2100` |
+| `JMP ($30FF)` | Pointer reads at `$30FF` and `$3100`; reaches `$4030` | Pointer reads at `$30FF` and `$3000`; demonstrates NMOS page wrap with separate reference data |
+
+The capture includes decimal ADC/SBC instruction fetches but does not save their result registers
+or flags, so arithmetic equivalence is not established. Reset/setup accesses are not assumed to
+match the software runner's zero-initialized CPU. The trace has no independent clock timestamps,
+`SYNC` observations, IRQ/NMI test, or sustained workload. PicoDVI is active during the short
+capture; USB trace writing occurs after the CPU stops. This does not establish a sustained
+2.2165 MHz service rate or full Gamate compatibility. The original trace remains external;
+only these derived observations are retained.
+
 ### 1. Establish feasibility and compatibility
 
 - Record the exact board revision, schematic, firmware interfaces, clock and bus signal routing,
@@ -149,13 +187,14 @@ indication unless the trace is being deliberately abandoned.
 - Run purpose-written programs on the physical CPU and the current software CPU. Compare registers,
   status flags, instruction timing, interrupt boundaries, and bus addresses and read/write
   sequences. Include decimal mode, read-modify-write instructions, page crossings, and documented
-  instruction differences. Blocked on physical revision B access. The host-side production-CPU
+  instruction differences. The host-side production-CPU
   reference is implemented and captures these representative cases, including reset, BRK, IRQ,
-  and NMI entry. The revision-B trace-probe firmware is built, but its physical capture and software
-  comparison remain outstanding.
+  and NMI entry. The first physical capture and selected bus comparisons are recorded above;
+  register/flag results, physical interrupt tests, and expanded compatibility coverage remain
+  outstanding.
 - Measure whether the RP2040 can service the bus continuously at the target clock while maintaining
-  a basic display and input. Blocked on physical revision B access; the trace probe currently
-  captures a short workload without DVI, USB, storage, or gamepad load.
+  a basic display and input. The first capture runs a short workload with DVI active and saves
+  to USB after stopping the CPU; sustained service with input and storage load remains unmeasured.
 
 **Gate:** Document measured CPU differences, their visibility to Gamate software, and whether
 real-time bus service is sustainable. If required behavior cannot be reproduced, define a clearly
@@ -287,7 +326,8 @@ the order observed by the software core; they are not independently measured clo
 The flat bus has no Gamate peripheral side effects. A future board capture must use equivalent
 initial memory and register state and distinguish reset and setup cycles from the measured instruction.
 Interrupt sampling and mask-delay cases, physical reset sequencing, further instruction cases,
-hardware capture, and actual CPU compatibility comparisons remain outstanding. Physical power-on
+expanded hardware captures, and full CPU compatibility comparisons remain outstanding. The first
+physical capture and selected bus differences are recorded above. Physical power-on
 register and stack values must not be assumed to match the software model's initial conditions.
 
 ## Planning sources

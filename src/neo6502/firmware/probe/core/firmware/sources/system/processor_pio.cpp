@@ -4,6 +4,7 @@
 #include "ff.h"
 #include "hardware/clocks.h"
 #include "hardware/pwm.h"
+#include "tusb.h"
 
 #define PICO_NEO6502
 #define CHIPS_IMPL
@@ -88,6 +89,29 @@ void recordAccess(uint16_t address, uint8_t value, bool isWrite) {
 	trace[traceCount++] = {address, value, static_cast<uint8_t>(isWrite ? 1 : 0)};
 }
 
+#ifdef USBKEY_STORAGE
+bool checkFileResult(const char *operation, FRESULT result) {
+	if (result == FR_OK)
+		return true;
+	CONWriteString("\r\nUSB %s failed: FatFs=%u\r", operation,
+		static_cast<unsigned>(result));
+	return false;
+}
+
+bool writeLine(FIL *file, const char *line) {
+	const UINT length = strlen(line);
+	UINT written = 0;
+	if (!checkFileResult("write", f_write(file, line, length, &written)))
+		return false;
+	if (written != length) {
+		CONWriteString("\r\nUSB short write: %u/%u\r\nDRIVE MAY BE FULL\r",
+			static_cast<unsigned>(written), static_cast<unsigned>(length));
+		return false;
+	}
+	return true;
+}
+#endif
+
 bool writeTrace() {
 	char line[32];
 	uart_set_baudrate(uart0, traceTxBaud);
@@ -104,42 +128,49 @@ bool writeTrace() {
 	uart_puts(uart0, "TRACE complete\r\n");
 
 #ifndef USBKEY_STORAGE
+	CONWriteString("\r\nSD BUILD: USB TRACE SAVE DISABLED\r\nFLASH THE PROBE USB IMAGE\r");
 	return false;
 #else
+	if (!tuh_inited()) {
+		CONWriteString("\r\nUSB HOST NOT INITIALIZED\r");
+		return false;
+	}
 	CONWriteString("\r\nWaiting for USB flash drive...\r");
 	for (unsigned elapsed = 0; !msc_inquiry_complete && elapsed < usbMountWaitMs; elapsed++) {
 		KBDSync();
 		sleep_ms(1);
 	}
-	if (!msc_inquiry_complete)
+	if (!msc_inquiry_complete) {
+		bool deviceMounted = false;
+		for (uint8_t address = 1; address <= CFG_TUH_DEVICE_MAX; address++)
+			deviceMounted |= tuh_msc_mounted(address);
+		CONWriteString(deviceMounted
+			? "\r\nUSB MSC DETECTED\r\nFAT MOUNT NOT COMPLETE AFTER 30s\r"
+			: "\r\nNO USB MSC DRIVE DETECTED AFTER 30s\r");
 		return false;
+	}
+	CONWriteString("\r\nUSB FAT MOUNT READY\r");
 
 	FIL file;
 	FRESULT result = f_open(&file, traceFilename, FA_WRITE | FA_CREATE_ALWAYS);
-	if (result != FR_OK)
+	if (!checkFileResult("open", result))
 		return false;
 
-	bool saved = true;
-	UINT written = 0;
 	snprintf(line, sizeof(line), "entries=%u overflow=%u\r\n",
 		static_cast<unsigned>(traceCount), traceOverflow ? 1U : 0U);
-	if (f_write(&file, line, strlen(line), &written) != FR_OK
-			|| written != strlen(line))
-		saved = false;
+	bool saved = writeLine(&file, line);
 
 	for (size_t i = 0; saved && i < traceCount; i++) {
 		snprintf(line, sizeof(line), "%04X %c %02X\r\n",
 			static_cast<unsigned>(trace[i].address),
 			trace[i].flags ? 'W' : 'R',
 			static_cast<unsigned>(trace[i].value));
-		const size_t length = strlen(line);
-		if (f_write(&file, line, length, &written) != FR_OK || written != length)
-			saved = false;
+		saved = writeLine(&file, line);
 	}
 
-	if (f_sync(&file) != FR_OK)
+	if (!checkFileResult("sync", f_sync(&file)))
 		saved = false;
-	if (f_close(&file) != FR_OK)
+	if (!checkFileResult("close", f_close(&file)))
 		saved = false;
 	return saved;
 #endif
