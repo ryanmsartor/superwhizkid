@@ -63,6 +63,15 @@ BIOS_CALLS = re.compile(r'\bjsr\s+\$f0(?:(?:00)|(?:03)|(?:06)|(?:09)|(?:0c)|(?:0
 	r'(?:33))\b', re.IGNORECASE)
 ASSEMBLY_ADDRESS = re.compile(r'(?<![#\w])\$([0-9a-f]+)\b', re.IGNORECASE)
 
+COMPOSITOR_SMALL_CALLS = {
+	'init_small_object', 'move_small_object', 'enable_small_object_bg_composition',
+	'disable_small_object_composition', 'disable_small_object_bg_composition',
+}
+COMPOSITOR_LARGE_CALLS = {
+	'init_large_object', 'move_large_object', 'enable_large_object_bg_composition',
+	'disable_large_object_composition', 'disable_large_object_bg_composition',
+}
+
 
 def contiguous_ranges(addresses):
 	"""Convert inclusive allocation candidates into contiguous inclusive ranges."""
@@ -79,14 +88,118 @@ def contiguous_ranges(addresses):
 	return tuple(ranges)
 
 
+def _walk_nodes(value, visit):
+	if isinstance(value, dict):
+		visit(value)
+		for child in value.values(): _walk_nodes(child, visit)
+	elif isinstance(value, list):
+		for child in value: _walk_nodes(child, visit)
+
+
+def reachable_functions(tree):
+	"""Find functions reachable from top-level code or interrupt handlers."""
+	functions = {}
+	_walk_nodes(tree, lambda node: functions.__setitem__(node['symbol'], node)
+		if node.get('kind') == 'function' and node.get('symbol') else None)
+	reachable = {symbol for symbol, function in functions.items()
+		if function.get('interrupt') in ('irq', 'nmi')}
+	pending = list(reachable)
+
+	def scan_calls(value):
+		if isinstance(value, dict):
+			if value.get('kind') == 'function':
+				return
+			if value.get('kind') == 'call':
+				target = value.get('callee', {}).get('symbol')
+				if target in functions:
+					pending.append(target)
+			for child in value.values(): scan_calls(child)
+		elif isinstance(value, list):
+			for child in value: scan_calls(child)
+
+	for node in tree['body']:
+		if node.get('kind') != 'function':
+			scan_calls(node)
+
+	while pending:
+		symbol = pending.pop()
+		if symbol in reachable: continue
+		reachable.add(symbol)
+		scan_calls(functions[symbol].get('body', []))
+	return reachable
+
+
 def bios_allocation_ranges(tree):
 	"""Return RAM candidates after reserving only reachable BIOS service workspace."""
 	reserved = set(PERMANENT_BIOS_RAM)
 	unknown = False
-	def scan(value):
-		nonlocal unknown
+	reachable = reachable_functions(tree)
+
+	constants = {}
+	def collect_constants(value):
 		if isinstance(value, dict):
-			if value.get('kind') == 'asm':
+			if value.get('kind') == 'declaration' and value.get('constant') and value.get('symbol'):
+				constants[value['symbol']] = value
+			for child in value.values(): collect_constants(child)
+		elif isinstance(value, list):
+			for child in value: collect_constants(child)
+	collect_constants(tree)
+
+	small_slots = set()
+	large_slots = set()
+	unknown_small_slots = False
+	unknown_large_slots = False
+	f027_reachable = False
+
+	def constant_index(argument):
+		if argument is None: return None
+		if argument.get('kind') == 'literal':
+			value = argument.get('value')
+			return value if isinstance(value, int) and 0 <= value <= 7 else None
+		symbol = argument.get('symbol')
+		if symbol in constants:
+			value = constants[symbol].get('value')
+			if value and value.get('kind') == 'literal':
+				number = value.get('value')
+				return number if isinstance(number, int) and 0 <= number <= 7 else None
+		return None
+
+	def record_compositor_calls(value):
+		nonlocal unknown_small_slots, unknown_large_slots
+		if isinstance(value, dict):
+			kind = value.get('kind')
+			if kind == 'function':
+				symbol = value.get('symbol')
+				if symbol not in reachable:
+					return
+				for child in value.get('body', []): record_compositor_calls(child)
+				return
+			if kind == 'call':
+				name = value.get('callee', {}).get('name', '').lower()
+				if name in COMPOSITOR_SMALL_CALLS or name in COMPOSITOR_LARGE_CALLS:
+					index = constant_index(value.get('arguments', [None])[0])
+					if name in COMPOSITOR_SMALL_CALLS:
+						if index is None: unknown_small_slots = True
+						else: small_slots.add(index)
+					else:
+						if index is None: unknown_large_slots = True
+						else: large_slots.add(index)
+			for child in value.values(): record_compositor_calls(child)
+		elif isinstance(value, list):
+			for child in value: record_compositor_calls(child)
+
+	record_compositor_calls(tree)
+
+	def scan(value):
+		nonlocal unknown, f027_reachable
+		if isinstance(value, dict):
+			kind = value.get('kind')
+			if kind == 'function':
+				if value.get('symbol') not in reachable:
+					return
+				for child in value.get('body', []): scan(child)
+				return
+			if kind == 'asm':
 				body = value.get('body', '')
 				unknown = unknown or unknown_assembly(body)
 				for line in body.splitlines():
@@ -111,11 +224,36 @@ def bios_allocation_ranges(tree):
 									reserved.add((physical + 1) & 0xFF if physical < 0x100
 										else (physical + 1) & 0x3FF)
 					for match in BIOS_CALLS.finditer(code):
-						reserved.update(BIOS_RAM[int(match.group().split('$', 1)[1], 16)])
+						service = int(match.group().split('$', 1)[1], 16)
+						if service == 0xF027:
+							f027_reachable = True
+							reserved.update(set(range(0x006, 0x00A)) | {0x015})
+							reserved.update(range(0x300, 0x3C8))
+						else:
+							reserved.update(BIOS_RAM[service])
 			for child in value.values(): scan(child)
 		elif isinstance(value, list):
 			for child in value: scan(child)
+
 	scan(tree)
+
+	if f027_reachable:
+		prove_small = not unknown_small_slots
+		prove_large = not unknown_large_slots
+		if not small_slots and not large_slots:
+			prove_small = prove_large = False
+		if not prove_small:
+			small_slots = set(range(8))
+		if not prove_large:
+			large_slots = set(range(8))
+		for record in small_slots:
+			base = 0x061 + 8 * record
+			reserved.update(address for address in range(base, base + 8)
+				if address - base not in (3, 4))
+		for record in large_slots:
+			base = 0x021 + 8 * record
+			reserved.update(address for address in range(base, base + 8)
+				if address - base not in (3, 4))
 	if unknown:
 		for addresses in BIOS_RAM.values(): reserved.update(addresses)
 	zero_page = contiguous_ranges(set(range(0x000, 0x100)) - reserved)

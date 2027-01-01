@@ -175,6 +175,35 @@ class AllocatorTests(unittest.TestCase):
 		self.assertNotIn(value['address'],
 			set(range(0x021, 0x0A1)) | set(range(0x300, 0x3C8)))
 
+	def test_fixed_small_compositor_slot_releases_unused_records(self):
+		source = (
+			'func void init_small_object(u8 index):\n'
+			' asm(\n nop\n)\n'
+			'endfunc\n'
+			'init_small_object(0)\n'
+			'asm(\n jsr $F027\n)\n'
+			'zp u8 value = 1\n'
+			'asm(\n lda value\n)\n')
+		entries, _ = allocate(source)
+		value = next(entry for entry in entries if entry['name'] == 'value')
+		used_slot_zero = {0x061, 0x062, 0x063, 0x066, 0x067, 0x068}
+		self.assertNotIn(value['address'], used_slot_zero)
+		self.assertGreaterEqual(value['address'], 0)
+
+	def test_dynamic_compositor_slot_keeps_all_small_records_reserved(self):
+		source = (
+			'u8 index = 0\n'
+			'func void init_small_object(u8 slot):\n'
+			' asm(\n nop\n)\n'
+			'endfunc\n'
+			'init_small_object(index)\n'
+			'asm(\n jsr $F027\n)\n'
+			'zp u8 value = 1\n'
+			'asm(\n lda value\n)\n')
+		entries, _ = allocate(source)
+		value = next(entry for entry in entries if entry['name'] == 'value')
+		self.assertNotIn(value['address'], set(range(0x061, 0x0A1)) | set(range(0x300, 0x3C8)))
+
 	def test_example_variables(self):
 		source = (ROOT / 'src/whizlang/examples/example1.wl').read_text()
 		entries, _ = allocate(source + '\nasm(\n lda player_score\n lda player_cur_health\n)\n')

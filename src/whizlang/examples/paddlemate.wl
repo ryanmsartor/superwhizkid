@@ -162,19 +162,19 @@ const u8 paddle_height = 20
 
 
 ; Paddle X values never change during the game, so we mark them as constants.
-; Y values and speed, on the other hand, are changed very frequently,
+; Y values, speed, and scores are changed very frequently,
 ; so we explicitly place them in zero page for faster access during the game loop.
 const u8 player_x = 8
 const u8 player_base_speed = 8
 zp u8 player_y = (SCREEN_HEIGHT / 2) - 8
 zp u8 player_speed = player_base_speed
-bcd24 player_score = 0000FF
+zp bcd24 player_score = 0000FF
 
 const u8 opponent_x = SCREEN_WIDTH - 16
 const u8 opponent_base_speed = 4
-u8 opponent_y = (SCREEN_HEIGHT / 2) - 8
-u8 opponent_speed = opponent_base_speed
-bcd24 opponent_score = 0000FF
+zp u8 opponent_y = (SCREEN_HEIGHT / 2) - 8
+zp u8 opponent_speed = opponent_base_speed
+zp bcd24 opponent_score = 0000FF
 
 
 ; Same idea for the ball: its position and speed are updated frequently, so we place
@@ -182,16 +182,16 @@ bcd24 opponent_score = 0000FF
 const u8 ball_origin_x = SCREEN_WIDTH / 2
 const u8 ball_origin_y = SCREEN_HEIGHT / 2
 const u8 ball_base_speed = 2
-u8 ball_speed_x = ball_base_speed
-u8 ball_speed_y = ball_base_speed
-u8 ball_x = ball_origin_x
-u8 ball_y = ball_origin_y
+zp u8 ball_speed_x = ball_base_speed
+zp u8 ball_speed_y = ball_base_speed
+zp u8 ball_x = ball_origin_x
+zp u8 ball_y = ball_origin_y
 
 
 
 ; I like to use the f8 type to reduce the amount of memory used for flags. They are 8x
 ; more memory efficient than using the b8 type for each flag.
-f8 movement_flags = [
+zp f8 movement_flags = [
     ball_moving_right = 1
     ball_moving_down = 1
 
@@ -204,7 +204,7 @@ f8 movement_flags = [
     opponent_has_moved = 0
 ]
 
-f8 game_state = [
+zp f8 game_state = [
     title_screen_active = 1
     game_active = 0
     you_won = 0
