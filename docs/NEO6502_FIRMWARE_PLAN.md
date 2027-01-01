@@ -104,6 +104,29 @@ collide when the parent CMake jobserver supplies a parallel job count. The wrapp
 `make -j1` only to the isolated fork build. The resulting `build/neo6502-firmware/firmware_usb.uf2`
 and `firmware_sd.uf2` files are upstream baselines, not superwhizkid ports.
 
+The first superwhizkid firmware overlay is a separate `neo6502-probe-firmware` target. It
+substitutes only the fork's main entry point and PIO service loop, leaving the submodule unchanged.
+Build it with:
+
+```sh
+cmake --build build --target neo6502-probe-firmware
+```
+
+The resulting USB and SD UF2 files are in `build/neo6502-probe-firmware/`. Flash either image using
+the normal RP2040 BOOT procedure; the probe does not use storage, so the storage variant is not
+material to this test. It resets the physical W65C02S into a purpose-written synthetic flat-memory
+program, records 512 ordered address/value/read-write slots, and stops the PIO state machine after
+the completion write.
+
+The probe prints the trace at 115200 baud on UART0 through GPIO 28/29 (the revision-B UEXT UART).
+Connect a 3.3 V UART adapter to those pins and capture an 8-N-1 terminal before powering the board.
+The output begins with `SWK Neo6502 revision-B probe`, followed by `XXXX R VV` or `XXXX W VV`
+lines and `TRACE complete`. The workload includes decimal ADC/SBC, indexed page crossing,
+zero-page read-modify-write, branch page crossing, and `JMP (indirect)` crossing a page boundary.
+The final indirect JMP deliberately accepts either the NMOS-like destination `$3430` or W65C02S
+destination `$4030`, making the page-wrap difference visible without causing either CPU to miss
+the completion sentinel.
+
 ### 1. Establish feasibility and compatibility
 
 - Record the exact board revision, schematic, firmware interfaces, clock and bus signal routing,
@@ -117,10 +140,11 @@ and `firmware_sd.uf2` files are upstream baselines, not superwhizkid ports.
   sequences. Include decimal mode, read-modify-write instructions, page crossings, and documented
   instruction differences. Blocked on physical revision B access. The host-side production-CPU
   reference is implemented and captures these representative cases, including reset, BRK, IRQ,
-  and NMI entry.
+  and NMI entry. The revision-B trace-probe firmware is built, but its physical capture and software
+  comparison remain outstanding.
 - Measure whether the RP2040 can service the bus continuously at the target clock while maintaining
-  a basic display and input. Blocked on physical revision B access and a purpose-built trace
-  firmware.
+  a basic display and input. Blocked on physical revision B access; the trace probe currently
+  captures a short workload without DVI, USB, storage, or gamepad load.
 
 **Gate:** Document measured CPU differences, their visibility to Gamate software, and whether
 real-time bus service is sustainable. If required behavior cannot be reproduced, define a clearly

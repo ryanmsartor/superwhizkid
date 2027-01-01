@@ -82,6 +82,13 @@ if(SUPERWHIZKID_NEO6502_MAKE)
 			--workspace "${CMAKE_CURRENT_BINARY_DIR}/neo6502-firmware"
 			--make "${SUPERWHIZKID_NEO6502_MAKE}"
 		USES_TERMINAL VERBATIM)
+	add_custom_target(neo6502-probe-firmware
+		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/build-neo6502-firmware.py"
+			--source "${CMAKE_CURRENT_SOURCE_DIR}/third_party/neo6502-firmware"
+			--overlay "${CMAKE_CURRENT_SOURCE_DIR}/src/neo6502/firmware/probe"
+			--workspace "${CMAKE_CURRENT_BINARY_DIR}/neo6502-probe-firmware"
+			--make "${SUPERWHIZKID_NEO6502_MAKE}"
+		USES_TERMINAL VERBATIM)
 endif()
 
 option(SUPERWHIZKID_STANDALONE "Build the SDL2 standalone frontend" OFF)

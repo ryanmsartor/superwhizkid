@@ -15,6 +15,7 @@ def main():
 	parser.add_argument('--source', type=Path, required=True)
 	parser.add_argument('--workspace', type=Path, required=True)
 	parser.add_argument('--make', required=True)
+	parser.add_argument('--overlay', type=Path)
 	args = parser.parse_args()
 	source = args.source.resolve()
 	workspace = args.workspace.resolve()
@@ -38,6 +39,11 @@ def main():
 	if copy.exists():
 		shutil.rmtree(copy)
 	shutil.copytree(source, copy, ignore=shutil.ignore_patterns('.git', 'build', 'bin', '__pycache__', '*.pyc'))
+	if args.overlay:
+		overlay = args.overlay.resolve()
+		if not overlay.is_dir():
+			parser.error('firmware overlay directory does not exist')
+		shutil.copytree(overlay, copy, dirs_exist_ok=True)
 	# Prevent the fork's version script from identifying the parent repository.
 	environment = os.environ.copy()
 	environment['GIT_CEILING_DIRECTORIES'] = str(workspace)
