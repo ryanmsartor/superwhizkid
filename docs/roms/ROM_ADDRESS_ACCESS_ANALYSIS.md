@@ -21,6 +21,13 @@ BIOS effects, computed control flow, and incomplete coverage prevent an unreport
 being a proof that reclaiming it is safe. Selected BIOS pointer starts are reported separately;
 their complete service read or write extents are not inferred from the selected range.
 
+The reachability report also looks for a specific nested pointer-table pattern: a selector chooses
+a bank and a ROM pointer, and another table supplies a pointer used by an indirect read. It explores
+selector bytes and offsets with the corresponding bank choice and reports matching selected
+addresses as structural candidates. It permits any final Y offset and does not prove that the
+selector, table entry, intervening calls, or complete path can occur. Other patterns and unknown
+pointer targets remain unresolved; this pass does not establish a complete set of indirect targets.
+
 For a runtime observation, build `gamate-mirror-trace` and pass the BIOS and cartridge from the
 local user-supplied collection. Use the same range syntax, with a separate `--range` for each:
 
@@ -34,3 +41,17 @@ cycles. If selected addresses contain executable code, instruction fetches are i
 Input scheduling and a prior corpus run are described in
 [ROM_RAM_MIRROR_RUNTIME_OBSERVATIONS.md](ROM_RAM_MIRROR_RUNTIME_OBSERVATIONS.md). An unobserved
 address is not proven safe outside the exercised inputs, frames, BIOS, and emulator model.
+
+Pass completed trace files back to the reachability analyzer to include observed reads and writes
+alongside static candidates. Repeat `--trace` to include multiple runs:
+
+```sh
+build/gamate-mirror-trace BIOS_FILE CARTRIDGE_FILE 1000 --range 0200-03ff > /tmp/address-trace.txt
+python3 tools/gamate-rom-mirror-reachability.py analysis-output/gamate-disassembly \
+  --range 0200-03ff --trace /tmp/address-trace.txt > /tmp/address-with-observations.md
+```
+
+The report matches each trace's cartridge basename to the listing title; it does not verify a
+content fingerprint. Use matching cartridge images and listings. Trace events may show accesses
+outside the static direct/indexed union, because that union excludes unresolved indirect accesses.
+Incomplete files are rejected and traces that report dropped events are labeled as incomplete.

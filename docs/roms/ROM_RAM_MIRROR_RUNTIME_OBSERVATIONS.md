@@ -18,9 +18,11 @@ schedule pressed A for 10 frames starting at frames 120, 300, and 500. Watchpoin
 
 No other mirror bus accesses were observed in these runs; no event records were dropped. In the
 Riddle listing, `$6CBF` decodes as `LDA ($00),Y`. This is an observed indirect read in the emulator,
-not merely an absolute operand decoded from the ROM. The static report leaves that instruction's
-pointer targets unresolved. It therefore cannot rule out these reads merely because they are absent
-from its direct and indexed alias totals.
+not merely an absolute operand decoded from the ROM. The static report now recognizes a banked
+nested pointer-table path to this instruction, including these addresses as structural candidates,
+but it does not resolve all of the instruction's pointer targets. See
+[RIDDLE_OF_THE_ANCIENT_TOMB_RAM_MIRROR_ANALYSIS.md](RIDDLE_OF_THE_ANCIENT_TOMB_RAM_MIRROR_ANALYSIS.md)
+for the pointer chain. The direct and indexed alias totals alone do not include these indirect reads.
 
 Fist of Thunder also had no observed mirror accesses in an additional 1,000-frame UMC run with no
 buttons, and in another UMC run pressing Start at frames 120, 300, and 500 for 10 frames each and

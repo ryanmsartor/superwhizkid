@@ -105,6 +105,99 @@ service-readable envelopes are never treated as exclusive data blocks.
   with both pointer bytes known; unknown Y expands to all 256 offsets. Other targets remain unknown.
 - Fully resolved indirect sites whose target sets include selected addresses: 0.
 
+## Structural candidates from banked nested pointer tables
+
+The analyzer recognized a bank table, a ROM pointer table and a subsequent pointer-table
+dereference leading to an indirect read. It enumerated selector bytes, even table offsets
+and all 256 final Y offsets, retaining correlated bank choices. These are structural candidates, not
+proof that the selector, offset, bank, or complete call path occurs at runtime. Intervening
+calls and other writes are not modeled, so this evidence does not close unknown targets.
+
+Selected structural candidate addresses: 7168 / 7168: $0400-$1FFF.
+
+| Game | Initializer PC | Caller PC | Pointer lookup PC | Read PC | Selected possible addresses | Example selector / bank / source / table / offset / base / Y / address |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| Bao Qing Tian (Bit Corp) (1994) | $6DF4 | $6C97 | $6CB0 | $6CC7 | $0400-$1FFF | $60 / 6 / $A00C / $B780 / $018 / $0400 / $00 / $0400 |
+| Further Adventures of Hannibal The Cat (Bit Corp) (1993) | $6F04 | $6DF1 | $6E0A | $6E21 | $0400-$1FFF | $A3 / 2 / $A004 / $A2B0 / $008 / $0400 / $00 / $0400 |
+| Insect War (UMC) (1995) | $6D1F | $6C05 | $6C1E | $6C3A | $0400-$1FFF | $92 / 2 / $7860 / $A507 / $00A / $0400 / $00 / $0400 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | $6DFC | $6C8F | $6CA8 | $6CBF | $0400-$1FFF | $48 / 10 / $A040 / $CA13 / $028 / $0C01 / $00 / $0C01 |
+| The Golden Pyramid (Bit Corp) (199X) | $7849 | $76C9 | $76E2 | $76F9 | $0400-$1FFF | $7F / 9 / $8C9D / $A978 / $176 / $0400 / $00 / $0400 |
+
+## Runtime-observed accesses to selected addresses
+
+These are supplied emulator observations, including dummy bus cycles where marked.
+They establish accesses for the recorded runs; absence of an event does not rule out
+other paths, inputs, BIOSes, pre-entry activity, or physical-hardware differences.
+Cartridges are matched to listings by basename, not by a content fingerprint.
+
+Observed read addresses: 28: $0C01-$0C1C.
+Observed write addresses: 0: —.
+
+Observed addresses absent from the direct/indexed candidate union: 28: $0C01-$0C1C.
+These addresses have observed bus activity and should not be reclaimed without handling it.
+Observed non-dummy reads also found by a structural chain at the same PC: 28: $0C01-$0C1C.
+Addresses without a direct/indexed candidate or supplied observation: 5992 / 7168: $04F7-$0503, $0604-$06FF, $0701-$070D, $070F-$0C00, $0C1D-$0F1D, $101E-$12AB, $12AD-$1C3E, $1D3F-$1E8A, $1E8C-$1F7E.
+Structural candidates, unresolved indirect accesses, BIOS effects, and unvisited paths still apply.
+
+| Game | BIOS label | Post-entry frames | Inputs | First frame | CPU PC | Address | Access | Dummy | Count |
+| --- | --- | ---: | --- | ---: | ---: | ---: | --- | ---: | ---: |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C01 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C02 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C03 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C04 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C05 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C06 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C07 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C08 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C09 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C0A | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C0B | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C0C | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C0D | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C0E | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C0F | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C10 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C11 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C12 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C13 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C14 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C15 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C16 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C17 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C18 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C19 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C1A | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C1B | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_umc.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C1C | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C01 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C02 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C03 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C04 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C05 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C06 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C07 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C08 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C09 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C0A | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C0B | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C0C | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 133 | $6CBF | $0C0D | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C0E | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C0F | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C10 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C11 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C12 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C13 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C14 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C15 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C16 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C17 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C18 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C19 | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C1A | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C1B | read | 0 | 1 |
+| Riddle of the Ancient Tomb (Bit Corp) (1994) | gamate_bios_bit.bin | 1000 | 120:16:10,300:16:10,500:16:10 | 134 | $6CBF | $0C1C | read | 0 | 1 |
+
 ## Indirect data target coverage
 
 A resolved site has a finite target set for every visited state. An unresolved site may

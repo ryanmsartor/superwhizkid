@@ -35,7 +35,7 @@ indexed_candidates = ACCESS_REPORT.indexed_candidates
 
 BRANCHES = {"BPL", "BMI", "BVC", "BVS", "BCC", "BCS", "BNE", "BEQ"}
 TERMINATORS = {"RTS", "RTI", "BRK"}
-CACHE_VERSION = 8
+CACHE_VERSION = 10
 
 
 def cache_encode(value):
@@ -63,6 +63,46 @@ def cache_decode(value):
 	if set(value) == {"$dict"}:
 		return {cache_decode(key): cache_decode(item) for key, item in value["$dict"]}
 	return {key: cache_decode(item) for key, item in value.items()}
+
+
+def read_runtime_trace(path):
+	"""Read a completed observation from gamate-mirror-trace, without ROM contents."""
+	lines = path.read_text(encoding="utf-8").splitlines()
+	if len(lines) < 6 or lines[0] != "GAMATE_ADDRESS_TRACE 1":
+		raise ValueError("expected a version 1 address trace")
+	if not lines[1].startswith("cartridge=") or not lines[2].startswith("bios="):
+		raise ValueError("missing cartridge or BIOS label")
+	cartridge, bios = lines[1][10:], lines[2][5:]
+	if not cartridge or not bios or "/" in cartridge or "/" in bios or "\\" in cartridge or "\\" in bios:
+		raise ValueError("cartridge and BIOS labels must be basenames")
+	metadata = re.fullmatch(r"post-entry frames=(\d+) inputs=(none|[0-9A-Fa-fxX,:]+)", lines[3])
+	if not metadata or not lines[4].startswith("selected CPU addresses:"):
+		raise ValueError("missing frame, input, or selected-address metadata")
+	range_text = lines[4].removeprefix("selected CPU addresses:").strip()
+	tokens = range_text.split()
+	if not tokens:
+		raise ValueError("empty traced address selection")
+	try:
+		selection = ACCESS_REPORT.selected_addresses([ACCESS_REPORT.parse_address_range(token) for token in tokens])
+	except argparse.ArgumentTypeError as exc:
+		raise ValueError("invalid traced address selection") from exc
+	end = re.fullmatch(r"unique=(\d+) omitted=(\d+)", lines[-1])
+	if not end or int(end.group(1)) != len(lines) - 6:
+		raise ValueError("trace is incomplete or has an inconsistent event count")
+	events = []
+	for line in lines[5:-1]:
+		match = re.fullmatch(r"frame=(\d+) pc=\$([0-9A-F]{4}) address=\$([0-9A-F]{4}) "
+			r"access=([RW]) dummy=([01]) count=(\d+)", line)
+		if not match:
+			raise ValueError("invalid trace event")
+		frame, pc, address, kind, dummy, count = match.groups()
+		frame, pc, address, count = int(frame), int(pc, 16), int(address, 16), int(count)
+		if not 1 <= frame <= int(metadata.group(1)) or address not in selection or count < 1:
+			raise ValueError("trace event lies outside its frame or address selection")
+		events.append((frame, pc, address, kind, int(dummy), count))
+	return {"title": cartridge.removesuffix(".bin"), "bios": bios, "frames": int(metadata.group(1)),
+		"inputs": metadata.group(2), "selected": selection, "events": events,
+		"omitted": int(end.group(2))}
 BIOS_SERVICE_SLOTS = {0xF000 + index * 3 for index in range(18)}
 BIOS_GRAPHICS_SLOTS = {0xF012, 0xF015, 0xF018, 0xF01B, 0xF01E, 0xF021, 0xF027}
 BIOS_POINTER_SLOTS = {0xF012, 0xF015, 0xF018, 0xF01B, 0xF01E, 0xF021}
@@ -100,6 +140,163 @@ def parse_instruction(text):
 def decode_at(banks, bank, pc):
 	local = pc - (0x6000 if pc <= 0x9FFF else 0xA000)
 	return DISASSEMBLER.instruction(banks[bank], local, pc)
+
+
+def nested_pointer_table_candidates(banks, reachable_code, addresses, four_in_one=False):
+	"""Find possible first reads from a recognized banked, nested ROM pointer table.
+
+	This is positive structural evidence only: unknown calls, pointer writes, bank
+	changes and entry paths are not excluded, and these results never replace an
+	unknown indirect target with a supposedly complete set.
+	"""
+	if four_in_one or len(banks) < 4 or 0 not in banks:
+		return []
+	positions = sorted(local + 0x6000 for bank, local in reachable_code if bank == 0)
+	position_set = set(positions)
+
+	def sequence(start, count):
+		items = []
+		pc = start
+		for _ in range(count):
+			if pc not in position_set or not 0x6000 <= pc <= 0x9fff:
+				return []
+			size, text = decode_at(banks, 0, pc)
+			mnemonic, operand = parse_instruction(text)
+			items.append((pc, mnemonic, operand or ""))
+			pc += max(size, 1)
+		return items
+
+	def read_rom(address, selected_bank):
+		address &= 0xffff
+		if 0x6000 <= address <= 0x9fff:
+			bank, offset = 0, address - 0x6000
+		elif 0xa000 <= address <= 0xdfff:
+			bank, offset = selected_bank, address - 0xa000
+		else:
+			return None
+		return banks[bank][offset] if bank in banks else None
+
+	def word(address, selected_bank):
+		lo, hi = read_rom(address, selected_bank), read_rom(address + 1, selected_bank)
+		return None if lo is None or hi is None else lo | hi << 8
+
+	initializers = []
+	for pc in positions:
+		prefix = sequence(pc, 3)
+		if not prefix or prefix[0][1] != "LDX" or prefix[1][1] != "LDA" or prefix[2][1:] != ("STA", "$C000"):
+			continue
+		selector = prefix[0][2]
+		if not ((ABSOLUTE.fullmatch(selector) or ZERO_PAGE.fullmatch(selector)) and "," not in selector):
+			continue
+		bank_table = ABSOLUTE.fullmatch(prefix[1][2])
+		if not bank_table or bank_table.group(2) != "X":
+			continue
+		bank_base = int(bank_table.group(1), 16)
+		if not 0x6000 <= bank_base <= 0x9f00:
+			continue
+		# Follow a short straight-line bank-selection prologue to the table lookup.
+		for i in range(3, 12):
+			prologue = sequence(pc, i + 13)
+			if not prologue:
+				break
+			part = prologue[i:i + 13]
+			if len(part) != 13 or part[0][1:] != ("LDA", selector) or part[1][1:] != ("ASL", "A") or part[2][1] != "TAX":
+				continue
+			first = ABSOLUTE.fullmatch(part[3][2]); second = ABSOLUTE.fullmatch(part[5][2])
+			temp = ZERO_PAGE.fullmatch(part[4][2]); temp_hi = ZERO_PAGE.fullmatch(part[6][2])
+			out = ZERO_PAGE.fullmatch(part[9][2]); out_hi = ZERO_PAGE.fullmatch(part[12][2])
+			if not (part[3][1] == "LDA" and first and first.group(2) == "X" and
+				part[4][1] == "STA" and temp and not temp.group(2) and
+				part[5][1] == "LDA" and second and second.group(2) == "X" and
+				part[6][1] == "STA" and temp_hi and not temp_hi.group(2) and
+				part[7][1:] == ("LDY", "#$00") and part[8][1] == "LDA" and
+				part[9][1] == "STA" and out and not out.group(2) and part[10][1] == "INY" and
+				part[11][1] == "LDA" and part[12][1] == "STA" and out_hi and not out_hi.group(2)):
+				continue
+			table = int(first.group(1), 16); temporary = int(temp.group(1), 16); output = int(out.group(1), 16)
+			if not (0x6000 <= table <= 0x9f00 and int(second.group(1), 16) == table + 1 and
+				int(temp_hi.group(1), 16) == (temporary + 1) & 0xff and
+				int(out_hi.group(1), 16) == (output + 1) & 0xff and
+				{temporary, (temporary + 1) & 0xff}.isdisjoint({output, (output + 1) & 0xff}) and
+				part[8][2] == part[11][2] == f"(${temporary:02X}),Y"):
+				continue
+			if any(item[1] in BRANCHES | {"JMP", "JSR", "RTS", "RTI", "BRK"} for item in prologue[3:i]):
+				continue
+			entry = pc - 1 if pc - 1 in position_set and parse_instruction(decode_at(banks, 0, pc - 1)[1])[0] == "SEI" else pc
+			initializers.append((entry, pc, bank_base, table, output))
+			break
+
+	if not initializers:
+		return []
+	results = []
+	selected_bitmap = bytearray(0x10000)
+	for address in addresses:
+		selected_bitmap[address] = 1
+	window_prefix = [0]
+	for selected in selected_bitmap + selected_bitmap:
+		window_prefix.append(window_prefix[-1] + selected)
+	for entry, initializer_pc, bank_base, table, output in initializers:
+		operand = f"(${output:02X}),Y"
+		for pc in positions:
+			seq = sequence(pc, 8)
+			if not seq or [item[1] for item in seq] != ["LDA", "PHA", "INY", "LDA", "STA", "PLA", "STA", "LDY"]:
+				continue
+			if not (seq[0][2] == seq[3][2] == operand and seq[4][2] == f"${(output + 1) & 0xff:02X}" and
+				seq[6][2] == f"${output:02X}" and seq[7][2] == "#$00"):
+				continue
+			calls = []
+			for before in positions:
+				if not pc - 128 <= before < pc:
+					continue
+				_, text = decode_at(banks, 0, before)
+				if parse_instruction(text) == ("JSR", f"${entry:04X}"):
+					calls.append(before)
+			if not calls:
+				continue
+			cursor = seq[-1][0] + 2
+			consumer = None
+			for _ in range(12):
+				items = sequence(cursor, 1)
+				if not items:
+					break
+				_, mnemonic, op = items[0]
+				if mnemonic == "LDA" and op == operand:
+					consumer = cursor
+					break
+				if mnemonic in BRANCHES | {"JSR", "JMP", "RTS", "RTI", "BRK", "LDY", "INY", "DEY", "TAY"}:
+					break
+				_, writes = access_kinds(mnemonic)
+				if writes and (op.startswith("(") or op in {f"${output:02X}", f"${(output + 1) & 0xff:02X}"}):
+					break
+				cursor += max(1, decode_at(banks, 0, cursor)[0])
+			if consumer is None:
+				continue
+			witnesses = {}
+			for selector_value in range(256):
+				bank_value = read_rom(bank_base + selector_value, 0)
+				if bank_value is None:
+					continue
+				selected_bank = bank_value % len(banks)
+				pointer = word(table + ((selector_value * 2) & 0xff), 0)
+				if pointer is None:
+					continue
+				second_table = word(pointer, selected_bank)
+				if second_table is None:
+					continue
+				for offset in range(0, 511, 2):
+					base = word((second_table + offset) & 0xffff, selected_bank)
+					if base is None or window_prefix[base + 256] == window_prefix[base]:
+						continue
+					for y in range(256):
+						target = (base + y) & 0xffff
+						if target not in addresses:
+							continue
+						candidate = (selector_value, selected_bank, pointer, second_table, offset, base, y)
+						if target not in witnesses or (y, offset) < (witnesses[target][6], witnesses[target][4]):
+							witnesses[target] = candidate
+			if witnesses:
+				results.append((initializer_pc, calls[-1], pc, consumer, witnesses))
+	return results
 
 
 def find_loop_initializer(banks, bank, target, register):
@@ -1222,6 +1419,8 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 	result["bios_pointer_args"] = sorted(set(result["bios_pointer_args"]))
 	result["bios_ram_pointer_reads"] = sorted(set(result["bios_ram_pointer_reads"]))
 	result["f012_descriptors"] = sorted(set(result["f012_descriptors"]))
+	result["nested_pointer_candidates"] = nested_pointer_table_candidates(
+		banks, result["reachable_code"], addresses, is_four_in_one)
 	result["states"] = len(visited)
 	return result
 
@@ -1231,8 +1430,14 @@ def main():
 	parser.add_argument("listings", type=Path, help="directory of .asm listings")
 	parser.add_argument("--range", action="append", type=ACCESS_REPORT.parse_address_range, dest="ranges",
 		help="inclusive hexadecimal address or START-END; repeat for multiple ranges (default 0400-1FFF)")
+	parser.add_argument("--trace", action="append", type=Path, default=[],
+		help="completed gamate-mirror-trace observation; repeat for additional runs")
 	args = parser.parse_args()
 	addresses = ACCESS_REPORT.selected_addresses(args.ranges) if args.ranges else ACCESS_REPORT.DEFAULT_ADDRESSES
+	try:
+		traces = [read_runtime_trace(path) for path in args.trace]
+	except (OSError, UnicodeError, ValueError) as exc:
+		parser.error(f"cannot read runtime trace: {exc}")
 	paths = sorted(args.listings.glob("*.asm"), key=lambda path: path.name.casefold())
 	if not paths:
 		print("no .asm listings found", file=sys.stderr)
@@ -1272,6 +1477,10 @@ def main():
 		else:
 			print(f"loaded {index}/{len(paths)}: {path.name}", file=sys.stderr, flush=True)
 		results.append(result)
+	known_titles = {result["title"] for result in results}
+	for trace in traces:
+		if trace["title"] not in known_titles:
+			parser.error(f"runtime trace cartridge has no matching listing: {trace['title']}")
 	all_direct_read = set().union(*(result["direct_read"] for result in results))
 	all_direct_write = set().union(*(result["direct_write"] for result in results))
 	all_indexed_read = set().union(*(result["indexed_read"] for result in results))
@@ -1337,6 +1546,67 @@ def main():
 	print("  with both pointer bytes known; unknown Y expands to all 256 offsets. Other targets remain unknown.")
 	print(f"- Fully resolved indirect sites whose target sets include selected addresses: "
 		f"{sum(any(target in addresses for target in targets) for _, _, targets in fully_resolved)}.")
+	nested_chains = [(result["title"], *chain) for result in results
+		for chain in result["nested_pointer_candidates"]]
+	structural_addresses = set().union(*(set(chain[-1]) for chain in nested_chains))
+	if nested_chains:
+		print("\n## Structural candidates from banked nested pointer tables\n")
+		print("The analyzer recognized a bank table, a ROM pointer table and a subsequent pointer-table")
+		print("dereference leading to an indirect read. It enumerated selector bytes, even table offsets")
+		print("and all 256 final Y offsets, retaining correlated bank choices. These are structural candidates, not")
+		print("proof that the selector, offset, bank, or complete call path occurs at runtime. Intervening")
+		print("calls and other writes are not modeled, so this evidence does not close unknown targets.\n")
+		print(f"Selected structural candidate addresses: {len(structural_addresses)} / {len(addresses)}: "
+			f"{ACCESS_REPORT.format_ranges(structural_addresses)}.\n")
+		print("| Game | Initializer PC | Caller PC | Pointer lookup PC | Read PC | Selected possible addresses | Example selector / bank / source / table / offset / base / Y / address |")
+		print("| --- | ---: | ---: | ---: | ---: | --- | --- |")
+		for title, initializer, caller, lookup, consumer, witnesses in sorted(nested_chains, key=lambda row: row[:5]):
+			observed = {address for trace in traces if trace["title"] == title
+				for _, pc, address, kind, dummy, _ in trace["events"]
+				if pc == consumer and kind == "R" and not dummy}
+			target = min(observed & witnesses.keys()) if observed & witnesses.keys() else min(witnesses)
+			selector, selected_bank, pointer, table, offset, base, y = witnesses[target]
+			print(f"| {title} | ${initializer:04X} | ${caller:04X} | ${lookup:04X} | ${consumer:04X} | "
+				f"{ACCESS_REPORT.format_ranges(witnesses)} | "
+				f"${selector:02X} / {selected_bank} / ${pointer:04X} / ${table:04X} / ${offset:03X} / ${base:04X} / ${y:02X} / ${target:04X} |")
+	if traces:
+		observed_reads = {address for trace in traces for _, _, address, kind, _, _ in trace["events"]
+			if kind == "R" and address in addresses}
+		observed_writes = {address for trace in traces for _, _, address, kind, _, _ in trace["events"]
+			if kind == "W" and address in addresses}
+		print("\n## Runtime-observed accesses to selected addresses\n")
+		print("These are supplied emulator observations, including dummy bus cycles where marked.")
+		print("They establish accesses for the recorded runs; absence of an event does not rule out")
+		print("other paths, inputs, BIOSes, pre-entry activity, or physical-hardware differences.")
+		print("Cartridges are matched to listings by basename, not by a content fingerprint.\n")
+		print(f"Observed read addresses: {len(observed_reads)}: {ACCESS_REPORT.format_ranges(observed_reads)}.")
+		print(f"Observed write addresses: {len(observed_writes)}: {ACCESS_REPORT.format_ranges(observed_writes)}.\n")
+		observed_unreferenced = (observed_reads | observed_writes) & unreferenced
+		print(f"Observed addresses absent from the direct/indexed candidate union: "
+			f"{len(observed_unreferenced)}: {ACCESS_REPORT.format_ranges(observed_unreferenced)}.")
+		print("These addresses have observed bus activity and should not be reclaimed without handling it.")
+		structurally_matched = {address for title, _, _, _, consumer, witnesses in nested_chains
+			for trace in traces if trace["title"] == title
+			for _, pc, address, kind, dummy, _ in trace["events"]
+			if pc == consumer and kind == "R" and not dummy and address in witnesses}
+		print(f"Observed non-dummy reads also found by a structural chain at the same PC: "
+			f"{len(structurally_matched)}: {ACCESS_REPORT.format_ranges(structurally_matched)}.")
+		remaining = unreferenced - observed_reads - observed_writes
+		print(f"Addresses without a direct/indexed candidate or supplied observation: "
+			f"{len(remaining)} / {len(addresses)}: {ACCESS_REPORT.format_ranges(remaining)}.")
+		print("Structural candidates, unresolved indirect accesses, BIOS effects, and unvisited paths still apply.\n")
+		print("| Game | BIOS label | Post-entry frames | Inputs | First frame | CPU PC | Address | Access | Dummy | Count |")
+		print("| --- | --- | ---: | --- | ---: | ---: | ---: | --- | ---: | ---: |")
+		for trace in traces:
+			for frame, pc, address, kind, dummy, count in trace["events"]:
+				if address in addresses:
+					game = trace['title'].replace('|', '\\|')
+					bios = trace['bios'].replace('|', '\\|')
+					print(f"| {game} | {bios} | {trace['frames']} | {trace['inputs']} | "
+						f"{frame} | ${pc:04X} | ${address:04X} | {'read' if kind == 'R' else 'write'} | "
+						f"{dummy} | {count} |")
+		if any(trace["omitted"] for trace in traces):
+			print("\nSome supplied traces report omitted events; their observations are incomplete.")
 	print("\n## Indirect data target coverage\n")
 	print("A resolved site has a finite target set for every visited state. An unresolved site may")
 	print("still access selected addresses. These counts are per instruction site, not execution counts.\n")

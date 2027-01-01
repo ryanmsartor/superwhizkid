@@ -88,6 +88,11 @@ static bool parse_range(const char* text, unsigned* start, unsigned* end) {
 	return true;
 }
 
+static const char* base_name(const char* path) {
+	const char* slash = strrchr(path, '/');
+	return slash ? slash + 1 : path;
+}
+
 int main(int argc, char** argv) {
 	if (argc < 4) { fprintf(stderr, "usage: %s BIOS ROM POST_ENTRY_FRAMES [--range HEX[-HEX]]...\n", argv[0]); return 2; }
 	char* end;
@@ -136,6 +141,10 @@ int main(int argc, char** argv) {
 			gamateRunClocks(&g, cycles * 2);
 		}
 	}
+	const char* bios_label = base_name(argv[1]);
+	if (strcmp(bios_label, "gamate_bios_umc.bin") && strcmp(bios_label, "gamate_bios_bit.bin"))
+		bios_label = "other BIOS";
+	printf("GAMATE_ADDRESS_TRACE 1\ncartridge=%s\nbios=%s\n", base_name(argv[2]), bios_label);
 	printf("post-entry frames=%lu inputs=%s\n", frames,
 		getenv("GAMATEBOOT_PRESS") ? getenv("GAMATEBOOT_PRESS") : "none");
 	printf("selected CPU addresses:");
