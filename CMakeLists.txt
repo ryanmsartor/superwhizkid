@@ -182,6 +182,8 @@ target_compile_options(superwhizkid_diagnostics PRIVATE -O3)
 
 add_executable(gamate-replay-trace tools/gamate-replay-trace.c)
 target_link_libraries(gamate-replay-trace superwhizkid_diagnostics superwhizkid_presentation)
+add_executable(gamate-mirror-trace tools/gamate-mirror-trace.c)
+target_link_libraries(gamate-mirror-trace superwhizkid_diagnostics)
 add_test(NAME gamate-input-replay COMMAND ${Python3_EXECUTABLE}
 	${CMAKE_CURRENT_SOURCE_DIR}/tests/test_input_replay.py $<TARGET_FILE:gamate-replay-trace>)
 

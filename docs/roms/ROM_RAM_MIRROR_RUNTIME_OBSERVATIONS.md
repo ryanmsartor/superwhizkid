@@ -1,0 +1,34 @@
+# Runtime observations of cartridge RAM mirrors
+
+These are observations from the superwhizkid emulator, not a proof that other paths or physical
+hardware behave identically. They complement the [static reachability analysis](ROM_RAM_MIRROR_REACHABILITY_ANALYSIS.md).
+The watchpoint records the CPU-visible address, instruction PC, access type, dummy-cycle status,
+first post-entry frame, and number of matching events. It does not retain cartridge or BIOS bytes.
+
+## Local corpus pass
+
+The local user-supplied collection contained 62 cartridge images. Each was run with both the UMC
+and Bit BIOS for 1,000 frames after reaching cartridge entry `$6020`: 124 runs in total. The input
+schedule pressed A for 10 frames starting at frames 120, 300, and 500. Watchpoints covered
+`$0400-$1FFF` after entry, including BIOS and cartridge execution and dummy bus accesses.
+
+| Game | BIOS | First frames | Instruction PC | Observed access | Count |
+| --- | --- | --- | --- | --- | ---: |
+| Riddle of the Ancient Tomb | UMC and Bit | 133–134 | `$6CBF` | Non-dummy reads `$0C01-$0C1C` | 28 per BIOS |
+
+No other mirror bus accesses were observed in these runs; no event records were dropped. In the
+Riddle listing, `$6CBF` decodes as `LDA ($00),Y`. This is an observed indirect read in the emulator,
+not merely an absolute operand decoded from the ROM. The static report leaves that instruction's
+pointer targets unresolved. It therefore cannot rule out these reads merely because they are absent
+from its direct and indexed alias totals.
+
+Fist of Thunder also had no observed mirror accesses in an additional 1,000-frame UMC run with no
+buttons, and in another UMC run pressing Start at frames 120, 300, and 500 for 10 frames each and
+Up and Down together for 120 frames starting at frame 600. The main corpus pass used A instead of
+Start. These short unattended runs do not establish game-state coverage or rule out accesses during
+other inputs, modes, later gameplay, or before cartridge entry.
+
+The trace tool is `tools/gamate-mirror-trace.c`. It takes BIOS, cartridge, and post-entry frame
+count arguments; `GAMATEBOOT_PRESS` uses the same active-high `frame:mask:duration` input schedule as
+`gamateboot`. The tool was built against the diagnostic core. A separate injected watchpoint check
+observed one read at `$0400` and one write at `$0401`; those synthetic checks are not game events.

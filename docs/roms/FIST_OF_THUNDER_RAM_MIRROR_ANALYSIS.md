@@ -6,13 +6,16 @@ recognized index bounds and call-site evidence. “Possible” means the current
 analysis cannot rule an address out; it does not mean the game is known to access that address in a
 normal play session.
 
+For observed bus activity from bounded emulator runs, see
+[ROM_RAM_MIRROR_RUNTIME_OBSERVATIONS.md](ROM_RAM_MIRROR_RUNTIME_OBSERVATIONS.md).
+
 ## Summary
 
 | Access form | Reached sites | Mirror aliases still possible | Result |
 | --- | ---: | ---: | --- |
 | Direct absolute read | 0 | 0 | No reached instruction directly names `$0400-$1FFF`. |
 | Direct absolute write | 0 | 0 | No reached instruction directly names `$0400-$1FFF`. |
-| Indexed read | 327 | 9 | Object, geometry, and bitfield loops are bounded; four table-driven reads remain possible at nine mirror addresses. |
+| Indexed read | 327 | 35 generally; 9 conditional | The general scan retains 35 aliases. A manual caller review gives nine if intervening pointer writes preserve `$0306`. |
 | Indexed write | 220 | 0 | All reached indexed writes are bounded below `$0400` or otherwise outside the mirror range. |
 | Indirect read / write | 44 / 2 | Partly resolved | Twelve read sites have finite target sets that exclude mirrored RAM; 32 reads and both writes retain unknown targets. |
 
@@ -60,8 +63,10 @@ At `$77E5`, Y indexes the byte table at `$77D7`. The corpus walk finds a global 
 at `$7A93` stores `$14` at `$7A95`. Call-site review narrows the value at this lookup. Its direct
 callers at `$730A` and `$7C03` follow `$7708`, which stores the high nibble of `$0024,Y` into
 `$0306`. The other reached entry is the `$6F19` jump stub; its caller at `$D9E3` also runs `$7708`
-before entering the stub. The intervening helpers do not write `$0306`. The `$14` writer at `$7A95`
-is not on these incoming paths, so Y is 0..15 at `$77E2`.
+before entering the stub. The intervening helpers have no identified direct writes to `$0306`, but
+their indirect writes have not all been resolved. If those writes preserve `$0306`, and the walked
+incoming paths are complete, Y is 0..15 at `$77E2`. The `$14` writer at `$7A95` is not on the
+identified incoming paths. The nine-address result below is conditional on these assumptions.
 
 The 16 bytes at `$77D7-$77E6` are `07 0F 17 1F 27 2F 48 8A 48 98 48 AC 06 03 BE D7`. They include
 the code bytes beginning at `$77DD`; those bytes are retained as table values. For starts below
@@ -85,7 +90,7 @@ Many candidate ranges overlap, which is why the site count is larger than the al
 | Read | `$77E8`, `$77F7` | `LDA` / `ORA $0371,X` | `$0409`, `$041D`, `$042F`, `$0448` |
 | Read | `$77EB`, `$77FD` | `ORA $03A1,X` | `$042B`, `$0439`, `$044D`, `$045F`, `$0478` |
 
-The four remaining rows are still possible aliases, not proof of actual reads in ordinary play. The
+The four remaining rows are possible aliases under the conditional caller bound, not proof of actual reads. The
 table index is data-dependent and reaches code bytes as well as the six leading table bytes; the
 analysis retains those values because a reachable path can produce them. The corpus-wide analyzer
 uses the global `$0306` range and reports 35 candidate aliases for Fist of Thunder; this focused
