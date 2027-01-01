@@ -320,9 +320,9 @@ only these derived observations are retained.
   are recorded above. Exact interrupt sampling, broader arithmetic cases, repeated captures,
   and expanded compatibility coverage remain outstanding.
 - Measure whether the RP2040 can service the bus continuously at the target clock while maintaining
-  a basic display and input. The first 30-second checked flat-bus test with DVI active records
-  about 1.60 MHz, below the target. Sustained service with Gamate hardware, input, and storage
-  load remains unmeasured; see the timing deficit below.
+  a basic display and input. The latest four-phase flat-bus test reaches about 1.86 MHz in its
+  fastest lean phase, below the target. Sustained service with Gamate hardware, input, and storage
+  load remains unmeasured; see the timing-isolation results below.
 
 **Gate:** Document measured CPU differences, their visibility to Gamate software, and whether
 real-time bus service is sustainable. If required behavior cannot be reproduced, define a clearly
@@ -492,7 +492,7 @@ validated on the board; the original trace remains external.
 
 #### Version-4 checked/lean and DVI isolation probe
 
-The next image runs four 30-second phases in one boot, after the unchanged initial CPU/interrupt
+The version-4 image runs four 30-second phases in one boot, after the unchanged initial CPU/interrupt
 capture:
 
 | Phase | Per-write checks | DVI |
@@ -534,7 +534,7 @@ transient corruption that is later overwritten may escape it. Lean phases always
 full per-write check and final-memory check for `verified=1`. Neither verification flag proves
 the rate target, independently measured PHI2 timing, or correct HDMI pixels.
 
-For the next board run, flash `build/neo6502-probe-firmware/firmware_usb.uf2`, keep switches 2-4 on,
+For a version-4 board run, flash `build/neo6502-probe-firmware/firmware_usb.uf2`, keep switches 2-4 on,
 and insert the same FAT32 drive before power-up. Allow about two minutes plus file saving.
 **HDMI intentionally goes dark for the final minute; do not unplug at that point.** Wait for the
 repeating three-long-beep success pattern, then provide the overwritten `SWK-NEO6502-TRACE.TXT`.
@@ -552,8 +552,63 @@ Build identities (SHA-256):
 - USB: `f92f955141c5c99fb3e6d831a12b0b0e704f8549ed539c61b989453efdf1554d`
 - SD compatibility: `8daf0dc3b5fad2ad57ff5f3a1086f0132d477e31721efaf69d04e93c4db3981a`
 
-Physical reset repeatability, orderly DVI stopping, and the four performance results remain
-outstanding; this image does not claim to resolve the Gamate-rate deficit.
+The first physical four-phase result is recorded below. Broader reset/stop repeatability and
+independent pin-edge timing remain unproven; this image does not resolve the Gamate-rate deficit.
+
+#### First physical four-phase result (2027-01-01)
+
+The supplied version-4 USB capture reports `complete=1 phases=4 dvi_stopped=1`, 541 initial
+transactions, and no overflow. Its five CPU/interrupt result blocks match the earlier physical
+captures. The normalized initial workload has 521 transactions and matches the three-boot
+reference SHA-256 recorded above. The external file was read directly; only derived results
+are retained here.
+
+All four phases have `ran=1 warmup_failed=0 io_timeout=0`. They use the same 252,000,000 Hz system
+clock and `divider256=1213`. Access totals equal reads plus writes, integer rates and nominal
+times recompute exactly, and each phase samples `(accesses - 1) / 4096` blocks after its separately
+counted first opcode read.
+
+| Metric | 0: checked, DVI on | 1: lean, DVI on | 2: checked, DVI off | 3: lean, DVI off |
+| --- | ---: | ---: | ---: | ---: |
+| Elapsed time (us) | 30,002,312 | 30,001,614 | 30,001,118 | 30,000,590 |
+| Accesses | 49,766,401 | 55,758,849 | 50,753,537 | 55,472,129 |
+| Reads | 44,912,068 | 50,319,998 | 45,802,916 | 50,061,246 |
+| Writes | 4,854,333 | 5,438,851 | 4,950,621 | 5,410,883 |
+| Serviced rate (integer Hz) | 1,658,752 | 1,858,528 | 1,691,721 | 1,849,034 |
+| Below 2,216,500 Hz target | 25.163% | 16.150% | 23.676% | 16.579% |
+| No-stall nominal time (us) | 22,549,103 | 25,264,275 | 22,996,373 | 25,134,362 |
+| TX-stall blocks | 12,150 | 13,613 | 12,391 | 13,543 |
+| DVI frame-counter progress | 1,800 | 1,800 | 0 | 0 |
+| Checked writes | 4,854,333 | 0 | 4,950,621 | 0 |
+| Full per-write `verified` | 1 | 0 | 1 | 0 |
+| Final-memory `memory_verified` | 1 | 1 | 1 | 1 |
+
+Checked phases report zero write errors. Every phase checks all 1,024 final-memory bytes with
+zero errors; lean phases correctly do not claim full per-write verification. RX-full stalls
+are zero in every phase. DVI-stop acknowledgement and zero frame progress support successful
+shutdown for this run, and all four bounded reset/warmups complete. These are built-in
+diagnostics, not independent electrical measurements or a general repeatability guarantee.
+
+Removing per-write checks improves serviced rate by 12.044% with DVI on and 9.299% with DVI off.
+Turning DVI off improves the checked phase by only 1.988%; the lean off phase is 0.511% slower
+than the lean on phase. DVI generation is therefore not the dominant observed deficit in this
+workload. The small inconsistent DVI effect must not be treated as a repeatable negative cost:
+the phases are sequential, not randomized or repeated samples.
+
+The fastest phase still needs 19.261% more throughput to reach the target. Lean phases exceed
+their modeled no-stall times by 4,737,339 and 4,866,228 us, respectively. Every sampled block
+still observes TX starvation, but these counters do not measure stall count or duration.
+Removing checking explains a material part of the earlier deficit; neither removing checking
+nor stopping DVI passes the rate gate.
+
+The next focus is the SRAM bus-service loop and PIO address/read-response handshake, including
+how much of each nominal CPU cycle is actually available to return a byte. Audit generated
+instructions and any remaining hot-path helpers/literals, and isolate probe-only periodic
+interrupt overhead if needed. The entry/timed loops already run from SRAM; moving only the
+entry function there is not a new fix. Do not raise the nominal CPU rate to hide wait states,
+shorten multiplexed-bus setup/hold delays without evidence, or disable Gamate hardware events
+in the eventual frontend. Gamate hardware work and cache-miss latency remain separate,
+unmeasured feasibility requirements.
 
 ### 2. Build the physical CPU backend
 

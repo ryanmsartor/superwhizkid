@@ -188,7 +188,7 @@ measurements take precedence where they conflict with an emulator.
   Pico SDK revision `079c6f39023649b154152db30f1d781e884879bc`, `hardware/dma.h`, at
   <https://github.com/raspberrypi/pico-sdk/tree/079c6f39023649b154152db30f1d781e884879bc/src/rp2_common/hardware_dma>.
 - Status: API/control-flow inspection, compiled firmware, and software workload validation;
-  no physical version-4 measurement yet.
+  the first physical version-4 measurement is recorded below.
 - Used for: comparing checked/lean servicing with DVI on/off without changing the PIO sequence,
   divider, system clock, or synthetic CPU workload.
 - Impact: the probe wraps the core-1 encoder entry point to install an orderly stop callback.
@@ -203,6 +203,26 @@ measurements take precedence where they conflict with an emulator.
   physical reset/DVI-stop behavior or response deadlines; final-memory checking can miss transient
   faults. External source was consulted for API/control-flow contracts; implementation code was
   not copied.
+
+### First physical Neo6502 four-phase timing result (2027-01-01)
+
+- Origin: the supplied version-4 `SWK-NEO6502-TRACE.TXT`, read directly from the external USB drive.
+- Status: physical-board access counters, timer/FIFO diagnostics, DVI frame progress, and software
+  arithmetic/integrity validation; no independent PHI2 or pin-edge measurement.
+- Used for: separating per-write checking and ongoing DVI activity from the remaining bus-service
+  deficit under the same synthetic workload, system clock, and divider.
+- Impact: all four 30-second phases complete without warmup failure or I/O timeout. Reported rates
+  are 1,658,752/1,858,528 Hz with DVI on and 1,691,721/1,849,034 Hz with DVI off (checked/lean).
+  Checked phases verify every write without errors; all four final-memory checks pass, while lean
+  phases correctly report `verified=0`. DVI-stop acknowledgement is present and off-phase frame
+  progress is zero. The 521-access normalized initial workload matches the earlier physical hash.
+  Lean servicing gains 9.299-12.044%, but DVI-off changes are only +1.988% checked and -0.511% lean.
+  The fastest phase remains 16.150% below target, so the next investigation targets bus servicing,
+  the PIO response window, and possible interrupt overhead rather than treating DVI as the main cost.
+- Limitations: one sequential four-phase run does not establish repeatability or a negative DVI
+  cost. TX starvation occurs in every sampled block but does not quantify stall duration. Snapshot
+  checks can miss transient errors, and Gamate hardware/storage work remains excluded. Only derived
+  results are retained; the raw trace remains external.
 
 ## Primary hardware research
 
