@@ -127,7 +127,7 @@ measurements take precedence where they conflict with an emulator.
   This rules out a naive additive port and requires a deliberate storage/layout design.
   The software stress workload completes 4,096 verified writes without errors.
 - Limitations: link-time headroom is not measured free heap, and the prospective replacement
-  layout has not been implemented. The new 30-second physical stress test remains outstanding;
+  layout has not been implemented. A subsequent physical stress result is recorded below;
   it excludes Gamate hardware work and active USB polling/writing. No commercial bytes were used.
 
 ### Neo6502 PIO and Pico SDK timing/linker APIs
@@ -144,6 +144,40 @@ measurements take precedence where they conflict with an emulator.
 - Limitations: timer-derived throughput includes service/instrumentation stalls; it does not
   measure PHI2 duty cycle or exact pin-edge latency. Source was consulted for API behavior and
   timing comparison; implementation code was not copied.
+
+### First physical sustained Neo6502 bus/DVI test (2027-01-01)
+
+- Origin: the user-supplied version-3 `SWK-NEO6502-TRACE.TXT`; only derived results are retained.
+- Status: physical-board serviced-access counters and RP2040 timer/FIFO diagnostics, not external
+  PHI2 or pin-edge measurement.
+- Used for: checking sustained data integrity and the exact 2,216,500-access/s target with DVI
+  active, separating the modeled PIO sequence time from observed elapsed time.
+- Impact: 47,976,448 accesses over 30,001,106 us, with 4,679,736 checked writes, no errors/timeouts,
+  and 1,800 DVI frames. The 1,599,155 Hz reported rate is 27.852% below target. Weighted nominal
+  PIO timing predicts about 2,207,024 Hz, so the 25-clock write path is not the main explanation.
+  TX starvation is observed in all 11,713 sampled blocks; RX-full stalls are not observed.
+  The current service loop has not passed the target-rate feasibility gate.
+- Limitations: the 8,263,029 us beyond nominal is not directly measured stall time. Checked
+  instrumentation, handshake, DVI contention, and interrupt costs are not yet isolated.
+  DVI counter progress does not establish correct pixels or worst-case latency, and Gamate hardware
+  work/USB polling are excluded. No emulation timing or compatibility policy was changed.
+
+### Firmware residency/layout clarification
+
+- Origin: the cartridge-storage proposal, existing `src/core/gamate.h` allocations and
+  `src/core/gamate.c` mapper/load/LCD behavior, and
+  `third_party/neo6502-firmware/core/firmware/sources/hardware/dvi_320x240x256.cpp`.
+- Status: repository inspection and proposed design, not a measured optimized firmware layout.
+- Used for: separating address space from backing allocation, full-ROM loading from bank
+  residency, and hardware VRAM from output-frame/display storage.
+- Impact: the plan specifies single-copy plain cartridges, pinned active 16 KiB bank windows,
+  optional bounded recent-bank caching, and potential scanline/packed-shade rendering. Actual
+  RAM/VRAM/BIOS storage is 21 KiB; two active banks plus two extra banks add at most 64 KiB.
+- Limitations: the current full-ROM loader cannot consume a sparse cache without a storage
+  backend. USB cache misses require an explicit measured latency policy, and packed rendering
+  must preserve progressive LCD behavior. These savings are proposals; no core, save-state,
+  cache implementation, or measured timing result was changed. Source was inspected for
+  allocation/scanline contracts; renderer implementation code was not copied.
 
 ## Primary hardware research
 

@@ -315,8 +315,9 @@ only these derived observations are retained.
   are recorded above. Exact interrupt sampling, broader arithmetic cases, repeated captures,
   and expanded compatibility coverage remain outstanding.
 - Measure whether the RP2040 can service the bus continuously at the target clock while maintaining
-  a basic display and input. The first capture runs a short workload with DVI active and saves
-  to USB after stopping the CPU; sustained service with input and storage load remains unmeasured.
+  a basic display and input. The first 30-second checked flat-bus test with DVI active records
+  about 1.60 MHz, below the target. Sustained service with Gamate hardware, input, and storage
+  load remains unmeasured; see the timing deficit below.
 
 **Gate:** Document measured CPU differences, their visibility to Gamate software, and whether
 real-time bus service is sustainable. If required behavior cannot be reproduced, define a clearly
@@ -358,11 +359,55 @@ allocator overhead, working buffers, and any extra stack requirements. Removing 
 and trace is only a prospective budget scenario, not an implemented change. Even a 32 KiB ROM
 leaves inadequate proven margin; a 64 KiB ROM makes that nominal balance negative.
 
-Do not simply add the current machine to the fork. A firmware-specific ownership/layout design
-must avoid redundant buffers and decide how debugger/presentation storage is supported before
-commercial-content boot. Larger cartridges need a separately validated residency/cache strategy;
-flash capacity alone does not solve bus-latency constraints. No machine/save-state or presentation
-behavior has been changed to improve these figures.
+These figures describe the unchanged desktop machine layout, not a lower bound for a firmware
+port. The replacement row already removes the 64 KiB flat buffer and counts one 32 KiB resident
+ROM allocation, not two cartridge copies. A firmware-specific layout can reduce memory further
+through windowed cartridge residency and different presentation/debugger storage. No machine,
+save-state, or presentation behavior has been changed to improve the measured figures.
+
+#### Proposed cartridge residency and display layout
+
+The 6502's 64 KiB address space does not require a 64 KiB backing array. Allocate actual hardware
+storage and resolve mirrors/ports in the bus layer:
+
+- A plain 16 or 32 KiB cartridge needs only one resident copy. A 16 KiB image can serve both
+  halves of the 32 KiB cartridge window through aliasing rather than duplicating its bytes.
+- Banked cartridges use 16 KiB windows at `$6000-$9FFF` and `$A000-$DFFF`. The ordinary mapper
+  keeps the lower bank fixed and switches the upper bank; 4-in-1 can switch both. Pin the active
+  bank slots, share a slot when both windows reference the same bank, and read directly from those
+  slots rather than copying a cached bank into a second memory-map buffer.
+- Additional recently used 16 KiB banks can occupy a bounded cache if the final memory budget
+  permits. Two active banks plus two extra banks cost at most 64 KiB, independent of total
+  cartridge size. Cartridge identification/checksum work can read storage before execution.
+- The current desktop `gamateLoad` allocates a complete ROM and its read path indexes that full
+  image. A sparse resident cache cannot be passed to that API as though it were the whole image:
+  the firmware needs a storage backend while preserving mapper offsets, wrapping, and protection.
+  Cache eviction must not remove an active bank; a bank must be fully loaded before its slot
+  becomes visible. Storage failures must not expose stale/partial bank data.
+
+Actual Gamate RAM/VRAM/BIOS storage is only 21 KiB: 1 KiB RAM, 16 KiB two-plane VRAM, and 4 KiB
+BIOS. With two active 16 KiB cartridge banks this is 53 KiB; with two extra cached banks it is
+85 KiB. These are proposed storage subtotals, not complete linked/runtime budgets.
+
+The fork's 76,800-byte allocation is a 320x240 DVI graphics buffer, not Gamate VRAM. The core
+already allocates only 16 KiB VRAM, but separately holds a 48,000-byte output frame and a
+24,000-byte progressive LCD accumulator. A scanline-oriented DVI path and packed shade buffers
+could avoid the full DVI canvas and reduce these output buffers substantially: 160x150 two-bit
+shade storage is 6,000 bytes per buffer. This requires preserving progressive LCD sampling and
+accumulation; rendering directly from current VRAM must not silently replace that behavior.
+Desktop framebuffer/save-state contracts must remain intact unless deliberately revised.
+
+The main unresolved issue with dynamic USB loading is latency, not address-space capacity. A
+newly selected uncached bank can be read on the next CPU access, and USB/FAT loading cannot be
+assumed to meet a roughly 451 ns bus-cycle budget. Prefetching and a recent-bank cache can reduce
+misses but cannot guarantee their absence. Whether a miss requires an explicit storage pause,
+different backing storage, or a bounded compatibility policy must be decided and measured before
+commercial-content execution; any pause must define its CPU, hardware-clock, audio, and video
+effects rather than silently stretching gameplay.
+
+This is the intended direction for a smaller firmware layout, not a claim that cartridge
+residency alone resolves the current timing deficit. The flat-bus stress test already serves
+reads from SRAM and still misses the target, so hot-path servicing must be improved independently.
 
 ### Sustained bus/DVI measurement
 
@@ -391,8 +436,7 @@ describe successful file saving, not a passing rate or data check.
 
 For the next board run, flash the rebuilt USB image, keep switches 2-4 on, insert the same FAT32
 drive, and leave power connected through the 30-second test and subsequent save. Supply the
-resulting trace with its four `STRESS` lines. This version's physical sustained results remain
-outstanding.
+resulting trace with its four `STRESS` lines. The first physical result is recorded below.
 
 The timer-derived rate measures serviced transactions under this instrumented flat-bus load,
 not independently measured PHI2 frequency, duty cycle, or worst-case response latency. Checked
@@ -401,6 +445,45 @@ miss the target solely because of the existing 25-clock write path; compare `nom
 `elapsed_us` before attributing all loss to host servicing. DVI frame progress is not proof of
 correct HDMI pixels. USB polling/writing and Gamate hardware events are not serviced during the
 hot loop. This is a bring-up measurement, not evidence of sustained Gamate gameplay.
+
+#### First physical sustained result (2027-01-01)
+
+The version-3 capture has 541 initial transactions, no overflow, the completion write, and the
+same five completed CPU/interrupt result blocks as the version-2 captures. Its stress metrics are
+internally consistent with the reported divider, counts, elapsed time, and exact target comparison:
+
+| Metric | Physical result |
+| --- | ---: |
+| Elapsed time | 30,001,106 us |
+| Accesses | 47,976,448 |
+| Reads / writes | 43,296,712 / 4,679,736 |
+| Checked writes / errors / I/O timeout | 4,679,736 / 0 / 0 |
+| Verified / target met | 1 / 0 |
+| Serviced rate | 1,599,155 Hz (integer report) |
+| Target | 2,216,500 Hz |
+| System clock / divider256 | 252,000,000 Hz / 1,213 |
+| No-stall nominal time | 21,738,077 us |
+| TX-stall blocks / RX-stall blocks | 11,713 / 0 |
+| DVI frame-counter progress | 1,800 |
+
+Data verification passes, but the service rate is 27.852% below target. The weighted no-stall
+PIO model predicts about 2,207,024 Hz, only 0.428% below target; the extra clock in the write
+path cannot explain the measured deficit. Elapsed time exceeds nominal time by 8,263,029 us,
+or 27.542% of elapsed time. This is time beyond the modeled PIO sequence, not an independently
+measured stall duration.
+
+TX starvation is observed in every 4,096-access block; RX-full stalls are not observed. This is
+consistent with read-response/servicing delay, but does not separate the FIFO handshake, checked
+instrumentation, interrupt work, flash/SRAM contention, or DVI load. DVI's counter advances at
+about 59.998 frames/s; that is progress evidence, not visual or timing-quality validation.
+One run does not establish worst-case response latency or repeatability.
+
+The current flat-bus implementation has not passed the Gamate-rate feasibility gate, even before
+adding Gamate hardware work. Next isolate measurement overhead with checked versus lean service,
+then compare DVI load under otherwise identical conditions and inspect the read-response path.
+Do not compensate by changing Gamate timing, skipping hardware events, or claiming the 25-clock
+write path explains the whole deficit. Any optimization must retain data correctness and be
+validated on the board; the original trace remains external.
 
 ### 2. Build the physical CPU backend
 
