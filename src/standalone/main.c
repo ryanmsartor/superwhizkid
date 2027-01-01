@@ -28,6 +28,9 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
 
 extern const uint8_t embeddedSwkBios[GAMATE_BIOS_SIZE];
 
@@ -756,7 +759,11 @@ static bool defaultConfigPaths(char* confPath, size_t confCapacity,
 		fprintf(stderr, "Default configuration directory path is too long\n");
 		return false;
 	}
+#ifdef _WIN32
+	if (_mkdir(directory) && errno != EEXIST) {
+#else
 	if (mkdir(directory, 0700) && errno != EEXIST) {
+#endif
 		perror(directory);
 		return false;
 	}

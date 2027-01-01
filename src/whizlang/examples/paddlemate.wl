@@ -6,6 +6,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 import audio
+import collision
 import controller
 import default_font
 import graphics
@@ -149,10 +150,10 @@ const arr u8 background_map = [
 const u8 SCREEN_WIDTH = 160
 const u8 SCREEN_HEIGHT = 150
 
-const u8 ball_width = 8
-const u8 ball_height = 8
-const u8 paddle_width = 8
-const u8 paddle_height = 24
+const u8 ball_width = 6
+const u8 ball_height = 6
+const u8 paddle_width = 6
+const u8 paddle_height = 20
 
 
 const u8 player_x = 8
@@ -463,10 +464,8 @@ func handle_collision():
     ; Ignore the paddles' blank end rows and the ball's rounded edges.
     ; Only bounce while the ball is travelling toward the paddle.
     if ! flags[ball_moving_right]:
-        if (ball_x <= player_x + 7) &&
-                (ball_x + 7 >= player_x) &&
-                (ball_y + 5 >= player_y + 2) &&
-                (ball_y + 2 <= player_y + 21):
+        if rectangles_overlap(ball_x+1, ball_y+1, ball_width, ball_height,
+                              player_x+2, player_y+2, paddle_width, paddle_height):
             ball_x = player_x + 7
             flags[ball_moving_right] = 1
             if flags[player_moving_up] || flags[player_moving_down]:
@@ -481,10 +480,8 @@ func handle_collision():
     fi
 
     if flags[ball_moving_right]:
-        if (ball_x + 7 >= opponent_x) &&
-                (ball_x <= opponent_x + paddle_width) &&
-                (ball_y + 5 >= opponent_y + 2) &&
-                (ball_y + 2 <= opponent_y + 21):
+        if rectangles_overlap(ball_x+1, ball_y+1, ball_width, ball_height,
+                              opponent_x, opponent_y+2, paddle_width, paddle_height):
             ball_x = opponent_x - 7
             flags[ball_moving_right] = 0
             if flags[opponent_moving_up] || flags[opponent_moving_down]:
