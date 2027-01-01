@@ -12,7 +12,8 @@ static unsigned accesses;
 static bool firmwareMode, irqAsserted, nmiAsserted;
 static bool handlersRestored[3];
 static unsigned disconnectedInterrupts;
-static bool stressMode, stressChecked;
+static bool stressMode, stressChecked, stressFast;
+static unsigned stressTotalWrites, stressBlockAccesses, stressBlockWrites;
 static struct SwkProbeStress stress;
 static struct {
 	uint16_t address;
@@ -22,7 +23,17 @@ static struct {
 
 static void recordAccess(uint16_t address, uint8_t value, bool write) {
 	if (stressMode) {
-		if (write) {
+		if (write) stressTotalWrites++;
+		if (stressFast) {
+			if (write) {
+				stressBlockWrites++;
+				if (stressChecked) swkProbeStressCheckWrite(&stress, address, value);
+			}
+			if (++stressBlockAccesses == 4096) {
+				swkProbeStressCommitBlock(&stress, stressBlockAccesses, stressBlockWrites);
+				stressBlockAccesses = stressBlockWrites = 0;
+			}
+		} else if (write) {
 			if (stressChecked) swkProbeStressWrite(&stress, address, value);
 			else stress.writes++;
 		}
@@ -141,21 +152,24 @@ static void testFirmware(void) {
 	puts("Shared probe payload: CPU results, interrupt handlers, and disconnected-line bounds pass");
 }
 
-static void runStress(bool print, bool checked) {
+static void runStress(bool print, bool checked, bool fast) {
 	struct Gamate g;
 	memset(&g, 0, sizeof(g));
 	memset(&stress, 0, sizeof(stress));
 	swkProbeInitialise(memory);
 	stressMode = true;
 	stressChecked = checked;
+	stressFast = fast;
+	stressTotalWrites = stressBlockAccesses = stressBlockWrites = 0;
 	firmwareMode = false;
 	accesses = 0;
 	g.cpu.pc = SWK_PROBE_STRESS_ADDRESS;
 	g.cpu.s = 0xFD;
 	g.cpu.p = 0x24;
 	g.cpu.irqMask = true;
-	while (stress.writes < 4096 && accesses < 100000)
+	while (stressTotalWrites < 4096 && accesses < 100000)
 		gamateCpuStep(&g);
+	if (fast) swkProbeStressCommitBlock(&stress, stressBlockAccesses, stressBlockWrites);
 	stressMode = false;
 	assert(stress.writes == 4096 && stress.checkedWrites == (checked ? stress.writes : 0)
 		&& !stress.errors);
@@ -170,7 +184,11 @@ static void runStress(bool print, bool checked) {
 }
 
 static void testStress(void) {
-	runStress(false, true);
+	runStress(false, true, false);
+	const unsigned baselineAccesses = accesses, baselineReads = stress.reads;
+	runStress(false, true, true);
+	assert(accesses == baselineAccesses && stress.reads == baselineReads);
+	assert(stressBlockAccesses > 0 && stressBlockAccesses < 4096);
 	struct SwkProbeMemoryCheck check = swkProbeStressCheckMemory(memory);
 	assert(check.checkedBytes == 1024 && !check.errors);
 	memory[0x3100] = 0;
@@ -178,7 +196,8 @@ static void testStress(void) {
 	assert(check.checkedBytes == 1024 && check.errors == 1);
 	assert(check.firstErrorAddress == 0x3100 && check.firstErrorValue == 0
 		&& check.firstErrorExpected == 0x5A);
-	runStress(false, false);
+	runStress(false, false, true);
+	assert(accesses == baselineAccesses && stress.reads == baselineReads);
 	struct SwkProbeStressPhase phase = {
 		.stress = stress, .memory = swkProbeStressCheckMemory(memory),
 		.elapsedUs = 1000000, .systemHz = 252000000, .divisor256 = 1213,
@@ -187,7 +206,10 @@ static void testStress(void) {
 	assert(swkProbeStressMemoryVerified(&phase) && !swkProbeStressVerified(&phase));
 	char line[256];
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 1, 0);
-	assert(strstr(line, "STRESS phase=1 checked=0 dvi=1 ran=1 warmup_failed=0 "));
+	assert(strstr(line, "STRESS phase=1 checked=0 dvi=1 fast=0 ran=1 warmup_failed=0 "));
+	phase.fast = true;
+	swkProbeFormatStressPhase(line, sizeof(line), &phase, 2, 0);
+	assert(strstr(line, "STRESS phase=2 checked=0 dvi=1 fast=1 ran=1 warmup_failed=0 "));
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 1, 3);
 	assert(strstr(line, "checked_writes=0 verified=0 "));
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 1, 4);
@@ -205,6 +227,13 @@ static void testStress(void) {
 	phase.stress.reads = 2216500 - phase.stress.writes;
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 0, 1);
 	assert(strstr(line, "target_met=1 "));
+	phase.txOverflowBlocks = 1;
+	assert(!swkProbeStressMemoryVerified(&phase) && !swkProbeStressVerified(&phase));
+	swkProbeFormatStressPhase(line, sizeof(line), &phase, 0, 1);
+	assert(strstr(line, "target_met=0 "));
+	swkProbeFormatStressPhase(line, sizeof(line), &phase, 0, 2);
+	assert(strstr(line, "tx_overflow_blocks=1\r\n"));
+	phase.txOverflowBlocks = 0;
 	phase.ioTimeout = true;
 	assert(!swkProbeStressMemoryVerified(&phase) && !swkProbeStressVerified(&phase));
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 0, 1);
@@ -232,7 +261,7 @@ static void testStress(void) {
 	assert(!swkProbeStressTargetMet(2216500, 1000001, 2216500));
 	struct SwkProbeStress sample = {.reads = 1, .writes = 1};
 	assert(swkProbeStressNominalUs(&sample, 24500000, 256) == 2);
-	puts("Stress payload: checked/lean patterns, memory checks, phase reports, and exact rate threshold pass");
+	puts("Stress payload: baseline/fast counts, checked/lean patterns, memory checks, overflow rejection, and rate threshold pass");
 }
 
 int main(int argc, char **argv) {
@@ -246,7 +275,7 @@ int main(int argc, char **argv) {
 		return 0;
 	}
 	if (argc == 2 && strcmp(argv[1], "--stress") == 0) {
-		runStress(true, true);
+		runStress(true, true, false);
 		return 0;
 	}
 	if (argc == 2 && strcmp(argv[1], "--stress-test") == 0) {

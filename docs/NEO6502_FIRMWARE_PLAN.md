@@ -106,8 +106,9 @@ and `firmware_sd.uf2` files are upstream baselines, not superwhizkid ports.
 
 The superwhizkid firmware overlay is a separate `neo6502-probe-firmware` target. It substitutes
 the fork's main entry point and PIO service loop and adds the shared synthetic payload header,
-leaving the submodule unchanged. Its `overlay.cmake` supplies the probe-only PicoDVI entry-point
-linker wrapper; the isolated build wrapper includes that file after the firmware target is defined.
+leaving the submodule unchanged. Version 5 uses the upstream DVI entry point unchanged; the
+PicoDVI linker wrapper was specific to the version-4 stop experiment. The build wrapper can
+include an optional `overlay.cmake` after the firmware target is defined.
 Build it with:
 
 ```sh
@@ -120,8 +121,8 @@ drive before power-up, because the SD variant remains only a build-compatibility
 initializes PicoDVI, the USB host stack, and the USB mass-storage layer. It then resets the physical
 W65C02S into a purpose-written synthetic flat-memory
 program and records up to 1,024 ordered address/value/read-write slots. It stops the PIO state
-machine at the capture limit or briefly at the completion write before running the version-4
-four-phase sustained test described below. The runtime divider uses the DVI-selected RP2040 clock and the
+machine at the capture limit or briefly at the completion write before running the version-5
+four-phase bus-loop test described below. The runtime divider uses the DVI-selected RP2040 clock and the
 24-clock PIO read path to target the Gamate-derived 2.2165 MHz CPU rate. The existing write path
 takes 25 PIO clocks without stalls; mixed traffic is therefore nominally slower. No clock or
 PIO-sequence compensation has been introduced.
@@ -138,9 +139,9 @@ destination `$4030`, making the page-wrap difference visible without causing eit
 the completion sentinel.
 
 The USB image waits up to 30 seconds for the flash drive to finish mounting, then writes
-`0:/SWK-NEO6502-TRACE.TXT`, calls FatFs sync, and closes the file. Version 4 intentionally stops
-HDMI during its final two phases and leaves it off until reboot; completion text is available
-on UART, not the dark HDMI display. A
+`0:/SWK-NEO6502-TRACE.TXT`, calls FatFs sync, and closes the file. Version 5 keeps HDMI active
+throughout, including the completion display; version 4 stopped it during its final two phases.
+A
 successful write produces three 350 ms speaker beeps followed by a four-second pause, repeating
 until power is removed. That success pattern indicates that all
 capture writes have completed and the board can be unplugged. A failed or missing flash drive
@@ -148,7 +149,7 @@ produces `TRACE SAVE FAILED` and a repeating rapid five-beep warning; do not pow
 indication unless the trace is being deliberately abandoned.
 
 The five-beep pattern covers all save failures, not just a missing drive. The display identifies
-the probe build (`SWK PROBE 4: USB / FOUR BUS TESTS` or `SD COMPATIBILITY BUILD`). Probe status and
+the probe build (`SWK PROBE 5: USB / BUS LOOP TESTS` or `SD COMPATIBILITY BUILD`). Probe status and
 save diagnostics are also sent to UART, so errors remain observable with HDMI off. They report whether the USB host
 is uninitialized, no mass-storage drive is detected after the wait, or mass storage is detected
 but FAT mounting has not completed. Once mounted, it prints `USB FAT MOUNT READY`; file
@@ -180,8 +181,9 @@ registers, flags, and return PCs must be interpreted with the bus trace, not ass
 software reference. This test does not establish exact pin-edge phase or IRQ-mask-delay behavior.
 
 The USB file keeps its `entries=N overflow=N` first line. The current second line is
-`probe=4 complete=N phases=4 dvi_stopped=N`, followed by bus entries, five `RESULT` lines, and
-twenty phase-tagged `STRESS` lines. Version 3 has four untagged stress lines; earlier physical
+`probe=5 complete=N phases=4`, followed by bus entries, five `RESULT` lines, and twenty
+phase-tagged `STRESS` lines. Version 4 also reports `dvi_stopped`; version 3 has four untagged
+stress lines; earlier physical
 captures use `probe=2` and omit stress metrics. All five `done` values
 must be `A5` and `complete` must be `1` for a finished initial workload. Result `p` is the PHP value for
 arithmetic or the interrupt's stacked status for handlers; PHP sets the reported B bit.
@@ -194,7 +196,7 @@ The firmware stops the CPU, releases both interrupt lines, and saves a partial t
 safe-to-power-off indication and three-beep pattern; it does not imply that the CPU test completed.
 
 All three planned version-2 power-up captures completed; results and limits are recorded below.
-The next physical check is the version-4 timing-isolation test, not another repetition of the short probe.
+The next physical check is the version-5 bus-loop test, not another repetition of the short probe.
 
 The shared software workload completes with 505 accesses, no overflow, and these results:
 
@@ -320,7 +322,7 @@ only these derived observations are retained.
   are recorded above. Exact interrupt sampling, broader arithmetic cases, repeated captures,
   and expanded compatibility coverage remain outstanding.
 - Measure whether the RP2040 can service the bus continuously at the target clock while maintaining
-  a basic display and input. The latest four-phase flat-bus test reaches about 1.86 MHz in its
+  a basic display and input. The latest four-phase flat-bus test reaches about 2.00 MHz in its
   fastest lean phase, below the target. Sustained service with Gamate hardware, input, and storage
   load remains unmeasured; see the timing-isolation results below.
 
@@ -609,6 +611,115 @@ entry function there is not a new fix. Do not raise the nominal CPU rate to hide
 shorten multiplexed-bus setup/hold delays without evidence, or disable Gamate hardware events
 in the eventual frontend. Gamate hardware work and cache-miss latency remain separate,
 unmeasured feasibility requirements.
+
+#### Version-5 dedicated SRAM bus-loop probe
+
+The version-4 linked-code audit confirms that GCC inlined both timed loops into the much larger
+CPU entry function. The generated read paths poll TX fullness before replying and update the
+phase's read counter in memory on every access. These are concrete software costs to isolate
+before changing the multiplexed-bus waveform.
+
+Version 5 runs four 30-second phases with DVI and ordinary RP2040 interrupts active throughout:
+
+| Phase | Bus servicing | Per-write checks |
+| --- | --- | --- |
+| 0 | Baseline: blocking TX, per-access counters | Enabled |
+| 1 | Baseline: blocking TX, per-access counters | Disabled |
+| 2 | Fast: direct TX, batched counters | Disabled |
+| 3 | Fast: direct TX, batched counters | Enabled |
+
+All four timed loops are dedicated, non-inlined SRAM functions. Keeping them out of the CPU
+entry function gives the compiler a separate register-allocation context; this is not a claim
+that all stack spills disappear. Consequently even the version-5 baseline is a new compiled
+control, not an instruction-identical version-4 binary. Compare phases within this image.
+
+The fast read path writes its response directly to TX without polling fullness. This relies
+on the single-reader bus protocol: the physical CPU cannot issue another read until the PIO
+consumes the previous response and finishes that cycle. Only the pending first opcode and
+actual read requests receive replies; no speculative bytes are queued. `TXOVER` is sampled
+and cleared alongside the existing FIFO flags. Any overflow block prevents `target_met`,
+`memory_verified`, and `verified` from reporting success.
+
+Fast phases use the existing block-loop completion count and a local write count to commit
+read/write totals once per block, including a partial block on timeout. Reads do not update
+the phase counter in memory individually. Write-only pattern checking is shared with the
+baseline wrapper, so checked fast phases still verify every write. The original first-opcode
+count, reset/warmup, synthetic workload, 4,096-access sampling, timeout, and final-memory checks
+remain in place. The PIO program, divider policy, system-clock target, GPIO waveform, and
+hardware interrupt delivery are unchanged.
+
+The USB file identifies `probe=5 complete=... phases=4`. Mode lines add `fast=0/1`; FIFO lines
+add `tx_overflow_blocks`. As before, lean phases cannot claim full per-write verification.
+The version-4 DVI-stop callback/linker hook is removed for this image. **HDMI stays on for all
+four phases and file saving.** Allow about two minutes plus saving, keep switches 2-4 on,
+insert the FAT32 drive before boot, and wait for the repeating three-long-beep success pattern.
+
+USB and SD compatibility images build, and both focused software tests pass. The shared CPU
+workload gives identical baseline/fast access and read/write totals, including an incomplete
+final batch; checked fast writes and final-memory results agree with the baseline. Tests also
+cover the new fast-mode output and rejection of TX overflow. Linked-code inspection confirms
+four separate SRAM loops and a lean fast read path with no TX-fullness poll or per-read phase
+counter store. Both UF2 files are checked separately before handoff.
+
+The USB main-SRAM static/unallocated spans are 182,280/79,864 bytes; the latter is not measured
+free heap. Build identities (SHA-256):
+
+- USB: `e08382ad7c632ceb3ec1e042727466292424ca17d0fe5ffe708ec2aa1826689f`
+- SD compatibility: `e398f1eaf8bc4d6dae7a05891b6816161b765d510470a1a8ed94f70c2a411ef7`
+
+The first physical result below demonstrates a gain and no observed TX overflow in this run.
+Broader repeatability remains unproven and no target-rate pass is claimed. Waveform retiming
+requires verified CPU/transceiver timing constraints rather than assumed setup/hold margins.
+
+#### First physical version-5 bus-loop result (2027-01-01)
+
+The supplied USB capture reports `probe=5 complete=1 phases=4`, 541 initial transactions, and
+no overflow. All five CPU/interrupt result blocks match the earlier physical captures, and
+the normalized 521-access initial workload matches the recorded three-boot SHA-256. The file
+was read directly from the external drive; only derived observations are retained.
+
+All four phases complete with `ran=1 warmup_failed=0 io_timeout=0`. They retain the same
+252,000,000 Hz system clock and `divider256=1213`. Access totals, integer rates, nominal times,
+mode flags, and block counts recompute consistently. Each phase advances the DVI frame counter
+by 1,800, with DVI on throughout.
+
+| Metric | 0: baseline checked | 1: baseline lean | 2: fast lean | 3: fast checked |
+| --- | ---: | ---: | ---: | ---: |
+| Elapsed time (us) | 30,000,497 | 30,000,837 | 30,000,008 | 30,000,391 |
+| Accesses | 51,957,761 | 56,594,433 | 59,932,673 | 58,859,521 |
+| Reads | 46,889,677 | 51,074,077 | 54,086,697 | 53,118,223 |
+| Writes | 5,068,084 | 5,520,356 | 5,845,976 | 5,741,298 |
+| Serviced rate (integer Hz) | 1,731,896 | 1,886,428 | 1,997,755 | 1,961,958 |
+| Below 2,216,500 Hz target | 21.863% | 14.892% | 9.869% | 11.484% |
+| No-stall nominal time (us) | 23,542,006 | 25,642,877 | 27,155,430 | 26,669,186 |
+| TX-stall blocks | 12,685 | 13,817 | 14,632 | 14,370 |
+| Checked writes | 5,068,084 | 0 | 0 | 5,741,298 |
+| Full per-write `verified` | 1 | 0 | 0 | 1 |
+| Final-memory `memory_verified` | 1 | 1 | 1 | 1 |
+
+Both checked phases verify every write without errors: 10,809,382 checked writes in total.
+Every phase checks all 1,024 final-memory bytes with zero errors. TX-overflow and RX-full
+stall blocks are zero throughout. Lean phases correctly retain `checked_writes=0 verified=0`;
+their snapshot checks do not exclude transient errors later overwritten.
+
+Within this image, the fast path improves checked throughput by 13.284% and lean throughput
+by 5.901%. Removing checking improves the baseline by 8.923%, but the fast path by only 1.825%.
+This supports keeping direct replies and batched counters as the next experimental reference,
+including the fast checked mode for correctness validation. These comparisons do not isolate
+direct TX from batched counting, and version-4/version-5 differences cannot be attributed solely
+to the separate SRAM-function layout.
+
+The fastest phase still needs 10.950% more throughput to meet the target; all `target_met`
+flags remain zero. Fast lean and fast checked exceed their modeled no-stall times by 2,844,578
+and 3,331,205 us, respectively. Every sampled block still observes TX starvation, but these
+flags do not measure individual stall durations or independently identify their cause.
+
+Next isolate remaining polling/interrupt overhead and the PIO read-response window with the
+fast path held constant. Do not assume the residual deficit is entirely PIO or interrupts,
+retune the nominal clock to hide wait states, or disable Gamate events in the real frontend.
+The gain is measured under this synthetic workload in one sequential four-phase boot, not a
+general worst-case deadline guarantee. Gamate peripheral work and storage/cache misses remain
+unmeasured, and DVI counter progress does not establish correct pixels.
 
 ### 2. Build the physical CPU backend
 

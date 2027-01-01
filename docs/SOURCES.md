@@ -224,6 +224,44 @@ measurements take precedence where they conflict with an emulator.
   checks can miss transient errors, and Gamate hardware/storage work remains excluded. Only derived
   results are retained; the raw trace remains external.
 
+### Neo6502 dedicated SRAM bus-loop experiment (2027-01-01)
+
+- Origins: the locally built version-4 ARM ELF/disassembly and version-5 firmware overlay;
+  Pico SDK revision `079c6f39023649b154152db30f1d781e884879bc`, `hardware/pio.h`, at
+  <https://github.com/raspberrypi/pico-sdk/blob/079c6f39023649b154152db30f1d781e884879bc/src/rp2_common/hardware_pio/include/hardware/pio.h>.
+- Status: generated-code/API inspection, compiled firmware, and shared synthetic CPU validation;
+  the first physical version-5 throughput measurement is recorded below.
+- Used for: identifying inlined-loop register context, per-read counter stores, and redundant
+  TX-fullness polling, while checking the SDK's direct FIFO-write and `TXOVER` semantics.
+- Impact: version 5 uses separate non-inlined SRAM functions and compares baseline servicing
+  against direct replies with block-level counters. DVI stays on and interrupts remain enabled.
+  The one-outstanding-read protocol provides FIFO room; overflow blocks explicitly reject success.
+  Checked phases share the same per-write checker, and partial batches preserve exact totals.
+  Linked fast-read code has no TX-fullness poll or per-read phase-counter store.
+- Limitations: compiler layout changes also affect the new baseline, and remaining spills,
+  polling, or interrupt work may still cost time. Build/software validation does not establish
+  physical performance or FIFO correctness. No PIO waveform or nominal-clock policy was changed.
+  Source was consulted for API/protocol behavior; external implementation code was not copied.
+
+### First physical Neo6502 dedicated-loop result (2027-01-01)
+
+- Origin: the supplied version-5 `SWK-NEO6502-TRACE.TXT`, read directly from the external drive.
+- Status: physical-board serviced-access counters, timer/FIFO diagnostics, and software
+  consistency validation; no independent PHI2 or pin-edge measurement.
+- Used for: comparing baseline and fast bus servicing, with and without full write checking,
+  while keeping DVI, system clock, divider, and the synthetic workload unchanged.
+- Impact: baseline checked/lean rates are 1,731,896/1,886,428 Hz; fast lean/checked rates are
+  1,997,755/1,961,958 Hz. Fast servicing gains 13.284% checked and 5.901% lean within this image.
+  Both checked phases verify all 10,809,382 writes without errors; all four final-memory checks
+  pass, with no observed TX overflow, RX-full stalls, warmup failures, or I/O timeouts.
+  Initial CPU results and the normalized 521-access workload match earlier physical captures.
+  The fast checked path is retained as a correctness reference for further work.
+- Limitations: the fastest phase remains 9.869% below target, and TX starvation is observed in
+  every sampled block without measuring its duration. One sequential run does not establish
+  repeatability, separate the two fast-path changes, or isolate remaining interrupt/PIO costs.
+  Lean checks can miss transient errors, and Gamate hardware/cache work remains unmeasured.
+  Only derived results are retained; the raw trace remains external.
+
 ## Primary hardware research
 
 ### Kevtris, “Gamate Inside”, version 1.00 (2016-06-29)
