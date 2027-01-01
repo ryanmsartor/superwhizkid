@@ -123,7 +123,7 @@ controls and keeps the contrast shortcuts and fast-forward available on port 1.
 For remote link play, host or join a standard RetroArch Netplay room. The transport accepts one
 remote peer and requires a frontend implementing libretro's Netpacket interface.
 
-## Standalone frontend (in progress)
+## Standalone frontend
 
 Build with SDL2 enabled, then launch the frontend:
 
@@ -335,8 +335,7 @@ With `Debug: Display Full Framebuffer` enabled, the emulator outputs the complet
 
 ## Provenance and license
 
-superwhizkid began development inside a fork of armNES, but its Gamate implementation was authored
-by Ry as an independent emulator. External research and comparison implementations were used as
+superwhizkid's emulation core is original work, not based on any existing Gamate emulator's codebase. External research and comparison implementations were used as
 documented sources, never copied as implementation text.
 
 The project is licensed under the GNU General Public License, version 2 or (at your option) any

@@ -112,6 +112,10 @@ if(SUPERWHIZKID_STANDALONE)
 			INTERFACE_INCLUDE_DIRECTORIES "${SDL2_INCLUDE_DIRS}"
 			INTERFACE_LINK_LIBRARIES "${SDL2_LIBRARIES}")
 	endif()
+	set(SUPERWHIZKID_SDL2_MAIN_TARGET)
+	if(WIN32 AND TARGET SDL2::SDL2main)
+		set(SUPERWHIZKID_SDL2_MAIN_TARGET SDL2::SDL2main)
+	endif()
 	set(TERMINUS_FONT_FILES
 		assets/fonts/terminus/ter-u12n.bdf
 		assets/fonts/terminus/ter-u14n.bdf
@@ -153,7 +157,8 @@ if(SUPERWHIZKID_STANDALONE)
 	target_compile_definitions(superwhizkid-standalone PRIVATE
 		SUPERWHIZKID_VERSION="${SUPERWHIZKID_VERSION}")
 	target_link_libraries(superwhizkid-standalone PRIVATE
-		superwhizkid superwhizkid_presentation superwhizkid_zip SDL2::SDL2)
+		superwhizkid superwhizkid_presentation superwhizkid_zip
+		${SUPERWHIZKID_SDL2_MAIN_TARGET} SDL2::SDL2)
 	add_executable(gamatesuitest
 		tests/standaloneuitest.c
 		src/standalone/controls.c
@@ -167,7 +172,8 @@ if(SUPERWHIZKID_STANDALONE)
 		"${TERMINUS_BDF_EMBEDDED}")
 	target_include_directories(gamatesuitest PRIVATE src src/standalone src/shared
 	"${CMAKE_CURRENT_BINARY_DIR}")
-	target_link_libraries(gamatesuitest superwhizkid SDL2::SDL2)
+	target_link_libraries(gamatesuitest superwhizkid
+		${SUPERWHIZKID_SDL2_MAIN_TARGET} SDL2::SDL2)
 	target_compile_options(gamatesuitest PRIVATE -UNDEBUG)
 	add_test(NAME gamate-standalone-ui COMMAND gamatesuitest)
 endif()
@@ -361,7 +367,11 @@ target_link_options(superwhizkid_libretro PRIVATE
 
 add_executable(gamatecoretest tests/gamatecoretest.c)
 target_include_directories(gamatecoretest PRIVATE src/libretro)
-target_link_libraries(gamatecoretest dl ZLIB::ZLIB)
+if(WIN32)
+	target_link_libraries(gamatecoretest ZLIB::ZLIB)
+else()
+	target_link_libraries(gamatecoretest dl ZLIB::ZLIB)
+endif()
 target_compile_options(gamatecoretest PRIVATE -UNDEBUG)
 add_test(NAME gamate-libretro
 	COMMAND gamatecoretest $<TARGET_FILE:superwhizkid_libretro>)

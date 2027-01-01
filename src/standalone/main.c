@@ -28,6 +28,10 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <direct.h>
+#include <windows.h>
+#endif
 
 extern const uint8_t embeddedSwkBios[GAMATE_BIOS_SIZE];
 
@@ -431,9 +435,20 @@ static void updateMenubarSelection(struct Menubar* menubar, const struct Config*
 }
 
 static bool createDefaultConfigFile(const char* path, const char* defaults) {
+#ifdef _WIN32
+	FILE* existing = fopen(path, "rb");
+	if (existing) {
+		fclose(existing);
+		return true;
+	}
+	FILE* file = fopen(path, "wb");
+#else
 	FILE* file = fopen(path, "wx");
+#endif
 	if (!file) {
+#ifndef _WIN32
 		if (errno == EEXIST) return true;
+#endif
 		perror(path);
 		return false;
 	}
@@ -686,6 +701,20 @@ static bool loadPreferences(const char* path, struct FrontendPreferences* prefer
 }
 
 static bool savePreferences(const char* path, const struct FrontendPreferences* preferences) {
+#ifdef _WIN32
+	char temporary[PATH_MAX + 16];
+	int length = snprintf(temporary, sizeof(temporary), "%s.tmp-%lu", path,
+		(unsigned long) GetTickCount());
+	if (length < 0 || (size_t) length >= sizeof(temporary)) {
+		fprintf(stderr, "Preference file path is too long\n");
+		return false;
+	}
+	FILE* file = fopen(temporary, "w");
+	if (!file) {
+		perror(path);
+		return false;
+	}
+#else
 	char temporary[PATH_MAX + 16];
 	int length = snprintf(temporary, sizeof(temporary), "%s.XXXXXX", path);
 	if (length < 0 || (size_t) length >= sizeof(temporary)) {
@@ -701,6 +730,7 @@ static bool savePreferences(const char* path, const struct FrontendPreferences* 
 		perror(path);
 		return false;
 	}
+#endif
 	bool ok = fprintf(file,
 		"last_rom_directory = %s\n"
 		"bios_path = %s\n"
@@ -736,7 +766,15 @@ static bool savePreferences(const char* path, const struct FrontendPreferences* 
 			keyName) >= 0;
 	}
 	if (fclose(file)) ok = false;
+#ifdef _WIN32
+	if (ok) {
+		if (MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+			return true;
+		perror(path);
+	}
+#else
 	if (ok && rename(temporary, path) == 0) return true;
+#endif
 	if (ok) perror(path);
 	else fprintf(stderr, "Could not write preferences: %s\n", path);
 	unlink(temporary);
@@ -756,7 +794,11 @@ static bool defaultConfigPaths(char* confPath, size_t confCapacity,
 		fprintf(stderr, "Default configuration directory path is too long\n");
 		return false;
 	}
+#ifdef _WIN32
+	if (_mkdir(directory) && errno != EEXIST) {
+#else
 	if (mkdir(directory, 0700) && errno != EEXIST) {
+#endif
 		perror(directory);
 		return false;
 	}

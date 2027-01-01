@@ -46,6 +46,27 @@ static bool isCartridgeFile(const char* name) {
 		isZipFile(name));
 }
 
+static bool browserIsRoot(const char* path) {
+	size_t length = strlen(path);
+#ifdef _WIN32
+	return (length == 3 && path[1] == ':' &&
+		(path[2] == '/' || path[2] == '\\'));
+#else
+	return length == 1 && path[0] == '/';
+#endif
+}
+
+static char* browserFindSeparator(char* path) {
+	char* slash = strrchr(path, '/');
+	char* backslash = strrchr(path, '\\');
+	return !slash || (backslash && backslash > slash) ? backslash : slash;
+}
+
+static bool browserEndsWithSeparator(const char* path) {
+	size_t length = strlen(path);
+	return length && (path[length - 1] == '/' || path[length - 1] == '\\');
+}
+
 void browserClearEntries(struct Browser* browser) {
 	for (size_t i = 0; i < browser->count; ++i) free(browser->entries[i].name);
 	free(browser->entries);
@@ -66,7 +87,8 @@ void browserRefresh(struct Browser* browser) {
 		browserSetMessage(browser, "CANNOT OPEN FOLDER");
 		return;
 	}
-	if (strcmp(browser->directory, "/") && !browserAddEntry(browser, "..", true, false)) {
+	if (!browserIsRoot(browser->directory) &&
+		!browserAddEntry(browser, "..", true, false)) {
 		browserSetMessage(browser, "OUT OF MEMORY");
 		closedir(directory);
 		return;
@@ -77,7 +99,13 @@ void browserRefresh(struct Browser* browser) {
 			entry->d_name[0] == '.') continue;
 		char path[PATH_MAX];
 		int length = snprintf(path, sizeof(path), "%s%s%s", browser->directory,
-			strcmp(browser->directory, "/") ? "/" : "", entry->d_name);
+			browserEndsWithSeparator(browser->directory) ? "" :
+#ifdef _WIN32
+			"\\",
+#else
+			"/",
+#endif
+			entry->d_name);
 		if (length < 0 || (size_t) length >= sizeof(path)) continue;
 		struct stat info;
 		if (stat(path, &info)) continue;
@@ -123,14 +151,18 @@ void browserInit(struct Browser* browser) {
 }
 
 void browserGoParent(struct Browser* browser) {
-	if (!strcmp(browser->directory, "/")) return;
+	if (browserIsRoot(browser->directory)) return;
 	if (!strcmp(browser->directory, ".") &&
 		!getcwd(browser->directory, sizeof(browser->directory))) return;
-	char* slash = strrchr(browser->directory, '/');
+	char* slash = browserFindSeparator(browser->directory);
 	if (!slash) {
 		snprintf(browser->directory, sizeof(browser->directory), ".");
 	} else if (slash == browser->directory) {
 		browser->directory[1] = '\0';
+#ifdef _WIN32
+	} else if (slash == browser->directory + 2 && browser->directory[1] == ':') {
+		browser->directory[3] = '\0';
+#endif
 	} else {
 		*slash = '\0';
 	}
@@ -144,7 +176,13 @@ void browserEnterDirectory(struct Browser* browser, const char* name) {
 	}
 	char path[PATH_MAX];
 	int length = snprintf(path, sizeof(path), "%s%s%s", browser->directory,
-		strcmp(browser->directory, "/") ? "/" : "", name);
+		browserEndsWithSeparator(browser->directory) ? "" :
+#ifdef _WIN32
+		"\\",
+#else
+		"/",
+#endif
+		name);
 	if (length < 0 || (size_t) length >= sizeof(path)) {
 		browserSetMessage(browser, "FOLDER PATH TOO LONG");
 		return;
@@ -161,7 +199,13 @@ bool browserSelectedFilePath(struct Browser* browser, char* path, size_t capacit
 		return false;
 	}
 	int length = snprintf(path, capacity, "%s%s%s", browser->directory,
-		strcmp(browser->directory, "/") ? "/" : "", entry->name);
+		browserEndsWithSeparator(browser->directory) ? "" :
+#ifdef _WIN32
+		"\\",
+#else
+		"/",
+#endif
+		entry->name);
 	if (length < 0 || (size_t) length >= capacity) {
 		browserSetMessage(browser, "FILE PATH TOO LONG");
 		return false;
