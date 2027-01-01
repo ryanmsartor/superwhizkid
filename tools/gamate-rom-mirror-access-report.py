@@ -45,6 +45,19 @@ def selected_addresses(ranges):
 	return frozenset(address for start, end in ranges for address in range(start, end + 1))
 
 
+def display_titles(results):
+	"""Drop catalog metadata while retaining Alt and any needed disambiguation."""
+	def shorten(title):
+		return re.sub(r"\s*\(([^()]*)\)",
+			lambda match: " (Alt)" if match.group(1).casefold() == "alt" else "", title).strip()
+	short = {result["title"]: shorten(result["title"]) for result in results}
+	counts = {}
+	for title in short.values():
+		counts[title.casefold()] = counts.get(title.casefold(), 0) + 1
+	return {title: value if value and counts[value.casefold()] == 1 else title
+		for title, value in short.items()}
+
+
 def access_kinds(mnemonic):
 	return (mnemonic in READS or mnemonic in READ_WRITES,
 		mnemonic in WRITES or mnemonic in READ_WRITES)
@@ -147,6 +160,7 @@ def main():
 		if not paths:
 			parser.error(f"no .asm listings in {args.listings}")
 		results = [parse_listing(path, addresses) for path in paths]
+		titles = display_titles(results)
 		all_direct_read = set().union(*(result["direct_read"] for result in results))
 		all_direct_write = set().union(*(result["direct_write"] for result in results))
 		all_indexed_read = set().union(*(result["indexed_read"] for result in results))
@@ -167,7 +181,7 @@ def main():
 		print("| Game | Direct read sites / aliases | Direct write sites / aliases | Indexed read sites / candidate aliases | Indexed write sites / candidate aliases | Indirect reads / writes |")
 		print("| --- | ---: | ---: | ---: | ---: | ---: |")
 		for result in results:
-			print(f"| {result['title']} | {result['direct_read_sites']} / {len(result['direct_read'])} | "
+			print(f"| {titles[result['title']]} | {result['direct_read_sites']} / {len(result['direct_read'])} | "
 				f"{result['direct_write_sites']} / {len(result['direct_write'])} | "
 				f"{result['indexed_read_sites']} / {len(result['indexed_read'])} | "
 				f"{result['indexed_write_sites']} / {len(result['indexed_write'])} | "

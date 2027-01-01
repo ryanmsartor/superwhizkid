@@ -28,6 +28,33 @@ addresses as structural candidates. It permits any final Y offset and does not p
 selector, table entry, intervening calls, or complete path can occur. Other patterns and unknown
 pointer targets remain unresolved; this pass does not establish a complete set of indirect targets.
 
+## BIOS input data in listings
+
+To make modeled BIOS input uses visible in copies of the disassemblies, run:
+
+```sh
+python3 tools/gamate-rom-mirror-reachability.py analysis-output/gamate-disassembly \
+  --bios-annotations analysis-output/gamate-bios-annotated > /tmp/address-reachability.md
+```
+
+The output directory must differ from the input directory. Each copy preserves the original
+instruction and data lines and adds `BIOS INPUT` comments at the corresponding physical ROM offsets.
+For `$F012` calls with an exactly tracked `$00-$01` pointer into cartridge ROM, the pass marks
+the width byte and the selector bytes implied by that width. Selector indexing is eight bits, while
+adding the index to the descriptor pointer can cross a CPU page or cartridge mapping window. Width
+zero reads 256 selectors and rereads the width byte as the last selector. For `$F015`, it marks
+only the initial first-plane source byte when that pointer is known; it does not infer the bitmap's
+extent or the second-plane source. These are conditional data uses under the modeled call state and
+service contracts; they are not proof that the calls execute.
+
+An input byte may also be code or another kind of data. The comments do not replace it with `.byte`,
+remove instructions, exclude control-flow targets, or classify the glyph lookup envelope. They mark
+overlap with reached instruction bytes; a span with no reached overlap may still contain code the
+walk missed. Calls with unknown pointers and other BIOS input formats are not annotated by this
+pass. Interrupts, bank changes, and incomplete reachability remain limitations. The service
+contracts come from black-box observations in the BIOS development log: [`$F012`](../bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#fixed-height-tile-run-contract-f012)
+and [`$F015`](../bios/OPEN_SOURCE_BIOS_DEVELPOMENT_LOG.md#two-plane-bitmap-copy-contract-f015).
+
 For a runtime observation, build `gamate-mirror-trace` and pass the BIOS and cartridge from the
 local user-supplied collection. Use the same range syntax, with a separate `--range` for each:
 

@@ -35,7 +35,7 @@ indexed_candidates = ACCESS_REPORT.indexed_candidates
 
 BRANCHES = {"BPL", "BMI", "BVC", "BVS", "BCC", "BCS", "BNE", "BEQ"}
 TERMINATORS = {"RTS", "RTI", "BRK"}
-CACHE_VERSION = 10
+CACHE_VERSION = 12
 
 
 def cache_encode(value):
@@ -103,8 +103,59 @@ def read_runtime_trace(path):
 	return {"title": cartridge.removesuffix(".bin"), "bios": bios, "frames": int(metadata.group(1)),
 		"inputs": metadata.group(2), "selected": selection, "events": events,
 		"omitted": int(end.group(2))}
+
+
+def annotate_bios_data(path, destination, uses, reachable_code=None):
+	"""Write a listing with conditional BIOS input uses, preserving every decoded line."""
+	code_offsets = set()
+	if uses and reachable_code is not None:
+		banks, _ = load_banks(path)
+		for code_bank, local in reachable_code:
+			size, _ = DISASSEMBLER.instruction(banks[code_bank], local, 0x6000 + local)
+			code_offsets.update(code_bank * 0x4000 + offset
+				for offset in range(local, min(local + size, 0x4000)))
+	grouped = {}
+	for call_bank, call_pc, offset, role in uses:
+		grouped.setdefault((call_bank, call_pc, role, offset in code_offsets), set()).add(offset)
+	annotations = []
+	for (bank, pc, role, overlap), offsets in sorted(grouped.items()):
+		ordered = sorted(offsets)
+		start = previous = ordered[0]
+		for offset in ordered[1:] + [None]:
+			if offset is not None and offset == previous + 1:
+				previous = offset
+				continue
+			annotations.append((start, previous, bank, pc, role, overlap))
+			start = previous = offset
+	annotations.sort()
+	destination.mkdir(parents=True, exist_ok=True)
+	output = destination / path.name
+	temporary = output.with_suffix(f".tmp-{os.getpid()}")
+	pending = iter(annotations)
+	current = next(pending, None)
+	with path.open(encoding="utf-8") as source, temporary.open("w", encoding="utf-8", newline="\n") as target:
+		target.write(source.readline())
+		target.write("; BIOS input annotations are conditional data uses, not exclusive code/data boundaries.\n")
+		for line in source:
+			parts = re.split(r" {2,}", line.rstrip())
+			if len(parts) >= 3 and re.fullmatch(r"[0-9A-F]{6}", parts[0]):
+				start = int(parts[0], 16)
+				end = start + len(parts[2].split()) - 1
+				while current is not None and current[0] <= end:
+					first, last, bank, pc, role, overlap = current
+					if first < start:
+						raise ValueError("BIOS input annotation does not map to a listing byte")
+					overlap_label = "overlaps reached code" if overlap else "no reached code overlap; other code possible"
+					service, label = ("$F015", role.removeprefix("F015 ")) if role.startswith("F015 ") else ("$F012", role)
+					target.write(f"; BIOS INPUT: {service} {label}, ROM offsets ${first:06X}-${last:06X}; "
+						f"possible call bank {bank} PC ${pc:04X}; {overlap_label}.\n")
+					current = next(pending, None)
+			target.write(line)
+		if current is not None:
+			raise ValueError("BIOS input annotation extends beyond the listing")
+	os.replace(temporary, output)
+	return len(annotations)
 BIOS_SERVICE_SLOTS = {0xF000 + index * 3 for index in range(18)}
-BIOS_GRAPHICS_SLOTS = {0xF012, 0xF015, 0xF018, 0xF01B, 0xF01E, 0xF021, 0xF027}
 BIOS_POINTER_SLOTS = {0xF012, 0xF015, 0xF018, 0xF01B, 0xF01E, 0xF021}
 BIOS_PRESERVES_POINTER_00_01 = {0xF033}
 BIOS_PRESERVES_REGISTERS = {0xF033: {"X"}}
@@ -596,7 +647,7 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 		"indirect_pointer_states": {},
 		"indirect_jumps": set(), "bank_forks": set(),
 		"bios_calls": {}, "bios_ram_pointer_reads": [], "bios_pointer_args": [],
-		"f012_descriptors": [], "reachable_code": set(),
+		"f012_descriptors": [], "bios_data_uses": set(), "reachable_code": set(),
 		"indexed_index_values": {}, "bounded_index_loops": [],
 		"indexed_details": [], "indexed_bounds": [], "reachable_call_sites": {},
 		"scratch_widened": not track_scratch,
@@ -1016,7 +1067,16 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 							descriptor_offsets.update((1 + index) & 0xFF
 								for index in range(selector_count))
 							result["f012_descriptors"].append(
-								(bank, pc, source_bank, pointer, width))
+								(bank, pc, source_bank, pointer, width, mapped[2], mapped[3]))
+					elif target == 0xF015:
+						# The first plane always reads its source at least once, even
+						# when a zero dimension encodes a 256-iteration loop. Do not
+						# infer the remaining extent without the caller's dimensions.
+						for mapped in map_target(pointer, lower_bank, upper_bank):
+							mapped_bank = mapped[0]
+							base = 0x6000 if pointer <= 0x9fff else 0xa000
+							result["bios_data_uses"].add((bank, pc,
+								mapped_bank * 0x4000 + pointer - base, "F015 first-plane source start"))
 					if pointer in addresses:
 						result["bios_ram_pointer_reads"].append(
 							(target, pointer, bank, bank * 0x4000 + local, pc))
@@ -1405,20 +1465,29 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 				(None, None, None) if None in possible else (tuple(sorted(possible)), None, None),
 				tuple(sorted(candidates_for_site))))
 	result["bounded_index_loops"] = sorted(set(result["bounded_index_loops"]))
-	for bank, pc, source_bank, pointer, width in result["f012_descriptors"]:
-		page = pointer & 0xFF00
+	code_positions = set()
+	for code_bank, local in result["reachable_code"]:
+		size, _ = DISASSEMBLER.instruction(banks[code_bank], local, 0x6000 + local)
+		code_positions.update((code_bank, offset) for offset in range(local, min(local + size, 0x4000)))
+	for bank, pc, source_bank, pointer, width, lower_bank, upper_bank in set(result["f012_descriptors"]):
 		selector_count = width if width else 256
-		descriptor_offsets = {0}
-		descriptor_offsets.update((1 + index) & 0xFF for index in range(selector_count))
-		base = 0x6000 if pointer <= 0x9FFF else 0xA000
-		positions = {(source_bank, (page | ((pointer + offset) & 0xFF)) - base)
-			for offset in descriptor_offsets}
+		descriptor_offsets = [(0, "width")] + [((1 + index) & 0xFF, "selector")
+			for index in range(selector_count)]
+		positions = set()
+		for offset, role in descriptor_offsets:
+			address = (pointer + offset) & 0xFFFF
+			for mapped_bank, _, _, _ in map_target(address, lower_bank, upper_bank):
+				base = 0x6000 if address <= 0x9FFF else 0xA000
+				local = address - base
+				positions.add((mapped_bank, local))
+				result["bios_data_uses"].add((bank, pc, mapped_bank * 0x4000 + local, role))
 		descriptor_results.append((bank, pc, source_bank, pointer, width,
-			len(positions & result["reachable_code"])))
+			len(positions & code_positions)))
 	result["f012_descriptors"] = descriptor_results
 	result["bios_pointer_args"] = sorted(set(result["bios_pointer_args"]))
 	result["bios_ram_pointer_reads"] = sorted(set(result["bios_ram_pointer_reads"]))
 	result["f012_descriptors"] = sorted(set(result["f012_descriptors"]))
+	result["bios_data_uses"] = sorted(result["bios_data_uses"])
 	result["nested_pointer_candidates"] = nested_pointer_table_candidates(
 		banks, result["reachable_code"], addresses, is_four_in_one)
 	result["states"] = len(visited)
@@ -1432,7 +1501,11 @@ def main():
 		help="inclusive hexadecimal address or START-END; repeat for multiple ranges (default 0400-1FFF)")
 	parser.add_argument("--trace", action="append", type=Path, default=[],
 		help="completed gamate-mirror-trace observation; repeat for additional runs")
+	parser.add_argument("--bios-annotations", type=Path, metavar="DIRECTORY",
+		help="write copies of listings annotated with modeled BIOS descriptor data uses")
 	args = parser.parse_args()
+	if args.bios_annotations and args.bios_annotations.resolve() == args.listings.resolve():
+		parser.error("BIOS annotations require an output directory distinct from the input listings")
 	addresses = ACCESS_REPORT.selected_addresses(args.ranges) if args.ranges else ACCESS_REPORT.DEFAULT_ADDRESSES
 	try:
 		traces = [read_runtime_trace(path) for path in args.trace]
@@ -1476,8 +1549,16 @@ def main():
 			os.replace(temporary_path, cache_path)
 		else:
 			print(f"loaded {index}/{len(paths)}: {path.name}", file=sys.stderr, flush=True)
+		if args.bios_annotations:
+			try:
+				count = annotate_bios_data(path, args.bios_annotations, result["bios_data_uses"],
+					result["reachable_code"])
+			except (OSError, ValueError) as exc:
+				parser.error(f"cannot write BIOS annotations: {exc}")
+			print(f"  wrote {count} BIOS data-use spans", file=sys.stderr, flush=True)
 		results.append(result)
 	known_titles = {result["title"] for result in results}
+	titles = ACCESS_REPORT.display_titles(results)
 	for trace in traces:
 		if trace["title"] not in known_titles:
 			parser.error(f"runtime trace cartridge has no matching listing: {trace['title']}")
@@ -1506,22 +1587,21 @@ def main():
 		widened = sum(result["scratch_widened"] for result in results)
 		print(f"Scratch values were conservatively widened to unknown for {widened} game(s) after the")
 		print("per-game abstract-state budget was reached; these games retain broader index candidates.\n")
-	print("The BIOS pointer summary follows exact immediate-byte values stored in `$00-$01` at reached")
+	print("The BIOS pointer summary follows exact values stored in `$00-$01` at reached")
 	print("calls to pointer-taking graphics services. It does not model secondary pointers such as the")
 	print("second `$F015` source at `$02-$03`. A resolved pointer identifies only an input start;")
-	print("service-readable envelopes are never treated as exclusive data blocks.\n")
-	print("| Game | Decoded instruction states / visited abstract states | Direct read sites / addresses | Direct write sites / addresses | Indexed read sites / candidates | Indexed write sites / candidates | Indirect reads / writes | Graphics BIOS call sites | Indirect JMPs | Bank-select sites |")
-	print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |")
+	print("service-readable envelopes are never treated as exclusive data blocks. Optional annotated")
+	print("listings label modeled `$F012` descriptors and `$F015` first-plane source starts.\n")
+	print("| Game | Decoded instruction states / visited abstract states | Direct read sites / addresses | Direct write sites / addresses | Indexed read sites / candidates | Indexed write sites / candidates | Indirect reads / writes | Indirect JMPs | Bank-select sites |")
+	print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
 	for result in results:
-		graphics_calls = ", ".join(f"${slot:04X}×{len(result['bios_calls'][slot])}"
-			for slot in sorted(BIOS_GRAPHICS_SLOTS) if slot in result["bios_calls"]) or "—"
-		print(f"| {result['title']} | {result['instructions']} / {result['states']} | "
+		print(f"| {titles[result['title']]} | {result['instructions']} / {result['states']} | "
 			f"{len(result['direct_read_sites'])} / {ACCESS_REPORT.format_ranges(result['direct_read'])} | "
 			f"{len(result['direct_write_sites'])} / {ACCESS_REPORT.format_ranges(result['direct_write'])} | "
 			f"{len(result['indexed_read_sites'])} / {len(result['indexed_read'])} | "
 			f"{len(result['indexed_write_sites'])} / {len(result['indexed_write'])} | "
 			f"{len(result['indirect_read_sites'])} / {len(result['indirect_write_sites'])} | "
-			f"{graphics_calls} | {len(result['indirect_jumps'])} | {len(result['bank_forks'])} |")
+			f"{len(result['indirect_jumps'])} | {len(result['bank_forks'])} |")
 	print("\n## Corpus union\n")
 	print(f"- Direct read addresses observed: {len(all_direct_read)} / {len(addresses)}: "
 		f"{ACCESS_REPORT.format_ranges(all_direct_read)}")
@@ -1533,10 +1613,6 @@ def main():
 	print(f"- Addresses without a reached direct or indexed candidate: {len(unreferenced)} / {len(addresses)}: "
 		f"{ACCESS_REPORT.format_ranges(unreferenced)}")
 	print("  This excludes indirect targets, BIOS effects and paths the walk does not reach; it is not a safety result.")
-	graphics_call_counts = {slot: sum(len(result["bios_calls"].get(slot, ())) for result in results)
-		for slot in sorted(BIOS_GRAPHICS_SLOTS)}
-	print("- Reachable graphics-service call sites: " + ", ".join(
-		f"${slot:04X}={count}" for slot, count in graphics_call_counts.items()))
 	indirect_sites = [(result, site, targets) for result in results
 		for site, targets in result["indirect_targets"].items()]
 	fully_resolved = [(result, site, targets) for result, site, targets in indirect_sites
@@ -1566,7 +1642,7 @@ def main():
 				if pc == consumer and kind == "R" and not dummy}
 			target = min(observed & witnesses.keys()) if observed & witnesses.keys() else min(witnesses)
 			selector, selected_bank, pointer, table, offset, base, y = witnesses[target]
-			print(f"| {title} | ${initializer:04X} | ${caller:04X} | ${lookup:04X} | ${consumer:04X} | "
+			print(f"| {titles[title]} | ${initializer:04X} | ${caller:04X} | ${lookup:04X} | ${consumer:04X} | "
 				f"{ACCESS_REPORT.format_ranges(witnesses)} | "
 				f"${selector:02X} / {selected_bank} / ${pointer:04X} / ${table:04X} / ${offset:03X} / ${base:04X} / ${y:02X} / ${target:04X} |")
 	if traces:
@@ -1600,7 +1676,7 @@ def main():
 		for trace in traces:
 			for frame, pc, address, kind, dummy, count in trace["events"]:
 				if address in addresses:
-					game = trace['title'].replace('|', '\\|')
+					game = titles[trace['title']].replace('|', '\\|')
 					bios = trace['bios'].replace('|', '\\|')
 					print(f"| {game} | {bios} | {trace['frames']} | {trace['inputs']} | "
 						f"{frame} | ${pc:04X} | ${address:04X} | {'read' if kind == 'R' else 'write'} | "
@@ -1619,7 +1695,7 @@ def main():
 			for site, targets in result["indirect_targets"].items() if site in resolved_sites)
 		reads = result["indirect_read_sites"]
 		writes = result["indirect_write_sites"]
-		print(f"| {result['title']} | {len(reads & resolved_sites)} / {len(reads)} | "
+		print(f"| {titles[result['title']]} | {len(reads & resolved_sites)} / {len(reads)} | "
 			f"{len(writes & resolved_sites)} / {len(writes)} | {mirror_sites} |")
 	print("\n## Graphics service pointers\n")
 	pointer_refs = [
@@ -1648,15 +1724,16 @@ def main():
 	print("available for special use.")
 	if f012_overlaps:
 		print("\n## `$F012` descriptor spans that also contain reachable code\n")
-		print("For each resolved ROM pointer, the first byte gives the tile count and the following")
-		print("selector bytes use the service's 8-bit pointer indexing. Width zero reads 256 selectors")
-		print("and wraps to the width byte. The table shows only spans with at least one byte also decoded")
+		print("For each resolved ROM pointer, the first byte gives the tile count. Selector offsets are")
+		print("eight-bit values added to the full pointer, so the address can cross a page or mapping window.")
+		print("Width zero reads 256 selectors and rereads the width byte. The table shows only spans with")
+		print("at least one byte also decoded")
 		print("on a reached code path; it demonstrates why a service-readable span cannot be blanket-ruled")
 		print("out as data. It does not prove runtime execution order or exclude other kinds of overlap.\n")
 		print("| Game | Call ROM bank | Call CPU PC | Descriptor ROM bank | Pointer | Width | Reached code bytes in descriptor |")
 		print("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
 		for title, call_bank, pc, source_bank, pointer, width, overlap in sorted(f012_overlaps):
-			print(f"| {title} | {call_bank} | ${pc:04X} | {source_bank} | ${pointer:04X} | "
+			print(f"| {titles[title]} | {call_bank} | ${pc:04X} | {source_bank} | ${pointer:04X} | "
 				f"{width} | {overlap} |")
 	if pointer_refs:
 		print("\n## Resolved graphics-service pointer arguments in selected addresses\n")
@@ -1667,7 +1744,7 @@ def main():
 		print("| Game | BIOS service | Pointer | ROM bank | ROM offset | CPU PC |")
 		print("| --- | ---: | ---: | ---: | ---: | ---: |")
 		for title, slot, pointer, bank, offset, pc in sorted(pointer_refs):
-			print(f"| {title} | ${slot:04X} | ${pointer:04X} | {bank} | ${offset:06X} | ${pc:04X} |")
+			print(f"| {titles[title]} | ${slot:04X} | ${pointer:04X} | {bank} | ${offset:06X} | ${pc:04X} |")
 	print("\n## Direct reference sites\n")
 	print("The rows below record every reached instruction that directly names a selected address.")
 	print("ROM offsets are physical offsets in the dump; CPU PCs are the address used by the walked path.\n")
@@ -1681,7 +1758,7 @@ def main():
 			for (bank, offset, pc, opcode, text, address), parent in unique_refs.items():
 				parent_state, edge = parent
 				origin = "entry seed" if parent_state is None else f"${parent_state[1]:04X} ({edge})"
-				print(f"| {result['title']} | {access} | ${address:04X} | {bank} | "
+				print(f"| {titles[result['title']]} | {access} | ${address:04X} | {bank} | "
 					f"${offset:06X} | ${pc:04X} | ${opcode:02X} | `{text}` | {origin} |")
 	return 0
 

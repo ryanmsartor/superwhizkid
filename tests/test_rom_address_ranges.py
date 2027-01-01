@@ -22,6 +22,147 @@ ACCESS = REACHABILITY.ACCESS_REPORT
 
 
 class AddressRangeTests(unittest.TestCase):
+	def test_display_titles_keep_alt_and_disambiguate(self):
+		results = [{"title": title} for title in (
+			"Bomb Blaster (Alt) (Bit Corp) (1990)", "Bomb Blaster (Bit Corp) (1990)",
+			"Example (A) (1990)", "Example (B) (1991)")]
+		titles = ACCESS.display_titles(results)
+		self.assertEqual(titles[results[0]["title"]], "Bomb Blaster (Alt)")
+		self.assertEqual(titles[results[1]["title"]], "Bomb Blaster")
+		self.assertEqual(titles[results[2]["title"]], results[2]["title"])
+		self.assertEqual(titles[results[3]["title"]], results[3]["title"])
+
+	def test_bios_descriptor_data_overlap_preserves_instruction(self):
+		# Synthetic F012 descriptor also decodes as reachable code.
+		listing = """; Synthetic BIOS overlap.bin
+000020  6020  4C 30 60  JMP $6030
+000023  6023  60        RTS
+000026  6026  60        RTS
+000030  6030  A9 3B     LDA #$3B
+000032  6032  85 00     STA $00
+000034  6034  A9 60     LDA #$60
+000036  6036  85 01     STA $01
+000038  6038  20 12 F0  JSR $F012
+00003B  603B  01 EA     ORA ($EA,X)
+00003D  603D  60        RTS
+"""
+		with tempfile.TemporaryDirectory() as directory:
+			path = Path(directory) / "synthetic.asm"
+			path.write_text(listing, encoding="utf-8")
+			result = REACHABILITY.scan_game(path)
+			self.assertIn((0, 0x6038, 0x3b, "width"), result["bios_data_uses"])
+			self.assertIn((0, 0x6038, 0x3c, "selector"), result["bios_data_uses"])
+			self.assertEqual(result["f012_descriptors"][0][-1], 2)
+			out = Path(directory) / "annotated"
+			REACHABILITY.annotate_bios_data(path, out, result["bios_data_uses"], result["reachable_code"])
+			annotated = (out / path.name).read_text(encoding="utf-8")
+			self.assertIn("; BIOS INPUT: $F012 width", annotated)
+			self.assertIn("; BIOS INPUT: $F012 selector", annotated)
+			self.assertEqual(annotated.count("overlaps reached code"), 2)
+			self.assertIn("00003B  603B  01 EA     ORA ($EA,X)", annotated)
+			self.assertEqual("".join(line for line in annotated.splitlines(keepends=True)
+				if not line.startswith(("; BIOS INPUT:", "; BIOS input annotations"))), listing)
+			self.assertEqual(REACHABILITY.scan_game(out / path.name)["bios_data_uses"], result["bios_data_uses"])
+			command = [sys.executable, str(ROOT / "tools/gamate-rom-mirror-reachability.py"),
+				directory, "--bios-annotations", directory]
+			self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+			self.assertEqual(path.read_text(encoding="utf-8"), listing)
+
+	def test_bios_descriptor_crosses_page(self):
+		# Width 2 at $60FE reads selectors at $60FF and $6100.
+		listing = """; Synthetic BIOS page crossing.bin
+000020  6020  4C 30 60  JMP $6030
+000023  6023  60        RTS
+000026  6026  60        RTS
+000030  6030  A9 FE     LDA #$FE
+000032  6032  85 00     STA $00
+000034  6034  A9 60     LDA #$60
+000036  6036  85 01     STA $01
+000038  6038  20 12 F0  JSR $F012
+00003B  603B  60        RTS
+0000FE  60FE  02 11     .byte $02, $11
+000100  6100  22        .byte $22
+"""
+		with tempfile.TemporaryDirectory() as directory:
+			path = Path(directory) / "synthetic.asm"
+			path.write_text(listing, encoding="utf-8")
+			uses = REACHABILITY.scan_game(path)["bios_data_uses"]
+			self.assertEqual(set(uses), {(0, 0x6038, 0xfe, "width"),
+				(0, 0x6038, 0xff, "selector"), (0, 0x6038, 0x100, "selector")})
+
+	def test_f015_known_source_marks_only_first_byte(self):
+		listing = """; Synthetic bitmap source.bin
+000020  6020  4C 30 60  JMP $6030
+000023  6023  60        RTS
+000026  6026  60        RTS
+000030  6030  A9 80     LDA #$80
+000032  6032  85 00     STA $00
+000034  6034  A9 60     LDA #$60
+000036  6036  85 01     STA $01
+000038  6038  20 15 F0  JSR $F015
+00003B  603B  60        RTS
+000080  6080  11 22     .byte $11, $22
+"""
+		with tempfile.TemporaryDirectory() as directory:
+			path = Path(directory) / "synthetic.asm"
+			path.write_text(listing, encoding="utf-8")
+			result = REACHABILITY.scan_game(path)
+			self.assertEqual(result["bios_data_uses"], [(0, 0x6038, 0x80, "F015 first-plane source start")])
+			out = Path(directory) / "annotated"
+			REACHABILITY.annotate_bios_data(path, out, result["bios_data_uses"], result["reachable_code"])
+			annotated = (out / path.name).read_text(encoding="utf-8")
+			self.assertIn("; BIOS INPUT: $F015 first-plane source start, ROM offsets $000080-$000080", annotated)
+			self.assertNotIn("ROM offsets $000080-$000081", annotated)
+
+	def test_bios_descriptor_crosses_mapper_window(self):
+		# Synthetic four-bank image: the descriptor starts in fixed bank 0 and
+		# its selector is in the explicitly selected upper-window bank 2.
+		listing = """; Synthetic BIOS bank crossing.bin
+000020  6020  4C 30 60  JMP $6030
+000023  6023  60        RTS
+000026  6026  60        RTS
+000030  6030  A9 02     LDA #$02
+000032  6032  8D 00 C0  STA $C000
+000035  6035  A9 FF     LDA #$FF
+000037  6037  85 00     STA $00
+000039  6039  A9 9F     LDA #$9F
+00003B  603B  85 01     STA $01
+00003D  603D  20 12 F0  JSR $F012
+000040  6040  60        RTS
+003FFF  9FFF  01        .byte $01
+004000  A000  55        .byte $55
+008000  6000  66        .byte $66
+00C000  A000  77        .byte $77
+"""
+		with tempfile.TemporaryDirectory() as directory:
+			path = Path(directory) / "synthetic.asm"
+			path.write_text(listing, encoding="utf-8")
+			uses = REACHABILITY.scan_game(path)["bios_data_uses"]
+			self.assertEqual(set(uses), {(0, 0x603d, 0x3fff, "width"),
+				(0, 0x603d, 0x8000, "selector")})
+
+	def test_bios_zero_width_wraps_selector_index(self):
+		listing = """; Synthetic BIOS zero width.bin
+000020  6020  4C 30 60  JMP $6030
+000023  6023  60        RTS
+000026  6026  60        RTS
+000030  6030  A9 FF     LDA #$FF
+000032  6032  85 00     STA $00
+000034  6034  A9 60     LDA #$60
+000036  6036  85 01     STA $01
+000038  6038  20 12 F0  JSR $F012
+00003B  603B  60        RTS
+0000FF  60FF  00        .byte $00
+"""
+		with tempfile.TemporaryDirectory() as directory:
+			path = Path(directory) / "synthetic.asm"
+			path.write_text(listing, encoding="utf-8")
+			uses = REACHABILITY.scan_game(path)["bios_data_uses"]
+			self.assertIn((0, 0x6038, 0xff, "width"), uses)
+			self.assertIn((0, 0x6038, 0xff, "selector"), uses)
+			self.assertIn((0, 0x6038, 0x1fe, "selector"), uses)
+			self.assertNotIn((0, 0x6038, 0x1ff, "selector"), uses)
+
 	def test_banked_nested_pointer_table(self):
 		# Synthetic four-bank cartridge. Selector 0 picks bank 1, whose first
 		# pointer identifies a second table containing the target $0401.
