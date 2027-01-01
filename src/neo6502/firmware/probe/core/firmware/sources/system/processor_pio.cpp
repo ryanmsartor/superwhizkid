@@ -5,6 +5,7 @@
 #include "hardware/clocks.h"
 #include "hardware/pwm.h"
 #include "tusb.h"
+#include "system/swk_probe.h"
 
 #define PICO_NEO6502
 #define CHIPS_IMPL
@@ -17,21 +18,13 @@ extern bool msc_inquiry_complete;
 #endif
 
 namespace {
-constexpr uint16_t resetAddress = 0x2000;
-constexpr uint16_t traceCompleteAddress = 0x02FF;
-constexpr uint8_t traceCompleteValue = 0xA5;
-constexpr size_t traceCapacity = 512;
+constexpr size_t traceCapacity = SWK_PROBE_CAPACITY;
 constexpr uint32_t targetCpuClock = 2216500;
 constexpr uint32_t pioCyclesPerCpuCycle = 24;
 constexpr unsigned traceTxBaud = 115200;
 constexpr unsigned usbMountWaitMs = 30000;
 constexpr uint speakerPin = 20;
 constexpr char traceFilename[] = "0:/SWK-NEO6502-TRACE.TXT";
-constexpr uint8_t completionProgram[] = {
-	0xA9, traceCompleteValue,
-	0x8D, traceCompleteAddress & 0xFF, traceCompleteAddress >> 8,
-	0x4C, 0x30, 0x40
-};
 
 struct TraceEntry {
 	uint16_t address;
@@ -42,35 +35,7 @@ struct TraceEntry {
 TraceEntry trace[traceCapacity];
 size_t traceCount;
 bool traceOverflow;
-
-static const uint8_t probeProgram[] = {
-	0xF8,                         /* SED */
-	0x18, 0xA9, 0x50, 0x69, 0x50, /* decimal ADC */
-	0x38, 0xA9, 0x00, 0xE9, 0x01, /* decimal SBC */
-	0xD8,                         /* CLD */
-	0xA2, 0x01, 0xBD, 0xFF, 0x30, /* indexed page crossing */
-	0xE6, 0x40,                   /* zero-page RMW */
-	0x4C, 0xFD, 0x20
-};
-
-void initialiseMemory() {
-	memset(cpuMemory, 0, MEMORY_SIZE);
-	memcpy(cpuMemory + resetAddress, probeProgram, sizeof(probeProgram));
-	cpuMemory[0x0040] = 0x7F;
-
-	cpuMemory[0x20FD] = 0xD0;
-	cpuMemory[0x20FE] = 0x01;
-	cpuMemory[0x2100] = 0x6C;
-	cpuMemory[0x2101] = 0xFF;
-	cpuMemory[0x2102] = 0x30;
-	cpuMemory[0x30FF] = 0x30;
-	cpuMemory[0x3000] = 0x34;
-	cpuMemory[0x3100] = 0x40;
-	memcpy(cpuMemory + 0x3430, completionProgram, sizeof(completionProgram));
-	memcpy(cpuMemory + 0x4030, completionProgram, sizeof(completionProgram));
-	cpuMemory[0xFFFC] = resetAddress & 0xFF;
-	cpuMemory[0xFFFD] = resetAddress >> 8;
-}
+bool captureComplete;
 
 void initialisePio() {
 	const uint offset = pio_add_program(pio1, &memory_emulation_with_clock_program);
@@ -113,10 +78,12 @@ bool writeLine(FIL *file, const char *line) {
 #endif
 
 bool writeTrace() {
-	char line[32];
+	char line[128];
 	uart_set_baudrate(uart0, traceTxBaud);
 	snprintf(line, sizeof(line), "TRACE entries=%u overflow=%u\r\n",
 		static_cast<unsigned>(traceCount), traceOverflow ? 1U : 0U);
+	uart_puts(uart0, line);
+	snprintf(line, sizeof(line), "probe=2 complete=%u\r\n", captureComplete ? 1U : 0U);
 	uart_puts(uart0, line);
 	for (size_t i = 0; i < traceCount; i++) {
 		snprintf(line, sizeof(line), "%04X %c %02X\r\n",
@@ -125,7 +92,11 @@ bool writeTrace() {
 			static_cast<unsigned>(trace[i].value));
 		uart_puts(uart0, line);
 	}
-	uart_puts(uart0, "TRACE complete\r\n");
+	for (size_t i = 0; i < sizeof(swkProbeResults) / sizeof(swkProbeResults[0]); i++) {
+		swkProbeFormatResult(line, sizeof(line), cpuMemory, i);
+		uart_puts(uart0, line);
+	}
+	uart_puts(uart0, captureComplete ? "TRACE complete\r\n" : "TRACE incomplete\r\n");
 
 #ifndef USBKEY_STORAGE
 	CONWriteString("\r\nSD BUILD: USB TRACE SAVE DISABLED\r\nFLASH THE PROBE USB IMAGE\r");
@@ -159,12 +130,19 @@ bool writeTrace() {
 	snprintf(line, sizeof(line), "entries=%u overflow=%u\r\n",
 		static_cast<unsigned>(traceCount), traceOverflow ? 1U : 0U);
 	bool saved = writeLine(&file, line);
+	snprintf(line, sizeof(line), "probe=2 complete=%u\r\n", captureComplete ? 1U : 0U);
+	if (saved)
+		saved = writeLine(&file, line);
 
 	for (size_t i = 0; saved && i < traceCount; i++) {
 		snprintf(line, sizeof(line), "%04X %c %02X\r\n",
 			static_cast<unsigned>(trace[i].address),
 			trace[i].flags ? 'W' : 'R',
 			static_cast<unsigned>(trace[i].value));
+		saved = writeLine(&file, line);
+	}
+	for (size_t i = 0; saved && i < sizeof(swkProbeResults) / sizeof(swkProbeResults[0]); i++) {
+		swkProbeFormatResult(line, sizeof(line), cpuMemory, i);
 		saved = writeLine(&file, line);
 	}
 
@@ -201,6 +179,8 @@ void signalCompletion(bool saved) {
 	setSpeaker(false);
 
 	if (saved) {
+		if (!captureComplete)
+			CONWriteString("\r\nPROBE INCOMPLETE: CHECK SWITCHES 2-4\r\nPARTIAL TRACE SAVED\r");
 		CONWriteString("\r\nTRACE SAVED TO USB\r\n%s\r\nSAFE TO POWER OFF\r\n", traceFilename);
 		while (true) {
 			beep(350, 3, 250);
@@ -217,13 +197,12 @@ void signalCompletion(bool saved) {
 }
 
 void __time_critical_func(CPUExecute)(void) {
-	initialiseMemory();
+	swkProbeInitialise(cpuMemory);
 	wdc65C02cpu_init();
 	initialisePio();
 	wdc65C02cpu_reset();
 
-	bool complete = false;
-	while (!complete) {
+	while (!captureComplete && traceCount < traceCapacity) {
 		union {
 			uint32_t value;
 			struct {
@@ -241,12 +220,29 @@ void __time_critical_func(CPUExecute)(void) {
 			const uint8_t value = pio_sm_get_blocking(pio1, 0);
 			recordAccess(transaction.data.address, value, true);
 			cpuMemory[transaction.data.address] = value;
-			complete = transaction.data.address == traceCompleteAddress
-				&& value == traceCompleteValue;
+			switch (transaction.data.address) {
+			case SWK_PROBE_IRQ_TRIGGER:
+				if (value) gpio_put(_IRQ_PIN, false);
+				break;
+			case SWK_PROBE_IRQ_ACK:
+				gpio_put(_IRQ_PIN, true);
+				break;
+			case SWK_PROBE_NMI_TRIGGER:
+				if (value) gpio_put(_NMI_PIN, false);
+				break;
+			case SWK_PROBE_NMI_ACK:
+				gpio_put(_NMI_PIN, true);
+				break;
+			}
+			captureComplete = transaction.data.address == SWK_PROBE_COMPLETE_ADDRESS
+				&& value == SWK_PROBE_COMPLETE_VALUE;
 		}
 	}
 
 	pio_sm_set_enabled(pio1, 0, false);
+	gpio_put(_IRQ_PIN, true);
+	gpio_put(_NMI_PIN, true);
+	traceOverflow = !captureComplete && traceCount == traceCapacity;
 	const bool saved = writeTrace();
 	signalCompletion(saved);
 }

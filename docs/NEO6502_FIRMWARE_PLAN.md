@@ -117,14 +117,15 @@ the normal RP2040 BOOT procedure. Use the USB image for trace capture: insert a 
 drive before power-up, because the SD variant remains only a build-compatibility output. The probe
 initializes PicoDVI, the USB host stack, and the USB mass-storage layer. It then resets the physical
 W65C02S into a purpose-written synthetic flat-memory
-program, records up to 512 ordered address/value/read-write slots, and stops the PIO state machine after
-the completion write. It derives the PIO divider at runtime from the DVI-selected RP2040 clock so
+program, records up to 1,024 ordered address/value/read-write slots, and stops the PIO state machine
+after the completion write or capture limit. It derives the PIO divider at runtime from the
+DVI-selected RP2040 clock so
 the 24-cycle PIO loop targets the Gamate-derived 2.2165 MHz CPU rate.
 
 The probe prints the trace at 115200 baud on UART0 through GPIO 28/29 (the revision-B UEXT UART).
 Connect a 3.3 V UART adapter to those pins and capture an 8-N-1 terminal before powering the board.
 The output begins with `SWK Neo6502 revision-B probe`, followed by `XXXX R VV` or `XXXX W VV`
-lines and `TRACE complete`. The workload includes decimal ADC/SBC, indexed page crossing,
+lines, five `RESULT` lines, and `TRACE complete` (or `TRACE incomplete`). The workload includes decimal ADC/SBC, indexed page crossing,
 zero-page read-modify-write, branch page crossing, and `JMP (indirect)` crossing a page boundary.
 The final indirect JMP deliberately accepts either the NMOS-like destination `$3430` or W65C02S
 destination `$4030`, making the page-wrap difference visible without causing either CPU to miss
@@ -147,6 +148,96 @@ separately. The upstream mount callback does not expose its specific mount error
 FAT32 support and the mount/write callbacks have been verified in the built USB image, and one
 successful physical USB capture is recorded below. Formatting a drive does not by itself establish
 USB enumeration or successful file creation; the original five-beep failure remains unexplained.
+
+### Extended CPU and interrupt probe
+
+The board and `neo6502-cpu-reference --firmware` now use the same purpose-written flat-memory
+payload in `src/neo6502/firmware/probe/core/firmware/include/system/swk_probe.h`. The original bus
+workload continues through either indirect-JMP destination to a second stage, which:
+
+- Saves A, X, Y, and PHP status immediately after decimal `50 + 50` and `00 - 01`.
+- Executes BRK with decimal mode set and returns through a synthetic handler.
+- Changes the IRQ vector, enables IRQ, and writes a nonzero value to `$02F0`. The RP2040 asserts
+  GPIO 25 low until the IRQ handler writes `$02F1`.
+- Leaves the interrupt-disable flag set and writes a nonzero value to `$02F2`. The RP2040 asserts
+  GPIO 27 low until the NMI handler writes `$02F3`. This is a held-low edge, not a timed pulse.
+- Saves each handler's entry A/X/Y, stacked status and return PC, plus PHP status before any
+  flag-changing handler instruction. Each handler restores A/X/Y and returns with RTI.
+
+Switches 2-4 must be on for reset, IRQ, and NMI routing; do not attach conflicting UEXT/SPI devices
+to those GPIOs. Line changes follow the recorded control-register writes rather than host-time
+delays. FIFO latency and the CPU's interrupt sampling can move the actual entry point, so handler
+registers, flags, and return PCs must be interpreted with the bus trace, not assumed to match the
+software reference. This test does not establish exact pin-edge phase or IRQ-mask-delay behavior.
+
+The USB file keeps its `entries=N overflow=N` first line. The second line is
+`probe=2 complete=N`, followed by bus entries and five `RESULT` lines. All five `done` values
+must be `A5` and `complete` must be `1` for a finished workload. Result `p` is the PHP value for
+arithmetic or the interrupt's stacked status for handlers; PHP sets the reported B bit.
+`handler_p` is a separate PHP snapshot taken at handler entry. Return PCs are meaningful only
+for interrupt results.
+
+If IRQ or NMI is not delivered, the synthetic program waits until the 1,024-access capture limit.
+The firmware stops the CPU, releases both interrupt lines, and saves a partial trace with
+`overflow=1 complete=0`. HDMI reports `PROBE INCOMPLETE`. Successful USB saving still produces the
+safe-to-power-off indication and three-beep pattern; it does not imply that the CPU test completed.
+
+For the next physical check, flash the rebuilt USB probe, perform three separate power-up captures,
+and preserve each file externally before the next run overwrites it. Compare completion,
+register/flag results, interrupt stack accesses, handler returns, and save success across runs.
+One extended physical capture is recorded below; repeated-boot validation remains outstanding.
+
+The shared software workload completes with 505 accesses, no overflow, and these results:
+
+| Case | A | X | Y | P | Handler P | Return PC |
+| --- | --- | --- | --- | --- | --- | --- |
+| Decimal ADC | `00` | `12` | `34` | `FD` | — | — |
+| Decimal SBC | `99` | `12` | `34` | `BC` | — | — |
+| BRK | `9A` | `56` | `78` | `BD` | `BD` | `520B` |
+| IRQ | `5A` | `12` | `34` | `29` | `3D` | `5318` |
+| NMI | `9A` | `56` | `78` | `AD` | `BD` | `540C` |
+
+These are NMOS-like software reference results, not expected physical-board pass criteria.
+The focused `neo6502-probe` CTest verifies the complete shared workload, result formatting, and
+bounded incomplete capture when either interrupt line is modeled as disconnected.
+
+### First extended physical capture (2027-01-01)
+
+The supplied version-2 USB trace contains exactly 541 valid transactions, `overflow=0 complete=1`,
+five `done=A5` result blocks, and the final `$02FF W A5` completion write.
+
+| Case | Physical A | Physical P | Handler P | Return PC |
+| --- | --- | --- | --- | --- |
+| Decimal ADC | `00` | `7F` | — | — |
+| Decimal SBC | `99` | `BC` | — | — |
+| BRK | `9A` | `BD` | `B5` | `520B` |
+| IRQ | `00` | `2B` | `37` | `531B` |
+| NMI | `00` | `2F` | `37` | `540F` |
+
+X/Y match the software result blocks in all five cases. The trace establishes:
+
+- Decimal ADC's result matches, but N/Z differ: physical PHP status `7F` has N clear and Z set,
+  whereas the NMOS-like software result `FD` has N set and Z clear. Decimal SBC matches A and
+  saved status for this single input.
+- BRK saves `BD` on the stack and snapshots handler status `B5`: D is cleared on physical
+  interrupt entry. The software reference retains D. IRQ/NMI also enter with D clear, and their
+  stacked B bit is clear rather than BRK's set B bit.
+- IRQ executes `LDA $021F` after `$02F0 W 5A`, reading zero before entry. Its stack holds
+  return PC `531B` and status `2B`. NMI likewise executes `LDA $0227` after `$02F2 W 9A`,
+  then stacks return PC `540F` and status `2F`. These reads explain A=`00`, Z set, and the
+  one-instruction-later entry relative to the software reference; the result differences do not
+  indicate failed delivery.
+- Both handlers acknowledge their lines, pull the recorded return frames, and resume at those
+  PCs. NMI is delivered with I set. BRK also returns successfully before the IRQ/NMI tests.
+
+This proves basic physical BRK/IRQ/NMI delivery and return for the synthetic workload, not exact
+interrupt sampling or Gamate compatibility. The capture contains 14 leading reads at `$FFFF`
+before reset-vector setup; startup and dummy accesses contribute to the count difference from
+the software reference. Total access counts are not measured instruction timing or clock rate.
+The RP2040's line assertion occurs after FIFO observation of the trigger write; without pin-edge
+timestamps or `SYNC`, the one-instruction delay cannot be attributed solely to the W65C02.
+The original trace remains external. One version-2 capture does not establish repeated USB
+reliability; sustained bus service and broader CPU cases remain to be tested.
 
 ### First physical USB capture (2027-01-01)
 
@@ -189,9 +280,9 @@ only these derived observations are retained.
   sequences. Include decimal mode, read-modify-write instructions, page crossings, and documented
   instruction differences. The host-side production-CPU
   reference is implemented and captures these representative cases, including reset, BRK, IRQ,
-  and NMI entry. The first physical capture and selected bus comparisons are recorded above;
-  register/flag results, physical interrupt tests, and expanded compatibility coverage remain
-  outstanding.
+  and NMI entry. Physical bus, arithmetic-result, and basic interrupt-delivery/return comparisons
+  are recorded above. Exact interrupt sampling, broader arithmetic cases, repeated captures,
+  and expanded compatibility coverage remain outstanding.
 - Measure whether the RP2040 can service the bus continuously at the target clock while maintaining
   a basic display and input. The first capture runs a short workload with DVI active and saves
   to USB after stopping the CPU; sustained service with input and storage load remains unmeasured.
@@ -314,6 +405,18 @@ synthetic bus:
 cmake --build build --target neo6502-cpu-reference
 ./build/neo6502-cpu-reference
 ```
+
+For the current board workload and its focused synthetic regression:
+
+```sh
+./build/neo6502-cpu-reference --firmware
+ctest --test-dir build -R '^neo6502-probe$' --output-on-failure
+```
+
+`--firmware` prints the shared-workload trace and result records in the probe's version-2 format.
+It models IRQ as a held level and NMI as an edge triggered by the same control writes as the board.
+The software model's instruction-boundary interrupt sampling does not reproduce the board's
+unmeasured physical pin timing. The no-argument mode retains the isolated reference cases below.
 
 The runner resets its memory for each case and prints initial registers, ordered reads and writes,
 final registers, and the CPU's reported cycle count. The cases cover decimal ADC and SBC, indexed

@@ -80,6 +80,37 @@ measurements take precedence where they conflict with an emulator.
   Reference cases have separate initial conditions; no whole-trace equivalence is claimed.
   The external trace was not copied into the repository; only derived observations are retained.
 
+### Local extended Neo6502 probe validation (2027-01-01)
+
+- Origin: the purpose-written shared `system/swk_probe.h` payload and production software CPU,
+  executed by `neo6502-cpu-reference --firmware` and its `neo6502-probe` CTest.
+- Status: synthetic software validation, not physical hardware measurement.
+- Used for: defining reproducible arithmetic snapshots, BRK/IRQ/NMI handlers, explicit interrupt
+  trigger/acknowledgement writes, and bounded capture when an interrupt is not delivered.
+- Impact: the shared software workload reaches completion in 505 bus accesses, records five
+  completed result blocks, preserves handler return state, and passes disconnected IRQ/NMI tests.
+  The firmware uses GPIO 25/27 from the existing manufacturer routing baseline, held low between
+  trigger and handler acknowledgement; no host-time pulse or vector-read inference is used.
+- Limitations: software sampling does not establish the physical interrupt-entry phase, CPU clock
+  rate, repeated USB reliability, or W65C02 result/flag equivalence. A subsequent physical capture
+  is recorded below. No external implementation code or commercial firmware was copied.
+
+### Local extended revision-B physical capture (2027-01-01)
+
+- Origin: the user-supplied version-2 `SWK-NEO6502-TRACE.TXT` and the existing shared-workload
+  software reference; the original file remains external.
+- Status: physical-board observations through RP2040 PIO, not independent pin-edge measurements.
+- Used for: checking extended capture integrity, arithmetic snapshots, interrupt stack frames,
+  trigger/acknowledgement ordering, and handler returns.
+- Impact: all five result blocks finish in 541 accesses with no overflow. Decimal ADC differs
+  from the NMOS-like software reference in N/Z; the tested SBC agrees. Physical BRK/IRQ/NMI clear
+  D on entry. IRQ/NMI enter after one intervening LDA, explaining their changed A/status and
+  return PCs; both return successfully, and NMI is delivered with I set.
+- Limitations: one capture does not establish repeated USB reliability, wider arithmetic
+  compatibility, clock rate, or exact interrupt timing. FIFO observation precedes line assertion,
+  so the entry delay is not attributed solely to the CPU. No emulator compatibility policy or
+  hardware compensation was changed. Details are in `docs/NEO6502_FIRMWARE_PLAN.md`.
+
 ## Primary hardware research
 
 ### Kevtris, “Gamate Inside”, version 1.00 (2016-06-29)

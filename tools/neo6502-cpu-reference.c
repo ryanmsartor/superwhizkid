@@ -2,21 +2,63 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Synthetic, flat-bus instruction probes for future Neo6502 comparison. */
 #include "core/gamate.h"
+#include "system/swk_probe.h"
+#include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
 static uint8_t memory[65536];
 static unsigned accesses;
+static bool firmwareMode, irqAsserted, nmiAsserted;
+static bool handlersRestored[3];
+static unsigned disconnectedInterrupts;
+static struct {
+	uint16_t address;
+	uint8_t value;
+	bool write;
+} firmwareTrace[SWK_PROBE_CAPACITY];
+
+static void recordAccess(uint16_t address, uint8_t value, bool write) {
+	if (firmwareMode) {
+		if (accesses < SWK_PROBE_CAPACITY) {
+			firmwareTrace[accesses].address = address;
+			firmwareTrace[accesses].value = value;
+			firmwareTrace[accesses].write = write;
+		}
+	} else {
+		printf("  %u %c %04X %02X\n", accesses, write ? 'W' : 'R', address, value);
+	}
+	accesses++;
+}
+
 uint8_t gamateRead(struct Gamate* g, uint16_t address) {
 	(void)g;
 	uint8_t value = memory[address];
-	printf("  %u R %04X %02X\n", accesses++, address, value);
+	recordAccess(address, value, false);
 	return value;
 }
 void gamateWrite(struct Gamate* g, uint16_t address, uint8_t value) {
-	(void)g;
-	printf("  %u W %04X %02X\n", accesses++, address, value);
+	recordAccess(address, value, true);
 	memory[address] = value;
+	if (firmwareMode) {
+		switch (address) {
+		case SWK_PROBE_IRQ_TRIGGER:
+			if (value && !(disconnectedInterrupts & 1)) irqAsserted = true;
+			break;
+		case SWK_PROBE_IRQ_ACK:
+			irqAsserted = false;
+			break;
+		case SWK_PROBE_NMI_TRIGGER:
+			if (value && !(disconnectedInterrupts & 2)) {
+				if (!nmiAsserted) g->nmi = true;
+				nmiAsserted = true;
+			}
+			break;
+		case SWK_PROBE_NMI_ACK:
+			nmiAsserted = false;
+			break;
+		}
+	}
 }
 uint8_t gamatePeek(const struct Gamate* g, uint16_t address) { (void)g; return memory[address]; }
 void gamateTraceRecord(struct Gamate* g, const struct GamateTraceEntry* e) { (void)g; (void)e; }
@@ -25,7 +67,86 @@ uint8_t gamateDisassemble(const struct Gamate* g, uint16_t address, char* out, s
 	(void)g; (void)address; (void)out; (void)size; (void)callback; (void)context; return 0;
 }
 struct Probe { const char* name; uint16_t pc; uint8_t op, lo, hi, a, x, p; uint16_t dataAddress; uint8_t data; };
-int main(void) {
+
+static bool runFirmware(unsigned disconnected, bool print) {
+	struct Gamate g;
+	memset(&g, 0, sizeof(g));
+	swkProbeInitialise(memory);
+	firmwareMode = true;
+	disconnectedInterrupts = disconnected;
+	irqAsserted = nmiAsserted = false;
+	memset(handlersRestored, 0, sizeof(handlersRestored));
+	accesses = 0;
+	gamateCpuReset(&g);
+	while (memory[SWK_PROBE_COMPLETE_ADDRESS] != SWK_PROBE_COMPLETE_VALUE
+			&& accesses < SWK_PROBE_CAPACITY) {
+		g.irq = irqAsserted;
+		const uint16_t instructionAddress = g.cpu.pc;
+		gamateCpuStep(&g);
+		if (instructionAddress >= 0x6000 && instructionAddress < 0x6300
+				&& memory[instructionAddress] == 0x40) {
+			const unsigned index = (instructionAddress - 0x6000) >> 8;
+			const uint8_t *result = memory + swkProbeResults[index + 2].address;
+			handlersRestored[index] = g.cpu.a == result[0] && g.cpu.x == result[1]
+				&& g.cpu.y == result[2] && g.cpu.p == (result[3] & ~0x10)
+				&& g.cpu.pc == ((result[6] << 8) | result[5]) && g.cpu.s == 0xFD;
+		}
+	}
+	const bool complete = memory[SWK_PROBE_COMPLETE_ADDRESS] == SWK_PROBE_COMPLETE_VALUE;
+	if (print) {
+		const unsigned count = accesses < SWK_PROBE_CAPACITY ? accesses : SWK_PROBE_CAPACITY;
+		printf("entries=%u overflow=%u\nprobe=2 complete=%u\n", count,
+			accesses > SWK_PROBE_CAPACITY || !complete ? 1U : 0U, complete ? 1U : 0U);
+		for (unsigned i = 0; i < count; i++)
+			printf("%04X %c %02X\n", firmwareTrace[i].address,
+				firmwareTrace[i].write ? 'W' : 'R', firmwareTrace[i].value);
+		char line[128];
+		for (size_t i = 0; i < sizeof(swkProbeResults) / sizeof(swkProbeResults[0]); i++) {
+			swkProbeFormatResult(line, sizeof(line), memory, i);
+			fputs(line, stdout);
+		}
+	}
+	return complete;
+}
+
+static void testFirmware(void) {
+	assert(runFirmware(0, false));
+	assert(accesses < SWK_PROBE_CAPACITY);
+	static const uint8_t expected[][8] = {
+		{0x00, 0x12, 0x34, 0xFD, 0x00, 0x00, 0x00, 0xA5},
+		{0x99, 0x12, 0x34, 0xBC, 0x00, 0x00, 0x00, 0xA5},
+		{0x9A, 0x56, 0x78, 0xBD, 0xBD, 0x0B, 0x52, 0xA5},
+		{0x5A, 0x12, 0x34, 0x29, 0x3D, 0x18, 0x53, 0xA5},
+		{0x9A, 0x56, 0x78, 0xAD, 0xBD, 0x0C, 0x54, 0xA5}
+	};
+	for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); i++)
+		assert(memcmp(memory + swkProbeResults[i].address, expected[i], sizeof(expected[i])) == 0);
+	assert(!irqAsserted && !nmiAsserted);
+	assert(handlersRestored[0] && handlersRestored[1] && handlersRestored[2]);
+	char line[128];
+	swkProbeFormatResult(line, sizeof(line), memory, 3);
+	assert(strcmp(line, "RESULT irq_decimal a=5A x=12 y=34 p=29 handler_p=3D return_pc=5318 done=A5\r\n") == 0);
+	assert(!runFirmware(1, false));
+	assert(accesses >= SWK_PROBE_CAPACITY && memory[0x0217] == 0xA5 && memory[0x021F] == 0);
+	assert(!runFirmware(2, false));
+	assert(accesses >= SWK_PROBE_CAPACITY && memory[0x021F] == 0xA5 && memory[0x0227] == 0);
+	puts("Shared probe payload: CPU results, interrupt handlers, and disconnected-line bounds pass");
+}
+
+int main(int argc, char **argv) {
+	if (argc == 2 && strcmp(argv[1], "--firmware") == 0) {
+		if (runFirmware(0, true)) return 0;
+		fprintf(stderr, "probe did not complete within the capture limit\n");
+		return 1;
+	}
+	if (argc == 2 && strcmp(argv[1], "--firmware-test") == 0) {
+		testFirmware();
+		return 0;
+	}
+	if (argc != 1) {
+		fprintf(stderr, "usage: neo6502-cpu-reference [--firmware | --firmware-test]\n");
+		return 1;
+	}
 	static const struct Probe probes[] = {
 		{"decimal_adc", 0x2000, 0x69, 0x50, 0, 0x50, 0, 0x28, 0, 0},
 		{"decimal_sbc", 0x2000, 0xE9, 0x01, 0, 0x00, 0, 0x29, 0, 0},
