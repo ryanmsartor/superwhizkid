@@ -40,6 +40,21 @@ work.
   graphics, ROMs, and other generated or bundled assets in the same way.
 - Never include commercial Gamate BIOS or cartridge data in the repository or distributed firmware.
 
+The validated 2026-12-31 upstream USB and SD-card build fetched these exact revisions:
+
+| Dependency | Revision | Observed top-level license |
+| --- | --- | --- |
+| Pico SDK | `079c6f39023649b154152db30f1d781e884879bc` (2.3.1) | BSD 3-Clause |
+| TinyUSB | `dae3f9a366bfcddbf9dcf1b48d7500286a849539` (0.21.0) | MIT |
+| PicoDVI | `dccd738bfa9af75badcb32acde3e41bd6a3fa30a` | BSD 3-Clause |
+| no-OS-FatFS-SD-SPI-RPi-Pico | `bbccc5d2deea09e128e2576ef35f72b473c5ba5f` | Apache-2.0 |
+| FatFs bundled in the SD dependency | R0.15 | ChaN/FatFs BSD-style terms |
+
+This table inventories the declared build inputs, not every transitive Pico SDK or TinyUSB
+component. The USB and SD images link different storage paths, and the asset conversion steps
+consume additional files from the fork. A release still requires a per-configuration linked-code
+and generated-asset audit.
+
 Before distributing firmware, record the exact fork and dependency revisions, licenses and notices,
 selected assets, applicable combined-work license, and a reliable way to obtain corresponding
 source and build instructions. The initial review does not establish that every possible fork build

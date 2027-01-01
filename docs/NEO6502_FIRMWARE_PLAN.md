@@ -45,6 +45,42 @@ master clock. Each physical CPU bus cycle must advance the corresponding Gamate 
 in the correct order. The board's nominal CPU speed does not establish that the RP2040 can service
 Gamate memory, LCD, audio, and presentation at that rate simultaneously.
 
+## Revision B hardware baseline
+
+The target is the red, publicly sold revision B board. Olimex's current `Neo6502-rev-B1` files
+describe the production signal layout and are usable as the routing reference, with one important
+qualification: B1 adds a 1N5819 diode across `FUSE1` to provide protected 5 V on the HDMI
+connector. That diode is not present on revision B.
+
+The manufacturer design files at board repository revision
+`94dbd1c4bbf4ad6cc79a259927c8a539d39c3cde` establish the following revision B interfaces:
+
+- The board has a W65C02S6TQTG-14, an RP2040, a 2 MiB QSPI flash device, a 40-pin 6502 bus
+  connector, HDMI/DVI, USB-C power, USB-A host, UEXT, a 3.5 mm audio output, and an on-board speaker.
+- GPIO 0-7 are multiplexed through two 74LVC245 buffers for A0-A15 and through a third 74LVC245
+  for D0-D7. GPIO 8-10 drive the buffer output enables, GPIO 11 samples W65C02 `R/W`, and GPIO 21
+  drives `PHI2`. The upstream PIO state machine and service loop match this routing.
+- `RESB`, `IRQB`, and `NMIB` reach the UEXT/SPI nets through `SWITCH1`, respectively at GPIO 26,
+  GPIO 25, and GPIO 27. The upstream driver initializes each interrupt line high and drives reset
+  low, then high. Its interrupt/reset assumptions therefore require switches 2-4 on; switches
+  2-4 must be off whenever those GPIOs are used for other UEXT or SPI devices.
+- `D0-D7`, `A0-A15`, `PHI2`, `R/W`, `RESB`, `SOB`, `MLB`, `VPB`, `SYNC`, `NMIB`, `IRQB`, `BE`,
+  and `RDY` are available on `BUS1`. The RP2040 does not directly sample `SYNC`, `VPB`, `MLB`,
+  `SOB`, `BE`, or `RDY`; an external probe or additional wiring is required to classify
+  instruction and interrupt boundaries independently of address-vector reads.
+- HDMI uses PicoDVI on core 1 and GPIO 12, 14, 16, and 18. The upstream DVI setup uses 640x480p at
+  60 Hz and sets the RP2040 system clock to the selected DVI timing clock. Its CPU, display, and
+  input combination does not establish the service margin at a 2.2165 MHz physical CPU clock.
+- RP2040 on-chip SRAM is 264 KiB; the board's separate 2 MiB flash is not executable main-memory
+  capacity available to a flat 64 KiB CPU map without copying or caching. Cartridge storage and
+  resident-memory policy remain unresolved.
+- USB flashing uses the physical BOOT button and a USB A-to-A cable on the USB-A host connector
+  while USB-C power is disconnected. The board exposes an `RPI-RP2` mass-storage drive and boots
+  from a copied UF2. SWDCLK and SWDIO are also available on the 40-pin connector.
+
+This routing is sufficient to build a bus tracer, but not to infer interrupt entry or sustained
+real-time behavior. No physical revision B was attached during the initial work.
+
 ## Roadmap
 
 ### Building the firmware fork
@@ -60,25 +96,36 @@ so the upstream firmware's generated version prompt uses its fallback version.
 The build requires GNU Make, 64tass, the ARM bare-metal GCC C and C++ toolchains and libraries,
 zip, and Python 3 with Pillow and GitPython. The fork can fetch its third-party sources unless
 configured to use local dependencies; see its README. This target does not run by default or
-flash the board. The complete firmware build has not yet been validated on this development host.
+flash the board.
+
+The complete USB and SD-card upstream firmware builds were validated on 2026-12-31 after
+serializing the fork's top-level build. Its BASIC image targets share temporary filenames and
+collide when the parent CMake jobserver supplies a parallel job count. The wrapper now supplies
+`make -j1` only to the isolated fork build. The resulting `build/neo6502-firmware/firmware_usb.uf2`
+and `firmware_sd.uf2` files are upstream baselines, not superwhizkid ports.
 
 ### 1. Establish feasibility and compatibility
 
 - Record the exact board revision, schematic, firmware interfaces, clock and bus signal routing,
-  available IRQ, NMI, and reset control, memory capacity, and programming procedure.
+  available IRQ, NMI, and reset control, memory capacity, and programming procedure. Done for
+  revision B at the schematic and firmware level; physical continuity remains unmeasured.
 - Use the initialized `third_party/neo6502-firmware` fork as the firmware starting point. The
   [licensing review](NEO6502_FIRMWARE_LICENSING.md) records the initial findings; inventory the
   exact dependencies and assets used by each intended build before distribution.
 - Run purpose-written programs on the physical CPU and the current software CPU. Compare registers,
   status flags, instruction timing, interrupt boundaries, and bus addresses and read/write
   sequences. Include decimal mode, read-modify-write instructions, page crossings, and documented
-  instruction differences.
+  instruction differences. Blocked on physical revision B access. The host-side production-CPU
+  reference is implemented and captures these representative cases, including reset, BRK, IRQ,
+  and NMI entry.
 - Measure whether the RP2040 can service the bus continuously at the target clock while maintaining
-  a basic display and input.
+  a basic display and input. Blocked on physical revision B access and a purpose-built trace
+  firmware.
 
 **Gate:** Document measured CPU differences, their visibility to Gamate software, and whether
 real-time bus service is sustainable. If required behavior cannot be reproduced, define a clearly
-described compatibility target or revise the hardware approach.
+described compatibility target or revise the hardware approach. The static routing review does
+not satisfy this gate.
 
 ### 2. Build the physical CPU backend
 
@@ -132,6 +179,12 @@ identify BRK and interrupt entry without mistaking a software vector read for on
 the existing FIFO synchronization or a pulse sent to NMI establishes exact Gamate interrupt
 semantics. Measure clock rate, duty cycle, FIFO stalls, read response timing, and bus direction
 changes under display, audio, and storage load.
+
+Revision B exposes `SYNC`, `VPB`, `MLB`, and `SOB` only on `BUS1`; none is connected to an RP2040
+GPIO in the public schematic. A standalone trace firmware therefore cannot distinguish instruction
+fetches from other reads or positively identify BRK/interrupt entry without external instrumentation
+or a deliberate GPIO lead from the bus header. `BUS1` also exposes `BE` and `RDY`, so a future
+hardware probe can observe or control bus enable/readiness without changing the W65C02S.
 
 ### 3. Boot games and measure compatibility
 
@@ -206,8 +259,14 @@ register and stack values must not be assumed to match the software model's init
 
 - [Olimex Neo6502 project](https://github.com/OLIMEX/Neo6502): manufacturer project and hardware
   description. Establishes the stated W65C02S/RP2040 arrangement and provides board and firmware
-  references. The exact revision, implementation details, licenses, and performance remain to be
-  checked for the selected board; source code has not been copied into this project.
+  references. The target is revision B; source code was not copied into this project.
 - [Olimex Neo6502 product page](https://www.olimex.com/Products/Retro-Computers/Neo6502/open-source-hardware):
   manufacturer product and schematic links, used to identify board interfaces for the initial plan.
+- [Olimex Neo6502 board repository](https://github.com/OLIMEX/Neo6502/tree/94dbd1c4bbf4ad6cc79a259927c8a539d39c3cde):
+  manufacturer KiCad and PDF revision B1 files. Used for the revision B routing baseline, parts,
+  switch network, connector signals, flash, and programming procedure. Revision B1 has the HDMI
+  protection diode that is absent from the target B board; no hardware continuity or timing
+  measurement was taken from these files.
+- [Raspberry Pi RP2040 datasheet](https://pip-assets.raspberrypi.com/categories/814-rp2040/documents/RP-008371-DS-1-rp2040-datasheet.pdf):
+  manufacturer specification used for the 264 KiB on-chip SRAM capacity.
 - [Gamate implementation sources](SOURCES.md): project record for Gamate timing and CPU behavior.

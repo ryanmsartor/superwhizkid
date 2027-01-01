@@ -14,6 +14,29 @@ measurements take precedence where they conflict with an emulator.
 
 ## Neo6502 frontend research
 
+### Olimex Neo6502 hardware design
+
+- URL: <https://github.com/OLIMEX/Neo6502/tree/94dbd1c4bbf4ad6cc79a259927c8a539d39c3cde>;
+  manufacturer repository revision `94dbd1c4bbf4ad6cc79a259927c8a539d39c3cde`.
+- Status: manufacturer KiCad/PDF design files for the current B1 board, with the B-to-B1 change
+  documented separately. No physical board measurement.
+- Used for: selecting revision B as the target and recording the W65C02/RP2040 routing, 74LVC245
+  multiplexing, `PHI2` and `R/W`, switchable reset/IRQ/NMI GPIOs, exposed bus signals, flash capacity,
+  HDMI pin use, and UF2 programming procedure.
+- Impact and limitations: set the hardware baseline and identified that `SYNC`, `VPB`, `MLB`,
+  `SOB`, `BE`, and `RDY` are not directly sampled by an RP2040 GPIO. B1's HDMI protection diode
+  is not present on the target B board. The schematic does not measure electrical timing, service
+  deadlines, interrupt boundaries, or CPU behavior.
+
+### Raspberry Pi RP2040 datasheet
+
+- URL: <https://pip-assets.raspberrypi.com/categories/814-rp2040/documents/RP-008371-DS-1-rp2040-datasheet.pdf>.
+- Status: manufacturer datasheet.
+- Used for: the RP2040's 264 KiB on-chip SRAM capacity used in the Neo6502 firmware feasibility
+  inventory.
+- Impact and limitations: constrains the resident-memory budget; it does not establish firmware
+  deadlines, external-storage latency, or the amount of SRAM left after display and firmware use.
+
 ### Neo6502 firmware, Paul Robson and contributors
 
 - URL: <https://github.com/paulscottrobson/neo6502-firmware>; reviewed fork revision

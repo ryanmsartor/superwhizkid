@@ -42,7 +42,8 @@ def main():
 	environment = os.environ.copy()
 	environment['GIT_CEILING_DIRECTORIES'] = str(workspace)
 	try:
-		subprocess.run([args.make, 'firmware'], cwd=copy, env=environment, check=True)
+		# The fork's image converter targets share temporary build filenames.
+		subprocess.run([args.make, '-j1', 'firmware'], cwd=copy, env=environment, check=True)
 	except subprocess.CalledProcessError as error:
 		return error.returncode
 	for storage in ('usb', 'sd'):
