@@ -14,9 +14,9 @@ normal play session.
 | Direct absolute write | 0 | 0 | No reached instruction directly names `$0400-$1FFF`. |
 | Indexed read | 327 | 9 | Object, geometry, and bitfield loops are bounded; four table-driven reads remain possible at nine mirror addresses. |
 | Indexed write | 220 | 0 | All reached indexed writes are bounded below `$0400` or otherwise outside the mirror range. |
-| Indirect read / write | 44 / 2 | Unresolved | Reachable pointer-based operations do not yet have resolved runtime targets. |
+| Indirect read / write | 44 / 2 | Partly resolved | Twelve read sites have finite target sets that exclude mirrored RAM; 32 reads and both writes retain unknown targets. |
 
-The scan reaches 66,054 abstract states across cartridge banks. These are static over-approximation
+The scan reaches 65,951 abstract states across cartridge banks. These are static over-approximation
 counts, not execution frequencies. The indexed alias counts are unions of possible addresses, so a
 successful refinement at one instruction can leave the union unchanged when another instruction
 still contributes the same aliases.

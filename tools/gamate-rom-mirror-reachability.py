@@ -34,7 +34,7 @@ indexed_candidates = ACCESS_REPORT.indexed_candidates
 
 BRANCHES = {"BPL", "BMI", "BVC", "BVS", "BCC", "BCS", "BNE", "BEQ"}
 TERMINATORS = {"RTS", "RTI", "BRK"}
-CACHE_VERSION = 3
+CACHE_VERSION = 7
 
 
 def cache_encode(value):
@@ -333,6 +333,9 @@ def simulate_branching_counted_loop(banks, bank, target, branch_pc, register, in
 
 def infer_accumulator_range_before_store(banks, bank, store_pc, reachable_positions, control_targets):
 	"""Bound A at a store from nearby reachable loads and simple bit shifts/masks."""
+	# An edge entering the store bypasses every preceding load in this analysis.
+	if store_pc in control_targets:
+		return None
 	ranges = []
 	for start_pc in range(max(0x6000, store_pc - 16), store_pc):
 		start_local = start_pc - (0x6000 if start_pc <= 0x9FFF else 0xA000)
@@ -366,7 +369,7 @@ def infer_accumulator_range_before_store(banks, bank, store_pc, reachable_positi
 						(value_range[0] << 1, value_range[1] << 1))
 			elif current == "AND" and current_operand.startswith("#$"):
 				value_range = (0, min(value_range[1], int(current_operand[2:], 16)))
-			elif current in {"ORA", "EOR", "ADC", "SBC"} or (
+			elif current in {"ORA", "EOR", "ADC", "SBC", "PLA", "TXA", "TYA"} or (
 				current in {"ROL", "ROR"} and current_operand == "A"):
 				value_range = (0, 0xFF)
 			cursor += max(1, size)
@@ -391,6 +394,8 @@ def scan_game(path, track_scratch=True):
 		"direct_read_refs": [], "direct_write_refs": [],
 		"indexed_read_sites": set(), "indexed_write_sites": set(),
 		"indirect_read_sites": set(), "indirect_write_sites": set(),
+		"indirect_targets": {},
+		"indirect_pointer_states": {},
 		"indirect_jumps": set(), "bank_forks": set(),
 		"bios_calls": {}, "bios_ram_pointer_reads": [], "bios_pointer_args": [],
 		"f012_descriptors": [], "reachable_code": set(),
@@ -679,6 +684,13 @@ def scan_game(path, track_scratch=True):
 					result["indirect_read_sites"].add(site)
 				if writes:
 					result["indirect_write_sites"].add(site)
+				# Track a target only when both pointer bytes and Y are known. A
+				# separate unknown entry prevents a partially resolved site being
+				# mistaken for a complete list of its targets.
+				match_indirect = re.fullmatch(r"\(\$00\),Y", operand)
+				pointer = (pointer_low | pointer_high << 8) if (
+					match_indirect and pointer_low is not None and pointer_high is not None) else None
+				result["indirect_pointer_states"].setdefault(site, set()).add((pointer, y_value))
 			elif absolute:
 				base = int(absolute.group(1), 16)
 				index = absolute.group(2)
@@ -730,7 +742,7 @@ def scan_game(path, track_scratch=True):
 					next_x = stored_value
 				elif mnemonic == "LDY":
 					next_y = stored_value
-		elif mnemonic in {"PLA", "ADC", "SBC", "AND", "ORA", "EOR"} or (
+		if mnemonic in {"PLA", "ADC", "SBC", "AND", "ORA", "EOR"} or (
 			mnemonic in {"ASL", "LSR", "ROL", "ROR"} and operand == "A"):
 			next_a = None
 		if mnemonic in {"INX", "DEX"}:
@@ -742,6 +754,18 @@ def scan_game(path, track_scratch=True):
 			next_y = None
 		next_pointer_low, next_pointer_high = pointer_low, pointer_high
 		next_scratch = list(scratch_values)
+		# An unresolved indirect store can overwrite either pointer byte.
+		if writes and operand.startswith("("):
+			next_pointer_low = next_pointer_high = None
+		if writes and absolute and absolute.group(2):
+			base = int(absolute.group(1), 16)
+			index = x_value if absolute.group(2) == "X" else y_value
+			possible = ({(base + index) & 0xFFFF} if index is not None else
+				{(base + offset) & 0xFFFF for offset in range(256)})
+			if 0 in possible:
+				next_pointer_low = None
+			if 1 in possible:
+				next_pointer_high = None
 		if writes and (zero_page or (absolute and not absolute.group(2))):
 			zp = int(zero_page.group(1), 16) if zero_page else int(absolute.group(1), 16)
 			if zero_page and zero_page.group(2):
@@ -857,6 +881,31 @@ def scan_game(path, track_scratch=True):
 	descriptor_results = []
 	loop_ranges = {}
 	helper_contexts = []
+	table_index_addresses = set()
+	for visited_bank, branch_pc, *_ in visited:
+		if not (0x6000 <= branch_pc <= 0x9FFF or 0xA000 <= branch_pc <= 0xDFFF):
+			continue
+		_, branch_text = decode_at(banks, visited_bank, branch_pc)
+		branch_match = re.fullmatch(r"BPL\s+\$([0-9A-F]{4})", branch_text)
+		if (not branch_match or parse_instruction(
+			decode_at(banks, visited_bank, branch_pc - 1)[1])[0] != "DEX"):
+			continue
+		target = int(branch_match.group(1), 16)
+		initializer_pc = target - 3
+		_, initializer_text = decode_at(banks, visited_bank, initializer_pc)
+		initializer_mnemonic, initializer_operand = parse_instruction(initializer_text)
+		initializer_absolute = ABSOLUTE.fullmatch(initializer_operand or "")
+		if (initializer_mnemonic != "LDX" or not initializer_absolute or
+			initializer_absolute.group(2) != "Y"):
+			continue
+		_, index_load_text = decode_at(banks, visited_bank, initializer_pc - 3)
+		index_load_mnemonic, index_load_operand = parse_instruction(index_load_text)
+		index_load_absolute = ABSOLUTE.fullmatch(index_load_operand or "")
+		index_load_zp = ZERO_PAGE.fullmatch(index_load_operand or "")
+		if index_load_mnemonic == "LDY" and index_load_absolute and not index_load_absolute.group(2):
+			table_index_addresses.add(int(index_load_absolute.group(1), 16))
+		elif index_load_mnemonic == "LDY" and index_load_zp and not index_load_zp.group(2):
+			table_index_addresses.add(int(index_load_zp.group(1), 16))
 	write_value_ranges = {}
 	control_targets = set()
 	for visited_bank, visited_pc, *_ in visited:
@@ -871,13 +920,22 @@ def scan_game(path, track_scratch=True):
 			elif (visited_mnemonic in BRANCHES and visited_operand and
 				visited_operand.startswith("$")):
 				control_targets.add(int(visited_operand[1:], 16))
+	for visited_bank, visited_pc, *_ in visited:
+		if not (0x6000 <= visited_pc <= 0x9FFF or 0xA000 <= visited_pc <= 0xDFFF):
+			continue
+		_, visited_text = decode_at(banks, visited_bank, visited_pc)
+		visited_mnemonic, visited_operand = parse_instruction(visited_text)
 		_, visited_writes = access_kinds(visited_mnemonic)
 		visited_absolute = ABSOLUTE.fullmatch(visited_operand or "")
-		if (visited_writes and visited_absolute and not visited_absolute.group(2) and
-			int(visited_absolute.group(1), 16) == 0x0306):
-			value_range = infer_accumulator_range_before_store(
+		visited_zp = ZERO_PAGE.fullmatch(visited_operand or "")
+		visited_address = (int(visited_absolute.group(1), 16) if visited_absolute and
+			not visited_absolute.group(2) else int(visited_zp.group(1), 16) if visited_zp and
+			not visited_zp.group(2) else None)
+		if visited_writes and visited_address in table_index_addresses:
+			value_range = (infer_accumulator_range_before_store(
 				banks, visited_bank, visited_pc, result["reachable_code"], control_targets)
-			write_value_ranges.setdefault(0x0306, []).append(value_range or (0, 0xFF))
+				if visited_mnemonic == "STA" else None)
+			write_value_ranges.setdefault(visited_address, []).append(value_range or (0, 0xFF))
 	for address, ranges in write_value_ranges.items():
 		result.setdefault("memory_value_ranges", {})[address] = (
 			min(value_range[0] for value_range in ranges),
@@ -945,7 +1003,16 @@ def scan_game(path, track_scratch=True):
 				if (initializer_mnemonic == "LDX" and initializer_absolute and
 					initializer_absolute.group(2) == "Y"):
 					table_address = int(initializer_absolute.group(1), 16)
-					table_index_range = result.get("memory_value_ranges", {}).get(0x0306)
+					_, index_load_text = decode_at(banks, bank, initializer_pc - 3)
+					index_load_mnemonic, index_load_operand = parse_instruction(index_load_text)
+					index_load_absolute = ABSOLUTE.fullmatch(index_load_operand or "")
+					index_load_zp = ZERO_PAGE.fullmatch(index_load_operand or "")
+					index_address = (int(index_load_absolute.group(1), 16)
+						if index_load_mnemonic == "LDY" and index_load_absolute and
+						not index_load_absolute.group(2) else
+						int(index_load_zp.group(1), 16) if index_load_mnemonic == "LDY" and
+						index_load_zp and not index_load_zp.group(2) else None)
+					table_index_range = result.get("memory_value_ranges", {}).get(index_address)
 					if table_index_range is not None:
 						base = 0x6000 if table_address <= 0x9FFF else 0xA000
 						local_table = table_address - base
@@ -1101,6 +1168,21 @@ def scan_game(path, track_scratch=True):
 				if key == helper_key and caller in call_sites))
 			if values:
 				loop_ranges.setdefault((site_bank, site_pc, register), set()).update(values)
+	for site, pointer_states in result["indirect_pointer_states"].items():
+		bank, _, pc, _ = site
+		indices = loop_ranges.get((bank, pc, "Y"))
+		targets = set()
+		for pointer, index in pointer_states:
+			if pointer is None:
+				targets.add(None)
+				continue
+			values = ({index} if index is not None else indices if indices is not None else range(256))
+			for value in values:
+				if value is None:
+					targets.add(None)
+				else:
+					targets.add((pointer + value) & 0xFFFF)
+		result["indirect_targets"][site] = targets
 	for key, index_values in result["indexed_index_values"].items():
 		kind, bank, _, pc, _, _, base, index = key
 		bounded = loop_ranges.get((bank, pc, index))
@@ -1231,6 +1313,30 @@ def main():
 		for slot in sorted(BIOS_GRAPHICS_SLOTS)}
 	print("- Reachable graphics-service call sites: " + ", ".join(
 		f"${slot:04X}={count}" for slot, count in graphics_call_counts.items()))
+	indirect_sites = [(result, site, targets) for result in results
+		for site, targets in result["indirect_targets"].items()]
+	fully_resolved = [(result, site, targets) for result, site, targets in indirect_sites
+		if targets and None not in targets]
+	print(f"- Indirect data sites with a finite target set for every walked state: "
+		f"{len(fully_resolved)} / {len(indirect_sites)}. Resolution currently covers `($00),Y`")
+	print("  with both pointer bytes known; unknown Y expands to all 256 offsets. Other targets remain unknown.")
+	print(f"- Fully resolved indirect sites whose target sets include mirrored RAM: "
+		f"{sum(any(RAM_SIZE <= target <= RAM_END for target in targets) for _, _, targets in fully_resolved)}.")
+	print("\n## Indirect data target coverage\n")
+	print("A resolved site has a finite target set for every visited state. An unresolved site may")
+	print("still access mirrored RAM. These counts are per instruction site, not execution counts.\n")
+	print("| Game | Read sites resolved / total | Write sites resolved / total | Resolved sites with mirror targets |")
+	print("| --- | ---: | ---: | ---: |")
+	for result in results:
+		resolved_sites = {site for site, targets in result["indirect_targets"].items()
+			if targets and None not in targets}
+		mirror_sites = sum(any(RAM_SIZE <= target <= RAM_END for target in targets)
+			for site, targets in result["indirect_targets"].items() if site in resolved_sites)
+		reads = result["indirect_read_sites"]
+		writes = result["indirect_write_sites"]
+		print(f"| {result['title']} | {len(reads & resolved_sites)} / {len(reads)} | "
+			f"{len(writes & resolved_sites)} / {len(writes)} | {mirror_sites} |")
+	print("\n## Graphics service pointers\n")
 	pointer_refs = [
 		(result["title"], slot, pointer, bank, offset, pc)
 		for result in results for slot, pointer, bank, offset, pc in result["bios_ram_pointer_reads"]]
