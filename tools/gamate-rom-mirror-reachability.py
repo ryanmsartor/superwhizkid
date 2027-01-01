@@ -35,7 +35,7 @@ indexed_candidates = ACCESS_REPORT.indexed_candidates
 
 BRANCHES = {"BPL", "BMI", "BVC", "BVS", "BCC", "BCS", "BNE", "BEQ"}
 TERMINATORS = {"RTS", "RTI", "BRK"}
-CACHE_VERSION = 12
+CACHE_VERSION = 13
 
 
 def cache_encode(value):
@@ -160,6 +160,21 @@ BIOS_POINTER_SLOTS = {0xF012, 0xF015, 0xF018, 0xF01B, 0xF01E, 0xF021}
 BIOS_PRESERVES_POINTER_00_01 = {0xF033}
 BIOS_PRESERVES_REGISTERS = {0xF033: {"X"}}
 ZERO_PAGE = re.compile(r"\$([0-9A-F]{2})(?:,([XY]))?$")
+
+
+def indirect_write_targets(operand, pointer_low, pointer_high, x_value, y_value):
+	"""Return a finite target set for a known $00-$01 pointer, or None if unknown."""
+	if pointer_low is None or pointer_high is None:
+		return None
+	base = pointer_low | pointer_high << 8
+	indirect_y = re.fullmatch(r"\(\$([0-9A-F]{2})\),Y", operand)
+	if indirect_y and int(indirect_y.group(1), 16) == 0:
+		indices = (y_value,) if y_value is not None else range(256)
+		return {(base + index) & 0xffff for index in indices}
+	indirect_x = re.fullmatch(r"\(\$([0-9A-F]{2}),X\)", operand)
+	if indirect_x and x_value is not None and ((int(indirect_x.group(1), 16) + x_value) & 0xff) == 0:
+		return {base}
+	return None
 
 
 def load_banks(path):
@@ -631,7 +646,7 @@ class ScratchStateLimit(Exception):
 	pass
 
 
-def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSES):
+def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSES, explain_site=None):
 	banks, data_offsets = load_banks(path)
 	bank_count = max(banks, default=-1) + 1
 	is_four_in_one = "4-in-1" in path.name.casefold()
@@ -894,6 +909,7 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 				queue.append(state)
 
 	visited = set()
+	explanation_state = None
 	while queue:
 		(bank, pc, lower_bank, upper_bank, accumulator, x_value, y_value,
 		 pointer_low, pointer_high, scratch_values) = queue.popleft()
@@ -903,6 +919,8 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 		if state in visited:
 			continue
 		visited.add(state)
+		if explain_site == (bank, pc) and explanation_state is None:
+			explanation_state = state
 		if len(visited) > 120000 and track_scratch:
 			raise ScratchStateLimit
 		if not (0x6000 <= pc <= 0x9FFF or 0xA000 <= pc <= 0xDFFF):
@@ -1004,25 +1022,31 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 			next_y = None
 		next_pointer_low, next_pointer_high = pointer_low, pointer_high
 		next_scratch = list(scratch_values)
-		# An unresolved indirect store can overwrite either pointer byte.
+		# Account for RAM mirrors when deciding whether the store can alter
+		# the pointer used by subsequent iterations.
 		if writes and operand.startswith("("):
-			next_pointer_low = next_pointer_high = None
+			possible = indirect_write_targets(operand, pointer_low, pointer_high, x_value, y_value)
+			if possible is None or any(address < 0x2000 and (address & 0x3ff) == 0 for address in possible):
+				next_pointer_low = None
+			if possible is None or any(address < 0x2000 and (address & 0x3ff) == 1 for address in possible):
+				next_pointer_high = None
 		if writes and absolute and absolute.group(2):
 			base = int(absolute.group(1), 16)
 			index = x_value if absolute.group(2) == "X" else y_value
 			possible = ({(base + index) & 0xFFFF} if index is not None else
 				{(base + offset) & 0xFFFF for offset in range(256)})
-			if 0 in possible:
+			if any(address < 0x2000 and (address & 0x3ff) == 0 for address in possible):
 				next_pointer_low = None
-			if 1 in possible:
+			if any(address < 0x2000 and (address & 0x3ff) == 1 for address in possible):
 				next_pointer_high = None
 		if writes and (zero_page or (absolute and not absolute.group(2))):
 			zp = int(zero_page.group(1), 16) if zero_page else int(absolute.group(1), 16)
+			physical = (zp & 0x3ff) if zp < 0x2000 else None
 			if zero_page and zero_page.group(2):
 				next_pointer_low = next_pointer_high = None
-			elif zp == 0:
+			elif physical == 0:
 				next_pointer_low = next_a if mnemonic == "STA" else None
-			elif zp == 1:
+			elif physical == 1:
 				next_pointer_high = next_a if mnemonic == "STA" else None
 			elif track_scratch and 0x1B <= zp <= 0x1F:
 				next_scratch[zp - 0x1B] = (next_a if mnemonic == "STA" else
@@ -1108,8 +1132,10 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 		bank_select_upper = bool((is_four_in_one or bank_count >= 4) and
 			writes and 0xC000 in bank_targets)
 		if writes and operand.startswith("("):
-			bank_select_lower |= is_four_in_one
-			bank_select_upper |= is_four_in_one or bank_count >= 4
+			indirect_targets = indirect_write_targets(operand, pointer_low, pointer_high, x_value, y_value)
+			bank_select_lower |= is_four_in_one and (indirect_targets is None or 0x8000 in indirect_targets)
+			bank_select_upper |= ((is_four_in_one or bank_count >= 4) and
+				(indirect_targets is None or 0xC000 in indirect_targets))
 		if bank_select_lower or bank_select_upper:
 			register_value = (next_a if mnemonic == "STA" else
 				next_x if mnemonic == "STX" else next_y if mnemonic == "STY" else None)
@@ -1490,6 +1516,16 @@ def scan_game(path, track_scratch=True, addresses=ACCESS_REPORT.DEFAULT_ADDRESSE
 	result["bios_data_uses"] = sorted(result["bios_data_uses"])
 	result["nested_pointer_candidates"] = nested_pointer_table_candidates(
 		banks, result["reachable_code"], addresses, is_four_in_one)
+	if explain_site is not None:
+		path_states = []
+		cursor = explanation_state
+		while cursor is not None:
+			parent, edge = parents[cursor]
+			bank, pc, lower, upper, a, x, y, ptr_low, ptr_high, _ = cursor
+			_, decoded = decode_at(banks, bank, pc)
+			path_states.append((bank, pc, lower, upper, a, x, y, ptr_low, ptr_high, edge, decoded))
+			cursor = parent
+		result["explanation"] = list(reversed(path_states))
 	result["states"] = len(visited)
 	return result
 
@@ -1503,6 +1539,8 @@ def main():
 		help="completed gamate-mirror-trace observation; repeat for additional runs")
 	parser.add_argument("--bios-annotations", type=Path, metavar="DIRECTORY",
 		help="write copies of listings annotated with modeled BIOS descriptor data uses")
+	parser.add_argument("--explain-site", metavar="BANK:PC",
+		help="show one static path to a physical bank (decimal) and CPU PC (hex); requires one listing")
 	args = parser.parse_args()
 	if args.bios_annotations and args.bios_annotations.resolve() == args.listings.resolve():
 		parser.error("BIOS annotations require an output directory distinct from the input listings")
@@ -1515,6 +1553,15 @@ def main():
 	if not paths:
 		print("no .asm listings found", file=sys.stderr)
 		return 1
+	explain_site = None
+	if args.explain_site:
+		try:
+			bank_text, pc_text = args.explain_site.split(":")
+			explain_site = int(bank_text, 10), int(pc_text.removeprefix("$").removeprefix("0x"), 16)
+			if len(paths) != 1 or explain_site[0] < 0 or not 0x6000 <= explain_site[1] <= 0xdfff:
+				raise ValueError
+		except ValueError:
+			parser.error("--explain-site requires one listing and BANK:PC (decimal bank, hex PC)")
 	range_digest = hashlib.sha256(bytes(address in addresses for address in range(0x10000))).hexdigest()[:16]
 	cache_dir = (Path(tempfile.gettempdir()) / "gamate-rom-mirror-reachability" /
 		f"v{CACHE_VERSION}-{range_digest}")
@@ -1525,7 +1572,7 @@ def main():
 		cache_name = hashlib.sha256(path.name.encode("utf-8")).hexdigest() + ".json"
 		cache_path = cache_dir / cache_name
 		result = None
-		if cache_path.exists():
+		if explain_site is None and cache_path.exists():
 			try:
 				with cache_path.open(encoding="utf-8") as cache_file:
 					cached_digest, result = cache_decode(json.load(cache_file))
@@ -1536,17 +1583,18 @@ def main():
 		if result is None:
 			print(f"scanning {index}/{len(paths)}: {path.name}", file=sys.stderr, flush=True)
 			try:
-				result = scan_game(path, addresses=addresses)
+				result = scan_game(path, addresses=addresses, explain_site=explain_site)
 			except ScratchStateLimit:
 				print(f"  scratch-state budget reached; widening scratch values and retrying {path.name}",
 					file=sys.stderr, flush=True)
-				result = scan_game(path, track_scratch=False, addresses=addresses)
-			temporary_path = cache_path.with_suffix(f".tmp-{os.getpid()}")
-			with temporary_path.open("w", encoding="utf-8") as cache_file:
-				json.dump(cache_encode((input_digest, result)), cache_file, separators=(",", ":"))
-				cache_file.flush()
-				os.fsync(cache_file.fileno())
-			os.replace(temporary_path, cache_path)
+				result = scan_game(path, track_scratch=False, addresses=addresses, explain_site=explain_site)
+			if explain_site is None:
+				temporary_path = cache_path.with_suffix(f".tmp-{os.getpid()}")
+				with temporary_path.open("w", encoding="utf-8") as cache_file:
+					json.dump(cache_encode((input_digest, result)), cache_file, separators=(",", ":"))
+					cache_file.flush()
+					os.fsync(cache_file.fileno())
+				os.replace(temporary_path, cache_path)
 		else:
 			print(f"loaded {index}/{len(paths)}: {path.name}", file=sys.stderr, flush=True)
 		if args.bios_annotations:
@@ -1602,6 +1650,20 @@ def main():
 			f"{len(result['indexed_write_sites'])} / {len(result['indexed_write'])} | "
 			f"{len(result['indirect_read_sites'])} / {len(result['indirect_write_sites'])} | "
 			f"{len(result['indirect_jumps'])} | {len(result['bank_forks'])} |")
+	if explain_site is not None:
+		print("\n## One abstract path to the requested site\n")
+		print("This is a control-flow witness, not proof of execution: branch conditions, call returns,")
+		print("interrupts, and computed control flow are not fully modeled. `?` denotes an unknown value.\n")
+		print("| Bank | PC | Lower / upper bank | A / X / Y | $00 / $01 | Incoming edge | Instruction |")
+		print("| ---: | ---: | --- | --- | --- | --- | --- |")
+		def value(item):
+			return "?" if item is None else f"${item:02X}"
+		for bank, pc, lower, upper, a, x, y, ptr_low, ptr_high, edge, decoded in results[0]["explanation"]:
+			print(f"| {bank} | ${pc:04X} | {value(lower)} / {value(upper)} | "
+				f"{value(a)} / {value(x)} / {value(y)} | {value(ptr_low)} / {value(ptr_high)} | "
+				f"{edge} | `{decoded}` |")
+		if not results[0]["explanation"]:
+			print("\nThe requested bank and PC were not reached by this walk.")
 	print("\n## Corpus union\n")
 	print(f"- Direct read addresses observed: {len(all_direct_read)} / {len(addresses)}: "
 		f"{ACCESS_REPORT.format_ranges(all_direct_read)}")

@@ -22,6 +22,62 @@ ACCESS = REACHABILITY.ACCESS_REPORT
 
 
 class AddressRangeTests(unittest.TestCase):
+	def test_indirect_mapper_targets_and_mirrored_pointer_overwrite(self):
+		# Purpose-built banked program: the store may switch to bank 2, where
+		# the same next PC contains a read/modify/write of $1004.
+		def analyze(high, low, y, alias=False, indirect_alias=False):
+			prefix = ("00003A  603A  AD 00 02  LDA $0200\n"
+				"00003D  603D  8D 01 04  STA $0401\n") if alias else ""
+			if indirect_alias:
+				prefix = ("00003A  603A  A0 98     LDY #$98\n"
+					"00003C  603C  91 00     STA ($00),Y\n"
+					"00003E  603E  A0 00     LDY #$00\n")
+			load_pc = 0x6040 if alias or indirect_alias else 0x603a
+			pc = load_pc + 2
+			listing = ("; Synthetic indirect mapper.bin\n"
+				"000020  6020  4C 30 60  JMP $6030\n"
+				"000023  6023  60        RTS\n"
+				"000026  6026  60        RTS\n"
+				f"000030  6030  A9 {low:02X}     LDA #${low:02X}\n"
+				"000032  6032  85 00     STA $00\n"
+				f"000034  6034  A9 {high:02X}     LDA #${high:02X}\n"
+				"000036  6036  85 01     STA $01\n"
+				f"000038  6038  A0 {y:02X}     LDY #${y:02X}\n" + prefix +
+				f"{load_pc - 0x6000:06X}  {load_pc:04X}  A9 02     LDA #$02\n"
+				f"{pc - 0x6000:06X}  {pc:04X}  91 00     STA ($00),Y\n"
+				f"{pc - 0x6000 + 2:06X}  {pc + 2:04X}  60        RTS\n"
+				f"{0x8000 + pc - 0x6000 + 2:06X}  {pc + 2:04X}  0E 04 10  ASL $1004\n"
+				"00C000  A000  60        RTS\n")
+			# Switches affect the upper window; place the program there.
+			listing = listing.replace("6020  4C 30 60  JMP $6030", "6020  4C 30 A0  JMP $A030")
+			for address in range(0x6030, 0x6046):
+				listing = listing.replace(f"  {address:04X}  ", f"  {address + 0x4000:04X}  ")
+			# Physical bank 0 backs the upper window until the store changes it.
+			with tempfile.TemporaryDirectory() as directory:
+				path = Path(directory) / "synthetic.asm"
+				path.write_text(listing, encoding="utf-8")
+				if (high, low, y, alias, indirect_alias) == (0xbf, 0xff, 1, False, False):
+					command = [sys.executable, str(ROOT / "tools/gamate-rom-mirror-reachability.py"),
+						directory, "--explain-site", f"2:{pc + 0x4002:04X}"]
+					output = subprocess.run(command, check=True, capture_output=True, text=True).stdout
+					self.assertIn("One abstract path to the requested site", output)
+					self.assertIn("bank-select write", output)
+					self.assertIn("$00 / $01", output)
+				return REACHABILITY.scan_game(path, explain_site=(2, pc + 0x4002))
+		self.assertNotIn(0x1004, analyze(0x03, 0x68, 0)["direct_read"])
+		switched = analyze(0xbf, 0xff, 1)
+		self.assertIn(0x1004, switched["direct_read"])
+		self.assertEqual(switched["explanation"][-1][0:2], (2, 0xa03e))
+		self.assertEqual(switched["explanation"][-1][-2], "bank-select write")
+		self.assertIn(0x1004, analyze(0x03, 0x68, 0, alias=True)["direct_read"])
+		self.assertIn(0x1004, analyze(0x03, 0x68, 0, indirect_alias=True)["direct_read"])
+
+	def test_indirect_target_wrap_and_unknown(self):
+		self.assertEqual(REACHABILITY.indirect_write_targets("($00),Y", 0xff, 0xff, None, 1), {0})
+		self.assertEqual(REACHABILITY.indirect_write_targets("($FF,X)", 0x00, 0xc0, 1, None), {0xc000})
+		self.assertIsNone(REACHABILITY.indirect_write_targets("($01),Y", 0, 0xc0, None, 0))
+		self.assertIsNone(REACHABILITY.indirect_write_targets("($00),Y", None, 0xc0, None, 0))
+
 	def test_display_titles_keep_alt_and_disambiguate(self):
 		results = [{"title": title} for title in (
 			"Bomb Blaster (Alt) (Bit Corp) (1990)", "Bomb Blaster (Bit Corp) (1990)",

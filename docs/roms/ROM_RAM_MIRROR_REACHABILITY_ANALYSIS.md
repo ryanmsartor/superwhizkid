@@ -34,8 +34,8 @@ listings label modeled `$F012` descriptors and `$F015` first-plane source starts
 | Bao Qing Tian | 101070 / 101070 | 0 / — | 0 / — | 154 / 4 | 102 / 4 | 215 / 0 | 2 | 59 |
 | Baseball | 25799 / 25799 | 0 / — | 0 / — | 109 / 0 | 159 / 212 | 29 / 0 | 0 | 33 |
 | Basketball | 15775 / 15775 | 0 / — | 1 / $0600 | 352 / 81 | 135 / 81 | 142 / 8 | 11 | 72 |
-| Bomb Blaster (Alt) | 8742 / 8742 | 0 / — | 0 / — | 168 / 161 | 105 / 193 | 37 / 2 | 0 | 0 |
-| Bomb Blaster | 8742 / 8742 | 0 / — | 0 / — | 168 / 161 | 105 / 193 | 37 / 2 | 0 | 0 |
+| Bomb Blaster (Alt) | 8809 / 8809 | 0 / — | 0 / — | 168 / 161 | 105 / 193 | 37 / 2 | 0 | 0 |
+| Bomb Blaster | 8809 / 8809 | 0 / — | 0 / — | 168 / 161 | 105 / 193 | 37 / 2 | 0 | 0 |
 | Boom | 7334 / 7334 | 0 / — | 0 / — | 210 / 12 | 234 / 12 | 36 / 0 | 3 | 0 |
 | Box Forum | 6256 / 6256 | 0 / — | 0 / — | 156 / 0 | 102 / 0 | 47 / 0 | 0 | 0 |
 | Brick Blaster | 6276 / 6276 | 0 / — | 0 / — | 72 / 65 | 73 / 65 | 15 / 0 | 0 | 0 |
@@ -46,26 +46,26 @@ listings label modeled `$F012` descriptors and `$F015` first-plane source starts
 | Dino Bibo | 13599 / 13599 | 0 / — | 0 / — | 374 / 41 | 229 / 113 | 31 / 2 | 0 | 0 |
 | Dinosaur Park | 6740 / 6755 | 0 / — | 0 / — | 156 / 81 | 47 / 81 | 71 / 8 | 0 | 29 |
 | Enchanted Bricks | 6133 / 6133 | 0 / — | 0 / — | 68 / 65 | 70 / 65 | 15 / 0 | 0 | 0 |
-| Famous 7 | 27828 / 27843 | 2 / $0700, $12AC | 1 / $0700 | 255 / 56 | 214 / 56 | 98 / 2 | 0 | 58 |
-| Fantasy Travel | 27717 / 27717 | 0 / — | 0 / — | 461 / 209 | 425 / 243 | 97 / 2 | 2 | 150 |
-| Fist of Thunder | 65951 / 65951 | 0 / — | 0 / — | 329 / 35 | 223 / 0 | 44 / 2 | 0 | 19 |
+| Famous 7 | 27823 / 27836 | 2 / $0700, $12AC | 1 / $0700 | 255 / 56 | 214 / 56 | 98 / 2 | 0 | 58 |
+| Fantasy Travel | 27885 / 27885 | 0 / — | 0 / — | 461 / 209 | 425 / 243 | 97 / 2 | 2 | 150 |
+| Fist of Thunder | 64475 / 64475 | 0 / — | 0 / — | 329 / 35 | 223 / 0 | 44 / 2 | 0 | 19 |
 | Flipuzzle | 40220 / 40220 | 0 / — | 0 / — | 84 / 0 | 46 / 113 | 42 / 7 | 0 | 0 |
 | Flying Goblin | 19993 / 19999 | 0 / — | 0 / — | 428 / 58 | 305 / 58 | 50 / 1 | 0 | 31 |
 | Fortress of Fierceness | 5929 / 5929 | 0 / — | 0 / — | 201 / 124 | 90 / 124 | 73 / 0 | 2 | 0 |
 | Fortune 'n Luck | 16515 / 16515 | 0 / — | 0 / — | 33 / 219 | 23 / 219 | 59 / 0 | 0 | 39 |
-| Further Adventures of Hannibal The Cat | 15789 / 15789 | 0 / — | 0 / — | 322 / 216 | 237 / 216 | 153 / 0 | 8 | 65 |
+| Further Adventures of Hannibal The Cat | 15757 / 15757 | 0 / — | 0 / — | 322 / 216 | 237 / 216 | 153 / 0 | 8 | 65 |
 | Galaxy Invaders | 15467 / 15467 | 0 / — | 0 / — | 8 / 0 | 34 / 0 | 31 / 1 | 0 | 0 |
-| GP Race | 21804 / 21811 | 0 / — | 0 / — | 205 / 168 | 100 / 168 | 73 / 2 | 0 | 73 |
-| Hot Hero | 25947 / 26188 | 2 / $070E, $1E8B | 1 / $1E8B | 610 / 617 | 286 / 617 | 445 / 14 | 1 | 95 |
+| GP Race | 21837 / 21844 | 0 / — | 0 / — | 205 / 168 | 100 / 168 | 73 / 2 | 0 | 73 |
+| Hot Hero | 25996 / 26207 | 2 / $070E, $1E8B | 1 / $1E8B | 610 / 617 | 286 / 617 | 445 / 14 | 1 | 94 |
 | Incantational Couple | 14853 / 14853 | 0 / — | 0 / — | 32 / 0 | 44 / 0 | 35 / 0 | 0 | 0 |
-| Insect War | 14010 / 14010 | 0 / — | 0 / — | 304 / 216 | 233 / 216 | 153 / 0 | 8 | 57 |
+| Insect War | 13978 / 13978 | 0 / — | 0 / — | 304 / 216 | 233 / 216 | 153 / 0 | 8 | 57 |
 | Jewelriss | 36107 / 36107 | 0 / — | 0 / — | 81 / 0 | 45 / 113 | 31 / 2 | 0 | 0 |
 | Kiki Inland | 6796 / 6796 | 0 / — | 0 / — | 182 / 179 | 94 / 179 | 65 / 0 | 3 | 36 |
-| Kill Shot | 11932 / 11932 | 0 / — | 0 / — | 138 / 161 | 149 / 193 | 62 / 3 | 2 | 0 |
+| Kill Shot | 12074 / 12074 | 0 / — | 0 / — | 138 / 161 | 149 / 193 | 62 / 3 | 2 | 0 |
 | Kung-Fu Fighter | 13139 / 13139 | 0 / — | 0 / — | 14 / 0 | 14 / 0 | 24 / 0 | 0 | 0 |
 | Legend of Dragon Knight | 18411 / 18411 | 0 / — | 0 / — | 312 / 247 | 163 / 247 | 113 / 2 | 8 | 46 |
 | Magic Jigsaw | 8189 / 8189 | 0 / — | 0 / — | 415 / 0 | 314 / 0 | 57 / 0 | 0 | 0 |
-| Marauder | 6482 / 6482 | 0 / — | 0 / — | 159 / 161 | 126 / 193 | 54 / 3 | 0 | 0 |
+| Marauder | 6497 / 6497 | 0 / — | 0 / — | 159 / 161 | 126 / 193 | 54 / 3 | 0 | 0 |
 | Mars Voyage | 18931 / 18937 | 0 / — | 0 / — | 525 / 231 | 434 / 231 | 59 / 1 | 0 | 62 |
 | Mighty Boxer | 13605 / 13615 | 0 / — | 0 / — | 139 / 207 | 68 / 207 | 51 / 1 | 0 | 70 |
 | Mighty Tank | 12166 / 12167 | 0 / — | 0 / — | 32 / 0 | 18 / 0 | 19 / 2 | 0 | 0 |
@@ -74,19 +74,19 @@ listings label modeled `$F012` descriptors and `$F015` first-plane source starts
 | Monster Pitfall | 5816 / 5816 | 0 / — | 0 / — | 170 / 0 | 129 / 0 | 32 / 0 | 0 | 0 |
 | Myth of Asamia | 9721 / 9721 | 0 / — | 0 / — | 90 / 0 | 53 / 0 | 41 / 0 | 6 | 0 |
 | Nightmare of Santa Claus | 7746 / 7746 | 0 / — | 0 / — | 282 / 0 | 258 / 0 | 44 / 0 | 0 | 0 |
-| One Million Whys | 26114 / 26163 | 1 / $1004 | 1 / $1004 | 140 / 424 | 68 / 168 | 119 / 6 | 1 | 45 |
-| Pharaoh Revenger | 8489 / 8490 | 0 / — | 0 / — | 120 / 225 | 169 / 217 | 86 / 1 | 0 | 0 |
+| One Million Whys | 26085 / 26112 | 1 / $1004 | 1 / $1004 | 140 / 424 | 68 / 168 | 119 / 6 | 1 | 45 |
+| Pharaoh Revenger | 8339 / 8340 | 0 / — | 0 / — | 120 / 225 | 169 / 217 | 86 / 1 | 0 | 0 |
 | Pipemania | 9541 / 9541 | 0 / — | 0 / — | 78 / 0 | 50 / 0 | 42 / 0 | 0 | 0 |
 | Punk Boy | 12594 / 12594 | 0 / — | 0 / — | 318 / 98 | 205 / 98 | 64 / 0 | 3 | 34 |
-| QuizFighter | 15968 / 15992 | 0 / — | 0 / — | 290 / 440 | 107 / 184 | 134 / 1 | 2 | 35 |
+| QuizFighter | 16002 / 16014 | 0 / — | 0 / — | 290 / 440 | 107 / 184 | 134 / 1 | 2 | 35 |
 | Riddle of the Ancient Tomb | 19849 / 19849 | 0 / — | 0 / — | 231 / 91 | 97 / 91 | 134 / 0 | 4 | 55 |
 | Robin Hood | 18005 / 18013 | 0 / — | 0 / — | 222 / 113 | 98 / 113 | 120 / 8 | 0 | 38 |
 | Snowman Legend | 14140 / 14140 | 0 / — | 0 / — | 315 / 232 | 194 / 232 | 54 / 2 | 0 | 0 |
-| Tennis | 18660 / 18661 | 0 / — | 0 / — | 194 / 122 | 78 / 122 | 49 / 3 | 1 | 0 |
+| Tennis | 18686 / 18687 | 0 / — | 0 / — | 194 / 122 | 78 / 122 | 49 / 3 | 1 | 0 |
 | The Golden Pyramid | 7497 / 7516 | 0 / — | 0 / — | 272 / 217 | 94 / 111 | 146 / 0 | 2 | 28 |
 | Time Warrior | 12976 / 12976 | 0 / — | 0 / — | 28 / 0 | 35 / 0 | 23 / 0 | 0 | 0 |
-| Tornado | 10866 / 10866 | 0 / — | 0 / — | 357 / 212 | 306 / 212 | 29 / 3 | 0 | 0 |
-| Tough Guy | 25013 / 25013 | 0 / — | 0 / — | 212 / 228 | 222 / 228 | 95 / 2 | 2 | 84 |
+| Tornado | 10993 / 10993 | 0 / — | 0 / — | 357 / 212 | 306 / 212 | 29 / 3 | 0 | 0 |
+| Tough Guy | 25193 / 25193 | 0 / — | 0 / — | 212 / 228 | 222 / 228 | 95 / 2 | 2 | 84 |
 | Treasure Hunter | 8012 / 8012 | 0 / — | 0 / — | 238 / 0 | 124 / 0 | 42 / 0 | 0 | 0 |
 | Vindicators | 12548 / 12549 | 0 / — | 0 / — | 32 / 0 | 18 / 0 | 19 / 2 | 0 | 0 |
 | Volcano Panic | 42440 / 42440 | 0 / — | 0 / — | 155 / 0 | 225 / 0 | 58 / 0 | 0 | 124 |
@@ -101,7 +101,7 @@ listings label modeled `$F012` descriptors and `$F015` first-plane source starts
 - Indexed write candidate addresses: 632 / 7168.
 - Addresses without a reached direct or indexed candidate: 6020 / 7168: $04F7-$0503, $0604-$06FF, $0701-$070D, $070F-$0F1D, $101E-$12AB, $12AD-$1C3E, $1D3F-$1E8A, $1E8C-$1F7E
   This excludes indirect targets, BIOS effects and paths the walk does not reach; it is not a safety result.
-- Indirect data sites with a finite target set for every walked state: 263 / 4328. Resolution currently covers `($00),Y`
+- Indirect data sites with a finite target set for every walked state: 256 / 4328. Resolution currently covers `($00),Y`
   with both pointer bytes known; unknown Y expands to all 256 offsets. Other targets remain unknown.
 - Fully resolved indirect sites whose target sets include selected addresses: 0.
 
@@ -228,12 +228,12 @@ still access selected addresses. These counts are per instruction site, not exec
 | Flying Goblin | 8 / 50 | 0 / 1 | 0 |
 | Fortress of Fierceness | 0 / 73 | 0 / 0 | 0 |
 | Fortune 'n Luck | 0 / 59 | 0 / 0 | 0 |
-| Further Adventures of Hannibal The Cat | 3 / 153 | 0 / 0 | 0 |
+| Further Adventures of Hannibal The Cat | 2 / 153 | 0 / 0 | 0 |
 | Galaxy Invaders | 0 / 31 | 0 / 1 | 0 |
 | GP Race | 1 / 73 | 0 / 2 | 0 |
-| Hot Hero | 6 / 445 | 0 / 14 | 0 |
+| Hot Hero | 6 / 445 | 1 / 14 | 0 |
 | Incantational Couple | 0 / 35 | 0 / 0 | 0 |
-| Insect War | 3 / 153 | 0 / 0 | 0 |
+| Insect War | 2 / 153 | 0 / 0 | 0 |
 | Jewelriss | 0 / 31 | 0 / 2 | 0 |
 | Kiki Inland | 0 / 65 | 0 / 0 | 0 |
 | Kill Shot | 3 / 62 | 0 / 3 | 0 |
@@ -250,7 +250,7 @@ still access selected addresses. These counts are per instruction site, not exec
 | Myth of Asamia | 1 / 41 | 0 / 0 | 0 |
 | Nightmare of Santa Claus | 0 / 44 | 0 / 0 | 0 |
 | One Million Whys | 0 / 119 | 0 / 6 | 0 |
-| Pharaoh Revenger | 9 / 86 | 0 / 1 | 0 |
+| Pharaoh Revenger | 3 / 86 | 0 / 1 | 0 |
 | Pipemania | 10 / 42 | 0 / 0 | 0 |
 | Punk Boy | 0 / 64 | 0 / 0 | 0 |
 | QuizFighter | 1 / 134 | 0 / 1 | 0 |

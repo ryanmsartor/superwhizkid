@@ -28,6 +28,21 @@ addresses as structural candidates. It permits any final Y offset and does not p
 selector, table entry, intervening calls, or complete path can occur. Other patterns and unknown
 pointer targets remain unresolved; this pass does not establish a complete set of indirect targets.
 
+To investigate why a particular physical bank and CPU address are reached, place one listing in
+a separate directory and pass `--explain-site BANK:PC`. The bank is decimal and the PC is
+hexadecimal; for example, `--explain-site 26:A444`. The report adds one path through the walk,
+including bank mappings, tracked registers, `$00-$01` pointer bytes and incoming edge types. This is an abstract path, not
+an execution trace: branches, call returns, interrupts and computed control flow are not completely
+modeled. One path does not establish that there are no other paths to the same site. The option
+bypasses the normal result cache. An example investigation is documented in
+[ONE_MILLION_WHYS_RAM_MIRROR_ANALYSIS.md](ONE_MILLION_WHYS_RAM_MIRROR_ANALYSIS.md).
+
+The walk tracks exact values of the `$00-$01` pointer where possible. For indirect writes using
+that pointer, it limits possible mapper writes to the computed addresses; an unknown Y includes
+all 256 offsets, and unknown pointers retain the conservative mapper fork. Writes to any RAM mirror
+of either pointer byte invalidate or update its tracked value. An indirect write that may reach
+such a mirror also invalidates the affected byte before subsequent instructions.
+
 ## BIOS input data in listings
 
 To make modeled BIOS input uses visible in copies of the disassemblies, run:
