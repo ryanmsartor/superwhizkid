@@ -3,9 +3,13 @@
 #include "common.h"
 #include "ff.h"
 #include "hardware/clocks.h"
+#include "hardware/dma.h"
 #include "hardware/pwm.h"
+#include "dvi.h"
 #include "tusb.h"
 #include "system/swk_probe.h"
+#include <atomic>
+#include <cstdarg>
 
 #define PICO_NEO6502
 #define CHIPS_IMPL
@@ -16,6 +20,7 @@
 #ifdef USBKEY_STORAGE
 extern bool msc_inquiry_complete;
 #endif
+extern struct dvi_inst dvi0;
 
 namespace {
 constexpr size_t traceCapacity = SWK_PROBE_CAPACITY;
@@ -38,20 +43,80 @@ bool traceOverflow;
 bool captureComplete;
 constexpr uint32_t stressDurationUs = 30000000;
 constexpr unsigned stressBlockSize = 4096;
-SwkProbeStress stress;
-bool stressRan;
-bool stressIoTimeout;
-uint32_t stressElapsedUs, stressSystemHz, stressDivisor256;
-uint32_t stressTxStallBlocks, stressRxStallBlocks;
-uint16_t stressDviFrames;
+SwkProbeStressPhase stressPhases[SWK_PROBE_STRESS_PHASES];
+uint pioProgramOffset;
+std::atomic<bool> dviStopRequested{false}, dviStopped{false}, dviHookReady{false};
+dvi_callback_t originalScanlineCallback;
 
-void initialisePio() {
-	const uint offset = pio_add_program(pio1, &memory_emulation_with_clock_program);
-	memory_emulation_with_clock_program_init(pio1, 0, offset);
+void reportStatus(const char *format, ...) __attribute__((format(printf, 1, 2)));
+
+void reportStatus(const char *format, ...) {
+	char line[256];
+	va_list arguments;
+	va_start(arguments, format);
+	vsnprintf(line, sizeof(line), format, arguments);
+	va_end(arguments);
+	uart_puts(uart0, line);
+	CONWriteString("%s", line);
+}
+
+void configurePio() {
+	memory_emulation_with_clock_program_init(pio1, 0, pioProgramOffset);
 	const float pioClockDivisor = static_cast<float>(clock_get_hz(clk_sys))
 		/ static_cast<float>(pioCyclesPerCpuCycle * targetCpuClock);
 	pio_sm_set_clkdiv(pio1, 0, pioClockDivisor);
+}
+
+void initialisePio() {
+	pioProgramOffset = pio_add_program(pio1, &memory_emulation_with_clock_program);
+	configurePio();
 	pio_sm_set_enabled(pio1, 0, true);
+}
+
+void __time_critical_func(probeScanlineCallback)() {
+	if (!dviStopRequested.load(std::memory_order_acquire)) {
+		originalScanlineCallback();
+		return;
+	}
+	// The callback runs on core 1 after PicoDVI has released its queue locks.
+	save_and_disable_interrupts();
+	for (unsigned lane = 0; lane < N_TMDS_LANES; lane++)
+		hw_clear_bits(&dma_hw->ch[dvi0.dma_cfg[lane].chan_ctrl].ctrl_trig, DMA_CH0_CTRL_TRIG_EN_BITS);
+	for (unsigned lane = 0; lane < N_TMDS_LANES; lane++)
+		dma_channel_abort(dvi0.dma_cfg[lane].chan_ctrl);
+	for (unsigned lane = 0; lane < N_TMDS_LANES; lane++) {
+		hw_clear_bits(&dma_hw->ch[dvi0.dma_cfg[lane].chan_data].ctrl_trig, DMA_CH0_CTRL_TRIG_EN_BITS);
+		dma_channel_abort(dvi0.dma_cfg[lane].chan_data);
+	}
+	dvi_serialiser_enable(&dvi0.ser_cfg, false);
+	bool idle = true;
+	for (unsigned lane = 0; lane < N_TMDS_LANES; lane++) {
+		idle &= !dma_channel_is_busy(dvi0.dma_cfg[lane].chan_ctrl)
+			&& !dma_channel_is_busy(dvi0.dma_cfg[lane].chan_data);
+		idle &= !(dma_hw->ch[dvi0.dma_cfg[lane].chan_ctrl].ctrl_trig & DMA_CH0_CTRL_TRIG_EN_BITS)
+			&& !(dma_hw->ch[dvi0.dma_cfg[lane].chan_data].ctrl_trig & DMA_CH0_CTRL_TRIG_EN_BITS);
+		idle &= !(dvi0.ser_cfg.pio->ctrl & (1u << dvi0.ser_cfg.sm_tmds[lane]));
+	}
+	idle &= !(pwm_hw->en & (1u << pwm_gpio_to_slice_num(dvi0.ser_cfg.pins_clk)));
+	dviStopped.store(idle, std::memory_order_release);
+	while (true) __wfe();
+}
+
+bool stopDvi() {
+	if (!dviHookReady.load(std::memory_order_acquire)) {
+		reportStatus("\r\nDVI STOP HOOK NOT READY: OFF PHASES SKIPPED\r");
+		return false;
+	}
+	dviStopRequested.store(true, std::memory_order_release);
+	const uint32_t startUs = time_us_32();
+	while (!dviStopped.load(std::memory_order_acquire)) {
+		if (time_us_32() - startUs >= 500000) {
+			reportStatus("\r\nDVI STOP FAILED: OFF PHASES SKIPPED\r");
+			return false;
+		}
+		tight_loop_contents();
+	}
+	return true;
 }
 
 void recordAccess(uint16_t address, uint8_t value, bool isWrite) {
@@ -62,10 +127,10 @@ void recordAccess(uint16_t address, uint8_t value, bool isWrite) {
 	trace[traceCount++] = {address, value, static_cast<uint8_t>(isWrite ? 1 : 0)};
 }
 
-inline bool receiveStressWord(uint32_t *word, uint32_t startUs) {
+inline bool receiveStressWord(uint32_t *word, uint32_t startUs, uint32_t limitUs) {
 	unsigned waits = 0;
 	while (pio_sm_is_rx_fifo_empty(pio1, 0)) {
-		if (!(++waits & 255) && time_us_32() - startUs >= stressDurationUs + 100000)
+		if (!(++waits & 255) && time_us_32() - startUs >= limitUs)
 			return false;
 		tight_loop_contents();
 	}
@@ -73,21 +138,56 @@ inline bool receiveStressWord(uint32_t *word, uint32_t startUs) {
 	return true;
 }
 
-void __time_critical_func(runStress)() {
+bool prepareStress() {
+	gpio_put(_RESET_PIN, false);
+	configurePio();
+	memset(cpuMemory + 0x3000, 0, 0x400);
+	cpuMemory[0xFFFC] = SWK_PROBE_STRESS_ADDRESS & 0xFF;
+	cpuMemory[0xFFFD] = SWK_PROBE_STRESS_ADDRESS >> 8;
+	sleep_us(1000);
+	const uint32_t startUs = time_us_32();
+	pio_sm_set_enabled(pio1, 0, true);
+	for (unsigned i = 0; i < 320; i++) {
+		if (i == 64) gpio_put(_RESET_PIN, true);
+		uint32_t transaction;
+		if (!receiveStressWord(&transaction, startUs, 100000))
+			return false;
+		const uint16_t address = transaction;
+		if (transaction & (0x08u << 16)) {
+			if (i >= 64 && address == SWK_PROBE_STRESS_ADDRESS) {
+				pio_sm_set_enabled(pio1, 0, false);
+				return true;
+			}
+			pio_sm_put_blocking(pio1, 0, cpuMemory[address]);
+		} else {
+			uint32_t data;
+			if (!receiveStressWord(&data, startUs, 100000))
+				return false;
+			cpuMemory[address] = static_cast<uint8_t>(data);
+		}
+	}
+	return false;
+}
+
+template<bool checked>
+void __time_critical_func(runStress)(SwkProbeStressPhase &phase) {
+	SwkProbeStress &stress = phase.stress;
 	const uint32_t txStall = 1u << PIO_FDEBUG_TXSTALL_LSB;
 	const uint32_t rxStall = 1u << PIO_FDEBUG_RXSTALL_LSB;
-	stressSystemHz = clock_get_hz(clk_sys);
-	stressDivisor256 = pio1->sm[0].clkdiv >> 8;
+	phase.systemHz = clock_get_hz(clk_sys);
+	phase.divisor256 = pio1->sm[0].clkdiv >> 8;
 	const uint16_t startFrame = RNDGetFrameCount();
 	pio1->fdebug = txStall | rxStall;
-	stressRan = true;
+	phase.ran = true;
 	const uint32_t startUs = time_us_32();
+	pio_sm_put(pio1, 0, cpuMemory[SWK_PROBE_STRESS_ADDRESS]);
+	stress.reads++;
 	pio_sm_set_enabled(pio1, 0, true);
 	do {
 		for (unsigned i = 0; i < stressBlockSize; i++) {
 			uint32_t transaction;
-			if (!receiveStressWord(&transaction, startUs)) {
-				stressIoTimeout = true;
+			if (!receiveStressWord(&transaction, startUs, stressDurationUs + 100000)) {
+				phase.ioTimeout = true;
 				break;
 			}
 			const uint16_t address = transaction;
@@ -96,65 +196,34 @@ void __time_critical_func(runStress)() {
 				stress.reads++;
 			} else {
 				uint32_t data;
-				if (!receiveStressWord(&data, startUs)) {
-					stressIoTimeout = true;
+				if (!receiveStressWord(&data, startUs, stressDurationUs + 100000)) {
+					phase.ioTimeout = true;
 					break;
 				}
 				const uint8_t value = data;
 				cpuMemory[address] = value;
-				swkProbeStressWrite(&stress, address, value);
+				if constexpr (checked)
+					swkProbeStressWrite(&stress, address, value);
+				else
+					stress.writes++;
 			}
 		}
 		const uint32_t debug = pio1->fdebug;
-		stressTxStallBlocks += (debug & txStall) != 0;
-		stressRxStallBlocks += (debug & rxStall) != 0;
+		phase.txStallBlocks += (debug & txStall) != 0;
+		phase.rxStallBlocks += (debug & rxStall) != 0;
 		pio1->fdebug = txStall | rxStall;
-		stressElapsedUs = time_us_32() - startUs;
-	} while (!stressIoTimeout && stressElapsedUs < stressDurationUs);
+		phase.elapsedUs = time_us_32() - startUs;
+	} while (!phase.ioTimeout && phase.elapsedUs < stressDurationUs);
 	pio_sm_set_enabled(pio1, 0, false);
-	stressDviFrames = static_cast<uint16_t>(RNDGetFrameCount() - startFrame);
-}
-
-void formatStressLine(char *line, size_t size, unsigned index) {
-	const uint32_t accesses = stress.reads + stress.writes;
-	switch (index) {
-	case 0:
-		snprintf(line, size, "STRESS ran=%u elapsed_us=%u accesses=%u reads=%u writes=%u errors=%u io_timeout=%u\r\n",
-			stressRan ? 1U : 0U, static_cast<unsigned>(stressElapsedUs),
-			static_cast<unsigned>(accesses), static_cast<unsigned>(stress.reads),
-			static_cast<unsigned>(stress.writes), static_cast<unsigned>(stress.errors),
-			stressIoTimeout ? 1U : 0U);
-		break;
-	case 1:
-		snprintf(line, size, "STRESS rate_hz=%u target_hz=%u target_met=%u nominal_us=%llu dvi_frames=%u\r\n",
-			stressElapsedUs ? static_cast<unsigned>((uint64_t)accesses * 1000000 / stressElapsedUs) : 0U,
-			static_cast<unsigned>(targetCpuClock),
-			stressRan && swkProbeStressTargetMet(accesses, stressElapsedUs, targetCpuClock) ? 1U : 0U,
-			static_cast<unsigned long long>(stressRan
-				? swkProbeStressNominalUs(&stress, stressSystemHz, stressDivisor256) : 0),
-			static_cast<unsigned>(stressDviFrames));
-		break;
-	case 2:
-		snprintf(line, size, "STRESS clk_sys=%u divider256=%u tx_stall_blocks=%u rx_stall_blocks=%u\r\n",
-			static_cast<unsigned>(stressSystemHz), static_cast<unsigned>(stressDivisor256),
-			static_cast<unsigned>(stressTxStallBlocks), static_cast<unsigned>(stressRxStallBlocks));
-		break;
-	case 3:
-		snprintf(line, size, "STRESS checked_writes=%u verified=%u first_error=%04X actual=%02X expected=%02X\r\n",
-			static_cast<unsigned>(stress.checkedWrites),
-			stressRan && !stressIoTimeout && stress.writes
-				&& stress.checkedWrites == stress.writes && !stress.errors ? 1U : 0U,
-			static_cast<unsigned>(stress.firstErrorAddress), static_cast<unsigned>(stress.firstErrorValue),
-			static_cast<unsigned>(stress.firstErrorExpected));
-		break;
-	}
+	phase.dviFrames = static_cast<uint16_t>(RNDGetFrameCount() - startFrame);
+	phase.memory = swkProbeStressCheckMemory(cpuMemory);
 }
 
 #ifdef USBKEY_STORAGE
 bool checkFileResult(const char *operation, FRESULT result) {
 	if (result == FR_OK)
 		return true;
-	CONWriteString("\r\nUSB %s failed: FatFs=%u\r", operation,
+	reportStatus("\r\nUSB %s failed: FatFs=%u\r", operation,
 		static_cast<unsigned>(result));
 	return false;
 }
@@ -165,7 +234,7 @@ bool writeLine(FIL *file, const char *line) {
 	if (!checkFileResult("write", f_write(file, line, length, &written)))
 		return false;
 	if (written != length) {
-		CONWriteString("\r\nUSB short write: %u/%u\r\nDRIVE MAY BE FULL\r",
+		reportStatus("\r\nUSB short write: %u/%u\r\nDRIVE MAY BE FULL\r",
 			static_cast<unsigned>(written), static_cast<unsigned>(length));
 		return false;
 	}
@@ -174,12 +243,13 @@ bool writeLine(FIL *file, const char *line) {
 #endif
 
 bool writeTrace() {
-	char line[128];
+	char line[256];
 	uart_set_baudrate(uart0, traceTxBaud);
 	snprintf(line, sizeof(line), "TRACE entries=%u overflow=%u\r\n",
 		static_cast<unsigned>(traceCount), traceOverflow ? 1U : 0U);
 	uart_puts(uart0, line);
-	snprintf(line, sizeof(line), "probe=3 complete=%u\r\n", captureComplete ? 1U : 0U);
+	snprintf(line, sizeof(line), "probe=4 complete=%u phases=4 dvi_stopped=%u\r\n",
+		captureComplete ? 1U : 0U, dviStopped.load(std::memory_order_acquire) ? 1U : 0U);
 	uart_puts(uart0, line);
 	for (size_t i = 0; i < traceCount; i++) {
 		snprintf(line, sizeof(line), "%04X %c %02X\r\n",
@@ -192,21 +262,22 @@ bool writeTrace() {
 		swkProbeFormatResult(line, sizeof(line), cpuMemory, i);
 		uart_puts(uart0, line);
 	}
-	for (unsigned i = 0; i < 4; i++) {
-		formatStressLine(line, sizeof(line), i);
-		uart_puts(uart0, line);
-	}
+	for (unsigned phase = 0; phase < SWK_PROBE_STRESS_PHASES; phase++)
+		for (unsigned i = 0; i < SWK_PROBE_STRESS_LINES; i++) {
+			swkProbeFormatStressPhase(line, sizeof(line), &stressPhases[phase], phase, i);
+			uart_puts(uart0, line);
+		}
 	uart_puts(uart0, captureComplete ? "TRACE complete\r\n" : "TRACE incomplete\r\n");
 
 #ifndef USBKEY_STORAGE
-	CONWriteString("\r\nSD BUILD: USB TRACE SAVE DISABLED\r\nFLASH THE PROBE USB IMAGE\r");
+	reportStatus("\r\nSD BUILD: USB TRACE SAVE DISABLED\r\nFLASH THE PROBE USB IMAGE\r");
 	return false;
 #else
 	if (!tuh_inited()) {
-		CONWriteString("\r\nUSB HOST NOT INITIALIZED\r");
+		reportStatus("\r\nUSB HOST NOT INITIALIZED\r");
 		return false;
 	}
-	CONWriteString("\r\nWaiting for USB flash drive...\r");
+	reportStatus("\r\nWaiting for USB flash drive...\r");
 	for (unsigned elapsed = 0; !msc_inquiry_complete && elapsed < usbMountWaitMs; elapsed++) {
 		KBDSync();
 		sleep_ms(1);
@@ -215,12 +286,12 @@ bool writeTrace() {
 		bool deviceMounted = false;
 		for (uint8_t address = 1; address <= CFG_TUH_DEVICE_MAX; address++)
 			deviceMounted |= tuh_msc_mounted(address);
-		CONWriteString(deviceMounted
+		reportStatus(deviceMounted
 			? "\r\nUSB MSC DETECTED\r\nFAT MOUNT NOT COMPLETE AFTER 30s\r"
 			: "\r\nNO USB MSC DRIVE DETECTED AFTER 30s\r");
 		return false;
 	}
-	CONWriteString("\r\nUSB FAT MOUNT READY\r");
+	reportStatus("\r\nUSB FAT MOUNT READY\r");
 
 	FIL file;
 	FRESULT result = f_open(&file, traceFilename, FA_WRITE | FA_CREATE_ALWAYS);
@@ -230,7 +301,8 @@ bool writeTrace() {
 	snprintf(line, sizeof(line), "entries=%u overflow=%u\r\n",
 		static_cast<unsigned>(traceCount), traceOverflow ? 1U : 0U);
 	bool saved = writeLine(&file, line);
-	snprintf(line, sizeof(line), "probe=3 complete=%u\r\n", captureComplete ? 1U : 0U);
+	snprintf(line, sizeof(line), "probe=4 complete=%u phases=4 dvi_stopped=%u\r\n",
+		captureComplete ? 1U : 0U, dviStopped.load(std::memory_order_acquire) ? 1U : 0U);
 	if (saved)
 		saved = writeLine(&file, line);
 
@@ -245,10 +317,11 @@ bool writeTrace() {
 		swkProbeFormatResult(line, sizeof(line), cpuMemory, i);
 		saved = writeLine(&file, line);
 	}
-	for (unsigned i = 0; saved && i < 4; i++) {
-		formatStressLine(line, sizeof(line), i);
-		saved = writeLine(&file, line);
-	}
+	for (unsigned phase = 0; saved && phase < SWK_PROBE_STRESS_PHASES; phase++)
+		for (unsigned i = 0; saved && i < SWK_PROBE_STRESS_LINES; i++) {
+			swkProbeFormatStressPhase(line, sizeof(line), &stressPhases[phase], phase, i);
+			saved = writeLine(&file, line);
+		}
 
 	if (!checkFileResult("sync", f_sync(&file)))
 		saved = false;
@@ -284,15 +357,15 @@ void signalCompletion(bool saved) {
 
 	if (saved) {
 		if (!captureComplete)
-			CONWriteString("\r\nPROBE INCOMPLETE: CHECK SWITCHES 2-4\r\nPARTIAL TRACE SAVED\r");
-		CONWriteString("\r\nTRACE SAVED TO USB\r\n%s\r\nSAFE TO POWER OFF\r\n", traceFilename);
+			reportStatus("\r\nPROBE INCOMPLETE: CHECK SWITCHES 2-4\r\nPARTIAL TRACE SAVED\r");
+		reportStatus("\r\nTRACE SAVED TO USB\r\n%s\r\nSAFE TO POWER OFF\r\n", traceFilename);
 		while (true) {
 			beep(350, 3, 250);
 			sleep_ms(4000);
 		}
 	}
 
-	CONWriteString("\r\nTRACE SAVE FAILED\r\nDO NOT POWER OFF: CHECK USB DRIVE\r\n");
+	reportStatus("\r\nTRACE SAVE FAILED\r\nDO NOT POWER OFF: CHECK USB DRIVE\r\n");
 	while (true) {
 		beep(100, 5, 100);
 		sleep_ms(1000);
@@ -301,6 +374,10 @@ void signalCompletion(bool saved) {
 }
 
 void __time_critical_func(CPUExecute)(void) {
+	for (unsigned i = 0; i < SWK_PROBE_STRESS_PHASES; i++) {
+		stressPhases[i].checked = (i & 1) == 0;
+		stressPhases[i].dviEnabled = i < 2;
+	}
 	swkProbeInitialise(cpuMemory);
 	wdc65C02cpu_init();
 	initialisePio();
@@ -348,12 +425,35 @@ void __time_critical_func(CPUExecute)(void) {
 	gpio_put(_NMI_PIN, true);
 	traceOverflow = !captureComplete && traceCount == traceCapacity;
 	if (captureComplete) {
-		CONWriteString("\r\nRunning 30s checked bus/DVI test...\r");
-		runStress();
-		CONWriteString("\r\nBUS/DVI TEST FINISHED\r\nrate=%u Hz errors=%u frames=%u\r",
-			static_cast<unsigned>((uint64_t)(stress.reads + stress.writes) * 1000000 / stressElapsedUs),
-			static_cast<unsigned>(stress.errors), static_cast<unsigned>(stressDviFrames));
+		reportStatus("\r\nFOUR 30s BUS TESTS: ABOUT 2 MINUTES\r\nHDMI OFF FOR LAST TWO TESTS\r\nWAIT FOR THREE LONG BEEPS\r");
+		for (unsigned i = 0; i < SWK_PROBE_STRESS_PHASES; i++) {
+			SwkProbeStressPhase &phase = stressPhases[i];
+			if (i == 2 && !stopDvi())
+				break;
+			reportStatus("\r\nPHASE %u: checked=%u DVI=%u\r", i,
+				phase.checked ? 1U : 0U, phase.dviEnabled ? 1U : 0U);
+			if (!prepareStress()) {
+				pio_sm_set_enabled(pio1, 0, false);
+				gpio_put(_RESET_PIN, true);
+				phase.warmupFailed = true;
+				reportStatus("\r\nPHASE %u RESET/WARMUP FAILED: SKIPPED\r", i);
+				continue;
+			}
+			if (phase.checked) runStress<true>(phase);
+			else runStress<false>(phase);
+		}
 	}
 	const bool saved = writeTrace();
 	signalCompletion(saved);
+}
+
+extern "C" void __real_dvi_scanbuf_main_16bpp(struct dvi_inst *inst);
+
+extern "C" void __wrap_dvi_scanbuf_main_16bpp(struct dvi_inst *inst) {
+	const uint32_t interrupts = save_and_disable_interrupts();
+	originalScanlineCallback = inst->scanline_callback;
+	inst->scanline_callback = probeScanlineCallback;
+	dviHookReady.store(true, std::memory_order_release);
+	restore_interrupts(interrupts);
+	__real_dvi_scanbuf_main_16bpp(inst);
 }

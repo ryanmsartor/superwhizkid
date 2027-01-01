@@ -106,7 +106,8 @@ and `firmware_sd.uf2` files are upstream baselines, not superwhizkid ports.
 
 The superwhizkid firmware overlay is a separate `neo6502-probe-firmware` target. It substitutes
 the fork's main entry point and PIO service loop and adds the shared synthetic payload header,
-leaving the submodule unchanged.
+leaving the submodule unchanged. Its `overlay.cmake` supplies the probe-only PicoDVI entry-point
+linker wrapper; the isolated build wrapper includes that file after the firmware target is defined.
 Build it with:
 
 ```sh
@@ -119,8 +120,8 @@ drive before power-up, because the SD variant remains only a build-compatibility
 initializes PicoDVI, the USB host stack, and the USB mass-storage layer. It then resets the physical
 W65C02S into a purpose-written synthetic flat-memory
 program and records up to 1,024 ordered address/value/read-write slots. It stops the PIO state
-machine at the capture limit or briefly at the completion write before resuming the version-3
-sustained test described below. The runtime divider uses the DVI-selected RP2040 clock and the
+machine at the capture limit or briefly at the completion write before running the version-4
+four-phase sustained test described below. The runtime divider uses the DVI-selected RP2040 clock and the
 24-clock PIO read path to target the Gamate-derived 2.2165 MHz CPU rate. The existing write path
 takes 25 PIO clocks without stalls; mixed traffic is therefore nominally slower. No clock or
 PIO-sequence compensation has been introduced.
@@ -128,7 +129,7 @@ PIO-sequence compensation has been introduced.
 The probe prints the trace at 115200 baud on UART0 through GPIO 28/29 (the revision-B UEXT UART).
 Connect a 3.3 V UART adapter to those pins and capture an 8-N-1 terminal before powering the board.
 The output begins with `SWK Neo6502 revision-B probe`, followed by `XXXX R VV` or `XXXX W VV`
-lines, five `RESULT` lines, four `STRESS` lines, and `TRACE complete` (or `TRACE incomplete`).
+lines, five `RESULT` lines, twenty phase-tagged `STRESS` lines, and `TRACE complete` (or `TRACE incomplete`).
 The completion label refers to the initial instruction probe, not a performance pass.
 The workload includes decimal ADC/SBC, indexed page crossing,
 zero-page read-modify-write, branch page crossing, and `JMP (indirect)` crossing a page boundary.
@@ -137,15 +138,18 @@ destination `$4030`, making the page-wrap difference visible without causing eit
 the completion sentinel.
 
 The USB image waits up to 30 seconds for the flash drive to finish mounting, then writes
-`0:/SWK-NEO6502-TRACE.TXT`, calls FatFs sync, closes the file, and declares completion on HDMI. A
+`0:/SWK-NEO6502-TRACE.TXT`, calls FatFs sync, and closes the file. Version 4 intentionally stops
+HDMI during its final two phases and leaves it off until reboot; completion text is available
+on UART, not the dark HDMI display. A
 successful write produces three 350 ms speaker beeps followed by a four-second pause, repeating
-until power is removed. Only `SAFE TO POWER OFF` plus that success pattern indicate that all
+until power is removed. That success pattern indicates that all
 capture writes have completed and the board can be unplugged. A failed or missing flash drive
 produces `TRACE SAVE FAILED` and a repeating rapid five-beep warning; do not power off under that
 indication unless the trace is being deliberately abandoned.
 
 The five-beep pattern covers all save failures, not just a missing drive. The display identifies
-the probe build (`USB TRACE OUTPUT` or `SD COMPATIBILITY BUILD`) and reports whether the USB host
+the probe build (`SWK PROBE 4: USB / FOUR BUS TESTS` or `SD COMPATIBILITY BUILD`). Probe status and
+save diagnostics are also sent to UART, so errors remain observable with HDMI off. They report whether the USB host
 is uninitialized, no mass-storage drive is detected after the wait, or mass storage is detected
 but FAT mounting has not completed. Once mounted, it prints `USB FAT MOUNT READY`; file
 open/write/sync/close failures include the numeric FatFs result, and a short write is reported
@@ -176,8 +180,9 @@ registers, flags, and return PCs must be interpreted with the bus trace, not ass
 software reference. This test does not establish exact pin-edge phase or IRQ-mask-delay behavior.
 
 The USB file keeps its `entries=N overflow=N` first line. The current second line is
-`probe=3 complete=N`, followed by bus entries, five `RESULT` lines, and four `STRESS` lines.
-Earlier physical captures use `probe=2` and omit stress metrics. All five `done` values
+`probe=4 complete=N phases=4 dvi_stopped=N`, followed by bus entries, five `RESULT` lines, and
+twenty phase-tagged `STRESS` lines. Version 3 has four untagged stress lines; earlier physical
+captures use `probe=2` and omit stress metrics. All five `done` values
 must be `A5` and `complete` must be `1` for a finished initial workload. Result `p` is the PHP value for
 arithmetic or the interrupt's stacked status for handlers; PHP sets the reported B bit.
 `handler_p` is a separate PHP snapshot taken at handler entry. Return PCs are meaningful only
@@ -189,7 +194,7 @@ The firmware stops the CPU, releases both interrupt lines, and saves a partial t
 safe-to-power-off indication and three-beep pattern; it does not imply that the CPU test completed.
 
 All three planned version-2 power-up captures completed; results and limits are recorded below.
-The next physical check is the version-3 sustained test, not another repetition of the short probe.
+The next physical check is the version-4 timing-isolation test, not another repetition of the short probe.
 
 The shared software workload completes with 505 accesses, no overflow, and these results:
 
@@ -434,9 +439,9 @@ A stalled FIFO wait is abandoned after the measurement deadline plus 100 ms; the
 are still saved. `complete=1` describes only the initial probe. Three beeps and `SAFE TO POWER OFF`
 describe successful file saving, not a passing rate or data check.
 
-For the next board run, flash the rebuilt USB image, keep switches 2-4 on, insert the same FAT32
-drive, and leave power connected through the 30-second test and subsequent save. Supply the
-resulting trace with its four `STRESS` lines. The first physical result is recorded below.
+The version-3 board run used switches 2-4 on and a FAT32 drive, with power connected through the
+30-second test and subsequent save. Its first physical result is recorded below. The next
+board run uses the version-4 protocol after that result.
 
 The timer-derived rate measures serviced transactions under this instrumented flat-bus load,
 not independently measured PHI2 frequency, duty cycle, or worst-case response latency. Checked
@@ -484,6 +489,71 @@ then compare DVI load under otherwise identical conditions and inspect the read-
 Do not compensate by changing Gamate timing, skipping hardware events, or claiming the 25-clock
 write path explains the whole deficit. Any optimization must retain data correctness and be
 validated on the board; the original trace remains external.
+
+#### Version-4 checked/lean and DVI isolation probe
+
+The next image runs four 30-second phases in one boot, after the unchanged initial CPU/interrupt
+capture:
+
+| Phase | Per-write checks | DVI |
+| --- | --- | --- |
+| 0 | Enabled | On |
+| 1 | Disabled (lean) | On |
+| 2 | Enabled | Off |
+| 3 | Disabled (lean) | Off |
+
+Each phase reinitializes the PIO state machine, clears the four stress-data pages, and starts
+the same program at `$7000`. Reset is held low for 64 serviced bus accesses, then a bounded
+warmup waits for the first `$7000` read. The timer starts when serving that pending opcode read;
+reset/warmup is excluded. The original `RESULT` blocks and captured trace remain available.
+Both loop variants retain read/write counters, 4,096-access timing/FIFO sampling, and the same
+I/O timeout. A compile-time selection removes per-write pattern verification only in lean
+phases. The PIO sequence, divider policy, system clock, and CPU workload are not accelerated.
+The reset boundaries and DVI callback hook make this a new controlled comparison, not an
+instruction-for-instruction reproduction of the version-3 servicing implementation.
+
+A probe-only linker wrapper installs a scanline callback on core 1 with its interrupts disabled
+during installation. For phase 2, core 0 requests an orderly stop through atomics. The callback
+stops DMA control channels before data channels, disables the DVI serialiser/PWM clock, checks
+that those DMA channels and PIO/PWM outputs are inactive, and parks core 1 with interrupts
+disabled. This avoids resetting a core while it may hold a queue lock. System clock and DVI
+allocations are retained, so this isolates ongoing encoder/DMA/display activity, not memory
+footprint. Stop acknowledgement has a 500 ms timeout; failure is reported and both off phases
+remain `ran=0`. DVI is not restarted before saving.
+
+The saved file identifies `probe=4 complete=... phases=4 dvi_stopped=...`. Each phase has five
+`STRESS phase=N ...` lines: mode/counts/timeouts, rate/nominal time/DVI frames, clock/FIFO stalls,
+per-write verification, and final-memory verification. A reset/warmup failure is reported as
+`warmup_failed=1 ran=0`; later phases can still run. An I/O timeout preserves partial metrics.
+
+After each timed phase, with CPU PIO stopped, all 1,024 stress-data bytes are checked against the
+four expected patterns. `memory_verified=1` requires a completed non-timeout run, at least 1,024
+writes, all 1,024 bytes checked, and no final-memory error. It is weaker than per-write checking:
+transient corruption that is later overwritten may escape it. Lean phases always have
+`checked_writes=0 verified=0`, even when final memory passes. Checked phases require both the
+full per-write check and final-memory check for `verified=1`. Neither verification flag proves
+the rate target, independently measured PHI2 timing, or correct HDMI pixels.
+
+For the next board run, flash `build/neo6502-probe-firmware/firmware_usb.uf2`, keep switches 2-4 on,
+and insert the same FAT32 drive before power-up. Allow about two minutes plus file saving.
+**HDMI intentionally goes dark for the final minute; do not unplug at that point.** Wait for the
+repeating three-long-beep success pattern, then provide the overwritten `SWK-NEO6502-TRACE.TXT`.
+Five rapid beeps still indicate a save failure. The SD image remains build-compatibility only.
+
+The USB and SD version-4 builds and the two focused software probe tests pass. Software coverage
+includes both checked/lean workloads, final-memory corruption detection, phase-output fields,
+and rejection of skipped, warmup-failed, timeout, zero-time, and zero-write verification.
+Both UF2 files pass block-count, magic, payload-size, flash-address, and RP2040-family checks.
+The linked callback and both inlined timing loops run from SRAM. The final USB main-SRAM static
+span is 181,800 bytes, leaving an 80,344-byte unallocated link-time span, not measured free heap.
+
+Build identities (SHA-256):
+
+- USB: `f92f955141c5c99fb3e6d831a12b0b0e704f8549ed539c61b989453efdf1554d`
+- SD compatibility: `8daf0dc3b5fad2ad57ff5f3a1086f0132d477e31721efaf69d04e93c4db3981a`
+
+Physical reset repeatability, orderly DVI stopping, and the four performance results remain
+outstanding; this image does not claim to resolve the Gamate-rate deficit.
 
 ### 2. Build the physical CPU backend
 

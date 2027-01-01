@@ -30,9 +30,9 @@ int main() {
 	DSPReset();
 	THWStart();
 #ifdef USBKEY_STORAGE
-	CONWriteString("\r\nSWK PROBE: USB TRACE OUTPUT\r");
+	CONWriteString("\r\nSWK PROBE 4: USB / FOUR BUS TESTS\r");
 #else
-	CONWriteString("\r\nSWK PROBE: SD COMPATIBILITY BUILD\r");
+	CONWriteString("\r\nSWK PROBE 4: SD COMPATIBILITY BUILD\r");
 #endif
 	CONWriteString("\r\nRunning revision-B bus probe...\r");
 	CPUExecute();

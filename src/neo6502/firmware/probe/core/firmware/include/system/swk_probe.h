@@ -56,6 +56,99 @@ static inline uint64_t swkProbeStressNominalUs(const struct SwkProbeStress *stre
 		* divisor256 * 1000000 / ((uint64_t)systemHz * 256);
 }
 
+struct SwkProbeMemoryCheck {
+	uint32_t checkedBytes, errors;
+	uint16_t firstErrorAddress;
+	uint8_t firstErrorValue, firstErrorExpected;
+};
+
+static inline struct SwkProbeMemoryCheck swkProbeStressCheckMemory(const uint8_t *memory) {
+	struct SwkProbeMemoryCheck check = {0};
+	static const uint8_t masks[] = {0x00, 0x5A, 0xA5, 0x66};
+	for (unsigned address = 0x3000; address < 0x3400; address++) {
+		const uint8_t expected = (uint8_t)address ^ masks[(address >> 8) - 0x30];
+		check.checkedBytes++;
+		if (memory[address] != expected) {
+			if (!check.errors) {
+				check.firstErrorAddress = (uint16_t)address;
+				check.firstErrorValue = memory[address];
+				check.firstErrorExpected = expected;
+			}
+			check.errors++;
+		}
+	}
+	return check;
+}
+
+struct SwkProbeStressPhase {
+	struct SwkProbeStress stress;
+	struct SwkProbeMemoryCheck memory;
+	uint32_t elapsedUs, systemHz, divisor256, txStallBlocks, rxStallBlocks;
+	uint16_t dviFrames;
+	bool checked, dviEnabled, ran, ioTimeout, warmupFailed;
+};
+
+static inline bool swkProbeStressMemoryVerified(const struct SwkProbeStressPhase *phase) {
+	return phase->ran && phase->elapsedUs && !phase->ioTimeout && !phase->warmupFailed
+		&& phase->stress.writes >= 1024 && phase->memory.checkedBytes == 1024
+		&& !phase->memory.errors;
+}
+
+static inline bool swkProbeStressVerified(const struct SwkProbeStressPhase *phase) {
+	return phase->checked && swkProbeStressMemoryVerified(phase)
+		&& phase->stress.checkedWrites == phase->stress.writes && !phase->stress.errors;
+}
+
+enum { SWK_PROBE_STRESS_PHASES = 4, SWK_PROBE_STRESS_LINES = 5 };
+
+static inline void swkProbeFormatStressPhase(char *line, size_t size,
+		const struct SwkProbeStressPhase *phase, unsigned phaseIndex, unsigned lineIndex) {
+	const struct SwkProbeStress *stress = &phase->stress;
+	const unsigned accesses = stress->reads + stress->writes;
+	switch (lineIndex) {
+	case 0:
+		snprintf(line, size,
+			"STRESS phase=%u checked=%u dvi=%u ran=%u warmup_failed=%u elapsed_us=%u accesses=%u reads=%u writes=%u errors=%u io_timeout=%u\r\n",
+			phaseIndex, phase->checked ? 1U : 0U, phase->dviEnabled ? 1U : 0U,
+			phase->ran ? 1U : 0U, phase->warmupFailed ? 1U : 0U,
+			(unsigned)phase->elapsedUs, accesses, (unsigned)stress->reads,
+			(unsigned)stress->writes, (unsigned)stress->errors, phase->ioTimeout ? 1U : 0U);
+		break;
+	case 1:
+		snprintf(line, size,
+			"STRESS phase=%u rate_hz=%u target_hz=2216500 target_met=%u nominal_us=%llu dvi_frames=%u\r\n",
+			phaseIndex, phase->elapsedUs
+				? (unsigned)((uint64_t)accesses * 1000000 / phase->elapsedUs) : 0U,
+			phase->ran && phase->elapsedUs && !phase->ioTimeout && !phase->warmupFailed
+				&& swkProbeStressTargetMet(accesses, phase->elapsedUs, 2216500) ? 1U : 0U,
+			(unsigned long long)(phase->ran
+				? swkProbeStressNominalUs(stress, phase->systemHz, phase->divisor256) : 0),
+			(unsigned)phase->dviFrames);
+		break;
+	case 2:
+		snprintf(line, size,
+			"STRESS phase=%u clk_sys=%u divider256=%u tx_stall_blocks=%u rx_stall_blocks=%u\r\n",
+			phaseIndex, (unsigned)phase->systemHz, (unsigned)phase->divisor256,
+			(unsigned)phase->txStallBlocks, (unsigned)phase->rxStallBlocks);
+		break;
+	case 3:
+		snprintf(line, size,
+			"STRESS phase=%u checked_writes=%u verified=%u first_error=%04X actual=%02X expected=%02X\r\n",
+			phaseIndex, (unsigned)stress->checkedWrites, swkProbeStressVerified(phase) ? 1U : 0U,
+			(unsigned)stress->firstErrorAddress, (unsigned)stress->firstErrorValue,
+			(unsigned)stress->firstErrorExpected);
+		break;
+	case 4:
+		snprintf(line, size,
+			"STRESS phase=%u checked_bytes=%u memory_errors=%u memory_verified=%u first_memory_error=%04X actual=%02X expected=%02X\r\n",
+			phaseIndex, (unsigned)phase->memory.checkedBytes, (unsigned)phase->memory.errors,
+			swkProbeStressMemoryVerified(phase) ? 1U : 0U,
+			(unsigned)phase->memory.firstErrorAddress, (unsigned)phase->memory.firstErrorValue,
+			(unsigned)phase->memory.firstErrorExpected);
+		break;
+	}
+}
+
 struct SwkProbeResult {
 	const char *name;
 	uint16_t address;

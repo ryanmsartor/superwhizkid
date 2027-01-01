@@ -44,6 +44,10 @@ def main():
 		if not overlay.is_dir():
 			parser.error('firmware overlay directory does not exist')
 		shutil.copytree(overlay, copy, dirs_exist_ok=True)
+		overlay_cmake = copy / 'core/firmware/overlay.cmake'
+		if overlay_cmake.is_file():
+			with (copy / 'core/firmware/CMakeLists.txt').open('a') as cmake:
+				cmake.write('\ninclude("${CMAKE_CURRENT_LIST_DIR}/overlay.cmake")\n')
 	# Prevent the fork's version script from identifying the parent repository.
 	environment = os.environ.copy()
 	environment['GIT_CEILING_DIRECTORIES'] = str(workspace)

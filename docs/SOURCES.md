@@ -179,6 +179,31 @@ measurements take precedence where they conflict with an emulator.
   cache implementation, or measured timing result was changed. Source was inspected for
   allocation/scanline contracts; renderer implementation code was not copied.
 
+### Neo6502 four-phase timing-isolation probe (2027-01-01)
+
+- Origins: the purpose-written shared stress workload and version-4 firmware overlay; PicoDVI
+  revision `dccd738bfa9af75badcb32acde3e41bd6a3fa30a`, especially `dvi.c`, `dvi.h`, and
+  `dvi_serialiser.c`, at
+  <https://github.com/Wren6991/PicoDVI/tree/dccd738bfa9af75badcb32acde3e41bd6a3fa30a/software/libdvi>;
+  Pico SDK revision `079c6f39023649b154152db30f1d781e884879bc`, `hardware/dma.h`, at
+  <https://github.com/raspberrypi/pico-sdk/tree/079c6f39023649b154152db30f1d781e884879bc/src/rp2_common/hardware_dma>.
+- Status: API/control-flow inspection, compiled firmware, and software workload validation;
+  no physical version-4 measurement yet.
+- Used for: comparing checked/lean servicing with DVI on/off without changing the PIO sequence,
+  divider, system clock, or synthetic CPU workload.
+- Impact: the probe wraps the core-1 encoder entry point to install an orderly stop callback.
+  Inspection places the callback after queue operations have released their locks. The callback
+  disables interrupts, stops DVI control/data DMA and serialisation, confirms inactivity, and parks
+  core 1; HDMI stays off until reboot. Per-phase reset/warmup and final-memory checks keep the
+  workload repeatable and distinguish lean snapshot checks from full per-write verification.
+  Probe status/save diagnostics also go to UART so they remain observable with HDMI off.
+  Final USB link-time static/unallocated main-SRAM spans are 181,800/80,344 bytes.
+- Limitations: allocations remain resident; this is not an optimized memory-layout measurement.
+  Stop failures skip off phases rather than mislabeling a DVI-on run. Software tests cannot prove
+  physical reset/DVI-stop behavior or response deadlines; final-memory checking can miss transient
+  faults. External source was consulted for API/control-flow contracts; implementation code was
+  not copied.
+
 ## Primary hardware research
 
 ### Kevtris, “Gamate Inside”, version 1.00 (2016-06-29)
