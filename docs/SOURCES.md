@@ -262,6 +262,35 @@ measurements take precedence where they conflict with an emulator.
   Lean checks can miss transient errors, and Gamate hardware/cache work remains unmeasured.
   Only derived results are retained; the raw trace remains external.
 
+### Neo6502 bounded feasibility plan and interrupt-isolation probe (2027-01-01)
+
+- Origins: the local version-6 overlay and linked USB/SD ARM images; the fork's
+  `common/sources/interface/dispatch.cpp`, `sources/hardware/sound.cpp`,
+  `sources/hardware/tick.cpp`, `sources/hardware/dvi_320x240x256.cpp`, and
+  `sources/system/sm0_memory_emulation_with_clock.pio`; Pico SDK revision
+  `079c6f39023649b154152db30f1d781e884879bc`, `hardware/sync.h` and `hardware/timer.h`,
+  <https://github.com/raspberrypi/pico-sdk/tree/079c6f39023649b154152db30f1d781e884879bc/src/rp2_common>.
+- Status: source/API and generated-code inspection, compiled firmware, and software validation;
+  not physical performance or electrical measurement.
+- Used for: broadening the feasibility plan beyond flat-memory optimization, identifying the
+  ordinary PWM audio and 50 Hz timer interrupts enabled by startup, and controlling core-0
+  interrupt delivery without stopping core-1 DVI or changing the bus waveform.
+- Impact: version 6 compares the same fast checked and lean SRAM functions with interrupts
+  enabled/masked. The saved prior state is checked, setup failure explicitly rejects success,
+  and interrupts are restored after completion or receive timeout before status/file output.
+  Elapsed time uses the interrupt-independent hardware timer. Masked phases hold the PWM sample;
+  neither Gamate events nor production audio are claimed. Tests cover mode output, setup-failure
+  rejection, and retained integrity checks. USB/SD builds and UF2 checks pass; linked inspection
+  confirms shared loop instances and interrupt controls. USB static/unallocated main-SRAM spans
+  are 181,256/80,888 bytes. A PIO control-flow diagram and a subsequent minimal synthetic Gamate
+  peripheral-workload gate are recorded in `NEO6502_FIRMWARE_PLAN.md`.
+- Limitations: global masking does not attribute individual ISR costs or remove core-1/DMA
+  contention. Recompiled layout differs from version 5, so comparisons must be within the new
+  image. The diagram does not establish pin-edge margins; external timing measurements and
+  verified CPU/transceiver constraints remain necessary. No physical result, target-rate pass,
+  peripheral/cache feasibility, or acceptable production interrupt policy is established.
+  External source was consulted for API/control-flow behavior; implementation code was not copied.
+
 ## Primary hardware research
 
 ### Kevtris, “Gamate Inside”, version 1.00 (2016-06-29)

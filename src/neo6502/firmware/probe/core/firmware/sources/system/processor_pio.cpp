@@ -4,6 +4,7 @@
 #include "ff.h"
 #include "hardware/clocks.h"
 #include "hardware/pwm.h"
+#include "hardware/sync.h"
 #include "tusb.h"
 #include "system/swk_probe.h"
 #include <cstdarg>
@@ -208,7 +209,7 @@ bool writeTrace() {
 	snprintf(line, sizeof(line), "TRACE entries=%u overflow=%u\r\n",
 		static_cast<unsigned>(traceCount), traceOverflow ? 1U : 0U);
 	uart_puts(uart0, line);
-	snprintf(line, sizeof(line), "probe=5 complete=%u phases=4\r\n", captureComplete ? 1U : 0U);
+	snprintf(line, sizeof(line), "probe=6 complete=%u phases=4\r\n", captureComplete ? 1U : 0U);
 	uart_puts(uart0, line);
 	for (size_t i = 0; i < traceCount; i++) {
 		snprintf(line, sizeof(line), "%04X %c %02X\r\n",
@@ -260,7 +261,7 @@ bool writeTrace() {
 	snprintf(line, sizeof(line), "entries=%u overflow=%u\r\n",
 		static_cast<unsigned>(traceCount), traceOverflow ? 1U : 0U);
 	bool saved = writeLine(&file, line);
-	snprintf(line, sizeof(line), "probe=5 complete=%u phases=4\r\n", captureComplete ? 1U : 0U);
+	snprintf(line, sizeof(line), "probe=6 complete=%u phases=4\r\n", captureComplete ? 1U : 0U);
 	if (saved)
 		saved = writeLine(&file, line);
 
@@ -335,7 +336,8 @@ void __time_critical_func(CPUExecute)(void) {
 	for (unsigned i = 0; i < SWK_PROBE_STRESS_PHASES; i++) {
 		stressPhases[i].checked = i == 0 || i == 3;
 		stressPhases[i].dviEnabled = true;
-		stressPhases[i].fast = i >= 2;
+		stressPhases[i].fast = true;
+		stressPhases[i].core0IrqsEnabled = i < 2;
 	}
 	swkProbeInitialise(cpuMemory);
 	wdc65C02cpu_init();
@@ -384,11 +386,12 @@ void __time_critical_func(CPUExecute)(void) {
 	gpio_put(_NMI_PIN, true);
 	traceOverflow = !captureComplete && traceCount == traceCapacity;
 	if (captureComplete) {
-		reportStatus("\r\nFOUR 30s BUS LOOP TESTS: ABOUT 2 MINUTES\r\nHDMI STAYS ON\r\nWAIT FOR THREE LONG BEEPS\r");
+		reportStatus("\r\nFOUR 30s IRQ ISOLATION TESTS: ABOUT 2 MINUTES\r\nHDMI STAYS ON; AUDIO PAUSES IN PHASES 2-3\r\nWAIT FOR THREE LONG BEEPS\r");
 		for (unsigned i = 0; i < SWK_PROBE_STRESS_PHASES; i++) {
 			SwkProbeStressPhase &phase = stressPhases[i];
-			reportStatus("\r\nPHASE %u: checked=%u fast=%u\r", i,
-				phase.checked ? 1U : 0U, phase.fast ? 1U : 0U);
+			reportStatus("\r\nPHASE %u: checked=%u fast=%u core0_irqs=%u\r", i,
+				phase.checked ? 1U : 0U, phase.fast ? 1U : 0U,
+				phase.core0IrqsEnabled ? 1U : 0U);
 			if (!prepareStress()) {
 				pio_sm_set_enabled(pio1, 0, false);
 				gpio_put(_RESET_PIN, true);
@@ -396,12 +399,17 @@ void __time_critical_func(CPUExecute)(void) {
 				reportStatus("\r\nPHASE %u RESET/WARMUP FAILED: SKIPPED\r", i);
 				continue;
 			}
-			switch (i) {
-			case 0: runStress<true, false>(phase); break;
-			case 1: runStress<false, false>(phase); break;
-			case 2: runStress<false, true>(phase); break;
-			case 3: runStress<true, true>(phase); break;
+			const uint32_t interrupts = save_and_disable_interrupts();
+			if (interrupts) {
+				restore_interrupts(interrupts);
+				phase.irqSetupFailed = true;
+				reportStatus("\r\nPHASE %u CORE-0 IRQS ALREADY MASKED: SKIPPED\r", i);
+				continue;
 			}
+			if (phase.core0IrqsEnabled) restore_interrupts(interrupts);
+			if (phase.checked) runStress<true, true>(phase);
+			else runStress<false, true>(phase);
+			restore_interrupts(interrupts);
 		}
 	}
 	const bool saved = writeTrace();

@@ -96,11 +96,12 @@ struct SwkProbeStressPhase {
 	struct SwkProbeMemoryCheck memory;
 	uint32_t elapsedUs, systemHz, divisor256, txStallBlocks, rxStallBlocks, txOverflowBlocks;
 	uint16_t dviFrames;
-	bool checked, dviEnabled, fast, ran, ioTimeout, warmupFailed;
+	bool checked, dviEnabled, fast, core0IrqsEnabled, irqSetupFailed, ran, ioTimeout, warmupFailed;
 };
 
 static inline bool swkProbeStressMemoryVerified(const struct SwkProbeStressPhase *phase) {
 	return phase->ran && phase->elapsedUs && !phase->ioTimeout && !phase->warmupFailed
+		&& !phase->irqSetupFailed
 		&& !phase->txOverflowBlocks
 		&& phase->stress.writes >= 1024 && phase->memory.checkedBytes == 1024
 		&& !phase->memory.errors;
@@ -120,9 +121,9 @@ static inline void swkProbeFormatStressPhase(char *line, size_t size,
 	switch (lineIndex) {
 	case 0:
 		snprintf(line, size,
-			"STRESS phase=%u checked=%u dvi=%u fast=%u ran=%u warmup_failed=%u elapsed_us=%u accesses=%u reads=%u writes=%u errors=%u io_timeout=%u\r\n",
+			"STRESS phase=%u checked=%u dvi=%u fast=%u core0_irqs=%u ran=%u warmup_failed=%u elapsed_us=%u accesses=%u reads=%u writes=%u errors=%u io_timeout=%u\r\n",
 			phaseIndex, phase->checked ? 1U : 0U, phase->dviEnabled ? 1U : 0U,
-			phase->fast ? 1U : 0U,
+			phase->fast ? 1U : 0U, phase->core0IrqsEnabled ? 1U : 0U,
 			phase->ran ? 1U : 0U, phase->warmupFailed ? 1U : 0U,
 			(unsigned)phase->elapsedUs, accesses, (unsigned)stress->reads,
 			(unsigned)stress->writes, (unsigned)stress->errors, phase->ioTimeout ? 1U : 0U);
@@ -133,7 +134,7 @@ static inline void swkProbeFormatStressPhase(char *line, size_t size,
 			phaseIndex, phase->elapsedUs
 				? (unsigned)((uint64_t)accesses * 1000000 / phase->elapsedUs) : 0U,
 			phase->ran && phase->elapsedUs && !phase->ioTimeout && !phase->warmupFailed
-				&& !phase->txOverflowBlocks
+				&& !phase->irqSetupFailed && !phase->txOverflowBlocks
 				&& swkProbeStressTargetMet(accesses, phase->elapsedUs, 2216500) ? 1U : 0U,
 			(unsigned long long)(phase->ran
 				? swkProbeStressNominalUs(stress, phase->systemHz, phase->divisor256) : 0),
@@ -141,10 +142,10 @@ static inline void swkProbeFormatStressPhase(char *line, size_t size,
 		break;
 	case 2:
 		snprintf(line, size,
-			"STRESS phase=%u clk_sys=%u divider256=%u tx_stall_blocks=%u rx_stall_blocks=%u tx_overflow_blocks=%u\r\n",
+			"STRESS phase=%u clk_sys=%u divider256=%u tx_stall_blocks=%u rx_stall_blocks=%u tx_overflow_blocks=%u irq_setup_failed=%u\r\n",
 			phaseIndex, (unsigned)phase->systemHz, (unsigned)phase->divisor256,
 			(unsigned)phase->txStallBlocks, (unsigned)phase->rxStallBlocks,
-			(unsigned)phase->txOverflowBlocks);
+			(unsigned)phase->txOverflowBlocks, phase->irqSetupFailed ? 1U : 0U);
 		break;
 	case 3:
 		snprintf(line, size,

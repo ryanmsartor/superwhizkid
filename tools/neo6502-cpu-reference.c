@@ -201,15 +201,17 @@ static void testStress(void) {
 	struct SwkProbeStressPhase phase = {
 		.stress = stress, .memory = swkProbeStressCheckMemory(memory),
 		.elapsedUs = 1000000, .systemHz = 252000000, .divisor256 = 1213,
-		.dviEnabled = true, .ran = true
+		.dviEnabled = true, .core0IrqsEnabled = true, .ran = true
 	};
 	assert(swkProbeStressMemoryVerified(&phase) && !swkProbeStressVerified(&phase));
 	char line[256];
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 1, 0);
-	assert(strstr(line, "STRESS phase=1 checked=0 dvi=1 fast=0 ran=1 warmup_failed=0 "));
+	assert(strstr(line, "STRESS phase=1 checked=0 dvi=1 fast=0 core0_irqs=1 ran=1 warmup_failed=0 "));
 	phase.fast = true;
+	phase.core0IrqsEnabled = false;
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 2, 0);
-	assert(strstr(line, "STRESS phase=2 checked=0 dvi=1 fast=1 ran=1 warmup_failed=0 "));
+	assert(strstr(line, "STRESS phase=2 checked=0 dvi=1 fast=1 core0_irqs=0 ran=1 warmup_failed=0 "));
+	assert(swkProbeStressMemoryVerified(&phase) && !swkProbeStressVerified(&phase));
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 1, 3);
 	assert(strstr(line, "checked_writes=0 verified=0 "));
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 1, 4);
@@ -227,12 +229,20 @@ static void testStress(void) {
 	phase.stress.reads = 2216500 - phase.stress.writes;
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 0, 1);
 	assert(strstr(line, "target_met=1 "));
+	phase.irqSetupFailed = true;
+	assert(!swkProbeStressMemoryVerified(&phase) && !swkProbeStressVerified(&phase));
+	swkProbeFormatStressPhase(line, sizeof(line), &phase, 0, 1);
+	assert(strstr(line, "target_met=0 "));
+	swkProbeFormatStressPhase(line, sizeof(line), &phase, 0, 2);
+	assert(strstr(line, "irq_setup_failed=1\r\n"));
+	phase.irqSetupFailed = false;
+	assert(swkProbeStressMemoryVerified(&phase) && swkProbeStressVerified(&phase));
 	phase.txOverflowBlocks = 1;
 	assert(!swkProbeStressMemoryVerified(&phase) && !swkProbeStressVerified(&phase));
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 0, 1);
 	assert(strstr(line, "target_met=0 "));
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 0, 2);
-	assert(strstr(line, "tx_overflow_blocks=1\r\n"));
+	assert(strstr(line, "tx_overflow_blocks=1 irq_setup_failed=0\r\n"));
 	phase.txOverflowBlocks = 0;
 	phase.ioTimeout = true;
 	assert(!swkProbeStressMemoryVerified(&phase) && !swkProbeStressVerified(&phase));

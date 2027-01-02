@@ -106,7 +106,7 @@ and `firmware_sd.uf2` files are upstream baselines, not superwhizkid ports.
 
 The superwhizkid firmware overlay is a separate `neo6502-probe-firmware` target. It substitutes
 the fork's main entry point and PIO service loop and adds the shared synthetic payload header,
-leaving the submodule unchanged. Version 5 uses the upstream DVI entry point unchanged; the
+leaving the submodule unchanged. Version 6 uses the upstream DVI entry point unchanged; the
 PicoDVI linker wrapper was specific to the version-4 stop experiment. The build wrapper can
 include an optional `overlay.cmake` after the firmware target is defined.
 Build it with:
@@ -121,8 +121,8 @@ drive before power-up, because the SD variant remains only a build-compatibility
 initializes PicoDVI, the USB host stack, and the USB mass-storage layer. It then resets the physical
 W65C02S into a purpose-written synthetic flat-memory
 program and records up to 1,024 ordered address/value/read-write slots. It stops the PIO state
-machine at the capture limit or briefly at the completion write before running the version-5
-four-phase bus-loop test described below. The runtime divider uses the DVI-selected RP2040 clock and the
+machine at the capture limit or briefly at the completion write before running the version-6
+four-phase interrupt-isolation test described below. The runtime divider uses the DVI-selected RP2040 clock and the
 24-clock PIO read path to target the Gamate-derived 2.2165 MHz CPU rate. The existing write path
 takes 25 PIO clocks without stalls; mixed traffic is therefore nominally slower. No clock or
 PIO-sequence compensation has been introduced.
@@ -139,7 +139,7 @@ destination `$4030`, making the page-wrap difference visible without causing eit
 the completion sentinel.
 
 The USB image waits up to 30 seconds for the flash drive to finish mounting, then writes
-`0:/SWK-NEO6502-TRACE.TXT`, calls FatFs sync, and closes the file. Version 5 keeps HDMI active
+`0:/SWK-NEO6502-TRACE.TXT`, calls FatFs sync, and closes the file. Version 6 keeps HDMI active
 throughout, including the completion display; version 4 stopped it during its final two phases.
 A
 successful write produces three 350 ms speaker beeps followed by a four-second pause, repeating
@@ -149,7 +149,7 @@ produces `TRACE SAVE FAILED` and a repeating rapid five-beep warning; do not pow
 indication unless the trace is being deliberately abandoned.
 
 The five-beep pattern covers all save failures, not just a missing drive. The display identifies
-the probe build (`SWK PROBE 5: USB / BUS LOOP TESTS` or `SD COMPATIBILITY BUILD`). Probe status and
+the probe build (`SWK PROBE 6: USB / IRQ ISOLATION` or `SD COMPATIBILITY BUILD`). Probe status and
 save diagnostics are also sent to UART, so errors remain observable with HDMI off. They report whether the USB host
 is uninitialized, no mass-storage drive is detected after the wait, or mass storage is detected
 but FAT mounting has not completed. Once mounted, it prints `USB FAT MOUNT READY`; file
@@ -181,7 +181,7 @@ registers, flags, and return PCs must be interpreted with the bus trace, not ass
 software reference. This test does not establish exact pin-edge phase or IRQ-mask-delay behavior.
 
 The USB file keeps its `entries=N overflow=N` first line. The current second line is
-`probe=5 complete=N phases=4`, followed by bus entries, five `RESULT` lines, and twenty
+`probe=6 complete=N phases=4`, followed by bus entries, five `RESULT` lines, and twenty
 phase-tagged `STRESS` lines. Version 4 also reports `dvi_stopped`; version 3 has four untagged
 stress lines; earlier physical
 captures use `probe=2` and omit stress metrics. All five `done` values
@@ -196,7 +196,7 @@ The firmware stops the CPU, releases both interrupt lines, and saves a partial t
 safe-to-power-off indication and three-beep pattern; it does not imply that the CPU test completed.
 
 All three planned version-2 power-up captures completed; results and limits are recorded below.
-The next physical check is the version-5 bus-loop test, not another repetition of the short probe.
+The next physical check is the version-6 interrupt-isolation test, not another repetition of the short probe.
 
 The shared software workload completes with 505 accesses, no overflow, and these results:
 
@@ -720,6 +720,101 @@ retune the nominal clock to hide wait states, or disable Gamate events in the re
 The gain is measured under this synthetic workload in one sequential four-phase boot, not a
 general worst-case deadline guarantee. Gamate peripheral work and storage/cache misses remain
 unmeasured, and DVI counter progress does not establish correct pixels.
+
+#### Bounded feasibility investigation
+
+Keep version 5 as the measured reference, but do not commit to an open-ended sequence of
+flat-memory loop optimizations. The next work has two gates:
+
+1. **Timing/resource isolation.** Hold the fast bus loop, synthetic workload, system clock,
+   divider, and DVI activity constant while comparing ordinary core-0 interrupts enabled
+   versus masked. Masking is a bounded diagnostic, not a production policy; core-1 DVI
+   interrupts and DMA remain active. Inspect the linked polling/reply path and interrupt
+   boundaries. Separately diagram address capture through data reply in the existing PIO:
+   the whole CPU-cycle duration is not available for servicing a read. External PHI2/data
+   measurements are needed to establish electrical margins and individual stall durations.
+   SRAM code/data placement and contention with core 1/DMA remain controlled follow-ups,
+   not variables to change in the same interrupt comparison.
+2. **Minimal Gamate workload.** After this isolation run, add a purpose-written synthetic
+   cartridge that exercises the hardware bus, LCD, AY, mapper, and interrupt timing before
+   spending many more iterations closing the flat-memory deficit. Reaching the target with
+   only SRAM reads/writes is insufficient; the real frontend needs margin for peripheral work.
+
+If the reply window is structurally insufficient, reconsider the PIO/service architecture
+using verified CPU/transceiver timing constraints rather than increasing the nominal CPU
+clock to conceal stalls. The earlier small DVI-off effect lowers the priority of display
+shutdown but does not exclude memory contention. W65C02 compatibility and cartridge cache-miss
+latency are independent feasibility gates; neither is solved by faster flat-memory servicing.
+
+#### Version-6 core-0 interrupt isolation probe
+
+This iteration changes one runtime variable: core-0 interrupt delivery. All four phases use
+fast direct replies and batched counters, with DVI running and ordinary core-1 DVI interrupts
+and DMA left untouched. Each checked/lean pair calls the same dedicated SRAM function instance
+with interrupts on and off; masking is outside the timed loop, not a separate compiled loop.
+
+| Phase | Bus servicing | Per-write checks | Core-0 interrupts |
+| --- | --- | --- | --- |
+| 0 | Fast | Enabled | Enabled |
+| 1 | Fast | Disabled | Enabled |
+| 2 | Fast | Disabled | Masked |
+| 3 | Fast | Enabled | Masked |
+
+The fork's startup enables PWM audio sample interrupts and a 50 Hz sound-manager timer even
+for the flat-memory probe. These are included in the ordinary-interrupt cost being isolated;
+this experiment does not distinguish individual interrupt sources. In masked phases PWM
+hardware continues with the last sample, but sample servicing and the core-0 timer callbacks
+are suspended. This is not a Gamate audio implementation or an acceptable production policy.
+
+Each phase still resets/warms up with interrupts enabled. Immediately before calling the
+timed function, the probe saves and masks core-0 interrupts and verifies that the saved state
+was enabled. An unexpected already-masked state skips the phase, reports `irq_setup_failed=1`,
+and cannot claim rate or integrity success. Enabled phases immediately restore the saved state;
+masked phases retain it until the function returns. Both normal completion and bounded receive
+timeout return through the same interrupt-restoration path, before status output or USB saving.
+The RP2040 hardware timer used for elapsed time and receive timeouts does not require interrupts.
+Final-memory checking runs after stopping the CPU PIO and is excluded from the timed interval.
+
+The saved file identifies `probe=6 complete=... phases=4`. Mode lines add `core0_irqs=0/1`;
+FIFO lines add `irq_setup_failed`. Full checked-write verification, weaker lean final-memory
+checking, FIFO overflow rejection, workload, PIO program, divider, and nominal clock policy
+are unchanged. The baseline-only version-5 loop instances are no longer linked, so compare
+phases within this image rather than attributing cross-build changes solely to interrupts.
+
+Static inspection of the unchanged PIO gives the following read sequence:
+
+```text
+PHI2 high -> capture upper address -> capture lower address / push request
+          -> select data buffer -> read/write branch -> output direction
+          -> data reply (waits if unavailable) -> PHI2 low / release data
+```
+
+The short request-to-reply portion, not the whole CPU-cycle budget, is the relevant service
+deadline. This is a control-flow diagram, not an electrical timing measurement. Do not shorten
+buffer setup or data hold intervals without verified W65C02/transceiver constraints.
+
+Both focused software tests pass, including enabled/masked mode output and rejection of IRQ
+setup failure without weakening masked-phase integrity checks. USB and SD images build.
+Linked inspection confirms two dedicated SRAM loop instances shared across the on/off modes,
+and emitted interrupt save/mask/restore instructions around both calls. Both UF2 files pass
+block numbering, payload, flash-address, and RP2040-family checks; authored/built sources match.
+No physical version-6 result is available yet.
+
+USB main-SRAM static/unallocated spans are 181,256/80,888 bytes, with two 2,048-byte scratch
+stacks. Unallocated span is a link-time bound, not free heap or a safe frontend budget.
+Build identities (SHA-256):
+
+- USB: `d7b967f910716b0f9763fb76d81f576246692631bff46ee511424a0d3e71ba4c`
+- SD compatibility: `484c161f2220fee8ca0e306e202eff2b616bf27ffc3f03036924f6bf21add1bd`
+
+For the physical run, keep switches 2-4 on, insert the FAT32 USB drive before boot, and allow
+about two minutes plus saving. HDMI stays on throughout; audio sample servicing pauses during
+phases 2-3. Wait for the repeating three-long-beep save-success pattern, then provide the new
+trace. Compare phase 0 with 3 and phase 1 with 2, checking integrity and DVI progress alongside
+rates. A single sequential boot remains exploratory, not a repeatability or worst-case guarantee.
+Large gains would justify source-specific interrupt/audio scheduling work; small gains would
+shift attention to the reply window and memory contention. Neither outcome proves Gamate
+feasibility: the next gate remains the minimal synthetic peripheral workload.
 
 ### 2. Build the physical CPU backend
 
