@@ -106,9 +106,9 @@ and `firmware_sd.uf2` files are upstream baselines, not superwhizkid ports.
 
 The superwhizkid firmware overlay is a separate `neo6502-probe-firmware` target. It substitutes
 the fork's main entry point and PIO service loop and adds the shared synthetic payload header,
-leaving the submodule unchanged. Version 6 uses the upstream DVI entry point unchanged; the
-PicoDVI linker wrapper was specific to the version-4 stop experiment. The build wrapper can
-include an optional `overlay.cmake` after the firmware target is defined.
+leaving the submodule unchanged. Version 7 restores the probe-only PicoDVI linker wrapper to
+stop core 1 for the last two phases. The build wrapper can include an optional `overlay.cmake`
+after the firmware target is defined.
 Build it with:
 
 ```sh
@@ -121,8 +121,8 @@ drive before power-up, because the SD variant remains only a build-compatibility
 initializes PicoDVI, the USB host stack, and the USB mass-storage layer. It then resets the physical
 W65C02S into a purpose-written synthetic flat-memory
 program and records up to 1,024 ordered address/value/read-write slots. It stops the PIO state
-machine at the capture limit or briefly at the completion write before running the version-6
-four-phase interrupt-isolation test described below. The runtime divider uses the DVI-selected RP2040 clock and the
+machine at the capture limit or briefly at the completion write before running the version-7
+four-phase DVI-isolation test described below. The runtime divider uses the DVI-selected RP2040 clock and the
 24-clock PIO read path to target the Gamate-derived 2.2165 MHz CPU rate. The existing write path
 takes 25 PIO clocks without stalls; mixed traffic is therefore nominally slower. No clock or
 PIO-sequence compensation has been introduced.
@@ -139,9 +139,8 @@ destination `$4030`, making the page-wrap difference visible without causing eit
 the completion sentinel.
 
 The USB image waits up to 30 seconds for the flash drive to finish mounting, then writes
-`0:/SWK-NEO6502-TRACE.TXT`, calls FatFs sync, and closes the file. Version 6 keeps HDMI active
-throughout, including the completion display; version 4 stopped it during its final two phases.
-A
+`0:/SWK-NEO6502-TRACE.TXT`, calls FatFs sync, and closes the file. Version 7 keeps HDMI active
+for its first two phases, then stops DVI before the final two phases. A
 successful write produces three 350 ms speaker beeps followed by a four-second pause, repeating
 until power is removed. That success pattern indicates that all
 capture writes have completed and the board can be unplugged. A failed or missing flash drive
@@ -149,7 +148,7 @@ produces `TRACE SAVE FAILED` and a repeating rapid five-beep warning; do not pow
 indication unless the trace is being deliberately abandoned.
 
 The five-beep pattern covers all save failures, not just a missing drive. The display identifies
-the probe build (`SWK PROBE 6: USB / IRQ ISOLATION` or `SD COMPATIBILITY BUILD`). Probe status and
+the probe build (`SWK PROBE 7: USB / DVI ISOLATION` or `SD COMPATIBILITY BUILD`). Probe status and
 save diagnostics are also sent to UART, so errors remain observable with HDMI off. They report whether the USB host
 is uninitialized, no mass-storage drive is detected after the wait, or mass storage is detected
 but FAT mounting has not completed. Once mounted, it prints `USB FAT MOUNT READY`; file
@@ -181,8 +180,8 @@ registers, flags, and return PCs must be interpreted with the bus trace, not ass
 software reference. This test does not establish exact pin-edge phase or IRQ-mask-delay behavior.
 
 The USB file keeps its `entries=N overflow=N` first line. The current second line is
-`probe=6 complete=N phases=4`, followed by bus entries, five `RESULT` lines, and twenty
-phase-tagged `STRESS` lines. Version 4 also reports `dvi_stopped`; version 3 has four untagged
+`probe=7 complete=N phases=4 dvi_stopped=N`, followed by bus entries, five `RESULT` lines, and
+twenty phase-tagged `STRESS` lines. Versions 4 and 7 report `dvi_stopped`; version 3 has four untagged
 stress lines; earlier physical
 captures use `probe=2` and omit stress metrics. All five `done` values
 must be `A5` and `complete` must be `1` for a finished initial workload. Result `p` is the PHP value for
@@ -196,7 +195,7 @@ The firmware stops the CPU, releases both interrupt lines, and saves a partial t
 safe-to-power-off indication and three-beep pattern; it does not imply that the CPU test completed.
 
 All three planned version-2 power-up captures completed; results and limits are recorded below.
-The next physical check is the version-6 interrupt-isolation test, not another repetition of the short probe.
+The next physical check is the version-7 DVI-isolation test, not another repetition of the short probe.
 
 The shared software workload completes with 505 accesses, no overflow, and these results:
 
@@ -798,7 +797,7 @@ setup failure without weakening masked-phase integrity checks. USB and SD images
 Linked inspection confirms two dedicated SRAM loop instances shared across the on/off modes,
 and emitted interrupt save/mask/restore instructions around both calls. Both UF2 files pass
 block numbering, payload, flash-address, and RP2040-family checks; authored/built sources match.
-No physical version-6 result is available yet.
+The first physical result is recorded immediately below.
 
 USB main-SRAM static/unallocated spans are 181,256/80,888 bytes, with two 2,048-byte scratch
 stacks. Unallocated span is a link-time bound, not free heap or a safe frontend budget.
@@ -815,6 +814,139 @@ rates. A single sequential boot remains exploratory, not a repeatability or wors
 Large gains would justify source-specific interrupt/audio scheduling work; small gains would
 shift attention to the reply window and memory contention. Neither outcome proves Gamate
 feasibility: the next gate remains the minimal synthetic peripheral workload.
+
+#### First physical version-6 interrupt-isolation result (2027-01-02)
+
+The supplied USB capture reports `probe=6 complete=1 phases=4`, 541 initial transactions,
+and no overflow. The normalized 521-access workload has the same recorded SHA-256 as earlier
+physical runs, and all five result records match. All four phases report `ran=1`,
+`warmup_failed=0`, `io_timeout=0`, and `irq_setup_failed=0`; each advances DVI by 1,800 frames.
+Checked and lean pairs therefore ran with their intended core-0 interrupt states.
+
+| Metric | 0: checked/on | 1: lean/on | 2: lean/masked | 3: checked/masked |
+| --- | ---: | ---: | ---: | ---: |
+| Elapsed time (us) | 30,001,969 | 30,001,443 | 30,000,330 | 30,001,265 |
+| Accesses | 58,843,137 | 59,887,617 | 60,624,897 | 59,584,513 |
+| Serviced rate (integer Hz) | 1,961,309 | 1,996,157 | 2,020,807 | 1,986,066 |
+| Below 2,216,500 Hz target | 11.513% | 9.941% | 8.829% | 10.396% |
+| No-stall nominal time (us) | 26,661,763 | 27,135,015 | 27,469,076 | 26,997,679 |
+| TX-stall blocks | 14,366 | 14,621 | 14,801 | 14,547 |
+| Checked writes | 5,739,700 | 0 | 0 | 5,812,015 |
+| Full per-write `verified` | 1 | 0 | 0 | 1 |
+
+Access totals, integer rates, and nominal times recompute exactly. The two checked phases
+verify 11,551,715 writes with no errors. All phases verify 1,024 final-memory bytes with no
+errors; their TX-overflow and RX-full-stall block counts are zero.
+
+Within this image, masking core-0 interrupts improves lean throughput by 1.235% (phase 2
+versus 1) and checked throughput by 1.262% (phase 3 versus 0). The enabled-pair result is
+effectively unchanged from version 5's equivalent fast phases: checked is 0.033% slower and
+lean is 0.080% slower, which is useful cross-build consistency evidence but not a formal
+repeatability study. Removing write checking gains 1.777% with interrupts enabled and 1.748%
+with interrupts masked in this run.
+
+Interrupts are therefore measurable, but not the principal remaining cost. The fastest
+phase still needs 9.684% more throughput to meet target and exceeds weighted PIO nominal
+time by 2,531,254 us. All sampled blocks still observe TX starvation. Masking interrupts
+reduces neither TX-starvation occurrence nor its unknown duration to zero.
+
+This one ordered run does not separate PWM audio from the 50 Hz timer, remove core-1/DMA
+memory contention, or measure individual stall duration. Keep global masking as diagnostic
+evidence only. The next work should move to a measured reply-window/timing hypothesis and
+then the synthetic Gamate peripheral workload, rather than treating further broad interrupt
+suppression as a route to feasibility. The lean snapshot check cannot exclude a transient
+write error later overwritten, although the checked phases retain full coverage.
+
+#### Version-7 core-1/DVI contention probe
+
+The version-6 result measured only a 1.2% contribution from global core-0 interrupt masking,
+so the next controlled comparison is core-1/DVI activity. Version 7 retains the exact fast
+direct-reply and batched-counter source loop and keeps core-0 interrupts enabled in all phases.
+The four phases use the same 30-second workload and nominal PIO clock:
+
+| Phase | Per-write checks | DVI/core 1 | Core-0 interrupts |
+| --- | --- | --- | --- |
+| 0 | Enabled | Active | Enabled |
+| 1 | Disabled | Active | Enabled |
+| 2 | Disabled | Stopped | Enabled |
+| 3 | Enabled | Stopped | Enabled |
+
+The build restores a probe-only linker wrapper around PicoDVI's
+`dvi_scanbuf_main_16bpp()`. At wrapper entry on core 1 it replaces the scanline callback
+and acknowledges readiness. Immediately after phase 1, core 0 requests a stop. The next
+callback runs only after PicoDVI releases its queue locks, disables the three TMDS DMA
+control/data channel pairs, aborts them, disables the TMDS serialiser, and confirms that DMA,
+PIO state machines, and the DVI clock PWM are inactive before parking core 1 with `WFE`.
+
+`dvi_stopped=1` in the trace header is therefore stronger evidence than zero frame progress
+alone. A hook or inactivity timeout skips the off phases rather than labeling a DVI-on run as
+off. DVI remains stopped through USB trace saving; status continues through UART because the
+console's HDMI output is no longer advancing. This stop path is diagnostic and irreversible
+until reboot, not a production display policy.
+
+The file identifies `probe=7 complete=... phases=4 dvi_stopped=...`. Phase mode output retains
+`fast=1 core0_irqs=1` and reports `dvi=1` only for the first pair. All integrity, FIFO,
+warmup, timeout, setup-failure, and full-write checks from version 6 remain. Only checked
+phases can claim `verified=1`; final-memory checks in lean phases remain snapshot checks.
+
+Both focused software tests pass. USB and SD images build and pass UF2 payload, block,
+address, RP2040-family, and authored/source comparison checks. Linked inspection confirms
+the two shared fast SRAM loop instances, the DVI wrapper/callback, and IRQ save/restore
+instructions. USB main-SRAM static/unallocated spans are 181,880/80,264 bytes, with two
+2,048-byte scratch stacks. These are link-time bounds, not free heap measurements. Build
+identities (SHA-256):
+
+- USB: `f74124c0893b11b2d47f6c24e1e945c1aff2c4bb28a7dcf1cff6fcbffd65c654`
+- SD compatibility: `73ccf07d23b93be31f23eb75bcf4e837eba70b3548212d1c19d65c089ab5ac4e`
+
+For the physical run, keep switches 2-4 on and insert the FAT32 USB drive before boot. Allow
+about two minutes plus saving. The display should stop after phase 1; UART remains available,
+and the final three-long-beep pattern still indicates a successful save. Compare phase 1 with
+2 and phase 0 with 3, requiring zero off-phase DVI frame progress and `dvi_stopped=1`.
+This run isolates active DVI/core-1 contention relative to the previously measured interrupt
+cost, but not the original electrical response deadline or future Gamate peripheral work.
+
+#### First physical version-7 DVI-isolation result (2027-01-02)
+
+The supplied USB capture reports `probe=7 complete=1 phases=4 dvi_stopped=1`, 541 initial
+transactions, and no overflow. The normalized 521-access workload retains the recorded
+SHA-256, and all five result records match earlier physical captures. Every phase reports
+`ran=1 warmup_failed=0 io_timeout=0 irq_setup_failed=0`. The first pair advances 1,800 DVI
+frames each; the stopped pair advances zero frames, consistent with the explicit DVI inactivity
+acknowledgement.
+
+| Metric | 0: checked/on | 1: lean/on | 2: lean/stopped | 3: checked/stopped |
+| --- | ---: | ---: | ---: | ---: |
+| Elapsed time (us) | 30,001,447 | 30,000,744 | 30,000,502 | 30,001,214 |
+| Accesses | 58,793,985 | 59,887,617 | 60,035,073 | 58,867,713 |
+| Serviced rate (integer Hz) | 1,959,704 | 1,996,204 | 2,001,135 | 1,962,177 |
+| Below 2,216,500 Hz target | 11.586% | 9.939% | 9.716% | 11.474% |
+| No-stall nominal time (us) | 26,639,492 | 27,135,015 | 27,201,828 | 26,672,898 |
+| TX-stall blocks | 14,354 | 14,621 | 14,657 | 14,372 |
+| Checked writes | 5,734,905 | 0 | 0 | 5,742,097 |
+| Full per-write `verified` | 1 | 0 | 0 | 1 |
+
+Access totals, integer rates, and nominal times recompute exactly. The checked phases verify
+11,477,002 writes without errors. All phases verify 1,024 final-memory bytes without errors;
+TX-overflow and RX-full-stall block counts are zero.
+
+Stopping DVI improves lean throughput by 0.247% (phase 2 versus 1) and checked throughput by
+0.126% (phase 3 versus 0). The active-DVI rates closely reproduce version 6: phase 0 is 0.082%
+slower and phase 1 is 0.002% faster. The lean DVI-on access count is exactly the same across
+the two images, though their elapsed times differ slightly. Full write checking changes
+enabled-DVI throughput by -1.828% and stopped-DVI throughput by -1.947% in this run.
+
+DVI/core-1 activity is therefore measurable but not the main remaining cost. The fastest
+phase still needs 10.762% more throughput, exceeds weighted PIO nominal time by 2,798,674 us,
+and remains below target despite all DVI DMA, PIO, and clock PWM activity being stopped. All
+sampled blocks still observe TX starvation.
+
+Combined with version 6, the result supports ending broad ISR/display suppression as the
+primary approach. The remaining work should target the read request-to-reply window and
+measure where the ARM/service path waits relative to the physical bus. A single ordered run
+does not measure individual stall duration, pin-edge timing, ISR-attribution details, or
+repeatability. Lean final-memory checks can still miss transient faults, and future Gamate
+peripheral/cache workloads remain outside this measurement.
 
 ### 2. Build the physical CPU backend
 

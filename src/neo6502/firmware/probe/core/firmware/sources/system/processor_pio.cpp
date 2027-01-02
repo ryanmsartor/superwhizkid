@@ -3,10 +3,13 @@
 #include "common.h"
 #include "ff.h"
 #include "hardware/clocks.h"
+#include "hardware/dma.h"
 #include "hardware/pwm.h"
 #include "hardware/sync.h"
+#include "dvi.h"
 #include "tusb.h"
 #include "system/swk_probe.h"
+#include <atomic>
 #include <cstdarg>
 
 #define PICO_NEO6502
@@ -18,6 +21,7 @@
 #ifdef USBKEY_STORAGE
 extern bool msc_inquiry_complete;
 #endif
+extern struct dvi_inst dvi0;
 
 namespace {
 constexpr size_t traceCapacity = SWK_PROBE_CAPACITY;
@@ -42,6 +46,8 @@ constexpr uint32_t stressDurationUs = 30000000;
 constexpr unsigned stressBlockSize = 4096;
 SwkProbeStressPhase stressPhases[SWK_PROBE_STRESS_PHASES];
 uint pioProgramOffset;
+std::atomic<bool> dviStopRequested{false}, dviStopped{false}, dviHookReady{false};
+dvi_callback_t originalScanlineCallback;
 
 void reportStatus(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
@@ -66,6 +72,55 @@ void initialisePio() {
 	pioProgramOffset = pio_add_program(pio1, &memory_emulation_with_clock_program);
 	configurePio();
 	pio_sm_set_enabled(pio1, 0, true);
+}
+
+void __time_critical_func(probeScanlineCallback)() {
+	if (!dviStopRequested.load(std::memory_order_acquire)) {
+		originalScanlineCallback();
+		return;
+	}
+	save_and_disable_interrupts();
+	for (unsigned lane = 0; lane < N_TMDS_LANES; lane++)
+		hw_clear_bits(&dma_hw->ch[dvi0.dma_cfg[lane].chan_ctrl].ctrl_trig,
+			DMA_CH0_CTRL_TRIG_EN_BITS);
+	for (unsigned lane = 0; lane < N_TMDS_LANES; lane++)
+		dma_channel_abort(dvi0.dma_cfg[lane].chan_ctrl);
+	for (unsigned lane = 0; lane < N_TMDS_LANES; lane++) {
+		hw_clear_bits(&dma_hw->ch[dvi0.dma_cfg[lane].chan_data].ctrl_trig,
+			DMA_CH0_CTRL_TRIG_EN_BITS);
+		dma_channel_abort(dvi0.dma_cfg[lane].chan_data);
+	}
+	dvi_serialiser_enable(&dvi0.ser_cfg, false);
+	bool idle = true;
+	for (unsigned lane = 0; lane < N_TMDS_LANES; lane++) {
+		idle &= !dma_channel_is_busy(dvi0.dma_cfg[lane].chan_ctrl)
+			&& !dma_channel_is_busy(dvi0.dma_cfg[lane].chan_data);
+		idle &= !(dma_hw->ch[dvi0.dma_cfg[lane].chan_ctrl].ctrl_trig
+			& DMA_CH0_CTRL_TRIG_EN_BITS)
+			&& !(dma_hw->ch[dvi0.dma_cfg[lane].chan_data].ctrl_trig
+			& DMA_CH0_CTRL_TRIG_EN_BITS);
+		idle &= !(dvi0.ser_cfg.pio->ctrl & (1u << dvi0.ser_cfg.sm_tmds[lane]));
+	}
+	idle &= !(pwm_hw->en & (1u << pwm_gpio_to_slice_num(dvi0.ser_cfg.pins_clk)));
+	dviStopped.store(idle, std::memory_order_release);
+	while (true) __wfe();
+}
+
+bool stopDvi() {
+	if (!dviHookReady.load(std::memory_order_acquire)) {
+		reportStatus("\r\nDVI STOP HOOK NOT READY: OFF PHASES SKIPPED\r");
+		return false;
+	}
+	dviStopRequested.store(true, std::memory_order_release);
+	const uint32_t startUs = time_us_32();
+	while (!dviStopped.load(std::memory_order_acquire)) {
+		if (time_us_32() - startUs >= 500000) {
+			reportStatus("\r\nDVI STOP FAILED: OFF PHASES SKIPPED\r");
+			return false;
+		}
+		tight_loop_contents();
+	}
+	return true;
 }
 
 void recordAccess(uint16_t address, uint8_t value, bool isWrite) {
@@ -209,7 +264,9 @@ bool writeTrace() {
 	snprintf(line, sizeof(line), "TRACE entries=%u overflow=%u\r\n",
 		static_cast<unsigned>(traceCount), traceOverflow ? 1U : 0U);
 	uart_puts(uart0, line);
-	snprintf(line, sizeof(line), "probe=6 complete=%u phases=4\r\n", captureComplete ? 1U : 0U);
+	snprintf(line, sizeof(line), "probe=7 complete=%u phases=4 dvi_stopped=%u\r\n",
+		captureComplete ? 1U : 0U,
+		dviStopped.load(std::memory_order_acquire) ? 1U : 0U);
 	uart_puts(uart0, line);
 	for (size_t i = 0; i < traceCount; i++) {
 		snprintf(line, sizeof(line), "%04X %c %02X\r\n",
@@ -261,7 +318,9 @@ bool writeTrace() {
 	snprintf(line, sizeof(line), "entries=%u overflow=%u\r\n",
 		static_cast<unsigned>(traceCount), traceOverflow ? 1U : 0U);
 	bool saved = writeLine(&file, line);
-	snprintf(line, sizeof(line), "probe=6 complete=%u phases=4\r\n", captureComplete ? 1U : 0U);
+	snprintf(line, sizeof(line), "probe=7 complete=%u phases=4 dvi_stopped=%u\r\n",
+		captureComplete ? 1U : 0U,
+		dviStopped.load(std::memory_order_acquire) ? 1U : 0U);
 	if (saved)
 		saved = writeLine(&file, line);
 
@@ -335,9 +394,9 @@ void signalCompletion(bool saved) {
 void __time_critical_func(CPUExecute)(void) {
 	for (unsigned i = 0; i < SWK_PROBE_STRESS_PHASES; i++) {
 		stressPhases[i].checked = i == 0 || i == 3;
-		stressPhases[i].dviEnabled = true;
+		stressPhases[i].dviEnabled = i < 2;
 		stressPhases[i].fast = true;
-		stressPhases[i].core0IrqsEnabled = i < 2;
+		stressPhases[i].core0IrqsEnabled = true;
 	}
 	swkProbeInitialise(cpuMemory);
 	wdc65C02cpu_init();
@@ -386,11 +445,14 @@ void __time_critical_func(CPUExecute)(void) {
 	gpio_put(_NMI_PIN, true);
 	traceOverflow = !captureComplete && traceCount == traceCapacity;
 	if (captureComplete) {
-		reportStatus("\r\nFOUR 30s IRQ ISOLATION TESTS: ABOUT 2 MINUTES\r\nHDMI STAYS ON; AUDIO PAUSES IN PHASES 2-3\r\nWAIT FOR THREE LONG BEEPS\r");
+		reportStatus("\r\nFOUR 30s DVI ISOLATION TESTS: ABOUT 2 MINUTES\r\nHDMI OFF FOR LAST TWO TESTS\r\nWAIT FOR THREE LONG BEEPS\r");
 		for (unsigned i = 0; i < SWK_PROBE_STRESS_PHASES; i++) {
 			SwkProbeStressPhase &phase = stressPhases[i];
-			reportStatus("\r\nPHASE %u: checked=%u fast=%u core0_irqs=%u\r", i,
+			if (i == 2 && !stopDvi())
+				break;
+			reportStatus("\r\nPHASE %u: checked=%u fast=%u dvi=%u core0_irqs=%u\r", i,
 				phase.checked ? 1U : 0U, phase.fast ? 1U : 0U,
+				phase.dviEnabled ? 1U : 0U,
 				phase.core0IrqsEnabled ? 1U : 0U);
 			if (!prepareStress()) {
 				pio_sm_set_enabled(pio1, 0, false);
@@ -414,4 +476,15 @@ void __time_critical_func(CPUExecute)(void) {
 	}
 	const bool saved = writeTrace();
 	signalCompletion(saved);
+}
+
+extern "C" void __real_dvi_scanbuf_main_16bpp(struct dvi_inst *inst);
+
+extern "C" void __wrap_dvi_scanbuf_main_16bpp(struct dvi_inst *inst) {
+	const uint32_t interrupts = save_and_disable_interrupts();
+	originalScanlineCallback = inst->scanline_callback;
+	inst->scanline_callback = probeScanlineCallback;
+	dviHookReady.store(true, std::memory_order_release);
+	restore_interrupts(interrupts);
+	__real_dvi_scanbuf_main_16bpp(inst);
 }

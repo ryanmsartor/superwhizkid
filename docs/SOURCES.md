@@ -291,6 +291,76 @@ measurements take precedence where they conflict with an emulator.
   peripheral/cache feasibility, or acceptable production interrupt policy is established.
   External source was consulted for API/control-flow behavior; implementation code was not copied.
 
+### First physical Neo6502 interrupt-isolation result (2027-01-02)
+
+- Origin: the user-supplied version-6 `SWK-NEO6502-TRACE.TXT`, read directly from the external
+  USB drive.
+- Status: physical-board access counters, timer/FIFO diagnostics, DVI frame progress, and
+  software arithmetic/integrity validation; no independent PHI2, pin-edge, or ISR timing
+  measurement.
+- Used for: comparing the same fast checked/lean SRAM loops with ordinary core-0 interrupts
+  enabled or masked while retaining DVI and the existing PIO/divider/workload.
+- Impact: all four phases complete without warmup, setup, I/O, or FIFO-overflow failures.
+  Enabled checked/lean rates are 1,961,309/1,996,157 Hz; masked checked/lean rates are
+  1,986,066/2,020,807 Hz. Masking improves checked throughput by 1.262% and lean throughput
+  by 1.235%. The 11,551,715 checked writes have no errors, all final-memory checks pass, and
+  every phase advances 1,800 DVI frames. The initial 521-access normalized workload retains
+  its previous hash and all CPU results match. The enabled fast results are within 0.080% of
+  the corresponding version-5 rates, providing a useful but non-repeatability cross-build check.
+- Limitations: this single ordered run does not distinguish PWM audio from timer interrupts,
+  remove core-1/DMA contention, or quantify individual stall durations. Global masking is not
+  an acceptable production policy. The fastest result remains 8.829% below target with TX
+  starvation in every sampled block, so Gamate peripheral and cache work remains unmeasured.
+  Only derived results are retained; the raw trace remains external.
+
+### Neo6502 controlled DVI/contention probe (2027-01-02)
+
+- Origins: the local version-7 probe overlay and linked USB/SD images; PicoDVI revision
+  `dccd738bfa9af75badcb32acde3e41bd6a3fa30a`, especially `dvi.c`, `dvi.h`, and
+  `dvi_serialiser.c`; Pico SDK revision
+  `079c6f39023649b154152db30f1d781e884879bc`, `hardware/dma.h`, and the fork's
+  DVI `core1_main`/scanline implementation.
+- Status: API/control-flow inspection, compiled firmware, and software validation; no physical
+  version-7 performance result.
+- Used for: comparing the same fast checked/lean bus loop with core-1 DVI active versus
+  orderly-stopped while leaving core-0 interrupts and the PIO waveform/divider unchanged.
+- Impact: a probe-only linker wrapper hooks PicoDVI's scan-buffer entry, installs a scanline
+  callback, then requests an off transition after phase 1. The callback aborts/disables control
+  and data DMA, disables the TMDS serialiser, checks PIO/PWM/DMA inactivity, acknowledges
+  completion, and parks core 1. Phase 0/1 and phase 3/2 pairs use the same compiled checked
+  and lean SRAM loop instances. Stop failure skips the off phases. USB/SD builds, focused
+  tests, UF2 validation, and linked-code inspection pass. USB static/unallocated main-SRAM spans
+  are 181,880/80,264 bytes.
+- Limitations: zero frame progress is insufficient by itself; the header's stop acknowledgement
+  and inactivity checks are part of the control. A single physical sequential run still cannot
+  establish repeatability or worst-case service margin. The stop operation is destructive until
+  reboot and not a production policy. It excludes the electrical read-response deadline and
+  does not measure Gamate peripheral/cache workloads. External source was consulted for
+  DMA/serialiser/control-flow contracts; implementation code was not copied.
+
+### First physical Neo6502 controlled DVI result (2027-01-02)
+
+- Origin: the user-supplied version-7 `SWK-NEO6502-TRACE.TXT`, read directly from the external
+  USB drive.
+- Status: physical-board access counters, timer/FIFO diagnostics, DVI frame progress, and an
+  explicit DVI inactivity acknowledgement; no independent PHI2, pin-edge, or stall-duration
+  measurement.
+- Used for: comparing the same fast checked/lean SRAM service loops with DVI active versus
+  orderly stopped while core-0 interrupts and the PIO waveform/divider remain unchanged.
+- Impact: active checked/lean rates are 1,959,704/1,996,204 Hz; stopped checked/lean rates are
+  1,962,177/2,001,135 Hz. Stopping DVI therefore improves checked throughput by 0.126% and
+  lean throughput by 0.247%. The two active-DVI rates reproduce their version-6 counterparts
+  within 0.082%. Both checked phases verify 11,477,002 writes without error; all final-memory
+  checks pass, off phases advance zero frames, and `dvi_stopped=1` confirms DMA/PIO/PWM
+  inactivity. The normalized initial workload and all five CPU results match prior captures.
+- Limitations: this single run does not establish repeatability or quantify individual TX
+  stall durations. The fastest phase remains 9.716% below target with TX starvation in every
+  sampled block despite stopped DVI, so core-1 display activity is not the dominant deficit.
+  The next useful measurement is the physical read request-to-reply window or a more direct
+  ARM service-latency trace; broad interrupt/display masking is not a route to feasibility.
+  Gamate peripheral and cartridge-cache work remains unmeasured. Only derived results are
+  retained; the raw trace remains external.
+
 ## Primary hardware research
 
 ### Kevtris, “Gamate Inside”, version 1.00 (2016-06-29)

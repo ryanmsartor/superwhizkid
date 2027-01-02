@@ -212,6 +212,10 @@ static void testStress(void) {
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 2, 0);
 	assert(strstr(line, "STRESS phase=2 checked=0 dvi=1 fast=1 core0_irqs=0 ran=1 warmup_failed=0 "));
 	assert(swkProbeStressMemoryVerified(&phase) && !swkProbeStressVerified(&phase));
+	phase.dviEnabled = false;
+	swkProbeFormatStressPhase(line, sizeof(line), &phase, 2, 0);
+	assert(strstr(line, "STRESS phase=2 checked=0 dvi=0 fast=1 core0_irqs=0 ran=1 warmup_failed=0 "));
+	phase.dviEnabled = true;
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 1, 3);
 	assert(strstr(line, "checked_writes=0 verified=0 "));
 	swkProbeFormatStressPhase(line, sizeof(line), &phase, 1, 4);
